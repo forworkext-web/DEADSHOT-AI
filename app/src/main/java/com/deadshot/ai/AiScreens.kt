@@ -1280,9 +1280,9 @@ fun AssistantChatScreen(
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = connected && !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ,
-                shape = RoundedCornerShape(16.dp)
+                onClick = { submitPrompt() },
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AiAccent, contentColor = Color(0xFF061425))
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
