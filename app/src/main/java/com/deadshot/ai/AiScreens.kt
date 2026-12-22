@@ -1004,7 +1004,7 @@ fun AssistantChatScreen(
             if (memoryBusy) {
                 Text("Loading local memory…", color = AiMuted, fontSize = 12.sp)
             } else if (memoryItems.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1D3D5E)), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No saved memories", color = AiText, fontWeight = FontWeight.SemiBold)
                         Text("In Assistant Chat, turn on “Remember this exchange” before sending a message. Nothing is stored unless you opt in.", color = AiMuted, fontSize = 12.sp)
@@ -1035,7 +1035,7 @@ fun AssistantChatScreen(
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+            Modifier.fillMaxSize().background(Color(0xFF071326)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(
@@ -1056,7 +1056,23 @@ fun AssistantChatScreen(
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-            Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C2037)),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (connected) Color(0xFF236B66) else Color(0xFF725A39)
+                )
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (connected) "●" else "○", color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+                    Text(providerStatus, color = if (connected) Color(0xFFB5F0D2) else Color(0xFFFFD58A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             if (!localRuntime.isModelLoaded) {
                 Text("Local inference engine: $localEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
@@ -1071,18 +1087,36 @@ fun AssistantChatScreen(
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lines, key = { it.id }) { line ->
-                    Card(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
+                        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.94f else 0.98f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isUser) Color(0xFF103653) else Color(0xFF0B1B30)
+                            ),
+                            shape = RoundedCornerShape(18.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (line.isUser) Color(0xFF23628A) else Color(0xFF1C3A59)
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Text(
+                                    if (line.isUser) "YOU" else "DEADSHOT",
+                                    color = if (line.isUser) Color(0xFF83DBFF) else AiAccent,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(line.text, color = AiText, fontSize = 13.sp, lineHeight = 19.sp)
+                                if (!line.isUser) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    }
                                 }
                             }
                         }
@@ -1092,8 +1126,10 @@ fun AssistantChatScreen(
                 items(pendingApprovals, key = { it.id }) { approval ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF241921)),
-                        shape = RoundedCornerShape(16.dp)
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF241B2B)),
+                        shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF81485C)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
                         Column(
                             Modifier.fillMaxWidth().padding(13.dp),
@@ -1214,7 +1250,8 @@ fun AssistantChatScreen(
                     placeholder = { Text("Message DEADSHOT…") },
                     minLines = 2,
                     maxLines = 5,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    shape = RoundedCornerShape(16.dp)
                 )
                 OutlinedButton(
                     onClick = {
@@ -1244,6 +1281,8 @@ fun AssistantChatScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = connected && !busy && draft.isNotBlank(),
                 onClick = { submitPrompt() }
+            ,
+                shape = RoundedCornerShape(16.dp)
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
@@ -1655,7 +1694,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF071326)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
