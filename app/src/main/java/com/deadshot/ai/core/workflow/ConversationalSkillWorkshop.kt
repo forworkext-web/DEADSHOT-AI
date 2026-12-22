@@ -272,8 +272,8 @@ class ConversationalSkillWorkshop(
             "A referenced engine is no longer registered; refresh the skill draft before saving."
         }
         val preview = workflow.simulate(definition.workflowPlan("skill-" + id + "-check"))
-        require(preview.validPlan && preview.canStart) {
-            "The skill cannot be activated because preflight found blockers: " + preview.blockers.joinToString("; ")
+        require(preview.validPlan && preview.canStart && !preview.requiresApproval) {
+            "A reusable skill must contain only non-sensitive actions. Run sensitive account or external actions as a direct workflow so each step receives its own fresh owner approval. Blockers: " + preview.blockers.joinToString("; ")
         }
         val runtimeId = runtimeSkillId(id)
         require(registry.find(runtimeId) == null) { "A skill with this ID is already active." }
@@ -294,7 +294,7 @@ class ConversationalSkillWorkshop(
             val preflight = runCatching {
                 workflow.simulate(definition.workflowPlan("skill-" + definition.id + "-load"))
             }.getOrNull()
-            if (preflight?.validPlan == true && preflight.canStart) {
+            if (preflight?.validPlan == true && preflight.canStart && !preflight.requiresApproval) {
                 registry.register(ReusableWorkflowSkill(definition, workflow))
                 loaded++
             }
@@ -317,6 +317,10 @@ private class ReusableWorkflowSkill(
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task was routed to the wrong custom skill." }
+        val preflight = workflow.simulate(definition.workflowPlan("skill-" + definition.id + "-run-check"))
+        require(preflight.validPlan && preflight.canStart && !preflight.requiresApproval) {
+            "Saved custom skill contains a blocked or sensitive action. Run that action as a direct workflow with its own approval."
+        }
         val result = workflow.execute(
             plan = definition.workflowPlan("skill-" + definition.id + "-" + task.id.take(12)),
             sensitivity = task.sensitivity
