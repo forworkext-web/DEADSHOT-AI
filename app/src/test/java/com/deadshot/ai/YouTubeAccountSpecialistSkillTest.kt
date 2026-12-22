@@ -179,8 +179,7 @@ class YouTubeAccountSpecialistSkillTest {
           "key_points":["Evidence-led explanation"],
           "category_id":"28",
           "language":"en",
-          "made_for_kids":false,
-          "thumbnail_path":null
+          "made_for_kids":false
         }
     """.trimIndent()
 
