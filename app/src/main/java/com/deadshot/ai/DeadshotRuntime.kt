@@ -40,6 +40,8 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubeAccountReadGateway
 import com.deadshot.ai.core.workflow.CreatorYouTubeAccountActionGateway
+import com.deadshot.ai.core.workflow.ConversationalSkillWorkshop
+import com.deadshot.ai.core.workflow.EncryptedFileReusableSkillDefinitionStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
@@ -97,6 +99,21 @@ class DeadshotRuntime(context: Context) {
         ),
         professionalSkillProfiles = professionalSkillProfiles
     )
+
+    /** Conversation-created reusable workflows, encrypted at rest and owner-activated. */
+    val skillWorkshop: ConversationalSkillWorkshop by lazy {
+        ConversationalSkillWorkshop(
+            registry = skillRegistry,
+            workflow = brain.workflowOrchestrator,
+            store = EncryptedFileReusableSkillDefinitionStore(
+                File(context.filesDir, "custom-skills"),
+                AndroidKeystoreCreatorProjectDataProtector("deadshot.custom.skills.aes.v1")
+            ),
+            availableSkillIds = {
+                skillRegistry.all().map { it.id }.filterNot { it.startsWith("custom_") }.toSet()
+            }
+        )
+    }
 
     init {
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
@@ -166,6 +183,8 @@ class DeadshotRuntime(context: Context) {
                 actions = CreatorYouTubeAccountActionGateway(youtubeChannelManager)
             )
         )
+        // Restored custom recipes can reference only currently registered production skills.
+        skillWorkshop.loadSavedSkills()
     }
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
