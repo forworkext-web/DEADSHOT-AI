@@ -5,6 +5,10 @@ import com.deadshot.ai.core.brain.BrainTask
 interface DeadshotSkill {
     val id: String
     val displayName: String
+
+    /** Dynamic skills may declare additional host-enforced approval requirements. */
+    fun requiresOwnerApproval(task: BrainTask): Boolean = false
+
     suspend fun execute(task: BrainTask): Result<String>
 }
 
