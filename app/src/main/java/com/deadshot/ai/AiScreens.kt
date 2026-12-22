@@ -73,6 +73,7 @@ import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
+import com.deadshot.ai.core.workflow.WorkflowCommandParser
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
@@ -445,6 +446,7 @@ fun AssistantChatScreen(
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
+                        val workflowCommand = WorkflowCommandParser.parse(prompt)
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
@@ -469,27 +471,42 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
-                            val boundedCurrentPrompt = prompt.take(2_500)
+                            val boundedCurrentPrompt = prompt.take(4_500)
 
                             val contextualPrompt = buildString {
                                 appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
+                                appendLine("CUSTOM WORKFLOW COMMANDS: The owner may issue /workflow <natural-language request>. Treat it as an explicit execution command and return a strict DEADSHOT_WORKFLOW_PLAN, even for a one-step workflow.")
+                                appendLine("Workflow design is not restricted to Creator Studio templates. Compose the requested specialists and actions into a dependency-aware graph, including independent branches where appropriate. Preserve requested stages; never silently omit a stage.")
+                                appendLine("Use any relevant exact registered specialist ID, not only a preset workflow list. The executor has a mobile-safety ceiling of 64 steps per run; this is an execution-resource guard, not a restriction to predefined workflow types.")
+                                if (workflowCommand.isExplicitCommand) {
+                                    workflowCommand.error?.let { appendLine("INVALID EXPLICIT WORKFLOW COMMAND: $it Do not emit a workflow plan.") }
+                                        ?: appendLine("OWNER EXPLICITLY INVOKED /workflow. REQUIRED REQUEST: ${workflowCommand.request}")
+                                }
                                 appendLine("Select relevant specialist skills yourself from the catalogue below. Skills are backend-only; never ask the owner to choose or test individual skills.")
                                 appendLine("For a multi-step task or a selected Creator Studio topic, emit one <DEADSHOT_WORKFLOW_PLAN>{...JSON...}</DEADSHOT_WORKFLOW_PLAN> block after your concise natural-language acknowledgement.")
                                 appendLine("""Workflow JSON schema: {"workflow_id":"stable-id","title":"short title","steps":[{"id":"step-id","skill_id":"catalogue-id","instruction":"bounded task instructions","depends_on":["earlier-step-id"],"action_kind":"CREATE_LOCAL_DRAFT"}]}. Use exact catalogue IDs and exact ActionKind names.""")
-                                appendLine("Create a dependency-ordered chain. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production and READ_LOCAL_FILE for read-only local lookup. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
+                                appendLine("Create a dependency-aware graph. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production, READ_LOCAL_FILE for local read-only lookup, and SCROLL_OR_SEARCH for read-only external account/search operations. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
                                 appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
                                 appendLine("Do not make independent text-only planning or provisional drafts depend on a blocked live-research or media-render step. Continue safe independent branches, clearly mark all claims needing verification, and use dependencies only when a later step genuinely needs the earlier output.")
                                 appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
-                                appendLine("Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
+                                appendLine("YOUTUBE ACCOUNT SPECIALIST: To inspect the connected owner account, add a workflow step with skill_id "youtube_account_specialist" and action_kind "SCROLL_OR_SEARCH". Its instruction must be exactly one strict JSON object. Supported examples:
+- {"operation":"capabilities"}
+- {"operation":"channel_profile"}
+- {"operation":"analytics","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}
+- {"operation":"list_videos","page_size":25}
+- {"operation":"list_comments","video_id":"VIDEO_ID","page_size":50}
+- {"operation":"list_playlists","page_size":25}
+It is read-only and never uploads, publishes, replies, edits, deletes or changes account settings.
+                                Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
                                 appendLine("BACKEND SPECIALIST DIRECTORY:")
                                 brain.professionalSkillProfiles.forEach { profile ->
                                     appendLine("- ${profile.id}: ${profile.displayName}. ${profile.mission.take(100)} Readiness=${profile.readiness}.")
                                 }
                                 val textAdapterIds = brain.skillRegistry.all()
-                                    .filterNot { it.id in setOf("voice_director", "creator_timeline_materializer", "professional_video_editor") }
+                                    .filterNot { it.id in setOf("research_verification", "voice_director", "sound_designer", "creator_timeline_materializer", "professional_video_editor", "youtube_account_specialist") }
                                     .joinToString { it.id }
                                 appendLine("REGISTERED TEXT/PLANNING ADAPTERS: " + textAdapterIds.ifBlank { "none" })
-                                appendLine("REAL LOCAL MEDIA ADAPTERS: voice_director creates SHA-256 verified offline Android TTS WAV chunks; creator_timeline_materializer creates and saves an editable, frame-accurate timeline from those verified chunks and storyboard notes; professional_video_editor renders and checksum-verifies a real 960p H.264/AAC review MP4 from the saved procedural timeline and narration.")
+                                appendLine("REAL LOCAL/ACCOUNT ADAPTERS: youtube_account_specialist reads the owner's connected channel, videos, comments, playlists and Analytics through the OAuth-backed YouTube Data/Analytics API with read-scope checks. REAL LOCAL MEDIA ADAPTERS: voice_director creates SHA-256 verified offline Android TTS WAV chunks; creator_timeline_materializer creates and saves an editable, frame-accurate timeline from those verified chunks and storyboard notes; professional_video_editor renders and checksum-verifies a real 960p H.264/AAC review MP4 from the saved procedural timeline and narration.")
                                 appendLine("The current editor preview contains procedural visuals and verified narration only. It does not create external footage, music/SFX, research-claim evidence or asset licences. Final MP4 export remains gated on an exact owner-reviewed preview plus trusted factual-claim and rights records. Never claim a soundtrack mix, source verification, licence clearance, final QA or upload exists unless its real pipeline completed and supplied a verifiable artifact.")
                                 appendLine()
                                 if (recentSessionContext.isNotBlank()) {
@@ -508,7 +525,7 @@ fun AssistantChatScreen(
                                 append(boundedCurrentPrompt)
                                 if (prompt.length > boundedCurrentPrompt.length) append("\n[Request truncated to fit the on-device context budget.]")
                             // Preserve the current owner request and full skill directory within a bounded prompt.
-                            }.take(7_600)
+                            }.take(12_000)
                             if (resumeCheckpoint != null) {
                                 com.deadshot.ai.core.brain.ModelResponse(
                                     text = "Resuming the saved Creator workflow from its verified checkpoint.",
@@ -610,6 +627,14 @@ fun AssistantChatScreen(
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
                                         assistantTextForMemory += "\nWorkflow plan rejected: $warning"
                                     }
+                                }
+                                workflowCommand.error?.let { warning ->
+                                    lines += ChatLine(nextId++, false, "WORKFLOW COMMAND REJECTED: $warning")
+                                    assistantTextForMemory += "\nWorkflow command rejected: $warning"
+                                }
+                                if (workflowCommand.isExplicitCommand && workflowCommand.error == null && parsedWorkflow.plan == null) {
+                                    lines += ChatLine(nextId++, false, "WORKFLOW COMMAND NOT EXECUTED · The Master Brain did not return a valid registered-skill workflow plan. No workflow ran.")
+                                    assistantTextForMemory += "\nExplicit workflow command was not executed because no valid workflow plan was returned."
                                 }
                                 effectiveWorkflowPlan?.let { plan ->
                                     if (fallbackPlan != null) {
