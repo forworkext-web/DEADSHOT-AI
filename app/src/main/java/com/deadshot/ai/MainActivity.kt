@@ -744,7 +744,6 @@ private fun SecurityScreen(
         localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA OFFLINE ACTION BRAIN READY"
         localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA VERIFIED · NOT LOADED"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        localModel.isQwen35Installed -> "FUNCTIONGEMMA NOT INSTALLED · QWEN RECOVERY MODEL AVAILABLE"
         else -> "FUNCTIONGEMMA NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 
@@ -790,11 +789,10 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "FUNCTIONGEMMA 270M OFFLINE ACTION BRAIN",
             modelStatus,
-            if (localModel.isFunctionGemmaInstalled) "FunctionGemma is installed separately from Qwen. Download, load or unload the offline action model here." else "Download and load FunctionGemma for registered offline local actions. Qwen remains a separate recovery model.",
+            if (localModel.isFunctionGemmaInstalled) "FunctionGemma is verified in app storage. Load or unload the offline action router here." else "Install FunctionGemma to enable registered offline local actions. General offline chat is not included.",
             onOfflineSettings
         )
 
-        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
@@ -918,7 +916,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. FunctionGemma and optional Qwen recovery weights are separate on-demand model packs.",
+                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. FunctionGemma is a separate, verified on-demand action model.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1076,7 +1074,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND OFFLINE ACTION BRAIN",
-            "FunctionGemma 270M GGUF weights are not embedded in the APK. The owner downloads the separate approximately 253 MB pack from Local Model Core; the file is verified against its pinned SHA-256 and kept in app-private storage. Qwen remains a separate recovery model."
+            "FunctionGemma 270M GGUF weights are not embedded in the APK. The owner downloads the separate approximately 253 MB pack from Local Model Core; the file is verified against its pinned SHA-256 and kept in app-private storage."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",
