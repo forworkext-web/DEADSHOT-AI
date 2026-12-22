@@ -1578,6 +1578,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
     val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
+    val functionGemmaInstalled = remember(refresh) { runtime.isFunctionGemmaInstalled }
+    val functionGemmaLoaded = runtime.isFunctionGemmaLoaded
+    val functionGemmaBytes = runtime.functionGemmaModelFile?.length() ?: 0L
+    val functionGemmaRequiredRam = if (functionGemmaBytes > 0L) {
+        LocalModelMemoryBudget.requiredRamBytes(functionGemmaBytes)
+    } else 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
@@ -1585,6 +1591,38 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val qwenRequiredRam = if (qwenBytes > 0L) {
         LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
     } else 0L
+
+    fun downloadFunctionGemmaModel() {
+        scope.launch {
+            busy = true
+            operationMessage = "Downloading the pinned FunctionGemma 270M GGUF model. Keep at least 1 GiB of free storage."
+            val result = runCatchingCancellable { runtime.downloadFunctionGemma() }
+            operationMessage = result.fold(
+                onSuccess = {
+                    refresh++
+                    "FunctionGemma downloaded. GGUF header and pinned SHA-256 verification passed. Load it to activate offline action routing."
+                },
+                onFailure = { it.message ?: "FunctionGemma download failed." }
+            )
+            busy = false
+        }
+    }
+
+    fun loadFunctionGemmaModel() {
+        scope.launch {
+            busy = true
+            memoryRefresh++
+            operationMessage = "Checking available RAM and loading FunctionGemma into the local CPU inference engine…"
+            val result = runCatchingCancellable { runtime.loadFunctionGemma() }
+            operationMessage = result.fold(
+                onSuccess = { "FunctionGemma is loaded as the offline action brain. Qwen remains stored as a recovery model." },
+                onFailure = { it.message ?: "FunctionGemma could not be loaded." }
+            )
+            busy = false
+            refresh++
+            memoryRefresh++
+        }
+    }
 
     fun downloadQwenModel() {
         scope.launch {
@@ -1625,27 +1663,81 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen3.5-2B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
+                Text("FunctionGemma offline action brain · Qwen recovery model", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("FUNCTIONGEMMA 270M · OFFLINE ACTION BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
+                        functionGemmaLoaded -> "FUNCTIONGEMMA READY · OFFLINE"
+                        functionGemmaInstalled -> "MODEL VERIFIED · NOT LOADED"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
+                    },
+                    color = if (functionGemmaLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Separate 270M Q4_K_M GGUF pack (about 253 MB), downloaded on demand and verified against a pinned SHA-256 hash. It is specialised for local function calling, not a full general-knowledge chatbot. The currently enabled model tool is a read-only local capability lookup; direct navigation commands remain permission-gated Android actions.",
+                    color = AiMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+                if (!functionGemmaInstalled) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = { downloadFunctionGemmaModel() }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD FUNCTIONGEMMA · ~253 MB") }
+                } else {
+                    Text("Verified model file: ${functionGemmaBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 10.sp)
+                    if (!functionGemmaLoaded) {
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && availableRamBytes >= functionGemmaRequiredRam,
+                            onClick = { loadFunctionGemmaModel() }
+                        ) { Text("LOAD FUNCTIONGEMMA OFFLINE BRAIN") }
+                        if (availableRamBytes < functionGemmaRequiredRam) {
+                            Text(
+                                "Low-memory profile recommends about ${functionGemmaRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB.",
+                                color = Color(0xFFFFC66D),
+                                fontSize = 10.sp
+                            )
+                        }
+                        TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
+                    } else {
+                        Text("FunctionGemma is active. Qwen's model file remains available as a separate recovery model.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    }
+                }
+                Text(
+                    "The first release exposes only the explicitly registered, read-only local capability-catalogue tool. Broad phone actions and multi-step offline workflows need separate adapters, approvals and FunctionGemma fine-tuning.",
+                    color = Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("QWEN 3.5-2B · RECOVERY / ROLLBACK MODEL", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        qwenLoaded -> "QWEN RECOVERY MODEL LOADED"
+                        qwenInstalled && qwenVisionInstalled -> "QWEN + VISION VERIFIED · RECOVERY AVAILABLE"
+                        qwenInstalled -> "QWEN TEXT MODEL VERIFIED · RECOVERY AVAILABLE"
+                        else -> "NOT INSTALLED · OPTIONAL RECOVERY DOWNLOAD"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
+                    "Qwen is retained as a separate recovery model. It is not the default online/offline routing choice after FunctionGemma is installed. Its local vision projector remains optional.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -1659,7 +1751,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         Text(
                             if (busy) "PLEASE WAIT…"
                             else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
-                            else "DOWNLOAD QWEN MASTER BRAIN"
+                            else "DOWNLOAD QWEN RECOVERY MODEL"
                         )
                     }
                 }
@@ -1671,7 +1763,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
                         onClick = { loadModel() }
-                    ) { Text("LOAD QWEN MASTER BRAIN") }
+                    ) { Text("LOAD QWEN RECOVERY MODEL") }
                     if (availableRamBytes < qwenRequiredRam) {
                         Text(
                             "Low-memory text profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close apps and refresh.",
@@ -1685,8 +1777,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 }
                 if (qwenLoaded) {
                     Text(
-                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
-                        else "Qwen text Master Brain is active; local vision component is not installed.",
+                        if (qwenVisionInstalled) "Qwen recovery model is loaded; its local vision component is installed."
+                        else "Qwen recovery model is loaded; local vision component is not installed.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 }
@@ -1750,19 +1842,19 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         busy = true
                         val result = runCatchingCancellable { runtime.unloadModel() }
                         operationMessage = result.fold(
-                            onSuccess = { "Qwen unloaded from RAM. The verified model file remains in app-private storage." },
+                            onSuccess = { "The active local model was unloaded from RAM. Verified model files remain in app-private storage." },
                             onFailure = { it.message ?: "Could not unload the local model." }
                         )
                         busy = false
                         refresh++
                     }
                 }
-            ) { Text("UNLOAD MASTER BRAIN FROM RAM") }
+            ) { Text("UNLOAD ACTIVE LOCAL MODEL FROM RAM") }
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
         Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
-        Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("The APK keeps large GGUF weights out of the installer. FunctionGemma and Qwen remain separate optional model packs in app-private storage. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
