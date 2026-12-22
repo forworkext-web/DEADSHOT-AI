@@ -65,21 +65,21 @@ class ModelRouter(
                         "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only FunctionGemma route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "Gemini Cloud is not configured or ready. Add a Gemini API key in Security."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
                         "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local FunctionGemma vision is not ready. Install the combined FunctionGemma Master Brain + Vision bundle in Security."
+                        "FunctionGemma is text-only. No locally loaded image-capable model is available for this request."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local FunctionGemma is not loaded. Install and load FunctionGemma in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load FunctionGemma to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load FunctionGemma or configure optional Gemini cloud support."
+                        "No AI route is ready. Download and load FunctionGemma or configure Gemini Cloud."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }
