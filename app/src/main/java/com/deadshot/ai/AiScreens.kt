@@ -861,7 +861,7 @@ fun AssistantChatScreen(
                                             runCatching { org.json.JSONObject(task.instruction).optString("operation") }.getOrNull()
                                         } else null
                                         val specialistRisk = when {
-                                            accountOperation in setOf("delete_comment", "delete_playlist", "remove_video_from_playlist") ->
+                                            accountOperation != null && accountOperation in setOf("delete_comment", "delete_playlist", "remove_video_from_playlist") ->
                                                 ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE
                                             accountOperation != null -> ActionRisk.SENSITIVE_EXTERNAL
                                             else -> decision.risk
