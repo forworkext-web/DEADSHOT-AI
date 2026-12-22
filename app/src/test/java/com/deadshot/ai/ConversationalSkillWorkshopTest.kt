@@ -147,7 +147,8 @@ class ConversationalSkillWorkshopTest {
         assertEquals(1, store.list().size)
         assertNotNull(registry.find("custom_weekly_report"))
         val result = TaskOrchestrator(registry).execute(
-            BrainTask("custom-run01", "Run the saved skill.", "custom_weekly_report")
+            BrainTask("custom-run01", "Run the saved skill.", "custom_weekly_report"),
+            ownerApproved = true
         )
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertTrue(result.message.contains("COMPLETED"))
