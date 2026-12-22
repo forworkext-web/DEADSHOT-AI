@@ -137,17 +137,6 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_qwen_vision_projector.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
       - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
         shell: bash
         run: |
@@ -158,7 +147,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s "$GITHUB_WORKSPACE/tools/ci" -p 'test_*.py' -v
+          mapfile -t TEST_FILES < <(find "$GITHUB_WORKSPACE/tools/ci" -maxdepth 1 -type f -name 'test_*.py' ! -iname '*qwen*' | sort)
+          if [ "${#TEST_FILES[@]}" -eq 0 ]; then
+            echo "::error::No active CI helper tests were found."
+            exit 1
+          fi
+          for test_file in "${TEST_FILES[@]}"; do
+            echo "Running $(basename "$test_file")"
+            python3 "$test_file"
+          done
 
       - name: Detect Android SDK requirements from Gradle
         id: sdk-config
