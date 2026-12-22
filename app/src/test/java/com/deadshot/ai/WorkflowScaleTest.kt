@@ -32,26 +32,26 @@ class WorkflowScaleTest {
             .toString()
     }
 
-    @Test fun parserAcceptsMoreThanTheOldTwentyStepLimit() {
+    @Test fun parserAcceptsWorkflowsBeyondTheFormerSixtyFourStepCeiling() {
         val parsed = WorkflowPlanParser.parse(
-            WorkflowPlanParser.START + planJson(32) + WorkflowPlanParser.END,
+            WorkflowPlanParser.START + planJson(128) + WorkflowPlanParser.END,
             setOf("noop")
         )
         assertNotNull(parsed.plan)
-        assertEquals(32, parsed.plan?.steps?.size)
+        assertEquals(128, parsed.plan?.steps?.size)
         assertNull(parsed.warning)
     }
 
-    @Test fun parserRejectsOnlyWhenTheMobileSafetyCeilingIsExceeded() {
+    @Test fun parserUsesAPlanSizeSafetyBoundaryInsteadOfAFixedStepCount() {
         val parsed = WorkflowPlanParser.parse(
-            WorkflowPlanParser.START + planJson(65) + WorkflowPlanParser.END,
+            WorkflowPlanParser.START + planJson(10_000) + WorkflowPlanParser.END,
             setOf("noop")
         )
         assertNull(parsed.plan)
-        assertTrue(parsed.warning.orEmpty().contains("step count"))
+        assertTrue(parsed.warning.orEmpty().contains("size limit"))
     }
 
-    @Test fun orchestratorExecutesACommandComposedWorkflowBeyondTwentySteps() = runBlocking {
+    @Test fun orchestratorExecutesACommandComposedWorkflowBeyondSixtyFourSteps() = runBlocking {
         var calls = 0
         val registry = SkillRegistry().apply {
             register(object : DeadshotSkill {
@@ -66,7 +66,7 @@ class WorkflowScaleTest {
         val plan = WorkflowPlan(
             "scale-run01",
             "Thirty-step command workflow",
-            (0 until 30).map { index ->
+            (0 until 100).map { index ->
                 WorkflowStepSpec(
                     id = "step-$index",
                     skillId = "noop",
@@ -75,16 +75,16 @@ class WorkflowScaleTest {
             }
         )
         val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList()).execute(plan)
-        assertEquals(30, calls)
+        assertEquals(100, calls)
         assertEquals(WorkflowStatus.COMPLETED, result.status)
-        assertEquals(30, result.steps.count { it.status == WorkflowStepStatus.SUCCEEDED })
+        assertEquals(100, result.steps.count { it.status == WorkflowStepStatus.SUCCEEDED })
     }
 
-    @Test fun checkpointCanPersistAndRestoreMoreThanTwentySteps() {
+    @Test fun checkpointCanPersistAndRestoreMoreThanSixtyFourSteps() {
         val plan = WorkflowPlan(
             "scale-save01",
-            "Twenty-five-step saved workflow",
-            (0 until 25).map { index ->
+            "One-hundred-step saved workflow",
+            (0 until 100).map { index ->
                 WorkflowStepSpec("step-$index", "noop", "Step $index")
             }
         )
@@ -93,7 +93,7 @@ class WorkflowScaleTest {
         }
         val encoded = WorkflowCheckpointCodec.encode(plan, completed)
         val restored = WorkflowCheckpointCodec.decode(encoded, setOf("noop"))
-        assertEquals(25, restored.plan.steps.size)
-        assertEquals(25, restored.completedSteps.size)
+        assertEquals(100, restored.plan.steps.size)
+        assertEquals(100, restored.completedSteps.size)
     }
 }
