@@ -49,6 +49,7 @@ class CreatorTimelineMaterializerSkill(
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
 ) : RuntimeSkillAdapter {
     override val implementationKind = SkillImplementationKind.TIMELINE_MATERIALIZER
+    override val isProductionAdapter: Boolean = true
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
