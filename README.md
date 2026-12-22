@@ -1,57 +1,53 @@
 # DEADSHOT AI
 
-DEADSHOT AI is being reconstructed and rewritten from the original repository with an audit-first workflow. The new repository is not declared production-ready until source integrity, Android builds, runtime behavior and target-device acceptance have been verified.
+DEADSHOT AI is an Android-first AI assistant and documentary production system for **The Cosmic Lens**. It is being prepared through an audit-first workflow. A successful CI build is not the same as a production release or physical-device acceptance.
 
-## Migration status
+## Current candidate
 
-- Original source baseline: `Monirul12080/DEADSHOT-AI`, main tree `c10bcaeb898e0c4b6e186af4b97cc3641ec914c0`.
-- All 175 original Git blobs are preserved in `migration/source-snapshot/` and `migration/source-snapshot-binary/`.
-- `migration/SOURCE_SNAPSHOT_MANIFEST.json` records the original blob hashes and sizes.
-- `migration/restore_snapshot.py` restores and verifies every original blob, checks the four ZIP archives and validates the concatenated source-overlay bundle.
-- The reconstructed Android project has been restored to the repository root. Root source restoration passed.
-- The Motion Studio/channel-memory source branch (PR32 candidate) is integrated into the root project, excluding its workflow replacement so the audited CI pipeline remains in control.
-- The preview-gate correction from PR31 is applied: unresolved evidence and rights can be shown in owner-review previews, but continue to block final export.
-- The current root-project Android CI run is in progress. No successful APK build or target-device acceptance is claimed yet.
-- See [PR_BRANCH_AUDIT.md](docs/PR_BRANCH_AUDIT.md) for branch selection, exclusions and remaining defects.
+- Working branch: `feature/superpower-upgrade-roadmap`.
+- Base implementation branch: `feature/hybrid-brain-creator-skills`.
+- Main branch is not modified by this upgrade work.
+- The approved 22-Superpower scope is documented in [DEADSHOT AI — 22 Superpower Upgrade Roadmap](docs/DEADSHOT_AI_22_SUPERPOWER_UPGRADE_ROADMAP.md).
+- The release test matrix is in [APK Testing Readiness & Acceptance](docs/APK_TESTING_READINESS_AND_22_SUPERPOWER_ACCEPTANCE.md).
+- The target-device checklist is [Android 11 Device Acceptance Test](docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md).
 
-## Implemented source paths (not yet build-verified)
+## Existing foundations
 
-- One Android APK with a central Master Brain and registered specialist skills.
-- Structured, sentence-level timeline projects with procedural motion treatments and hash-verified imported video assets.
-- Owner-review preview and a separate final-export gate with independent MP4 QA.
-- Crossref/Europe PMC research intake that stores exact source excerpts as pending evidence; owner review is required before verification.
-- Research claim IDs are passed into timeline materialization and attached to narration beats/clips when supported.
-- Imported video assets can be matched to narration by owner-provided descriptions; rejected or uncleared rights cannot pass final export.
-- Chart/map placeholder treatments remain preview-visible but are blocked from final export.
-- Final MP4 files are stored as immutable, hash-bound artifacts with encrypted QA receipts.
-- Permanent project deletion is coordinated across text history, timeline versions, narration, evidence, imported assets, previews and final MP4s.
+The reconstructed Android project contains a Master Brain, Gemini online provider, FunctionGemma offline action router, registered specialist adapters, encrypted memory/history, source evidence intake, editable timeline storage, procedural motion/kinetic typography renderer, local H.264/AAC preview/export pipelines, asset provenance/licence records, Android TTS WAV generation, narration PCM mixing and YouTube OAuth/API/publishing-job foundations.
 
-## Intended architecture and owner constraints
+These are different readiness levels. Some are operational adapters, some are partial engines, and some remain model-assisted text/planning profiles. The app must not present a text plan as a rendered video, a metadata record as source verification, or an API adapter as a completed YouTube Studio workflow.
 
-- One Android APK with a central Master Brain and expandable specialist skills.
-- Online-first for research and advanced creator workflows; offline-first for local chat, device operations and available local models.
-- Sensitive phone actions and external account/publishing actions require explicit owner approval.
-- Creator History supports save, archive, restore, delete, permanent delete and version history.
-- 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
-- Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
+## Channel and production requirements
 
-## Known work still required
+- Channel: The Cosmic Lens; global English-speaking science/documentary audience.
+- Use one consistent primary narrator throughout a documentary. Secondary voices are exceptional and need story justification.
+- Each meaningful narration beat should have a matching scene-specific visual or purposeful animation; static-image slideshows are not an acceptable substitute.
+- Preview and independent QA must precede final export.
+- Maximum export resolution is 2K (2560×1440 landscape or 1440×2560 portrait); 4K is not required.
+- Research claims and every media asset require traceable provenance and appropriate rights review.
+- External account actions and public publishing require explicit owner approval.
+- Normal product delivery is local project history followed by an approval-bound YouTube workflow. **A final ZIP is not required.**
 
-- Complete the current unit-test/APK build and fix every verified compile or test failure.
-- Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
-- Build three independent Shorts projects and connect them to the documentary delivery package.
-- Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
-- Complete YouTube metadata/publishing workflows with explicit owner approval and verify OAuth scopes.
-- Rework primary navigation to Chat, History, Studio and Security.
-- Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
+## Remaining release gates
 
-## Repository structure
+- Run CI against the current upgrade-branch head and inspect every job and artifact.
+- Install the generated debug APK on the Infinix HOT 11S / Android 11 / 6 GB RAM device.
+- Complete FunctionGemma download, hash, load, registered-tool routing and failure-recovery tests.
+- Verify Gemini routing only when configured/allowed and test no-network, invalid-key and quota cases.
+- Test Creator History, timeline editing, narration, preview, export, asset rights, media QA and all visible UI destinations.
+- Complete the parts still marked partial/unavailable in the 22-Superpower acceptance matrix; do not treat them as passed simply because they appear in a catalogue.
+- Complete the YouTube OAuth flow with the owner's account, private upload verification and resumable-upload recovery before relying on automatic publishing.
 
-- `app/`, root Gradle files and `gradle/`: reconstructed Android application.
-- `migration/source-snapshot/`: preserved original source files.
-- `migration/source-snapshot-binary/`: lossless Base64 sidecars for binary source assets.
-- `migration/SOURCE_SNAPSHOT_MANIFEST.json`: original tree/blob inventory.
-- `migration/restore_snapshot.py`: verified source restoration.
-- `docs/`: audits, architecture decisions and implementation notes.
+## CI baseline
 
-**Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+The previous feature-branch CI run #72 passed on commit `1556518294557c0e5db405ad3e99c5525a43bbdb` and produced a debug APK artifact. That run predates the current upgrade-branch code changes and is baseline evidence only. The current branch requires its own CI result.
+
+## Repository layout
+
+- `app/`, root Gradle files and `gradle/`: reconstructed Android app.
+- `migration/source-snapshot/` and `migration/source-snapshot-binary/`: preserved original source blobs and binary sidecars.
+- `migration/SOURCE_SNAPSHOT_MANIFEST.json`: original source/blob manifest.
+- `migration/restore_snapshot.py`: source restoration and integrity verification.
+- `docs/`: architecture, audit, roadmap and test evidence.
+
+**Status:** upgrade work in progress; not declared release-ready until current-head CI and owner device acceptance pass.
