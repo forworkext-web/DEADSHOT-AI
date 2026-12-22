@@ -924,10 +924,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+            "GEMINI ONLINE READY · FUNCTIONGEMMA OFFLINE READY"
+        brainHealth.localModelReady -> "FUNCTIONGEMMA OFFLINE ACTION ROUTER READY"
+        brainHealth.optionalOnlineModelReady -> "GEMINI ONLINE READY · FUNCTIONGEMMA NOT LOADED"
+        else -> "NO AI ROUTE READY · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1042,13 +1042,13 @@ fun AssistantChatScreen(
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
-                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+                Text("Local inference engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to configure Gemini for online use and download/load FunctionGemma for offline action routing.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -1239,7 +1239,7 @@ fun AssistantChatScreen(
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "FunctionGemma on-device" else if (brainHealth.optionalOnlineModelReady) "Gemini online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
@@ -1874,7 +1874,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Gemini is preferred when validated internet is available. FunctionGemma is the offline action brain; Qwen is retained as a recovery model.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1918,7 +1918,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.configure(apiKey, modelId, allowPersonal)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
+                            "Gemini saved. It is selected first when internet is validated and the request is permitted for cloud processing."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
                 ) { Text("SAVE AND CONNECT GEMINI") }
@@ -1928,14 +1928,14 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini API key removed. Local Qwen remains available."
+                            "Gemini API key removed. Offline FunctionGemma remains available when installed and loaded."
                         }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
+        Text("Model access and free quotas depend on the connected Google account. Personal prompts reach Gemini only when you enable the explicit privacy opt-in. No cloud account is needed for FunctionGemma's registered offline actions.", color = AiMuted, fontSize = 11.sp, lineHeight = 15.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
