@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -314,7 +315,7 @@ private class ReusableWorkflowSkill(
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task was routed to the wrong custom skill." }
         val result = workflow.execute(
-            plan = definition.workflowPlan("skill-" + definition.id + "-" + task.id.take(24)),
+            plan = definition.workflowPlan("skill-" + definition.id + "-" + task.id.take(12)),
             sensitivity = task.sensitivity
         )
         if (result.status == WorkflowStatus.COMPLETED ||
@@ -326,6 +327,8 @@ private class ReusableWorkflowSkill(
         } else {
             Result.failure(IllegalStateException(result.summary()))
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
     }
