@@ -28,7 +28,8 @@ data class TaskOwnerApprovalReceipt(
         ownerConfirmed &&
             instructionSha256.equals(sha256(instruction), ignoreCase = true) &&
             approvedAtEpochMillis in 1L..nowEpochMillis &&
-            expiresAtEpochMillis in (nowEpochMillis + 1L)..(approvedAtEpochMillis + MAX_AGE_MILLIS)
+            expiresAtEpochMillis >= nowEpochMillis && expiresAtEpochMillis > approvedAtEpochMillis &&
+            expiresAtEpochMillis <= approvedAtEpochMillis + MAX_AGE_MILLIS
 
     companion object {
         const val MAX_AGE_MILLIS = 10L * 60L * 1000L
