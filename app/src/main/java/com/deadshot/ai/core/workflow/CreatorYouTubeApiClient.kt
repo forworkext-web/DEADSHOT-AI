@@ -256,16 +256,20 @@ class CreatorYouTubeApiClient(
     }
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
-        val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
+        val t = auth(MANAGE)
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{6,64}"))) { "A valid YouTube video ID is required." }
+        require(file.isFile && file.length() in 1..2_000_000L) { "Thumbnail must be a non-empty image no larger than 2 MB." }
+        val extension = file.extension.lowercase()
+        require(extension in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
         approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
-        require(videoId.isNotBlank())
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
+        c.connectTimeout = 15_000; c.readTimeout = 60_000
+        c.setFixedLengthStreamingMode(file.length())
         c.setRequestProperty("Authorization", "Bearer $t")
-        require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
-        c.setRequestProperty("Content-Type", if (file.extension.equals("png", true)) "image/png" else "image/jpeg")
+        c.setRequestProperty("Content-Type", if (extension == "png") "image/png" else "image/jpeg")
         try {
-            file.inputStream().use { i -> c.outputStream.use { o -> i.copyTo(o) } }
+            file.inputStream().use { i -> c.outputStream.use { o -> i.copyTo(o, 64 * 1024) } }
             check(c.responseCode in 200..299) { apiError(c) }
         } finally { c.disconnect() }
     }
