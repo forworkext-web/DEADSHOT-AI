@@ -243,6 +243,86 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
+    @Test
+    fun simulationDoesNotExecuteSkillsAndReportsApprovalDependencies() {
+        var calls = 0
+        val registry = SkillRegistry().apply {
+            register(testSkill("draft") { calls++; Result.success("draft") })
+            register(testSkill("publish") { calls++; Result.success("published") })
+            register(testSkill("after") { calls++; Result.success("after") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.simulate(
+            WorkflowPlan("simulation-test", "Dry run", listOf(
+                WorkflowStepSpec("draft-step", "draft", "Create draft"),
+                WorkflowStepSpec("publish-step", "publish", "Publish", listOf("draft-step"), ActionKind.PUBLISH_CONTENT),
+                WorkflowStepSpec("after-step", "after", "Continue", listOf("publish-step"))
+            ))
+        )
+
+        assertTrue(report.validPlan)
+        assertTrue(report.canStart)
+        assertTrue(report.requiresApproval)
+        assertEquals(0, calls)
+        assertEquals(
+            com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY,
+            report.steps.first { it.stepId == "draft-step" }.status
+        )
+        assertEquals(
+            com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL,
+            report.steps.first { it.stepId == "publish-step" }.status
+        )
+        assertEquals(
+            com.deadshot.ai.core.workflow.WorkflowPreflightStatus.WAITING_FOR_APPROVAL,
+            report.steps.first { it.stepId == "after-step" }.status
+        )
+        assertTrue(report.summary().contains("did not execute skills"))
+    }
+
+    @Test
+    fun simulationBlocksMissingProductionAdapterWithoutExecutingAnything() {
+        var invoked = false
+        val profile = com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+            .find("documentary_story_architect")!!
+            .copy(readiness = com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY)
+        val registry = SkillRegistry()
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, listOf(profile))
+        val report = runner.simulate(
+            WorkflowPlan("simulation-test", "Missing engine", listOf(
+                WorkflowStepSpec("story", profile.id, "Create story plan")
+            ))
+        )
+
+        assertTrue(report.validPlan)
+        assertTrue(!report.canStart)
+        assertEquals(0, report.steps.count {
+            it.status == com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY
+        })
+        assertTrue(report.blockers.single().contains("not integrated"))
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun simulationRejectsInvalidGraphBeforeAnyAdapterCanRun() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { invoked = true; Result.success("first") })
+            register(testSkill("second") { invoked = true; Result.success("second") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.simulate(
+            WorkflowPlan("simulation-test", "Cyclic plan", listOf(
+                WorkflowStepSpec("one", "first", "First", listOf("two")),
+                WorkflowStepSpec("two", "second", "Second", listOf("one"))
+            ))
+        )
+
+        assertTrue(!report.validPlan)
+        assertTrue(!report.canStart)
+        assertTrue(report.blockers.single().contains("cycle"))
+        assertTrue(!invoked)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
