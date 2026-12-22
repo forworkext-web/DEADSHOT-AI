@@ -24,6 +24,47 @@ object SkillInvocationParser {
     private const val MAX_QUERY_CHARS = 800
 
     fun parse(raw: String, registry: SkillRegistry): ParsedSkillOutput {
+        // FunctionGemma native format is accepted only for the one local read-only
+        // catalogue function currently registered by this application.
+        val functionStart = "<start_function_call>"
+        val functionEnd = "<end_function_call>"
+        val functionStarts = raw.windowed(functionStart.length).count { it == functionStart }
+        val functionEnds = raw.windowed(functionEnd.length).count { it == functionEnd }
+        if (functionStarts > 0 || functionEnds > 0) {
+            val startIndex = raw.indexOf(functionStart)
+            val endIndex = raw.indexOf(functionEnd)
+            val visibleText = if (startIndex >= 0 && endIndex >= startIndex) {
+                (raw.substring(0, startIndex) + raw.substring(endIndex + functionEnd.length)).trim()
+            } else raw.replace(functionStart, "").replace(functionEnd, "").trim()
+            fun functionRejected(reason: String) = ParsedSkillOutput(
+                visibleText = visibleText.ifBlank { "I could not run the requested offline action." },
+                warning = reason
+            )
+            if (functionStarts != 1 || functionEnds != 1 || startIndex < 0 ||
+                endIndex < startIndex + functionStart.length
+            ) {
+                return functionRejected("Malformed or repeated FunctionGemma call markers were ignored. No action was executed.")
+            }
+            val callBody = raw.substring(startIndex + functionStart.length, endIndex).trim()
+            val callMatch = Regex(
+                """^call:local_capability_catalog_search\\{query:<escape>(.*?)<escape>\\}$""",
+                setOf(RegexOption.DOT_MATCHES_ALL)
+            ).matchEntire(callBody)
+                ?: return functionRejected("FunctionGemma requested an unsupported or malformed function. No action was executed.")
+            val query = callMatch.groupValues[1].trim()
+            if (query.isBlank() || query.length > MAX_QUERY_CHARS) {
+                return functionRejected("The FunctionGemma search query was empty or too long. No action was executed.")
+            }
+            val payload = JSONObject()
+                .put("skill_id", READ_ONLY_SKILL_ID)
+                .put("instruction", query)
+                .toString()
+            val validated = parse(START + payload + END, registry)
+            return validated.copy(
+                visibleText = visibleText.ifBlank { "Checking DEADSHOT's local capability catalogue…" }
+            )
+        }
+
         val starts = raw.windowed(START.length).count { it == START }
         val ends = raw.windowed(END.length).count { it == END }
         if (starts == 0 && ends == 0) return ParsedSkillOutput(raw.trim())
