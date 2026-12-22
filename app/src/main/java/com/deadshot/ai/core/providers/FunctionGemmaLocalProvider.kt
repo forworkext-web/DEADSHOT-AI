@@ -33,7 +33,7 @@ class FunctionGemmaLocalProvider(
                 .take(MAX_USER_REQUEST_CHARS)
             require(userRequest.isNotBlank()) { "The offline action request is empty." }
             require(isSupportedCatalogueIntent(userRequest)) {
-                "FunctionGemma is an offline function-calling model, not a general Q&A assistant. This build supports local capability-catalogue lookup and the app's explicit Android navigation commands. Load the Qwen recovery model for general offline conversation or reconnect to Gemini."
+                "FunctionGemma is an offline function-calling model, not a general Q&A assistant. This build supports local capability-catalogue lookup and the app's explicit Android navigation commands. General offline conversation is not enabled in this setup. Qwen is retained only as a manually loadable recovery model and is not part of automatic routing; reconnect to Gemini for general questions."
             }
             val output = runtime.generateFunctionGemma(userRequest)
             require(output.contains("<start_function_call>") && output.contains("<end_function_call>")) {
