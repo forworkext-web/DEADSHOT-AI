@@ -12,9 +12,9 @@ data class ParsedSkillOutput(
 )
 
 /**
- * Strict, fail-closed parser for the one read-only tool currently executable
- * by the runtime. Model output never selects arbitrary commands, action kinds,
- * permission levels, file paths, URLs or executable code.
+ * Strict, fail-closed parser for FunctionGemma calls. A call is executable only
+ * when its exact skill ID is registered AND the adapter explicitly implements
+ * FunctionCallableSkill. Model output cannot choose risk, permissions or action type.
  */
 object SkillInvocationParser {
     const val START = "<DEADSHOT_TOOL_CALL>"
@@ -24,8 +24,6 @@ object SkillInvocationParser {
     private const val MAX_QUERY_CHARS = 800
 
     fun parse(raw: String, registry: SkillRegistry): ParsedSkillOutput {
-        // FunctionGemma native format is accepted only for the one local read-only
-        // catalogue function currently registered by this application.
         val functionStart = "<start_function_call>"
         val functionEnd = "<end_function_call>"
         val functionStarts = raw.windowed(functionStart.length).count { it == functionStart }
@@ -36,32 +34,54 @@ object SkillInvocationParser {
             val visibleText = if (startIndex >= 0 && endIndex >= startIndex) {
                 (raw.substring(0, startIndex) + raw.substring(endIndex + functionEnd.length)).trim()
             } else raw.replace(functionStart, "").replace(functionEnd, "").trim()
-            fun functionRejected(reason: String) = ParsedSkillOutput(
+
+            fun rejected(reason: String) = ParsedSkillOutput(
                 visibleText = visibleText.ifBlank { "I could not run the requested offline action." },
                 warning = reason
             )
             if (functionStarts != 1 || functionEnds != 1 || startIndex < 0 ||
                 endIndex < startIndex + functionStart.length
             ) {
-                return functionRejected("Malformed or repeated FunctionGemma call markers were ignored. No action was executed.")
+                return rejected("Malformed or repeated FunctionGemma call markers were ignored. No action was executed.")
             }
+
             val callBody = raw.substring(startIndex + functionStart.length, endIndex).trim()
-            val callMatch = Regex(
-                """^call:local_capability_catalog_search\{query:<escape>(.*?)<escape>\}$""",
-                setOf(RegexOption.DOT_MATCHES_ALL)
+            val genericCall = Regex(
+                """^call:deadshot_run_local_skill\{skill_id:<escape>([A-Za-z0-9._-]{1,100})<escape>,instruction:<escape>([\s\S]*?)<escape>\}$"""
             ).matchEntire(callBody)
-                ?: return functionRejected("FunctionGemma requested an unsupported or malformed function. No action was executed.")
-            val query = callMatch.groupValues[1].trim()
-            if (query.isBlank() || query.length > MAX_QUERY_CHARS) {
-                return functionRejected("The FunctionGemma search query was empty or too long. No action was executed.")
+            val legacyCatalogCall = Regex(
+                """^call:local_capability_catalog_search\{query:<escape>([\s\S]*?)<escape>\}$"""
+            ).matchEntire(callBody)
+
+            val skillId: String
+            val instruction: String
+            if (genericCall != null) {
+                skillId = genericCall.groupValues[1].trim()
+                instruction = genericCall.groupValues[2].trim()
+            } else if (legacyCatalogCall != null) {
+                skillId = READ_ONLY_SKILL_ID
+                instruction = legacyCatalogCall.groupValues[1].trim()
+            } else {
+                return rejected("FunctionGemma requested an unsupported or malformed function. No action was executed.")
             }
-            val payload = JSONObject()
-                .put("skill_id", READ_ONLY_SKILL_ID)
-                .put("instruction", query)
-                .toString()
-            val validated = parse(START + payload + END, registry)
-            return validated.copy(
-                visibleText = visibleText.ifBlank { "Checking DEADSHOT's local capability catalogue…" }
+
+            val callable = registry.find(skillId) as? FunctionCallableSkill
+                ?: return rejected("The requested function is not a registered offline-callable skill. No action was executed.")
+            val contract = callable.functionToolContract
+            if (instruction.isBlank() || instruction.length > contract.maxInstructionChars) {
+                return rejected("The function instruction was empty or exceeded this skill's size limit. No action was executed.")
+            }
+
+            val task = BrainTask(
+                id = UUID.randomUUID().toString(),
+                instruction = instruction,
+                skillId = skillId,
+                actionKind = contract.actionKind,
+                requiresApproval = contract.requiresApproval
+            )
+            return ParsedSkillOutput(
+                visibleText = visibleText.ifBlank { "Preparing " + callable.displayName + "…" },
+                task = task
             )
         }
 
@@ -72,54 +92,45 @@ object SkillInvocationParser {
         val start = raw.indexOf(START)
         val end = raw.indexOf(END)
         val visible = stripToolBlock(raw, start, end)
-
         fun rejected(reason: String) = ParsedSkillOutput(
             visibleText = visible.ifBlank { "I could not run the requested local tool." },
             warning = reason
         )
-
         if (starts != 1 || ends != 1 || start < 0 || end < start + START.length) {
             return rejected("Malformed or repeated tool-call markers were ignored. No tool was executed.")
         }
-
         val payload = raw.substring(start + START.length, end).trim()
         if (payload.isBlank() || payload.length > MAX_PAYLOAD_CHARS) {
             return rejected("The tool request was empty or exceeded its size limit. No tool was executed.")
         }
-
-        val json = try {
-            JSONObject(payload)
-        } catch (_: Exception) {
+        val json = try { JSONObject(payload) } catch (_: Exception) {
             return rejected("The tool request was not valid JSON. No tool was executed.")
         }
-
         val keys = mutableSetOf<String>()
         val iterator = json.keys()
         while (iterator.hasNext()) keys += iterator.next()
         if (keys != setOf("skill_id", "instruction")) {
             return rejected("The tool request contained unsupported fields. No tool was executed.")
         }
-
         val skillId = json.optString("skill_id").trim()
-        if (skillId != READ_ONLY_SKILL_ID || registry.find(skillId) == null) {
-            return rejected("The requested skill is not in the read-only execution allowlist. No tool was executed.")
-        }
-
+        val callable = registry.find(skillId) as? FunctionCallableSkill
+            ?: return rejected("The requested skill is not in the offline-callable allowlist. No tool was executed.")
         val instruction = json.optString("instruction").trim()
-        if (instruction.isBlank() || instruction.length > MAX_QUERY_CHARS) {
-            return rejected("The local catalogue query was empty or too long. No tool was executed.")
+        if (instruction.isBlank() || instruction.length > callable.functionToolContract.maxInstructionChars ||
+            instruction.length > MAX_QUERY_CHARS
+        ) {
+            return rejected("The local tool instruction was empty or too long. No tool was executed.")
         }
-
-        val task = BrainTask(
-            id = UUID.randomUUID().toString(),
-            instruction = instruction,
-            skillId = READ_ONLY_SKILL_ID,
-            actionKind = ActionKind.READ_LOCAL_FILE,
-            requiresApproval = false
-        )
+        val contract = callable.functionToolContract
         return ParsedSkillOutput(
-            visibleText = visible.ifBlank { "Checking DEADSHOT's local capability catalogue…" },
-            task = task
+            visibleText = visible.ifBlank { "Preparing " + callable.displayName + "…" },
+            task = BrainTask(
+                id = UUID.randomUUID().toString(),
+                instruction = instruction,
+                skillId = skillId,
+                actionKind = contract.actionKind,
+                requiresApproval = contract.requiresApproval
+            )
         )
     }
 
