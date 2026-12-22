@@ -13,7 +13,8 @@ import kotlinx.coroutines.CancellationException
 class CreatorVoiceoverSkill(
     private val profile: ProfessionalSkillProfile,
     private val engine: AndroidPlatformNarrationEngine
-) : FunctionCallableSkill {
+) : FunctionCallableSkill, RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.OFFLINE_ANDROID_TTS_WAV
     override val functionToolContract = FunctionToolContract(
         description = "Generate offline narration WAV chunks for an existing creator project from an explicit script and language. This writes project audio files and may replace files for the same project; owner approval is required.",
         actionKind = ActionKind.DELETE_OR_OVERWRITE_DATA,

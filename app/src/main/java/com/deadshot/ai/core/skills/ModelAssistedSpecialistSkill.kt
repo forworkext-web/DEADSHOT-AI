@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
 class ModelAssistedSpecialistSkill(
     private val profile: ProfessionalSkillProfile,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
-) : DeadshotSkill {
+) : RuntimeSkillAdapter {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 

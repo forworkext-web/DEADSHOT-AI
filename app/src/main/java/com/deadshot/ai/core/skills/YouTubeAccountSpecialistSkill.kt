@@ -34,7 +34,8 @@ class YouTubeAccountSpecialistSkill(
     private val gateway: YouTubeAccountReadGateway,
     private val actions: YouTubeAccountActionGateway? = null,
     private val now: () -> Long = System::currentTimeMillis
-) : DeadshotSkill {
+) : RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.YOUTUBE_ACCOUNT_API
     override val id: String = "youtube_account_specialist"
     override val displayName: String = "YouTube Account Specialist"
 

@@ -21,7 +21,8 @@ class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer()
-) : FunctionCallableSkill {
+) : FunctionCallableSkill, RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.NARRATION_PCM_MIX
     override val functionToolContract = FunctionToolContract(
         description = "Create and peak-master the narration-only WAV mix for an existing project. Requires an exact WORKFLOW id and a verified narration manifest; overwrites the current local mix.",
         actionKind = ActionKind.DELETE_OR_OVERWRITE_DATA,

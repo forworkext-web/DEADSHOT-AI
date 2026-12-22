@@ -24,7 +24,8 @@ class CreatorVideoEditorSkill(
     private val timelineStore: CreatorTimelineProjectStore,
     private val previewArtifactStore: CreatorPreviewArtifactStore,
     private val previewPipeline: CreatorMp4PreviewPipeline = CreatorMp4PreviewPipeline()
-) : FunctionCallableSkill {
+) : FunctionCallableSkill, RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.H264_AAC_REVIEW_RENDERER
     override val functionToolContract = FunctionToolContract(
         description = "Render an owner-review H.264/AAC preview for an existing approved timeline and verified narration. Requires an exact WORKFLOW id; replaces the existing review-preview.mp4.",
         actionKind = ActionKind.DELETE_OR_OVERWRITE_DATA,

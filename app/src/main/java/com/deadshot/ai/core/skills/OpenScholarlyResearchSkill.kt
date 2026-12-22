@@ -21,7 +21,8 @@ class OpenScholarlyResearchSkill(
     private val repository: OpenScholarlyResearchRepository,
     private val projectsRootDirectory: File,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
-) : DeadshotSkill {
+) : RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.OPEN_SCHOLARLY_RESEARCH
     override val id: String = profile.id
     override val displayName: String = "Open scholarly Research & Evidence Intake"
 

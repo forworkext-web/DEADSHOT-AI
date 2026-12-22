@@ -47,7 +47,8 @@ class CreatorTimelineMaterializerSkill(
     private val projectsRootDirectory: File,
     private val projectStore: CreatorTimelineProjectStore,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
-) : DeadshotSkill {
+) : RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.TIMELINE_MATERIALIZER
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
