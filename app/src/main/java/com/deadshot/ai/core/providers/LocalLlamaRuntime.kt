@@ -284,10 +284,16 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         } } }
 
-    suspend fun generateFunctionGemma(prompt: String): String {
-        check(isFunctionGemmaLoaded) { "FunctionGemma is not loaded." }
-        return generate(prompt, maxTokens = 160)
-    }
+    suspend fun generateFunctionGemma(prompt: String): String =
+        engineMutex.withLock { withContext(Dispatchers.IO) {
+            // Verify and generate under the same model-engine lock so a model switch
+            // cannot replace FunctionGemma between the readiness check and token generation.
+            check(activeModelId == MODEL_ID_FUNCTION_GEMMA && engine.state.value.isModelLoaded) {
+                "FunctionGemma is not loaded."
+            }
+            generateLocked(prompt, maxTokens = 160)
+        } }
+
 
     /**
      * Downloads the pinned Qwen3.5-2B GGUF only after an explicit owner action.
@@ -702,6 +708,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
+            generateLocked(prompt, maxTokens)
+        } }
+
+    /** Caller must hold engineMutex and run on Dispatchers.IO. */
+    private suspend fun generateLocked(prompt: String, maxTokens: Int): String {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
@@ -712,8 +723,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
                 .collect { token -> output.append(token) }
         }
-        output.toString().trim()
-    } }
+        return output.toString().trim()
+    }
 
     fun modelName(): String = selectedModelDisplayName
 
