@@ -134,10 +134,10 @@ fun AssistantChatScreen(
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val localRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
-    val qwenEngineState by qwenRuntime.state.collectAsState()
-    val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
+    val localEngineState by localRuntime.state.collectAsState()
+    val localEngineStateName = localEngineState::class.simpleName ?: "LOCAL ENGINE"
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
@@ -985,7 +985,7 @@ fun AssistantChatScreen(
 
     if (showMemory) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+            Modifier.fillMaxSize().background(Color(0xFF071326)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1057,8 +1057,8 @@ fun AssistantChatScreen(
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-            if (!qwenRuntime.isModelLoaded) {
-                Text("Local inference engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+            if (!localRuntime.isModelLoaded) {
+                Text("Local inference engine: $localEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
@@ -1590,10 +1590,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     var refresh by remember { mutableStateOf(0) }
     var operationMessage by remember { mutableStateOf("") }
 
-    val selectedFile = remember(refresh) { runtime.selectedModel }
-    val selectedId = remember(refresh) { runtime.selectedModelId }
-    val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
     val functionGemmaInstalled = remember(refresh) { runtime.isFunctionGemmaInstalled }
     val functionGemmaLoaded = runtime.isFunctionGemmaLoaded
     val functionGemmaBytes = runtime.functionGemmaModelFile?.length() ?: 0L
@@ -1602,11 +1598,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     } else 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
-    val qwenLoaded = runtime.isQwen35Loaded
-    val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
-    val qwenRequiredRam = if (qwenBytes > 0L) {
-        LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
-    } else 0L
 
     fun downloadFunctionGemmaModel() {
         scope.launch {
@@ -1631,40 +1622,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = "Checking available RAM and loading FunctionGemma into the local CPU inference engine…"
             val result = runCatchingCancellable { runtime.loadFunctionGemma() }
             operationMessage = result.fold(
-                onSuccess = { "FunctionGemma is loaded as the offline action brain. Qwen remains stored as a recovery model." },
+                onSuccess = { "FunctionGemma is loaded as the offline action controller." },
                 onFailure = { it.message ?: "FunctionGemma could not be loaded." }
-            )
-            busy = false
-            refresh++
-            memoryRefresh++
-        }
-    }
-
-    fun downloadQwenModel() {
-        scope.launch {
-            busy = true
-            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
-            operationMessage = result.fold(
-                onSuccess = {
-                    refresh++
-                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
-                },
-                onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
-            )
-            busy = false
-        }
-    }
-
-    fun loadModel() {
-        scope.launch {
-            busy = true
-            memoryRefresh++
-            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
-            val result = runCatchingCancellable { runtime.loadSelectedModel() }
-            operationMessage = result.fold(
-                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
-                onFailure = { it.message ?: "The local model could not be loaded." }
             )
             busy = false
             refresh++
@@ -1679,7 +1638,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("FunctionGemma offline action brain · Qwen recovery model", color = AiMuted, fontSize = 10.sp)
+                Text("Offline function routing · host-verified skill execution", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
@@ -1698,7 +1657,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Separate 270M Q4_K_M GGUF pack (about 253 MB), downloaded on demand and verified against a pinned SHA-256 hash. It is specialised for local function calling, not a full general-knowledge chatbot. The currently enabled model tool is a read-only local capability lookup; direct navigation commands remain permission-gated Android actions.",
+                    "270M Q4_K_M GGUF pack (about 253 MB), downloaded on demand and verified against a pinned SHA-256. FunctionGemma selects only registered offline tools: capability lookup, narration-mix generation and review-video preview. Sensitive or overwrite actions pause for your approval. It is an action router, not a general offline chatbot.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -1726,78 +1685,15 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         }
                         TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
                     } else {
-                        Text("FunctionGemma is active. Qwen's model file remains available as a separate recovery model.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                        Text("FunctionGemma is active. Only host-registered offline skills can be called.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                     }
                 }
                 Text(
-                    "The first release exposes only the explicitly registered, read-only local capability-catalogue tool. Broad phone actions and multi-step offline workflows need separate adapters, approvals and FunctionGemma fine-tuning.",
+                    "Available offline tools are shown to the model from the live registry. Cloud research, general chat, unsupported media tools and unimplemented specialist profiles are not exposed as working offline commands.",
                     color = Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     lineHeight = 14.sp
                 )
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · RECOVERY / ROLLBACK MODEL", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        qwenLoaded -> "QWEN RECOVERY MODEL LOADED"
-                        qwenInstalled && qwenVisionInstalled -> "QWEN + VISION VERIFIED · RECOVERY AVAILABLE"
-                        qwenInstalled -> "QWEN TEXT MODEL VERIFIED · RECOVERY AVAILABLE"
-                        else -> "NOT INSTALLED · OPTIONAL RECOVERY DOWNLOAD"
-                    },
-                    color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Qwen is retained as a separate recovery model. It is not the default online/offline routing choice after FunctionGemma is installed. Its local vision projector remains optional.",
-                    color = AiMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-                if (!qwenInstalled || !qwenVisionInstalled) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        onClick = { downloadQwenModel() }
-                    ) {
-                        Text(
-                            if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
-                            else "DOWNLOAD QWEN RECOVERY MODEL"
-                        )
-                    }
-                }
-                if (qwenInstalled && selectedId == "qwen35") {
-                    Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
-                }
-                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && availableRamBytes >= qwenRequiredRam,
-                        onClick = { loadModel() }
-                    ) { Text("LOAD QWEN RECOVERY MODEL") }
-                    if (availableRamBytes < qwenRequiredRam) {
-                        Text(
-                            "Low-memory text profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close apps and refresh.",
-                            color = Color(0xFFFFC66D),
-                            fontSize = 10.sp
-                        )
-                    }
-                    TextButton(onClick = { memoryRefresh++ }, enabled = !busy) {
-                        Text("REFRESH RAM")
-                    }
-                }
-                if (qwenLoaded) {
-                    Text(
-                        if (qwenVisionInstalled) "Qwen recovery model is loaded; its local vision component is installed."
-                        else "Qwen recovery model is loaded; local vision component is not installed.",
-                        color = Color(0xFF8ED6B1), fontSize = 10.sp
-                    )
-                }
             }
         }
 
@@ -1869,8 +1765,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
-        Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
-        Text("The APK keeps large GGUF weights out of the installer. FunctionGemma and Qwen remain separate optional model packs in app-private storage. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("The APK keeps large GGUF weights out of the installer. FunctionGemma is stored in app-private storage; keep at least 1 GiB of free space for downloads and project media.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
@@ -1890,7 +1785,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Gemini is preferred when validated internet is available. FunctionGemma is the offline action brain; Qwen is retained as a recovery model.", color = AiMuted, fontSize = 12.sp)
+        Text("Gemini is the optional online chat/research provider. FunctionGemma is the offline action router for registered local skills; it is not a general offline chat model.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
