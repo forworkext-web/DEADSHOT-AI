@@ -1,6 +1,13 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.workflow.WorkflowPlan
+import com.deadshot.ai.core.workflow.WorkflowStepSpec
+import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.workflow.WorkflowPreflightStatus
 import com.deadshot.ai.core.skills.YouTubeAccountSpecialistSkill
 import com.deadshot.ai.core.workflow.*
 import kotlinx.coroutines.CancellationException
@@ -65,6 +72,81 @@ class YouTubeAccountSpecialistSkillTest {
     }
 
     private class JSONObjectBuilder(val json: String)
+
+    private class FakeActionGateway : YouTubeAccountActionGateway {
+        val calls = mutableListOf<String>()
+        var replyApproval: CreatorYouTubeChannelActionApproval? = null
+
+        override suspend fun replyToComment(commentId: String, text: String, approval: CreatorYouTubeChannelActionApproval): String {
+            calls += "reply:$commentId:$text"
+            replyApproval = approval
+            return "reply-1"
+        }
+        override suspend fun deleteComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete:$commentId" }
+        override suspend fun holdComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "hold:$commentId" }
+        override suspend fun markCommentAsSpam(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "spam:$commentId" }
+        override suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval) { calls += "metadata:$videoId" }
+        override suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "visibility:$videoId:$visibility" }
+        override suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval) { calls += "schedule:$videoId" }
+        override suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval): String { calls += "create_playlist:$title"; return "playlist-new" }
+        override suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "update_playlist:$playlistId" }
+        override suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete_playlist:$playlistId" }
+        override suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "add_video:$playlistId:$videoId" }
+        override suspend fun removeVideoFromPlaylist(playlistItemId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "remove_video:$playlistItemId" }
+    }
+
+    @Test
+    fun workflowApprovalGateUnlocksOnlyExactYouTubeMutationAndFixesWrappedCommandExtraction() = runBlocking {
+        val readGateway = FakeGateway()
+        val actionGateway = FakeActionGateway()
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply {
+            register(YouTubeAccountSpecialistSkill(readGateway, actionGateway) { 1_000L })
+        }
+        val taskRunner = TaskOrchestrator(registry) { 1_000L }
+        val workflow = WorkflowOrchestrator(taskRunner, registry, emptyList())
+        val instruction = """{"operation":"reply_comment","comment_id":"comment-1","text":"Thanks for the update!"}"""
+        val plan = WorkflowPlan(
+            "account-test01",
+            "Reply to a channel comment",
+            listOf(
+                WorkflowStepSpec(
+                    id = "reply",
+                    skillId = "youtube_account_specialist",
+                    instruction = instruction,
+                    actionKind = ActionKind.CREATE_LOCAL_DRAFT
+                )
+            )
+        )
+
+        val simulation = workflow.simulate(plan)
+        assertTrue(simulation.validPlan)
+        assertTrue(simulation.requiresApproval)
+        assertEquals(WorkflowPreflightStatus.NEEDS_APPROVAL, simulation.steps.single().status)
+
+        val pending = workflow.execute(plan, sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC)
+        assertEquals(WorkflowStatus.PAUSED_FOR_APPROVAL, pending.status)
+        assertTrue(actionGateway.calls.isEmpty())
+
+        val approved = workflow.execute(
+            plan,
+            ownerApprovedStepIds = setOf("reply"),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+        )
+        assertEquals(WorkflowStatus.COMPLETED, approved.status)
+        assertEquals(listOf("reply:comment-1:Thanks for the update!"), actionGateway.calls)
+        val receipt = actionGateway.replyApproval
+        assertTrue(receipt != null)
+        assertTrue(
+            receipt!!.matches(
+                CreatorYouTubeActionKind.REPLY_COMMENT,
+                "comment-1",
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("Thanks for the update!".toByteArray())
+                    .joinToString("") { "%02x".format(it) },
+                1_000L
+            )
+        )
+    }
 
     @Test fun channelProfileUsesLiveReadGatewayAndReturnsStructuredResult() = runBlocking {
         val gateway = FakeGateway()
