@@ -84,6 +84,11 @@ import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
+import com.deadshot.ai.core.workflow.ConversationalSkillWorkshop
+import com.deadshot.ai.core.workflow.ReusableSkillDefinitionParser
+import com.deadshot.ai.core.workflow.SkillWorkshopPreview
+import com.deadshot.ai.core.workflow.WorkflowPlan
+import com.deadshot.ai.core.workflow.WorkflowStepSpec
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
@@ -125,6 +130,7 @@ private data class ChatLine(
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
+    skillWorkshop: ConversationalSkillWorkshop,
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
@@ -142,6 +148,9 @@ fun AssistantChatScreen(
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
+    var pendingSkillWorkshopPreview by remember { mutableStateOf<SkillWorkshopPreview?>(null) }
+    var skillWorkshopStatus by remember { mutableStateOf("") }
+    val pendingWorkflowApprovals = remember { mutableStateListOf<PendingWorkflowApproval>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var publicPrompt by remember { mutableStateOf(false) }
@@ -477,27 +486,20 @@ fun AssistantChatScreen(
                                 appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
                                 appendLine("CUSTOM WORKFLOW COMMANDS: The owner may issue /workflow <natural-language request>. Treat it as an explicit execution command and return a strict DEADSHOT_WORKFLOW_PLAN, even for a one-step workflow.")
                                 appendLine("Workflow design is not restricted to Creator Studio templates. Compose the requested specialists and actions into a dependency-aware graph, including independent branches where appropriate. Preserve requested stages; never silently omit a stage.")
-                                appendLine("Use any relevant exact registered specialist ID, not only a preset workflow list. The executor has a mobile-safety ceiling of 64 steps per run; this is an execution-resource guard, not a restriction to predefined workflow types.")
+                                appendLine("Use any relevant exact registered specialist ID, not only a preset workflow list. There is no fixed step-count ceiling or predefined workflow catalogue; requests are bounded by validated plan/checkpoint size, available memory, execution time, API quotas and device resources. Keep plans purposeful and split extremely long work into resumable stages.")
                                 if (workflowCommand.isExplicitCommand) {
                                     workflowCommand.error?.let { appendLine("INVALID EXPLICIT WORKFLOW COMMAND: $it Do not emit a workflow plan.") }
                                         ?: appendLine("OWNER EXPLICITLY INVOKED /workflow. REQUIRED REQUEST: ${workflowCommand.request}")
                                 }
                                 appendLine("Select relevant specialist skills yourself from the catalogue below. Skills are backend-only; never ask the owner to choose or test individual skills.")
+                                appendLine("CONVERSATIONAL SKILL BUILDER: If the owner asks to create, add, build or iteratively modify a reusable skill while chatting or speaking, do not execute it yet and do not emit a workflow plan unless the owner separately asks to run another workflow. Propose a complete <DEADSHOT_SKILL_DEFINITION>{...JSON...}</DEADSHOT_SKILL_DEFINITION> block with exact fields {id,name,description,steps}; each step has exact fields {id,skill_id,instruction,depends_on,action_kind}. Use only currently registered specialist IDs from the directory, exact ActionKind enum names, valid dependency order and a lowercase 3-40 character id. Never generate Kotlin, Java, Python, shell, JavaScript, arbitrary URLs or executable code. Keep the same id while the owner iteratively refines an unapproved draft. DEADSHOT will validate and preview the draft; saving and activation happen only after a separate explicit owner confirmation. Voice transcripts and typed commands use the same process.")
                                 appendLine("For a multi-step task or a selected Creator Studio topic, emit one <DEADSHOT_WORKFLOW_PLAN>{...JSON...}</DEADSHOT_WORKFLOW_PLAN> block after your concise natural-language acknowledgement.")
                                 appendLine("""Workflow JSON schema: {"workflow_id":"stable-id","title":"short title","steps":[{"id":"step-id","skill_id":"catalogue-id","instruction":"bounded task instructions","depends_on":["earlier-step-id"],"action_kind":"CREATE_LOCAL_DRAFT"}]}. Use exact catalogue IDs and exact ActionKind names.""")
                                 appendLine("Create a dependency-aware graph. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production, READ_LOCAL_FILE for local read-only lookup, and SCROLL_OR_SEARCH for read-only external account/search operations. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
                                 appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
                                 appendLine("Do not make independent text-only planning or provisional drafts depend on a blocked live-research or media-render step. Continue safe independent branches, clearly mark all claims needing verification, and use dependencies only when a later step genuinely needs the earlier output.")
                                 appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
-                                appendLine("""YOUTUBE ACCOUNT SPECIALIST: To inspect the connected owner account, add a workflow step with skill_id "youtube_account_specialist" and action_kind "SCROLL_OR_SEARCH". Its instruction must be exactly one strict JSON object. Supported examples:
-- {"operation":"capabilities"}
-- {"operation":"channel_profile"}
-- {"operation":"analytics","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}
-- {"operation":"list_videos","page_size":25}
-- {"operation":"list_comments","video_id":"VIDEO_ID","page_size":50}
-- {"operation":"list_playlists","page_size":25}
-It is read-only and never uploads, publishes, replies, edits, deletes or changes account settings.
-Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.""")
+                                appendLine("""YOUTUBE ACCOUNT SPECIALIST: Add workflow steps with skill_id "youtube_account_specialist" and a suitable action kind. Instructions must be exactly one strict JSON object. Read operations: capabilities, channel_profile, analytics(start_date,end_date), list_videos(page_size,page_token), list_comments(video_id,page_size,page_token), list_playlists(page_size,page_token). Supported owner-approved write operations: reply_comment(comment_id,text), delete_comment(comment_id), hold_comment(comment_id), mark_comment_spam(comment_id), update_video_metadata(video_id,metadata), change_video_visibility(video_id,visibility), schedule_video(video_id,publish_at), create_playlist(title,description), update_playlist(playlist_id,title,description,visibility), delete_playlist(playlist_id), add_video_to_playlist(playlist_id,video_id), remove_video_from_playlist(playlist_item_id). Metadata JSON fields are exactly title, description, hashtags, tags, chapters[{start_seconds,label}], key_points, category_id, language, made_for_kids, thumbnail_path. Every account mutation automatically pauses for explicit owner approval bound to the exact command and payload. Video upload continues through the dedicated verified private-upload pipeline; public/unlisted release requires a separate fresh owner approval. Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.""")
                                 appendLine("BACKEND SPECIALIST DIRECTORY:")
                                 brain.professionalSkillProfiles.forEach { profile ->
                                     appendLine("- ${profile.id}: ${profile.displayName}. ${profile.mission.take(100)} Readiness=${profile.readiness}.")
