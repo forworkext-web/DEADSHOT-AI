@@ -32,8 +32,13 @@ class FunctionGemmaLocalProvider(
                 .trim()
                 .take(MAX_USER_REQUEST_CHARS)
             require(userRequest.isNotBlank()) { "The offline action request is empty." }
+            require(isSupportedCatalogueIntent(userRequest)) {
+                "FunctionGemma is an offline function-calling model, not a general Q&A assistant. This build supports local capability-catalogue lookup and the app's explicit Android navigation commands. Load the Qwen recovery model for general offline conversation or reconnect to Gemini."
+            }
             val output = runtime.generateFunctionGemma(userRequest)
-            require(output.isNotBlank()) { "FunctionGemma returned an empty action response." }
+            require(output.contains("<start_function_call>") && output.contains("<end_function_call>")) {
+                "FunctionGemma did not produce a valid registered function call. No local action was executed."
+            }
             Result.success(ModelResponse(output, id))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -44,5 +49,19 @@ class FunctionGemmaLocalProvider(
 
     private companion object {
         const val MAX_USER_REQUEST_CHARS = 2_000
+
+        fun isSupportedCatalogueIntent(text: String): Boolean {
+            val normalized = text.lowercase()
+            val english = listOf(
+                "skill", "skills", "capability", "capabilities", "installed feature",
+                "available feature", "what can deadshot do", "local module", "setup skill",
+                "list feature", "list module"
+            )
+            val bengali = listOf(
+                "স্কিল", "স্কিলস", "দক্ষতা", "ক্যাপাবিলিটি", "ফিচার", "সুবিধা",
+                "কি কি পারে", "কী কী পারে", "ইনস্টল করা", "সেটআপ", "মডিউল"
+            )
+            return english.any(normalized::contains) || bengali.any(normalized::contains)
+        }
     }
 }
