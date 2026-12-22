@@ -27,7 +27,7 @@ class ProfessionalSkillRegistrarTest {
             profiles = profiles,
             generate = { Result.success(ModelResponse("text plan only", "test-provider")) }
         )
-        assertEquals(16, profiles.size)
+        assertEquals(17, profiles.size)
         assertEquals(profiles.map { it.id }.toSet(), registry.all().map { it.id }.toSet())
         assertTrue(profiles.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
