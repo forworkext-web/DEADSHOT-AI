@@ -27,6 +27,40 @@ data class WorkflowPlan(
 enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
 enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
 
+enum class WorkflowPreflightStatus { READY, NEEDS_APPROVAL, WAITING_FOR_APPROVAL, BLOCKED }
+
+data class WorkflowPreflightStep(
+    val stepId: String,
+    val skillId: String,
+    val status: WorkflowPreflightStatus,
+    val message: String,
+    val approvalReason: String? = null
+)
+
+data class WorkflowSimulationResult(
+    val workflowId: String,
+    val title: String,
+    val validPlan: Boolean,
+    val canStart: Boolean,
+    val requiresApproval: Boolean,
+    val steps: List<WorkflowPreflightStep>,
+    val blockers: List<String>,
+    val warnings: List<String>
+) {
+    fun summary(): String = buildString {
+        append("SIMULATION ")
+        append(if (!validPlan) "INVALID PLAN" else if (!canStart) "BLOCKED" else if (requiresApproval) "READY WITH APPROVAL GATES" else "READY")
+        append(" · ").append(title)
+        append(" · ").append(steps.count { it.status == WorkflowPreflightStatus.READY }).append(" ready")
+        append(", ").append(steps.count { it.status == WorkflowPreflightStatus.NEEDS_APPROVAL }).append(" approval gates")
+        append(", ").append(steps.count { it.status == WorkflowPreflightStatus.BLOCKED }).append(" blocked")
+        append(", ").append(steps.count { it.status == WorkflowPreflightStatus.WAITING_FOR_APPROVAL }).append(" waiting")
+        if (blockers.isNotEmpty()) append(". Blockers: ").append(blockers.joinToString("; "))
+        if (warnings.isNotEmpty()) append(". Warnings: ").append(warnings.joinToString("; "))
+        append(". Simulation did not execute skills, write artifacts, access accounts or perform external actions.")
+    }
+}
+
 data class WorkflowStepResult(
     val stepId: String,
     val skillId: String,
@@ -79,6 +113,109 @@ class WorkflowOrchestrator(
 
     fun knownSkillIds(): Set<String> =
         profileById.keys + skillRegistry.all().map { it.id }
+
+    /**
+     * Dry-runs a workflow without invoking adapters or creating side effects.
+     * It validates the dependency graph, checks registered adapters and declared
+     * profile readiness, and surfaces approval boundaries before execution.
+     */
+    fun simulate(plan: WorkflowPlan): WorkflowSimulationResult {
+        val order = try {
+            validatedOrder(plan)
+        } catch (error: IllegalArgumentException) {
+            val reason = error.message ?: "Workflow plan failed preflight validation."
+            return WorkflowSimulationResult(
+                workflowId = plan.id,
+                title = plan.title,
+                validPlan = false,
+                canStart = false,
+                requiresApproval = false,
+                steps = emptyList(),
+                blockers = listOf(reason),
+                warnings = emptyList()
+            )
+        }
+
+        val evaluated = LinkedHashMap<String, WorkflowPreflightStep>()
+        val blockers = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        var anyApproval = false
+
+        for (step in order) {
+            val dependencyStates = step.dependsOn.mapNotNull { evaluated[it] }
+            val blockedDependency = dependencyStates.firstOrNull {
+                it.status == WorkflowPreflightStatus.BLOCKED
+            }
+            val approvalDependency = dependencyStates.firstOrNull {
+                it.status == WorkflowPreflightStatus.NEEDS_APPROVAL ||
+                    it.status == WorkflowPreflightStatus.WAITING_FOR_APPROVAL
+            }
+            val profile = profileById[step.skillId]
+            val readinessBlocker = when {
+                profile?.readiness == SkillReadiness.SPECIFIED_ONLY ->
+                    "${step.skillId} is specified only; its executable production adapter is not integrated."
+                profile?.readiness == SkillReadiness.DISABLED ->
+                    "${step.skillId} is disabled by the application."
+                skillRegistry.find(step.skillId) == null ->
+                    "${step.skillId} has no registered executable adapter."
+                else -> null
+            }
+
+            val result = when {
+                blockedDependency != null -> WorkflowPreflightStep(
+                    step.id, step.skillId, WorkflowPreflightStatus.BLOCKED,
+                    "Blocked by unavailable prerequisite ${blockedDependency.stepId}."
+                )
+                readinessBlocker != null -> WorkflowPreflightStep(
+                    step.id, step.skillId, WorkflowPreflightStatus.BLOCKED, readinessBlocker
+                )
+                approvalDependency != null -> WorkflowPreflightStep(
+                    step.id, step.skillId, WorkflowPreflightStatus.WAITING_FOR_APPROVAL,
+                    "Can proceed only after prerequisite ${approvalDependency.stepId} receives owner approval."
+                )
+                else -> {
+                    val approval = ActionRiskPolicy.decision(step.actionKind)
+                    when {
+                        approval.required -> {
+                            anyApproval = true
+                            WorkflowPreflightStep(
+                                step.id, step.skillId, WorkflowPreflightStatus.NEEDS_APPROVAL,
+                                "Adapter is registered; execution pauses for explicit owner approval.",
+                                approval.reason
+                            )
+                        }
+                        else -> WorkflowPreflightStep(
+                            step.id, step.skillId, WorkflowPreflightStatus.READY,
+                            "Registered adapter and declared readiness permit a local draft preflight."
+                        )
+                    }
+                }
+            }
+
+            if (result.status == WorkflowPreflightStatus.BLOCKED) blockers += "${step.id}: ${result.message}"
+            if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
+                warnings += "${step.id}: text/planning only; this step cannot produce final media or independently verify claims."
+            }
+            if (profile?.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS) {
+                warnings += "${step.id}: partial engine; only the adapter's declared subset is available."
+            }
+            if (profile?.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED) {
+                warnings += "${step.id}: device acceptance is still required."
+            }
+            evaluated[step.id] = result
+        }
+
+        return WorkflowSimulationResult(
+            workflowId = plan.id,
+            title = plan.title,
+            validPlan = true,
+            canStart = blockers.isEmpty(),
+            requiresApproval = anyApproval,
+            steps = order.mapNotNull { evaluated[it.id] },
+            blockers = blockers,
+            warnings = warnings.distinct()
+        )
+    }
 
     suspend fun execute(
         plan: WorkflowPlan,
