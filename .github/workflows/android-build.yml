@@ -113,7 +113,7 @@ jobs:
             -C "${{ steps.prepare.outputs.project_root }}" .
 
       - name: Upload reconstructed Android source artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deadshot-reconstructed-source
           path: ${{ runner.temp }}/deadshot-reconstructed-source.tar.gz
@@ -354,7 +354,7 @@ jobs:
           python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deadshot-android-debug-apk
           path: ${{ steps.apk.outputs.apk_path }}
