@@ -1918,8 +1918,36 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val functionGemmaRequiredRam = if (functionGemmaBytes > 0L) {
         LocalModelMemoryBudget.requiredRamBytes(functionGemmaBytes)
     } else 0L
+    val selectedMasterBrainFile = remember(refresh) { runtime.selectedModel }
+    val selectedMasterBrainLoaded = runtime.isSelectedReasoningModelLoaded
+    val selectedMasterBrainRequiredRam = selectedMasterBrainFile?.let {
+        LocalModelMemoryBudget.requiredRamBytes(it.length())
+    } ?: 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
+
+    val selectedMasterBrainPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                operationMessage = "Importing selected Qwen/compatible GGUF Master Brain into app-private storage…"
+                val result = runCatchingCancellable {
+                    runtime.importModel(context.contentResolver, uri)
+                }
+                operationMessage = result.fold(
+                    onSuccess = {
+                        "Selected GGUF imported and validated. It has not been loaded yet; use LOAD MASTER BRAIN. Any active single-slot model was unloaded, but its file remains stored."
+                    },
+                    onFailure = { it.message ?: "Selected GGUF import failed." }
+                )
+                busy = false
+                refresh++
+                memoryRefresh++
+            }
+        }
+    }
 
     fun downloadFunctionGemmaModel() {
         if (!functionGemmaLicenseAccepted || busy || runtime.isFunctionGemmaInstalled) return
@@ -1929,14 +1957,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             val download = runCatchingCancellable { runtime.downloadFunctionGemma() }
             if (download.isSuccess) {
                 refresh++
-                operationMessage = "FunctionGemma downloaded and SHA-256 verified. Loading the offline action controller…"
-                val load = runCatchingCancellable { runtime.loadFunctionGemma() }
-                operationMessage = if (load.isSuccess) {
-                    "FunctionGemma downloaded, verified and loaded. Offline action routing is ready."
-                } else {
-                    "FunctionGemma is downloaded and verified, but could not load: " +
-                        (load.exceptionOrNull()?.message ?: "check available RAM and retry LOAD.")
-                }
+                operationMessage = "FunctionGemma downloaded and SHA-256 verified. It was not loaded, so the selected Master Brain is not switched. Use the explicit LOAD button only when you need the action router."
             } else {
                 operationMessage = download.exceptionOrNull()?.message ?: "FunctionGemma download failed."
             }
@@ -1957,11 +1978,28 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             memoryRefresh++
-            operationMessage = "Checking available RAM and loading FunctionGemma into the local CPU inference engine…"
+            operationMessage = "Loading FunctionGemma into the single local inference slot. The selected Qwen GGUF stays on disk but will be unloaded from RAM…"
             val result = runCatchingCancellable { runtime.loadFunctionGemma() }
             operationMessage = result.fold(
-                onSuccess = { "FunctionGemma is loaded as the offline action controller." },
+                onSuccess = { "FunctionGemma is active for offline tool routing. The selected Master Brain file remains installed; restore it from the Master Brain card when reasoning is needed." },
                 onFailure = { it.message ?: "FunctionGemma could not be loaded." }
+            )
+            busy = false
+            refresh++
+            memoryRefresh++
+        }
+    }
+
+    fun loadSelectedMasterBrain() {
+        if (selectedMasterBrainFile == null || busy) return
+        scope.launch {
+            busy = true
+            memoryRefresh++
+            operationMessage = "Loading the selected Qwen/compatible GGUF Master Brain into the single local inference slot…"
+            val result = runCatchingCancellable { runtime.loadSelectedModel() }
+            operationMessage = result.fold(
+                onSuccess = { "Selected Master Brain loaded. FunctionGemma is now inactive; its verified model file remains installed for later explicit use." },
+                onFailure = { it.message ?: "Selected Master Brain could not be loaded." }
             )
             busy = false
             refresh++
@@ -1976,14 +2014,70 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Offline function routing · host-verified skill execution", color = AiMuted, fontSize = 10.sp)
+                Text("Qwen Master Brain reasoning · FunctionGemma tool routing", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("FUNCTIONGEMMA 270M · OFFLINE ACTION BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN / SELECTED GGUF · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        selectedMasterBrainLoaded -> "MASTER BRAIN ACTIVE · LOCAL GENERAL REASONING READY"
+                        selectedMasterBrainFile != null -> "SELECTED GGUF VERIFIED · NOT LOADED"
+                        else -> "NO SELECTED GGUF MASTER BRAIN IMPORTED"
+                    },
+                    color = if (selectedMasterBrainLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Import your Qwen 3.5 2B (or a compatible GGUF) using Android's file picker. The selected model is the primary offline reasoning engine for chat, specialist planning and research synthesis. It is not bundled in the APK and is never auto-switched by FunctionGemma setup.",
+                    color = AiMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = { selectedMasterBrainPicker.launch(arrayOf("application/octet-stream", "application/gzip", "*/*")) }
+                ) { Text(if (selectedMasterBrainFile == null) "IMPORT QWEN / GGUF MASTER BRAIN" else "REPLACE SELECTED MASTER BRAIN FILE") }
+                if (selectedMasterBrainFile != null) {
+                    Text(
+                        "Selected file: ${selectedMasterBrainFile.name} · ${selectedMasterBrainFile.length() / (1024L * 1024L)} MB",
+                        color = AiMuted,
+                        fontSize = 10.sp
+                    )
+                    if (!selectedMasterBrainLoaded) {
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && availableRamBytes >= selectedMasterBrainRequiredRam,
+                            onClick = { loadSelectedMasterBrain() }
+                        ) { Text(if (functionGemmaLoaded) "RESTORE SELECTED MASTER BRAIN (UNLOAD FUNCTIONGEMMA)" else "LOAD SELECTED MASTER BRAIN") }
+                        if (availableRamBytes < selectedMasterBrainRequiredRam) {
+                            Text(
+                                "Low-memory profile recommends about ${selectedMasterBrainRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB.",
+                                color = Color(0xFFFFC66D),
+                                fontSize = 10.sp
+                            )
+                        }
+                    } else {
+                        Text("The selected GGUF is active. FunctionGemma is not occupying the local inference engine.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    }
+                }
+                Text(
+                    "Only one heavyweight model occupies the phone's local inference slot at a time. Switching to FunctionGemma unloads Qwen from RAM but never deletes its selected GGUF file; use RESTORE to return to Qwen.",
+                    color = Color(0xFFFFD58A),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("FUNCTIONGEMMA 270M · OFFLINE ACTION ROUTER", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         functionGemmaLoaded -> "FUNCTIONGEMMA READY · OFFLINE"
@@ -1995,7 +2089,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "270M Q4_K_M GGUF pack (about 253 MB), downloaded on demand and verified against a pinned SHA-256. FunctionGemma selects only registered offline tools: capability lookup, narration-mix generation and review-video preview. Sensitive or overwrite actions pause for your approval. It is an action router, not a general offline chatbot.",
+                    "270M Q4_K_M GGUF pack (about 253 MB), downloaded on demand and verified against a pinned SHA-256. FunctionGemma selects only registered offline tools. Sensitive or overwrite actions pause for your approval. It is not a general offline chatbot and shares one native model slot with Qwen, so it is loaded only after an explicit owner action.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -2031,12 +2125,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                                 .putBoolean("functiongemma_gemma_license_v1", true)
                                 .apply()
                             functionGemmaLicenseAccepted = true
-                            operationMessage = "Licence acknowledgement saved. FunctionGemma will now download and verify automatically."
+                            operationMessage = "Licence acknowledgement saved. FunctionGemma will download and verify; it will not replace the active Master Brain unless you explicitly press LOAD."
                         }
                     ) { Text("I HAVE REVIEWED AND ACCEPT THE TERMS") }
                 } else if (!functionGemmaInstalled) {
                     Text(
-                        if (busy) "FIRST-SETUP DOWNLOAD IN PROGRESS…" else "Licence acknowledged. The model downloads automatically on first setup; use retry after a network interruption.",
+                        if (busy) "FIRST-SETUP DOWNLOAD IN PROGRESS…" else "Licence acknowledged. The model downloads and verifies automatically on first setup but stays unloaded until you explicitly request the tool router.",
                         color = if (busy) AiAccent else AiMuted,
                         fontSize = 10.sp
                     )
@@ -2065,7 +2159,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         }
                         TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
                     } else {
-                        Text("FunctionGemma is active. Only host-registered offline skills can be called.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                        Text("FunctionGemma is active in the single inference slot. The selected Qwen/GGUF Master Brain file remains installed but is not currently loaded.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                        if (selectedMasterBrainFile != null) {
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !busy && availableRamBytes >= selectedMasterBrainRequiredRam,
+                                onClick = { loadSelectedMasterBrain() }
+                            ) { Text("RESTORE SELECTED QWEN MASTER BRAIN") }
+                        }
                     }
                 }
                 Text(
