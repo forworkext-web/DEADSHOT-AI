@@ -16,10 +16,10 @@ data class WorkflowCheckpoint(
  */
 object WorkflowCheckpointCodec {
     private const val SCHEMA_VERSION = 1
-    private const val MAX_CHECKPOINT_CHARS = 48_000
-    private const val MAX_PLAN_JSON_CHARS = 16_000
+    private const val MAX_CHECKPOINT_CHARS = 180_000
+    private const val MAX_PLAN_JSON_CHARS = 128_000
     private const val MAX_STEP_OUTPUT_CHARS = 1_000
-    private const val MAX_STEPS = 20
+    private const val MAX_STEPS = 64
 
     fun encode(plan: WorkflowPlan, completedSteps: List<WorkflowStepResult>): String {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
