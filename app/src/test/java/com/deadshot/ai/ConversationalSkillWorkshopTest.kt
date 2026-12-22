@@ -11,14 +11,18 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import javax.crypto.spec.SecretKeySpec
 
 class ConversationalSkillWorkshopTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
     private class TestProtector : CreatorProjectDataProtector {
-        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext
-        override fun decrypt(ciphertext: ByteArray): ByteArray = ciphertext
+        private val delegate = AesGcmCreatorProjectDataProtector {
+            SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
+        }
+        override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
+        override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
     }
 
     private fun registry(): SkillRegistry = SkillRegistry().apply {
@@ -74,6 +78,43 @@ class ConversationalSkillWorkshopTest {
         assertTrue(preview.simulation.validPlan)
         assertTrue(preview.simulation.canStart)
         assertEquals("Weekly Channel Report", preview.simulation.title)
+        assertTrue(registry.find("custom_weekly_report") == null)
+    }
+
+    @Test
+    fun multipleConversationTurnsUpdateTheSameUnapprovedSkillDraft() {
+        val registry = registry()
+        val workshop = workshop(
+            registry,
+            EncryptedFileReusableSkillDefinitionStore(temporaryFolder.newFolder(), TestProtector())
+        )
+        val first = workshop.acceptConversationProposal(proposal())
+        val updated = workshop.acceptConversationProposal(
+            proposal().replace("Weekly Channel Report", "Weekly Cosmic Report")
+        )
+        assertEquals(first.id, updated.id)
+        assertEquals("Weekly Cosmic Report", workshop.draft(first.id)?.name)
+        assertTrue(registry.find("custom_weekly_report") == null)
+    }
+
+    @Test
+    fun sensitiveWorkflowStepsCannotBeHiddenInsideAnActivatedCustomSkill() {
+        val registry = registry()
+        val store = EncryptedFileReusableSkillDefinitionStore(temporaryFolder.newFolder(), TestProtector())
+        val workshop = workshop(registry, store)
+        val sensitive = proposal().replace("CREATE_LOCAL_DRAFT", "SEND_MESSAGE")
+        workshop.acceptConversationProposal(sensitive)
+        val preview = workshop.preview("weekly_report")
+        assertTrue(preview.simulation.requiresApproval)
+        assertTrue(preview.simulation.canStart)
+
+        try {
+            workshop.saveAndActivate("weekly_report", ownerConfirmed = true)
+            fail("A custom skill must not hide an unapproved external action.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("non-sensitive actions"))
+        }
+        assertTrue(store.list().isEmpty())
         assertTrue(registry.find("custom_weekly_report") == null)
     }
 
