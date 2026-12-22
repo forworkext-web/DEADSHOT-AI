@@ -47,7 +47,7 @@ object SkillInvocationParser {
             }
             val callBody = raw.substring(startIndex + functionStart.length, endIndex).trim()
             val callMatch = Regex(
-                """^call:local_capability_catalog_search\\{query:<escape>(.*?)<escape>\\}$""",
+                """^call:local_capability_catalog_search\{query:<escape>(.*?)<escape>\}$""",
                 setOf(RegexOption.DOT_MATCHES_ALL)
             ).matchEntire(callBody)
                 ?: return functionRejected("FunctionGemma requested an unsupported or malformed function. No action was executed.")
