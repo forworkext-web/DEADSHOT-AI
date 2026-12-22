@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskOrchestratorTest {
@@ -54,6 +55,36 @@ class TaskOrchestratorTest {
         } catch (cancelled: CancellationException) {
             assertEquals("cancel requested", cancelled.message)
         }
+    }
+
+    @Test
+    fun specialistDeclaredApprovalIsRequiredAndReceiptBindsExactInstruction() = runBlocking {
+        var received: BrainTask? = null
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "account"
+                override val displayName = "Account specialist"
+                override fun requiresOwnerApproval(task: BrainTask) = true
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    received = task
+                    return Result.success("account action completed")
+                }
+            })
+        }
+        val task = BrainTask("account-1", """{"operation":"reply_comment"}""", "account")
+        val orchestrator = TaskOrchestrator(registry) { 100L }
+
+        val pending = orchestrator.execute(task)
+        assertEquals(TaskStatus.NEEDS_APPROVAL, pending.status)
+        assertEquals(null, received)
+
+        val approved = orchestrator.execute(task, ownerApproved = true)
+        assertEquals(TaskStatus.SUCCEEDED, approved.status)
+        val receipt = received?.ownerApproval
+        assertTrue(receipt != null)
+        assertTrue(receipt!!.ownerConfirmed)
+        assertTrue(receipt.matches(task.instruction, 100L))
+        assertFalse(receipt.matches(task.instruction + " altered", 100L))
     }
 
     private fun registry(action: suspend () -> Result<String>): SkillRegistry = SkillRegistry().apply {
