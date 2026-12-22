@@ -489,7 +489,7 @@ fun AssistantChatScreen(
                                 appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
                                 appendLine("Do not make independent text-only planning or provisional drafts depend on a blocked live-research or media-render step. Continue safe independent branches, clearly mark all claims needing verification, and use dependencies only when a later step genuinely needs the earlier output.")
                                 appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
-                                appendLine("YOUTUBE ACCOUNT SPECIALIST: To inspect the connected owner account, add a workflow step with skill_id "youtube_account_specialist" and action_kind "SCROLL_OR_SEARCH". Its instruction must be exactly one strict JSON object. Supported examples:
+                                appendLine("""YOUTUBE ACCOUNT SPECIALIST: To inspect the connected owner account, add a workflow step with skill_id "youtube_account_specialist" and action_kind "SCROLL_OR_SEARCH". Its instruction must be exactly one strict JSON object. Supported examples:
 - {"operation":"capabilities"}
 - {"operation":"channel_profile"}
 - {"operation":"analytics","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}
@@ -497,7 +497,7 @@ fun AssistantChatScreen(
 - {"operation":"list_comments","video_id":"VIDEO_ID","page_size":50}
 - {"operation":"list_playlists","page_size":25}
 It is read-only and never uploads, publishes, replies, edits, deletes or changes account settings.
-                                Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
+Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.""")
                                 appendLine("BACKEND SPECIALIST DIRECTORY:")
                                 brain.professionalSkillProfiles.forEach { profile ->
                                     appendLine("- ${profile.id}: ${profile.displayName}. ${profile.mission.take(100)} Readiness=${profile.readiness}.")
