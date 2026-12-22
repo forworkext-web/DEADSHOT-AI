@@ -18,7 +18,6 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.FunctionGemmaLocalProvider
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -74,7 +73,7 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
+    /** FunctionGemma is the offline action brain. Qwen3.5-2B remains on disk as a recovery model. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel)
