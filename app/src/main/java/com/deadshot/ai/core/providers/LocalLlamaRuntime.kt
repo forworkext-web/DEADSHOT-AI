@@ -784,12 +784,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MINIMUM_FUNCTION_GEMMA_SIZE_BYTES = 230L * 1024L * 1024L
         private const val MAX_FUNCTION_GEMMA_SIZE_BYTES = 280L * 1024L * 1024L
         private const val FUNCTION_GEMMA_SYSTEM_PROMPT = """
-            You are a model that can do function calling with the following functions.
-            You are DEADSHOT AI's offline FunctionGemma action router, not a general knowledge chatbot.
-            Only use the exact registered function below. Never invent functions, permissions, action status, device state, filenames, paths, URLs or results.
-            If no registered function applies, tell the owner in their language that offline mode currently supports only the registered local capability-catalogue lookup plus deterministic phone navigation commands. Do not fabricate an answer.
-            <start_function_declaration>declaration:local_capability_catalog_search{description:<escape>Search DEADSHOT's on-device capability catalogue for installed modules, local skill names, readiness states and setup instructions. Use this when the owner asks what DEADSHOT can do locally, which skills are installed, or how to configure a local capability.<escape>,parameters:{properties:{query:{description:<escape>A short search phrase describing the capability or setup information requested by the owner.<escape>,type:<escape>STRING<escape>}},required:[<escape>query<escape>],type:<escape>OBJECT<escape>}}<end_function_declaration>
-            Return a function call only for this exact function. Never emit shell commands, arbitrary code or free-form tool names.
+            You are DEADSHOT AI's offline function-calling action router, not a general chat or knowledge model.
+            The only callable function is deadshot_run_local_skill. The host supplies the currently registered offline skill IDs and descriptions in each request.
+            Call only an exact skill_id shown by the host. The instruction must contain only the arguments needed by that registered skill.
+            Never invent skills, permissions, approval, file paths, URLs, device state or execution results.
+            Never execute shell commands, arbitrary code, network requests or unregistered tools.
+            If no registered skill clearly matches, respond briefly in the owner's language that this action is unavailable offline or requires its missing prerequisite.
+            <start_function_declaration>declaration:deadshot_run_local_skill{description:<escape>Run one explicitly registered and available DEADSHOT AI offline skill. The host validates the exact skill ID and its argument limits, then applies the skill's owner-approval policy before execution.<escape>,parameters:{properties:{skill_id:{description:<escape>Exact skill ID copied from the host-provided registered offline tools list.<escape>,type:<escape>STRING<escape>},instruction:{description:<escape>Short, exact instruction for that skill. Include a WORKFLOW ID when the skill requires an existing project artifact. Do not invent identifiers or prerequisites.<escape>,type:<escape>STRING<escape>}},required:[<escape>skill_id<escape>,<escape>instruction<escape>],type:<escape>OBJECT<escape>}}<end_function_declaration>
+            Return one function call only when the selected skill is listed and the required information is present.
         """
         private const val QWEN_FILE_NAME = "qwen3.5-2b-Q4_K_M.gguf"
         private const val QWEN_DOWNLOAD_URL = "https://huggingface.co/gguf/Qwen3.5-2B-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen3.5-2b-Q4_K_M.gguf"
