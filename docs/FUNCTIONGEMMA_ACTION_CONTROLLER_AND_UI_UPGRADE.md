@@ -22,7 +22,7 @@ Make FunctionGemma 270M the single on-device action router for supported offline
 - [ ] Audit all registered skills and classify each as offline-ready, online-required, integration-in-progress or unavailable. Preserve existing working implementations and avoid duplicate registrations.
 - [ ] Complete first-launch FunctionGemma installation UX: progress, pause/cancel, retry/resume, checksum validation, atomic install, low-storage and network error recovery.
 - [ ] Remove Qwen code, model metadata, vision projector, cloud provider/settings, CI bundling steps and stale docs/tests from the full source tree, migration snapshot and overlays, without removing the shared llama.cpp runtime. Verify no Qwen references remain.
-- [ ] Upgrade chat and home UI into a consistent premium design system: clearer navigation, readable message bubbles, tool execution/approval cards, visible online/offline state, model readiness, loading/error states, accessible touch targets and compact layouts for Android 11 phones.
+- [ ] Complete the chat and home UI redesign into a consistent premium design system: clearer navigation, readable message bubbles, tool execution/approval cards, visible online/offline state, model readiness, loading/error states, accessible touch targets and compact layouts for Android 11 phones.
 
 ## UI design direction
 - Dark navy/graphite foundation with restrained cyan/violet accents; use consistent spacing, typography, rounded surfaces and subtle elevation rather than excessive glow.
@@ -41,6 +41,6 @@ Make FunctionGemma 270M the single on-device action router for supported offline
 - No merge to main until owner approves after the build and device acceptance review.
 
 ## Current status
-- Home screen model-status text was corrected to show FunctionGemma instead of the obsolete Qwen label.
+- Home screen model-status text was corrected to show FunctionGemma instead of the obsolete Qwen label. The chat palette was aligned to the premium navy/cyan visual system; the deeper layout and interaction redesign remains pending.
 - The existing FunctionGemma provider still exposes only the read-only local capability-catalogue function. The full generated registry, broader adapter wiring, Qwen purge, premium chat redesign and device acceptance are not yet complete.
 - The prior successful CI run was for an older commit and does not validate the current PR head.
