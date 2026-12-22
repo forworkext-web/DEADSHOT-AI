@@ -1685,12 +1685,54 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!functionGemmaInstalled) {
+                if (!functionGemmaLicenseAccepted) {
+                    Text(
+                        "Review the Gemma model terms and the FunctionGemma model card before download. The approximately 253 MB GGUF is fetched on first setup and stored privately on this device; it is not embedded in the APK.",
+                        color = AiMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://huggingface.co/unsloth/functiongemma-270m-it-GGUF")
+                                    )
+                                )
+                            }.onFailure {
+                                operationMessage = "Could not open the model licence page: " + (it.message ?: "browser unavailable")
+                            }
+                        }
+                    ) { Text("OPEN MODEL CARD & LICENCE") }
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
-                        onClick = { downloadFunctionGemmaModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD FUNCTIONGEMMA · ~253 MB") }
+                        onClick = {
+                            functionGemmaLicensePreferences.edit()
+                                .putBoolean("functiongemma_gemma_license_v1", true)
+                                .apply()
+                            functionGemmaLicenseAccepted = true
+                            operationMessage = "Licence acknowledgement saved. FunctionGemma will now download and verify automatically."
+                        }
+                    ) { Text("I HAVE REVIEWED AND ACCEPT THE TERMS") }
+                } else if (!functionGemmaInstalled) {
+                    Text(
+                        if (busy) "FIRST-SETUP DOWNLOAD IN PROGRESS…" else "Licence acknowledged. The model downloads automatically on first setup; use retry after a network interruption.",
+                        color = if (busy) AiAccent else AiMuted,
+                        fontSize = 10.sp
+                    )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            autoInstallAttempted = false
+                            downloadFunctionGemmaModel()
+                        }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "RETRY FUNCTIONGEMMA DOWNLOAD") }
                 } else {
                     Text("Verified model file: ${functionGemmaBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 10.sp)
                     if (!functionGemmaLoaded) {
