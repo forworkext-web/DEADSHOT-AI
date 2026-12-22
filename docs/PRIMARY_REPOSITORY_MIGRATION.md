@@ -13,7 +13,7 @@
 - All 265 unique source Git blobs were copied and their Git blob SHA values matched.
 - The destination initially had no project files. The imported tree SHA matched the source tree SHA exactly.
 - The temporary transfer-staging file was removed in the imported tree.
-- After repository hardening, 445 of the 446 imported source files still match byte-for-byte. The only changed source file is `.github/workflows/android-build.yml`; two destination-only files were added: `.github/dependabot.yml` and `SECURITY.md`.
+- After repository hardening and CI repairs, all 446 source paths are present. 439 source files remain byte-for-byte identical; seven source files have intentional changes: `.github/workflows/android-build.yml`, both root and source-overlay copies of `CreatorTimelineMaterializerSkill.kt`, `CreatorMediaEngineTest.kt`, and `OpenScholarlyResearchSkillTest.kt`. Three destination-only files were added: `.github/dependabot.yml`, `SECURITY.md`, and `docs/PRIMARY_REPOSITORY_MIGRATION.md`.
 
 ## Destination hardening
 
@@ -59,4 +59,4 @@ The first Android CI run identified three unit-test failures:
 
 The Android workflow path filters now include `source-overlay/**`, `source-overlay.b64.*`, and `source-overlay.zip`, so future overlay changes cannot silently bypass CI.
 
-A new Android CI run (`50975538552`, head `7d889efbef82f7a5bbc8b3d86c9219242753c7dc`) was in progress when this migration note was last updated. APK creation and upload remain unconfirmed until that run completes successfully.
+A new Android CI run (`50975538552`, head `7d889efbef82f7a5bbc8b3d86c9219242753c7dc`) was still in progress at the last verification. APK creation and upload remain unconfirmed until that run completes successfully. The current primary `main` HEAD is `3c33c6d58595c1cb961d1c559054ddc7d674954b` (migration documentation update).
