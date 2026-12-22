@@ -424,7 +424,7 @@ class WorkflowOrchestrator(
             require(step.skillId in knownSkillIds()) {
                 "Workflow selected an unknown specialist ID: ${step.skillId}."
             }
-            require(step.instruction.isNotBlank() && step.instruction.length <= 3_000) {
+            require(step.instruction.isNotBlank() && step.instruction.length <= 6_000) {
                 "Workflow step ${step.id} has an empty or oversized instruction."
             }
             require(step.dependsOn.size <= MAX_STEPS && step.dependsOn.distinct().size == step.dependsOn.size) {
@@ -453,7 +453,7 @@ class WorkflowOrchestrator(
     }
 
     private companion object {
-        const val MAX_STEPS = 20
+        const val MAX_STEPS = 64
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
     }
