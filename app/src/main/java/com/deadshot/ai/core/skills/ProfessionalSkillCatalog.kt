@@ -285,6 +285,19 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "youtube_account_specialist", "YouTube Account Specialist",
+            "Inspect the owner's connected YouTube channel, videos, comments, playlists and Analytics through the real OAuth-backed Data/Analytics API adapter. This engine is read-only; account mutations, replies, uploads, scheduling and publishing require a separate exact-payload owner-approval workflow.",
+            listOf("google_oauth_session", "youtube_data_api_readonly", "youtube_analytics_api_readonly", "least_privilege_scope_check"),
+            listOf("channel profile", "channel analytics snapshot", "paged video/comment/playlist records", "granted capability report"),
+            listOf(
+                g("oauth_scope", "Every operation requires the matching currently granted OAuth capability."),
+                g("source_provenance", "Account metrics and records are returned from the connected YouTube API, with the requested period or page context."),
+                g("pagination_bounds", "Page sizes and page tokens are validated before API access."),
+                g("read_only_boundary", "This specialist cannot upload, publish, reply, edit, delete or change account settings."),
+                g("no_fabrication", "Unavailable scopes, empty data and API failures are reported without invented account information.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "youtube_channel_analyst", "YouTube Channel & Analytics Strategist",
             "Use channel and competitor evidence to improve topics, retention and packaging.",
             listOf("youtube_analytics_connector", "competitor_monitor", "topic_scorer", "experiment_tracker"),
@@ -358,7 +371,7 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
+            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor", "youtube_account_specialist" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
