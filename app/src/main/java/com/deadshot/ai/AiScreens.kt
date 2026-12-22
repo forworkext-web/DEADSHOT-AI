@@ -1589,6 +1589,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
     var operationMessage by remember { mutableStateOf("") }
+    val functionGemmaLicensePreferences = remember(context) {
+        context.getSharedPreferences("deadshot_model_licenses", Context.MODE_PRIVATE)
+    }
+    var functionGemmaLicenseAccepted by remember {
+        mutableStateOf(functionGemmaLicensePreferences.getBoolean("functiongemma_gemma_license_v1", false))
+    }
+    var autoInstallAttempted by remember { mutableStateOf(false) }
 
     val functionGemmaInstalled = remember(refresh) { runtime.isFunctionGemmaInstalled }
     val functionGemmaLoaded = runtime.isFunctionGemmaLoaded
