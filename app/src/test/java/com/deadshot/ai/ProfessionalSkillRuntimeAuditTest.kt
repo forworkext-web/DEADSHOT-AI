@@ -72,6 +72,19 @@ class ProfessionalSkillRuntimeAuditTest {
     }
 
     @Test
+    fun descriptorWithMatchingKindCannotMasqueradeAsProductionAdapter() {
+        val profile = ProfessionalSkillCatalog.runtimeProfiles()
+            .single { it.id == "professional_video_editor" }
+        val registry = SkillRegistry()
+        registry.register(DescriptorSkill(profile.id, SkillImplementationKind.H264_AAC_REVIEW_RENDERER))
+
+        val entry = ProfessionalSkillRuntimeAuditor.audit(listOf(profile), registry).entries.single()
+
+        assertEquals(SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER, entry.status)
+        assertTrue(entry.detail.contains("production implementation contract"))
+    }
+
+    @Test
     fun specifiedOnlyAndDisabledProfilesRemainExplicitlyBlocked() {
         val profiles = listOf(
             ProfessionalSkillCatalog.find("documentary_story_architect")!!.copy(readiness = SkillReadiness.SPECIFIED_ONLY),
