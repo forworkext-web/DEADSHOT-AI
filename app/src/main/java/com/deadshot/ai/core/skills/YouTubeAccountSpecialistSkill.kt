@@ -36,6 +36,7 @@ class YouTubeAccountSpecialistSkill(
     private val now: () -> Long = System::currentTimeMillis
 ) : RuntimeSkillAdapter {
     override val implementationKind = SkillImplementationKind.YOUTUBE_ACCOUNT_API
+    override val isProductionAdapter: Boolean = true
     override val id: String = "youtube_account_specialist"
     override val displayName: String = "YouTube Account Specialist"
 
