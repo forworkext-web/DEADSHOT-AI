@@ -128,6 +128,13 @@ private data class ChatLine(
 )
 
 @Composable
+private data class PendingWorkflowApproval(
+    val plan: WorkflowPlan,
+    val stepId: String,
+    val completedSteps: List<WorkflowStepResult>,
+    val sensitivity: DataSensitivity
+)
+
 fun AssistantChatScreen(
     brain: DeadshotBrain,
     skillWorkshop: ConversationalSkillWorkshop,
@@ -540,8 +547,30 @@ fun AssistantChatScreen(
 
                         result.fold(
                             onSuccess = { response ->
+                                val skillStart = response.text.indexOf(ReusableSkillDefinitionParser.START)
+                                val skillEnd = if (skillStart >= 0) {
+                                    response.text.indexOf(ReusableSkillDefinitionParser.END, skillStart + ReusableSkillDefinitionParser.START.length)
+                                } else -1
+                                var responseForWorkflowParsing = response.text
+                                var skillDefinitionError: String? = null
+                                if (skillStart >= 0 || skillEnd >= 0) {
+                                    if (skillStart >= 0 && skillEnd > skillStart) {
+                                        val endExclusive = skillEnd + ReusableSkillDefinitionParser.END.length
+                                        val skillBlock = response.text.substring(skillStart, endExclusive)
+                                        responseForWorkflowParsing = response.text.removeRange(skillStart, endExclusive)
+                                        try {
+                                            val definition = skillWorkshop.acceptConversationProposal(skillBlock)
+                                            pendingSkillWorkshopPreview = skillWorkshop.preview(definition.id)
+                                            skillWorkshopStatus = "Draft updated: ${definition.name}"
+                                        } catch (error: Exception) {
+                                            skillDefinitionError = error.message ?: "Skill definition validation failed."
+                                        }
+                                    } else {
+                                        skillDefinitionError = "The model returned an incomplete Skill Builder block."
+                                    }
+                                }
                                 val parsedWorkflow = WorkflowPlanParser.parse(
-                                    response.text,
+                                    responseForWorkflowParsing,
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
@@ -614,6 +643,17 @@ fun AssistantChatScreen(
                                 val effectiveWorkflowPlan = fallbackPlan ?: modelWorkflowPlan
                                 // A resumed run must consume only its authenticated saved plan/checkpoint.
                                 // Ignore model-generated tool-call text during resume to avoid unrelated actions.
+                                skillDefinitionError?.let { error ->
+                                    lines += ChatLine(nextId++, false, "SKILL BUILDER REJECTED · $error")
+                                    assistantTextForMemory += "\nSkill definition rejected: $error"
+                                }
+                                pendingSkillWorkshopPreview?.let { preview ->
+                                    lines += ChatLine(
+                                        nextId++,
+                                        false,
+                                        "SKILL BUILDER DRAFT READY · ${preview.definition.name}\n${preview.simulation.summary()}\nReview the proposed steps below and choose SAVE & ADD to activate it."
+                                    )
+                                }
                                 val parsedOutput = if (resumeCheckpoint != null) {
                                     SkillInvocationParser.parse("", brain.skillRegistry)
                                 } else {
@@ -715,6 +755,17 @@ fun AssistantChatScreen(
                                                 skillId = step.skillId,
                                                 status = WorkflowStepStatus.SUCCEEDED,
                                                 message = step.message.take(1_000)
+                                            )
+                                        }
+                                        if (step.status == WorkflowStepStatus.NEEDS_APPROVAL) {
+                                            pendingWorkflowApprovals.removeAll {
+                                                it.plan.id == plan.id && it.stepId == step.stepId
+                                            }
+                                            pendingWorkflowApprovals += PendingWorkflowApproval(
+                                                plan = plan,
+                                                stepId = step.stepId,
+                                                completedSteps = completedStepResults.toList(),
+                                                sensitivity = sensitivity
                                             )
                                         }
                                         val checkpointJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
