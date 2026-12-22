@@ -8,7 +8,7 @@ package com.deadshot.ai.core.workflow
  * connected. Every mutation carries an owner approval bound to its exact payload.
  */
 enum class CreatorYouTubeCapability {
-    READ_CHANNEL, READ_VIDEOS, READ_COMMENTS, READ_ANALYTICS,
+    READ_CHANNEL, READ_VIDEOS, READ_COMMENTS, READ_ANALYTICS, READ_PLAYLISTS,
     UPLOAD_VIDEO, EDIT_VIDEO, CHANGE_VISIBILITY, SCHEDULE_VIDEO,
     REPLY_COMMENT, MODERATE_COMMENT, MANAGE_PLAYLIST
 }
