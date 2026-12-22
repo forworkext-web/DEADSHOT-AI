@@ -98,6 +98,9 @@ internal class InferenceEngineImpl private constructor(
     private external fun processSystemPrompt(systemPrompt: String): Int
 
     @FastNative
+    private external fun processDeveloperPrompt(developerPrompt: String): Int
+
+    @FastNative
     private external fun processUserPrompt(userPrompt: String, predictLength: Int): Int
 
     @FastNative
@@ -211,6 +214,30 @@ internal class InferenceEngineImpl private constructor(
                 }
             }
             Log.i(TAG, "System prompt processed! Awaiting user prompt...")
+            _state.value = InferenceEngine.State.ModelReady
+        }
+
+    /**
+     * Process a developer-role prompt. FunctionGemma requires tool declarations
+     * in a developer turn rather than a system turn.
+     */
+    override suspend fun setDeveloperPrompt(prompt: String) =
+        withContext(llamaDispatcher) {
+            require(prompt.isNotBlank()) { "Cannot process empty developer prompt!" }
+            check(_readyForSystemPrompt) { "Developer prompt must be set immediately after model load!" }
+            check(_state.value is InferenceEngine.State.ModelReady) {
+                "Cannot process developer prompt in ${_state.value.javaClass.simpleName}!"
+            }
+
+            _readyForSystemPrompt = false
+            _state.value = InferenceEngine.State.ProcessingSystemPrompt
+            processDeveloperPrompt(prompt).let { result ->
+                if (result != 0) {
+                    val error = RuntimeException("Failed to process developer prompt: $result")
+                    _state.value = InferenceEngine.State.Error(error)
+                    throw error
+                }
+            }
             _state.value = InferenceEngine.State.ModelReady
         }
 
