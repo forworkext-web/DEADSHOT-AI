@@ -55,7 +55,7 @@ AI video generation through Omni/Veo, automated licensed-footage acquisition, fu
 1. In Google AI Studio, create a Gemini API key and save it in DEADSHOT AI → Security → Online Provider. Never paste the key into chat or source code.
 2. Keep billing disabled. The Gemini API Free Tier and its quota are account/project-dependent; if the project returns a billing-required or quota error, stay on the local route rather than enabling billing.
 3. In Local Model Core, download FunctionGemma (approximately 253 MB), then load it. The app checks available RAM before loading. Keep at least 1 GiB storage headroom; close other apps if the low-memory check blocks loading.
-4. Accept the applicable Gemma model terms on the model-hosting page before attempting the download, if prompted.
+4. Before using the model, sign in to Hugging Face and accept Google's Gemma Terms of Use on the FunctionGemma model page. The APK does not accept model terms on the owner's behalf. The chosen Q4_K_M file is pinned to revision `4a5a319daa2c9a128837167025da7a088c0ea1f0`, is 253 MB, and has SHA-256 `7474135cf63b5de86bd29d2feb92c644d48e9df5e1ac31550662af373c67d0fc`.
 5. Leave “Allow personal prompts to be sent to Gemini” off unless you explicitly consent to sending personal chat context to Google's cloud. Public prompts can use Gemini without this opt-in; confidential prompts remain local.
 6. Physically test: (a) Wi-Fi/mobile data on, (b) network disabled, (c) Gemini API key removed/invalid, (d) Gemini quota exhausted, (e) low RAM, and (f) FunctionGemma model missing. Confirm the provider shown in the app matches the actual route.
 7. For the creator pipeline, connect YouTube through the app's OAuth screen only when ready to test publishing. Provide/import footage, music and SFX only when you have rights to use them; test preview before any final export.
@@ -63,7 +63,7 @@ AI video generation through Omni/Veo, automated licensed-footage acquisition, fu
 ## Acceptance status
 
 - Repository integration and unit tests: pending CI run.
-- FunctionGemma download, local inference and actual function-call quality: requires APK/runtime test.
+- FunctionGemma download, local inference, developer-role prompt formatting and actual function-call quality: requires APK/runtime test.
 - Gemini API call and account-specific Free Tier eligibility: requires the owner's own API key and quota.
 - Android 11 / Helio G88 thermal, RAM and performance acceptance: requires physical-device testing.
 - End-to-end documentary production and final delivery package: not yet accepted.
