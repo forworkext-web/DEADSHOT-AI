@@ -39,6 +39,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubeAccountReadGateway
+import com.deadshot.ai.core.workflow.CreatorYouTubeAccountActionGateway
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
@@ -161,7 +162,8 @@ class DeadshotRuntime(context: Context) {
         // Real OAuth-backed read-only YouTube account engine. Mutations remain approval-gated elsewhere.
         skillRegistry.register(
             YouTubeAccountSpecialistSkill(
-                CreatorYouTubeAccountReadGateway(youtubeChannelManager)
+                gateway = CreatorYouTubeAccountReadGateway(youtubeChannelManager),
+                actions = CreatorYouTubeAccountActionGateway(youtubeChannelManager)
             )
         )
     }
