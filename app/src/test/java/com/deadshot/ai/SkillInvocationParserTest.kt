@@ -175,7 +175,7 @@ class SkillInvocationParserTest {
     private fun registry(
         action: suspend () -> Result<String> = { Result.success("catalogue") }
     ): SkillRegistry = registryWithCallable(
-        id = SkillInvocationParser.READ_ONLY_SKILL_ID,
+        skillId = SkillInvocationParser.READ_ONLY_SKILL_ID,
         kind = ActionKind.READ_LOCAL_FILE,
         approval = false,
         action = action
