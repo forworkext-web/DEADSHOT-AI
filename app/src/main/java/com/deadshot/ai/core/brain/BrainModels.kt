@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRisk
+import java.security.MessageDigest
 
 enum class TaskStatus { QUEUED, NEEDS_APPROVAL, RUNNING, SUCCEEDED, FAILED, BLOCKED }
 
@@ -11,8 +12,31 @@ data class BrainTask(
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
     val requiresApproval: Boolean = false,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    /** Host-created receipt; TaskOrchestrator discards caller-supplied values and issues its own. */
+    val ownerApproval: TaskOwnerApprovalReceipt? = null
 )
+
+/** Short-lived, in-memory proof that the owner approved this exact task instruction. */
+data class TaskOwnerApprovalReceipt(
+    val instructionSha256: String,
+    val approvedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long,
+    val ownerConfirmed: Boolean
+) {
+    fun matches(instruction: String, nowEpochMillis: Long = System.currentTimeMillis()): Boolean =
+        ownerConfirmed &&
+            instructionSha256.equals(sha256(instruction), ignoreCase = true) &&
+            approvedAtEpochMillis in 1L..nowEpochMillis &&
+            expiresAtEpochMillis in (nowEpochMillis + 1L)..(approvedAtEpochMillis + MAX_AGE_MILLIS)
+
+    companion object {
+        const val MAX_AGE_MILLIS = 10L * 60L * 1000L
+        fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+}
 
 data class BrainTaskResult(
     val taskId: String,
@@ -65,15 +89,8 @@ sealed class ModelRouteResult {
 interface ModelProvider {
     val id: String
     val supportsPersonalData: Boolean
-
-    /** True only when the provider can genuinely interpret attached image bytes. */
     val supportsImages: Boolean get() = false
-
-    /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false
-
-    /** Dynamic readiness: a local provider is available only while a model is loaded. */
     val isReady: Boolean get() = true
-
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
 }
