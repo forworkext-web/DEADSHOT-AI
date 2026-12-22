@@ -144,7 +144,7 @@ class DeadshotRuntime(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> brain.generate(request) },
+            generate = { request -> brain.generate(request, requireGeneralReasoning = true) },
             excludedSkillIds = setOf("research_verification", "professional_video_editor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
@@ -171,7 +171,7 @@ class DeadshotRuntime(context: Context) {
                 profile = timelineProfile,
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 projectStore = timelineStore,
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generate(request, requireGeneralReasoning = true) }
             )
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
@@ -193,7 +193,7 @@ class DeadshotRuntime(context: Context) {
                 profile = researchProfile,
                 repository = OpenScholarlyResearchRepository(),
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generate(request, requireGeneralReasoning = true) }
             )
         )
         // Real OAuth-backed YouTube account reads plus a separate exact-approval-gated mutation adapter.
