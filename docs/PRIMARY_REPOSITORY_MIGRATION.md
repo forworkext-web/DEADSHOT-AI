@@ -48,3 +48,15 @@ The current imported Android code still contains the existing Qwen3.5-2B local m
 2. Compare any required branch snapshots before recreating non-main branches.
 3. Align repository-level settings manually where the GitHub connection does not expose a write action.
 4. Run a separate, non-destructive local-model replacement test before removing the current Master Brain.
+
+## Follow-up CI repairs
+
+The first Android CI run identified three unit-test failures:
+
+1. The YouTube approval test used a 1970 approval timestamp and therefore correctly failed the fresh-approval expiry check. The fixture now uses the current time.
+2. The timeline materializer built footage clips from trusted asset IDs but omitted the corresponding declared `CreatorTimelineAsset` records from the project manifest. The materializer now serializes the selected, host-verified asset records into the timeline.
+3. Two research coroutine tests exposed expression-bodied `runBlocking` methods to JUnit as non-void test methods. They now use block-bodied JUnit methods.
+
+The Android workflow path filters now include `source-overlay/**`, `source-overlay.b64.*`, and `source-overlay.zip`, so future overlay changes cannot silently bypass CI.
+
+A new Android CI run (`50975538552`, head `7d889efbef82f7a5bbc8b3d86c9219242753c7dc`) was in progress when this migration note was last updated. APK creation and upload remain unconfirmed until that run completes successfully.
