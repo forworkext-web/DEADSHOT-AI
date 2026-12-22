@@ -46,13 +46,20 @@ private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
 
 private val COSMIC_LENS_CHANNEL_MEMORY = """
-    The Cosmic Lens is an educational science documentary channel for global English-speaking general viewers and students.
-    Content pillars: space, astronomy, planetary science, Earth science, physics, scientific history and evidence-led mysteries.
-    Default language: English (en-US). Tone: balanced, curious, cinematic, authoritative but accessible, with a strong question-led hook and clear narrative payoff.
-    Visual identity: hybrid cinematic visuals, meaningful scene-specific motion, diagrams and animations, advanced kinetic typography; every meaningful narration unit must map to a relevant visual; never use a static-image slideshow.
-    Video cap: 2560x1440 (2K QHD), never 4K. Originality, source transparency, factual accuracy and monetization-safe educational presentation are mandatory; never invent trends, citations or metrics and never copy competitor designs.
-    Fixed narrator character: The Cosmic Lens Narrator. Use one consistent primary voice identity across all chapters and projects, with warm, calm, confident, articulate, intelligent documentary delivery and measured pacing. A second voice is rare and allowed only for a justified expert quote, dialogue or dramatic contrast.
-""".trimIndent()
+    CHANNEL IDENTITY: The Cosmic Lens. Global English-speaking science and documentary channel for general viewers and students.
+    CORE SUBJECTS: space, astronomy, planets and planetary science, stars, galaxies, black holes, cosmology, physics, scientific discoveries, space exploration, astrobiology and evidence-based cosmic mysteries.
+    AUDIENCE: curious general viewers and students worldwide; accessible explanations with real scientific depth, never assume specialist knowledge.
+    LANGUAGE: English. STORYTELLING: cinematic, curious, balanced and evidence-led; powerful question-based hook, clear stakes, narrative progression, retention payoffs and satisfying ending.
+    VISUAL IDENTITY: premium cinematic educational hybrid. Prefer meaningful scene-specific animation, scientific simulations, maps, charts, original graphics, licensed footage and purposeful kinetic typography. Every meaningful narration beat must map to a relevant visual; do not default to static-image slideshows with ordinary captions.
+    COMPETITOR INTELLIGENCE: research all relevant English-language space/science documentary channels and current uploads. User-named public benchmarks include Beyond The World and Simplify Dude; analyse only publicly observable topics, views, upload age, comments, formats and visual approaches. Never copy their scripts, visuals, thumbnails or branding. Never claim access to private CTR or impressions.
+    TOPIC SIGNALS: Google Trends interest/momentum, YouTube search visibility, public competitor view velocity, saturation, novelty, audience fit, source quality and visual potential. Label estimates and source freshness; do not fabricate trends or metrics.
+    VIDEO FORMATS: long-form science documentaries and YouTube Shorts. Export ceiling: 2560x1440 landscape or 1440x2560 portrait; never require 4K.
+    NARRATION: The Cosmic Lens Narrator; one consistent primary voice identity across chapters and projects. A second voice is rare and allowed only for a clearly attributed expert quote, dialogue or justified dramatic contrast.
+    ORIGINALITY & RIGHTS: every script must be original and evidence-based; distinguish facts, hypotheses and uncertainty. Record source and commercial-use rights for every visual, music, SFX, font and generated asset. Metadata or copyright labels never substitute for actual licences and cannot guarantee monetization.
+    PRODUCTION: research before script; script before storyboard; storyboard before rendering; preview and independent QA before final export. Long-form requires 3 or 5 original thumbnail candidates. Every Short requires its own vertical end-card/thumbnail inserted as the final exactly-one-second segment.
+    PUBLISHING: default to unlisted review upload. Public or scheduled release requires explicit owner approval after processing, metadata, thumbnail, rights and available copyright checks. No final ZIP is required; use connected platform integrations and keep project history/backup.
+    MULTI-AGENT RULE: research, script, visual, audio, editing, rights, audience and publishing agents must provide evidence, confidence and objections. Material decisions require cross-agent review and Producer/Orchestrator consensus; no single specialist decides alone.
+""
 
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
