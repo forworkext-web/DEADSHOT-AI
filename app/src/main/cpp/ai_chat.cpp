@@ -41,7 +41,6 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
-static mtmd_context                     * g_mtmd = nullptr;
 
 extern "C"
 JNIEXPORT void JNICALL
@@ -63,10 +62,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
@@ -603,10 +598,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
     // Reset long-term & short-term states
     reset_long_term_states();
     reset_short_term_states();
