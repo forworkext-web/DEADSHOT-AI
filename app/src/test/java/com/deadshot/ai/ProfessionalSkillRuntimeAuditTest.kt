@@ -22,21 +22,21 @@ class ProfessionalSkillRuntimeAuditTest {
     }
 
     @Test
-    fun allSeventeenRuntimeProfilesHaveOneMatchingExecutableAdapter() = runBlocking {
+    fun textRegistrarDoesNotPretendProductionEnginesAreRegistered() = runBlocking {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
         val registry = SkillRegistry()
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(registry, profiles, generate)
-        profiles.filter { it.readiness != SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }.forEach { profile ->
-            val kind = ProfessionalSkillRuntimeAuditor.expectedImplementation(profile)
-                ?: error("No adapter contract for ${profile.id}")
-            registry.register(DescriptorSkill(profile.id, kind))
-        }
+
         val report = ProfessionalSkillRuntimeAuditor.audit(profiles, registry)
-        assertTrue(report.summary(), report.isHealthy)
-        assertEquals(17, report.registeredCount)
+
+        assertFalse("Missing production adapters must make the audit unhealthy: ${report.summary()}", report.isHealthy)
         assertEquals(11, report.textOnlyCount)
+        assertEquals(11, report.registeredCount)
+        assertEquals(6, report.entries.count { it.status == SkillRuntimeAuditStatus.MISSING_ADAPTER })
         assertEquals(1, report.partialEngineCount)
         assertEquals(0, report.blockedCount)
+        assertTrue(report.entries.filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
+            .all { it.status == SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY })
     }
 
     @Test
