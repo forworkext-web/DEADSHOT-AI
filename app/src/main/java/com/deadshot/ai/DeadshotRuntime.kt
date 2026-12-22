@@ -76,7 +76,7 @@ class DeadshotRuntime(context: Context) {
     /** FunctionGemma is the offline action brain. Qwen3.5-2B remains on disk as a recovery model. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
-    private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel)
+    private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel, skillRegistry)
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
