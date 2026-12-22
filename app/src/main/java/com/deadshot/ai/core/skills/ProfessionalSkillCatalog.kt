@@ -287,13 +287,29 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "youtube_account_specialist", "YouTube Account Specialist",
             "Inspect the owner's connected YouTube channel, videos, comments, playlists and Analytics through the OAuth-backed Data/Analytics API adapter. Execute supported replies, moderation, metadata, visibility, scheduling and playlist operations through least-privilege OAuth capabilities and short-lived exact-task plus exact-payload owner approvals. Video upload and final publishing remain on the dedicated private-upload and separate-visibility approval pipeline.",
-            listOf("google_oauth_session", "youtube_data_api_readonly", "youtube_analytics_api_readonly", "least_privilege_scope_check"),
-            listOf("channel profile", "channel analytics snapshot", "paged video/comment/playlist records", "granted capability report"),
             listOf(
-                g("oauth_scope", "Every operation requires the matching currently granted OAuth capability."),
-                g("source_provenance", "Account metrics and records are returned from the connected YouTube API, with the requested period or page context."),
-                g("pagination_bounds", "Page sizes and page tokens are validated before API access."),
-                g("read_only_boundary", "This specialist cannot upload, publish, reply, edit, delete or change account settings."),
+                "google_oauth_session",
+                "youtube_data_api_read",
+                "youtube_analytics_api_read",
+                "youtube_data_api_write",
+                "least_privilege_scope_check",
+                "exact_task_and_payload_approval"
+            ),
+            listOf(
+                "channel profile and granted-capability report",
+                "paged video/comment/playlist records",
+                "date-bounded channel analytics snapshot",
+                "approved comment moderation and replies",
+                "approved video metadata, visibility and scheduling changes",
+                "approved playlist management actions",
+                "structured API execution receipts"
+            ),
+            listOf(
+                g("oauth_scope", "Each read or mutation is checked against the matching currently granted OAuth capability."),
+                g("source_provenance", "Account metrics and records come from the connected YouTube API with requested period/page context."),
+                g("pagination_bounds", "Page sizes, resource IDs and page tokens are validated before API access."),
+                g("mutation_approval", "Every supported write uses a fresh owner approval bound to the exact task and exact action payload."),
+                g("upload_publish_boundary", "Video upload and final publication remain on the separate private-upload and visibility-approval pipeline."),
                 g("no_fabrication", "Unavailable scopes, empty data and API failures are reported without invented account information.")
             )
         ),
