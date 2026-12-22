@@ -348,6 +348,23 @@ class YouTubeAccountSpecialistSkillTest {
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("not granted"))
     }
 
+    @Test fun everyReadOperationFailsClosedWhenItsSpecificOAuthScopeIsMissing() = runBlocking {
+        val cases = listOf(
+            """{"operation":"channel_profile"}""",
+            """{"operation":"analytics","start_date":"2026-01-01","end_date":"2026-01-31"}""",
+            """{"operation":"list_videos"}""",
+            """{"operation":"list_comments","video_id":"video-123"}""",
+            """{"operation":"list_playlists"}"""
+        )
+        cases.forEach { command ->
+            val gateway = FakeGateway(emptySet())
+            val result = YouTubeAccountSpecialistSkill(gateway).execute(task(command))
+            assertTrue("Expected missing-scope rejection for $command", result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("not granted"))
+            assertTrue("Gateway must not be called for $command", gateway.calls.isEmpty())
+        }
+    }
+
     @Test fun writeOperationsAndUnknownFieldsAreRejected() = runBlocking {
         val gateway = FakeGateway()
         assertTrue(YouTubeAccountSpecialistSkill(gateway).execute(
