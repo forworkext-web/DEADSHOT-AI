@@ -4,7 +4,10 @@ package com.deadshot.ai.core.brain
  * Privacy-aware routing. Local models can process personal and confidential data.
  * Cloud providers can process public data and only explicitly opted-in personal data.
  */
-class ModelRouter(providers: List<ModelProvider> = emptyList()) {
+class ModelRouter(
+    providers: List<ModelProvider> = emptyList(),
+    private val onlineAvailable: () -> Boolean = { false }
+) {
     @Volatile
     private var providers: List<ModelProvider> = providers.toList()
 
@@ -17,26 +20,37 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     }
 
     /**
-     * Returns every provider permitted to process this request, in preference order.
-     * Local is registered first by the runtime and remains the primary provider.
-     * Fallback never widens the request's data-sensitivity permissions.
+     * AUTO is network-aware: validated internet selects Gemini first; no validated internet
+     * selects only the on-device FunctionGemma provider. If Gemini fails, the already-eligible
+     * local provider remains a fallback. Privacy eligibility is never widened by fallback.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
-        return snapshot.filter { provider ->
+        val online = runCatching { onlineAvailable() }.getOrDefault(false)
+        val eligible = snapshot.filter { provider ->
             provider.isReady &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
-                    ProviderMode.AUTO -> request.image == null || provider.isLocal
+                    ProviderMode.AUTO -> when {
+                        online && request.image == null -> true
+                        else -> provider.isLocal
+                    }
                 } &&
                 when (request.sensitivity) {
-                DataSensitivity.PUBLIC -> true
-                DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                    DataSensitivity.PUBLIC -> true
+                    DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                }
+        }
+        return when (request.providerMode) {
+            ProviderMode.AUTO -> if (online && request.image == null) {
+                eligible.sortedBy { it.isLocal }
+            } else {
+                eligible.filter { it.isLocal }
             }
+            else -> eligible
         }
     }
 
@@ -48,7 +62,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen route."
+                        "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only FunctionGemma route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
@@ -58,14 +72,14 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local Qwen vision is not ready. Install the combined Qwen Master Brain + Vision bundle in Security."
+                        "Local FunctionGemma vision is not ready. Install the combined FunctionGemma Master Brain + Vision bundle in Security."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local Qwen is not loaded. Install and load Qwen3.5-2B in Security."
+                        "Local FunctionGemma is not loaded. Install and load FunctionGemma in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
+                        "Confidential requests are device-only. Load FunctionGemma to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load FunctionGemma or configure optional Gemini cloud support."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }
