@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.domain.ActionRisk
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
@@ -856,6 +857,18 @@ fun AssistantChatScreen(
                                     if (toolResult.status == com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL) {
                                         val decision = ActionRiskPolicy.decision(task.actionKind)
                                         val skillName = brain.skillRegistry.find(task.skillId)?.displayName ?: task.skillId
+                                        val accountOperation = if (task.skillId == "youtube_account_specialist") {
+                                            runCatching { org.json.JSONObject(task.instruction).optString("operation") }.getOrNull()
+                                        } else null
+                                        val specialistRisk = when {
+                                            accountOperation in setOf("delete_comment", "delete_playlist", "remove_video_from_playlist") ->
+                                                ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE
+                                            accountOperation != null -> ActionRisk.SENSITIVE_EXTERNAL
+                                            else -> decision.risk
+                                        }
+                                        val specialistReason = if (accountOperation != null) {
+                                            "YouTube account mutation '$accountOperation' requires a fresh approval bound to this exact command and resource."
+                                        } else decision.reason
                                         if (pendingApprovals.none { it.id == task.id }) {
                                             pendingApprovals += PendingSkillApproval(
                                                 id = task.id,
@@ -863,8 +876,8 @@ fun AssistantChatScreen(
                                                 skillName = skillName,
                                                 instruction = task.instruction,
                                                 actionKind = task.actionKind,
-                                                risk = decision.risk,
-                                                reason = decision.reason
+                                                risk = specialistRisk,
+                                                reason = specialistReason
                                             )
                                         }
                                     }
