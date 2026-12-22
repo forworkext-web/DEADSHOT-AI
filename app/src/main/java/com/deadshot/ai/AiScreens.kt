@@ -107,10 +107,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private val AiPanel = Color(0xFF11151D)
-private val AiMuted = Color(0xFF9AA4B2)
-private val AiText = Color(0xFFF1F3F6)
-private val AiAccent = Color(0xFFD12C45)
+private val AiPanel = Color(0xFF0A1427)
+private val AiMuted = Color(0xFFA8BBD3)
+private val AiText = Color(0xFFF2F7FF)
+private val AiAccent = Color(0xFF45D9FF)
 
 private data class ChatLine(
     val id: Int,
