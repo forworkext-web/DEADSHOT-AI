@@ -72,7 +72,7 @@ class ProfessionalSkillRegistrarTest {
             excludedSkillIds = setOf("research_verification")
         )
 
-        assertEquals(15, registry.all().size)
+        assertEquals(16, registry.all().size)
         assertTrue(registry.find("research_verification") == null)
         assertTrue(registry.find("documentary_scriptwriter") != null)
     }
