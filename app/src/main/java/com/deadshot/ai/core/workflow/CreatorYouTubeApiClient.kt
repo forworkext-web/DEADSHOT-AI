@@ -130,11 +130,15 @@ class CreatorYouTubeApiClient(
     override suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(metadata.validate().isEmpty()) { metadata.validate().joinToString() }
         approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, metadata.sha256())
+        val existingVideo = get(t, "$DATA/videos?part=status&id=${enc(videoId)}").arr("items").optJSONObject(0)
+            ?: error("Video not found.")
+        val status = existingVideo.optJSONObject("status") ?: JSONObject()
+        status.put("selfDeclaredMadeForKids", metadata.madeForKids)
         put(t, "$DATA/videos?part=snippet,status", JSONObject().put("id", videoId)
             .put("snippet", JSONObject()
                 .put("title", metadata.title).put("description", metadata.youtubeDescription()).put("tags", JSONArray(metadata.tags))
                 .put("categoryId", metadata.categoryId).put("defaultLanguage", metadata.language))
-            .put("status", JSONObject().put("selfDeclaredMadeForKids", metadata.madeForKids))); Unit
+            .put("status", status)); Unit
     }
 
     override suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
