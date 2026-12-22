@@ -17,7 +17,7 @@ class ModelRouterIntegrationTest {
 
     @Test
     fun providerCanBeConnectedAndDisconnectedAtRuntime() {
-        val router = ModelRouter()
+        val router = ModelRouter(onlineAvailable = { true })
         val request = ModelRequest("Explain an ordinary public topic", DataSensitivity.PUBLIC)
 
         assertTrue(router.route(request) is ModelRouteResult.Unavailable)
@@ -74,7 +74,7 @@ class ModelRouterIntegrationTest {
     fun unreadyLocalProviderIsNotSelected() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, isReady = false)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
-        val router = ModelRouter(listOf(local, cloud))
+        val router = ModelRouter(listOf(local, cloud), onlineAvailable = { true })
 
         val route = router.route(
             ModelRequest("a public fact", DataSensitivity.PUBLIC)
@@ -85,27 +85,40 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
-        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
-        val cloud = StubProvider("cloud", supportsPersonalData = false)
-        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+    fun brainPrefersGeminiCloudWhenValidatedInternetIsAvailable() = runBlocking {
+        val local = StubProvider("functiongemma", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("gemini", supportsPersonalData = false)
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud), onlineAvailable = { true })
+        )
 
         val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
 
-        assertEquals("local", response.providerId)
+        assertEquals("gemini", response.providerId)
     }
 
     @Test
-    fun brainFallsBackToOnlineProviderOnlyAfterLocalFailureForPublicData() = runBlocking {
-        val local = StubProvider(
-            "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
+    fun offlineAutoModeSelectsOnlyFunctionGemma() {
+        val cloud = StubProvider("gemini", supportsPersonalData = false)
+        val local = StubProvider("functiongemma", supportsPersonalData = true, isLocal = true)
+        val router = ModelRouter(listOf(cloud, local), onlineAvailable = { false })
+
+        val candidates = router.candidates(ModelRequest("offline command", DataSensitivity.PUBLIC))
+
+        assertEquals(listOf("functiongemma"), candidates.map { it.id })
+    }
+
+    @Test
+    fun brainFallsBackToFunctionGemmaWhenGeminiFails() = runBlocking {
+        val local = StubProvider("functiongemma", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("gemini", supportsPersonalData = false, failureMessage = "cloud unavailable")
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud), onlineAvailable = { true })
         )
-        val cloud = StubProvider("cloud", supportsPersonalData = false)
-        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
 
-        val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
+        val response = brain.generate(ModelRequest("public command", DataSensitivity.PUBLIC)).getOrThrow()
 
-        assertEquals("cloud", response.providerId)
+        assertEquals("functiongemma", response.providerId)
     }
 
     @Test
