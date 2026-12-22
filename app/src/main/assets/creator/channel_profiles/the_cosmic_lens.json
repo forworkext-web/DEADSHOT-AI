@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "profile_id": "the_cosmic_lens",
+  "channel": {
+    "name": "The Cosmic Lens",
+    "channel_id": null,
+    "channel_url": null,
+    "language": "en",
+    "primary_market": "global_english_speaking_audience",
+    "description": "An educational science and documentary channel exploring space, astronomy, planets, cosmology, physics, the universe, and evidence-based cosmic mysteries."
+  },
+  "content_scope": {
+    "core_topics": [
+      "space and astronomy",
+      "planets and planetary science",
+      "stars, galaxies and black holes",
+      "cosmology and the origin and fate of the universe",
+      "physics and scientific discoveries",
+      "space exploration and missions",
+      "astrobiology and the search for life beyond Earth",
+      "evidence-based cosmic mysteries"
+    ],
+    "audience": [
+      "general viewers",
+      "students",
+      "curious global English-speaking audiences"
+    ],
+    "education_level": "accessible general-audience explanations with student-friendly scientific depth",
+    "format_priority": [
+      "long_form_documentaries",
+      "youtube_shorts"
+    ],
+    "default_long_form_duration_minutes": {
+      "min": 7,
+      "max": 20
+    },
+    "visual_style": "cinematic educational hybrid: original motion graphics, scientific simulations, animated maps/charts, licensed footage and carefully sourced stills",
+    "storytelling": "strong opening hook, narrative arc, clear explanations, evidence-led claims, curiosity loops and satisfying payoff",
+    "voice": {
+      "primary_narrator": "one consistent channel narrator throughout each video and preferably across the channel",
+      "secondary_voice": "rarely, only for clearly attributed expert quotations, dialogue or a justified dramatic contrast"
+    },
+    "quality_rules": [
+      "Do not make static-image-plus-voiceover videos with ordinary captions the default.",
+      "Map every meaningful narration beat to a relevant visual or purposeful motion treatment.",
+      "Use original analysis and substantial educational value; do not copy competitor scripts, visuals, branding, thumbnails or editing.",
+      "Clearly distinguish verified facts, uncertainty, hypotheses and speculation.",
+      "Use commercial-use-cleared footage, music, sound effects, fonts and generated assets.",
+      "Target maximum export resolution of 2560x1440 landscape or 1440x2560 portrait; never require 4K."
+    ]
+  },
+  "topic_discovery": {
+    "competitor_research_scope": "all relevant English-language space, astronomy, science and documentary channels; refresh the competitor set from current public channel/video evidence rather than relying on a fixed list",
+    "benchmark_channels_user_previously_named": [
+      {
+        "name": "Beyond The World",
+        "purpose": "public-format and topic benchmark only; do not imitate"
+      },
+      {
+        "name": "Simplify Dude",
+        "purpose": "public-format and topic benchmark only; do not imitate"
+      }
+    ],
+    "signals": [
+      "Google Trends interest and momentum by target market",
+      "YouTube search suggestions and publicly observable search results",
+      "recent competitor uploads and public view velocity",
+      "topic saturation and freshness",
+      "relevance to The Cosmic Lens audience",
+      "credible source availability and visual storytelling potential"
+    ],
+    "metrics_policy": "Never claim access to competitor CTR, impressions or private analytics. Use public views, upload age, comments and other observable signals as proxies and label them as estimates."
+  },
+  "production_defaults": {
+    "research_before_script": true,
+    "evidence_ledger_required": true,
+    "story_script_before_storyboard": true,
+    "storyboard_before_visual_render": true,
+    "preview_before_final_export": true,
+    "owner_approval_before_publication": true,
+    "shorts_count": 3,
+    "shorts_end_card_duration_seconds": 1,
+    "shorts_end_card": "generate a unique vertical end-card/thumbnail for each Short and insert it as the final one-second visual segment",
+    "long_form_thumbnail": "generate 3 or 5 original thumbnail candidates after the long-form edit passes QA; select one before upload",
+    "final_delivery": "publish or schedule through connected platform integrations; no mandatory final ZIP package"
+  },
+  "publishing_defaults": {
+    "platform": "YouTube",
+    "initial_visibility": "unlisted",
+    "chapters": "derive from final approved timeline timecodes; never invent timestamps",
+    "metadata": "generate title candidates, description, chapters, hashtags, tags, source credits and applicable AI disclosure from verified project data",
+    "schedule": "support owner-selected date/time and timezone; persist upload state and retry safely",
+    "public_release": "requires explicit owner approval after upload checks and platform copyright/processing status review"
+  },
+  "agent_governance": {
+    "decision_policy": "multi-agent discussion and evidence-based consensus; no single specialist agent may unilaterally approve a material creative or publishing decision",
+    "required_roles": [
+      "Research and Fact-Check Agent",
+      "Story and Script Agent",
+      "Storyboard and Visual Director",
+      "Sound Design Agent",
+      "Video Editing and Quality Agent",
+      "Copyright and Monetization Compliance Agent",
+      "Audience and Packaging Strategy Agent",
+      "Producer/Orchestrator"
+    ],
+    "conflict_resolution": "surface disagreement, cite evidence, ask the Producer/Orchestrator to reconcile; owner approval remains required for final export and publishing"
+  }
+}
