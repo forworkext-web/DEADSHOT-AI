@@ -654,7 +654,6 @@ fun AssistantChatScreen(
                                 // Ignore model-generated tool-call text during resume to avoid unrelated actions.
                                 skillDefinitionError?.let { error ->
                                     lines += ChatLine(nextId++, false, "SKILL BUILDER REJECTED · $error")
-                                    assistantTextForMemory += "\nSkill definition rejected: $error"
                                 }
                                 pendingSkillWorkshopPreview?.let { preview ->
                                     lines += ChatLine(
@@ -671,6 +670,12 @@ fun AssistantChatScreen(
                                 var assistantTextForMemory = parsedOutput.visibleText.ifBlank {
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
+                                }
+                                skillDefinitionError?.let { error ->
+                                    assistantTextForMemory += "\nSkill definition rejected: $error"
+                                }
+                                pendingSkillWorkshopPreview?.let { preview ->
+                                    assistantTextForMemory += "\nSkill Builder draft ready: ${preview.definition.name}"
                                 }
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
                                 if (resumeCheckpoint == null) {
