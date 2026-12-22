@@ -41,6 +41,37 @@ class SkillInvocationParserTest {
     }
 
     @Test
+    fun nativeFunctionGemmaFormatParsesOnlyTheRegisteredReadOnlyFunction() {
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:local_capability_catalog_search{query:<escape>video editor setup<escape>}<end_function_call>",
+            registry()
+        )
+        assertNotNull(parsed.task)
+        assertEquals("video editor setup", parsed.task?.instruction)
+        assertEquals(ActionKind.READ_LOCAL_FILE, parsed.task?.actionKind)
+        assertFalse(parsed.task?.requiresApproval ?: true)
+        assertNull(parsed.warning)
+    }
+
+    @Test
+    fun nativeFunctionGemmaCannotSelectAnUnregisteredFunction() {
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:execute_shell{command:<escape>do something<escape>}<end_function_call>",
+            registry()
+        )
+        assertNull(parsed.task)
+        assertTrue(parsed.warning?.contains("unsupported or malformed") == true)
+    }
+
+    @Test
+    fun repeatedNativeFunctionGemmaCallsAreRejected() {
+        val block = "<start_function_call>call:local_capability_catalog_search{query:<escape>find editor<escape>}<end_function_call>"
+        val parsed = SkillInvocationParser.parse("$block\n$block", registry())
+        assertNull(parsed.task)
+        assertTrue(parsed.warning?.contains("repeated") == true)
+    }
+
+    @Test
     fun unknownSkillIsRejected() {
         val parsed = SkillInvocationParser.parse(
             """<DEADSHOT_TOOL_CALL>{"skill_id":"shell_exec","instruction":"run command"}</DEADSHOT_TOOL_CALL>""",
