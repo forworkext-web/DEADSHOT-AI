@@ -26,6 +26,7 @@ import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.skills.YouTubeAccountSpecialistSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
@@ -37,6 +38,7 @@ import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubeAccountReadGateway
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
@@ -154,6 +156,12 @@ class DeadshotRuntime(context: Context) {
                 repository = OpenScholarlyResearchRepository(),
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 generate = { request -> brain.generate(request) }
+            )
+        )
+        // Real OAuth-backed read-only YouTube account engine. Mutations remain approval-gated elsewhere.
+        skillRegistry.register(
+            YouTubeAccountSpecialistSkill(
+                CreatorYouTubeAccountReadGateway(youtubeChannelManager)
             )
         )
     }
