@@ -127,7 +127,6 @@ private data class ChatLine(
     val includeInModelContext: Boolean = true
 )
 
-@Composable
 private data class PendingWorkflowApproval(
     val plan: WorkflowPlan,
     val stepId: String,
@@ -135,6 +134,7 @@ private data class PendingWorkflowApproval(
     val sensitivity: DataSensitivity
 )
 
+@Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
     skillWorkshop: ConversationalSkillWorkshop,
@@ -1319,6 +1319,157 @@ fun AssistantChatScreen(
                             }
                         }
                     }
+                }
+                items(pendingWorkflowApprovals, key = { it.plan.id + ":" + it.stepId }) { approval ->
+                    val stepSpec = approval.plan.steps.firstOrNull { it.id == approval.stepId }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2116)),
+                        shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("WORKFLOW OWNER APPROVAL", color = Color(0xFFFFD58A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(approval.plan.title + " · " + approval.stepId, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stepSpec?.skillId.orEmpty(), color = AiAccent, fontSize = 10.sp)
+                            Text(stepSpec?.instruction.orEmpty().take(1_200), color = AiText, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text("Only this paused step is approved. Every later sensitive step will request approval separately.", color = Color(0xFFFFD58A), fontSize = 9.sp, lineHeight = 13.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val completed = approval.completedSteps.toMutableList()
+                                            try {
+                                                val resumed = brain.workflowOrchestrator.execute(
+                                                    plan = approval.plan,
+                                                    ownerApprovedStepIds = setOf(approval.stepId),
+                                                    sensitivity = approval.sensitivity,
+                                                    resumeResults = completed
+                                                ) { step ->
+                                                    val label = step.status.name.replace('_', ' ')
+                                                    lines += ChatLine(nextId++, false, "WORKFLOW STEP ${step.stepId} · $label\n${step.message}".take(2_400))
+                                                    if (step.status == WorkflowStepStatus.SUCCEEDED) {
+                                                        completed.removeAll { it.stepId == step.stepId }
+                                                        completed += WorkflowStepResult(
+                                                            stepId = step.stepId,
+                                                            skillId = step.skillId,
+                                                            status = WorkflowStepStatus.SUCCEEDED,
+                                                            message = step.message.take(1_000)
+                                                        )
+                                                    } else if (step.status == WorkflowStepStatus.NEEDS_APPROVAL) {
+                                                        pendingWorkflowApprovals.removeAll {
+                                                            it.plan.id == approval.plan.id && it.stepId == step.stepId
+                                                        }
+                                                        pendingWorkflowApprovals += PendingWorkflowApproval(
+                                                            approval.plan, step.stepId, completed.toList(), approval.sensitivity
+                                                        )
+                                                    }
+                                                }
+                                                pendingWorkflowApprovals.removeAll {
+                                                    it.plan.id == approval.plan.id && it.stepId == approval.stepId
+                                                }
+                                                lines += ChatLine(nextId++, false, resumed.summary())
+                                                runCatchingCancellable {
+                                                    withContext(Dispatchers.IO) {
+                                                        projectHistory.get(approval.plan.id)?.let { project ->
+                                                            projectHistory.save(
+                                                                project.copy(
+                                                                    status = resumed.status.name,
+                                                                    content = (project.content + "\n\n" + resumed.summary()).takeLast(60_000),
+                                                                    workflowStateJson = WorkflowCheckpointCodec.encode(approval.plan, completed)
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                }.onFailure {
+                                                    lines += ChatLine(nextId++, false, "HISTORY CHECKPOINT WARNING · ${it.message ?: "Could not save resumed workflow."}")
+                                                }
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (error: Exception) {
+                                                lines += ChatLine(nextId++, false, "WORKFLOW RESUME FAILED · ${error.message ?: "Unknown error"}")
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AiAccent)
+                                ) { Text("APPROVE STEP") }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        pendingWorkflowApprovals.removeAll {
+                                            it.plan.id == approval.plan.id && it.stepId == approval.stepId
+                                        }
+                                        lines += ChatLine(nextId++, false, "Workflow step declined. The step and downstream dependencies were not executed.")
+                                    }
+                                ) { Text("DECLINE") }
+                            }
+                        }
+                    }
+                }
+                item(key = "skill-workshop-draft") {
+                    pendingSkillWorkshopPreview?.let { preview ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A)),
+                            shape = RoundedCornerShape(18.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF287C9E))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("CONVERSATIONAL SKILL BUILDER", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(preview.definition.name, color = AiText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(preview.definition.description, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                                Text(preview.simulation.summary(), color = AiText, fontSize = 10.sp, lineHeight = 14.sp)
+                                preview.simulation.steps.take(8).forEach { step ->
+                                    Text("${step.stepId} · ${step.skillId} · ${step.status}", color = AiMuted, fontSize = 9.sp)
+                                }
+                                if (preview.simulation.steps.size > 8) {
+                                    Text("…and ${preview.simulation.steps.size - 8} more steps", color = AiMuted, fontSize = 9.sp)
+                                }
+                                Text("This is a saved workflow recipe, not generated executable code. Sensitive steps still require their own approval when run.", color = Color(0xFFFFD58A), fontSize = 9.sp, lineHeight = 13.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !busy && preview.simulation.validPlan && preview.simulation.canStart,
+                                        onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    val saved = skillWorkshop.saveAndActivate(preview.definition.id, ownerConfirmed = true)
+                                                    pendingSkillWorkshopPreview = null
+                                                    skillWorkshopStatus = "Added and activated: ${saved.name} (custom_${saved.id})"
+                                                    lines += ChatLine(nextId++, false, "SKILL ADDED · ${saved.name} is now available as custom_${saved.id}. Say “run ${saved.name}” or include it in a /workflow command.")
+                                                } catch (error: Exception) {
+                                                    skillWorkshopStatus = "Could not activate skill: ${error.message ?: "validation failed"}"
+                                                    lines += ChatLine(nextId++, false, "SKILL ACTIVATION BLOCKED · ${error.message ?: "Validation failed"}")
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = AiAccent)
+                                    ) { Text("SAVE & ADD") }
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !busy,
+                                        onClick = {
+                                            skillWorkshop.discardDraft(preview.definition.id)
+                                            pendingSkillWorkshopPreview = null
+                                            skillWorkshopStatus = "Unapproved skill draft discarded."
+                                        }
+                                    ) { Text("DISCARD") }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (skillWorkshopStatus.isNotBlank()) {
+                    item { Text(skillWorkshopStatus, color = AiMuted, fontSize = 9.sp) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
