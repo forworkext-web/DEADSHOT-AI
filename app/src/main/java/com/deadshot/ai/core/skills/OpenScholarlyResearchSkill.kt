@@ -23,6 +23,7 @@ class OpenScholarlyResearchSkill(
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
 ) : RuntimeSkillAdapter {
     override val implementationKind = SkillImplementationKind.OPEN_SCHOLARLY_RESEARCH
+    override val isProductionAdapter: Boolean = true
     override val id: String = profile.id
     override val displayName: String = "Open scholarly Research & Evidence Intake"
 
