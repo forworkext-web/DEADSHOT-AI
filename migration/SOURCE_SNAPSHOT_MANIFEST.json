@@ -991,8 +991,8 @@
     },
     {
       "path": "tools/ci/test_android_manifest.py",
-      "sha": "20660992eb4197f9ec2075956f6999b9243ffd51",
-      "size": 4860,
+      "sha": "86319efe8d48c2d365ab8f5f61b8a24bc5178197",
+      "size": 3579,
       "storage": "direct"
     },
     {
