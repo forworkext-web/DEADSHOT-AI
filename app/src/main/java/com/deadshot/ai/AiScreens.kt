@@ -1440,11 +1440,11 @@ fun AssistantChatScreen(
                                 if (preview.simulation.steps.size > 8) {
                                     Text("…and ${preview.simulation.steps.size - 8} more steps", color = AiMuted, fontSize = 9.sp)
                                 }
-                                Text("This is a saved workflow recipe, not generated executable code. Sensitive steps still require their own approval when run.", color = Color(0xFFFFD58A), fontSize = 9.sp, lineHeight = 13.sp)
+                                Text("This is a saved workflow recipe, not generated executable code. Sensitive actions cannot be hidden inside a custom skill; run them as a direct workflow so each step gets its own approval.", color = Color(0xFFFFD58A), fontSize = 9.sp, lineHeight = 13.sp)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         modifier = Modifier.weight(1f),
-                                        enabled = !busy && preview.simulation.validPlan && preview.simulation.canStart,
+                                        enabled = !busy && preview.simulation.validPlan && preview.simulation.canStart && !preview.simulation.requiresApproval,
                                         onClick = {
                                             scope.launch {
                                                 busy = true
