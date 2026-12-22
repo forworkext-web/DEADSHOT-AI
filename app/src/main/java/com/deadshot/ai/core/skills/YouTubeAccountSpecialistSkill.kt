@@ -275,7 +275,7 @@ class YouTubeAccountSpecialistSkill(
 
     private fun metadata(json: JSONObject): CreatorYouTubeMetadata {
         val keys = setOf("title", "description", "hashtags", "tags", "chapters", "key_points",
-            "category_id", "language", "made_for_kids", "thumbnail_path")
+            "category_id", "language", "made_for_kids")
         require(objectKeys(json) == keys) { "metadata contains missing or unsupported fields." }
         val chaptersJson = json.getJSONArray("chapters")
         val chapters = (0 until chaptersJson.length()).map { index ->
@@ -283,7 +283,6 @@ class YouTubeAccountSpecialistSkill(
             require(objectKeys(item) == setOf("start_seconds", "label")) { "Chapter contains unsupported fields." }
             CreatorYouTubeChapter(item.getLong("start_seconds"), item.getString("label"))
         }
-        val thumbnail = if (json.isNull("thumbnail_path")) null else json.getString("thumbnail_path")
         val result = CreatorYouTubeMetadata(
             title = json.getString("title"),
             description = json.getString("description"),
@@ -294,7 +293,7 @@ class YouTubeAccountSpecialistSkill(
             categoryId = json.getString("category_id"),
             language = json.getString("language"),
             madeForKids = json.getBoolean("made_for_kids"),
-            thumbnailPath = thumbnail
+            thumbnailPath = null
         )
         require(result.validate().isEmpty()) { result.validate().joinToString(" ") }
         return result
