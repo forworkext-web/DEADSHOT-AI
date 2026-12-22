@@ -19,6 +19,8 @@ on:
       - 'gradlew'
       - 'gradlew.bat'
       - 'tools/ci/**'
+      - 'README.md'
+      - 'docs/**'
       - '.github/workflows/android-build.yml'
   pull_request:
     branches: [main]
