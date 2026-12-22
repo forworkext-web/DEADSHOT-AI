@@ -1,0 +1,85 @@
+package com.deadshot.ai
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.skills.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProfessionalSkillRuntimeAuditTest {
+    private class DescriptorSkill(
+        override val id: String,
+        override val implementationKind: SkillImplementationKind
+    ) : RuntimeSkillAdapter {
+        override val displayName: String = id
+        override suspend fun execute(task: BrainTask): Result<String> = Result.success("test adapter")
+    }
+
+    private val generate: suspend (ModelRequest) -> Result<ModelResponse> = {
+        Result.success(ModelResponse("bounded text output", "test-provider"))
+    }
+
+    @Test
+    fun allSeventeenRuntimeProfilesHaveOneMatchingExecutableAdapter() = runBlocking {
+        val profiles = ProfessionalSkillCatalog.runtimeProfiles()
+        val registry = SkillRegistry()
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(registry, profiles, generate)
+        profiles.filter { it.readiness != SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }.forEach { profile ->
+            val kind = ProfessionalSkillRuntimeAuditor.expectedImplementation(profile)
+                ?: error("No adapter contract for ${profile.id}")
+            registry.register(DescriptorSkill(profile.id, kind))
+        }
+        val report = ProfessionalSkillRuntimeAuditor.audit(profiles, registry)
+        assertTrue(report.summary(), report.isHealthy)
+        assertEquals(17, report.registeredCount)
+        assertEquals(11, report.textOnlyCount)
+        assertEquals(1, report.partialEngineCount)
+        assertEquals(0, report.blockedCount)
+    }
+
+    @Test
+    fun missingProductionAdapterIsReportedAsMissingNotAvailable() {
+        val profiles = ProfessionalSkillCatalog.runtimeProfiles()
+        val registry = SkillRegistry()
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(registry, profiles, generate)
+        profiles.filter { it.id != "youtube_account_specialist" &&
+            it.readiness != SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        }.forEach { profile ->
+            registry.register(DescriptorSkill(profile.id, requireNotNull(ProfessionalSkillRuntimeAuditor.expectedImplementation(profile))))
+        }
+        val report = ProfessionalSkillRuntimeAuditor.audit(profiles, registry)
+        assertFalse(report.isHealthy)
+        assertEquals(SkillRuntimeAuditStatus.MISSING_ADAPTER,
+            report.entries.single { it.skillId == "youtube_account_specialist" }.status)
+    }
+
+    @Test
+    fun wrongEngineCannotMasqueradeAsTheRequiredSpecialist() {
+        val profiles = ProfessionalSkillCatalog.runtimeProfiles()
+        val registry = SkillRegistry()
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(registry, profiles, generate)
+        profiles.filter { it.readiness != SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }.forEach { profile ->
+            val expected = requireNotNull(ProfessionalSkillRuntimeAuditor.expectedImplementation(profile))
+            val actual = if (profile.id == "professional_video_editor") SkillImplementationKind.NARRATION_PCM_MIX else expected
+            registry.register(DescriptorSkill(profile.id, actual))
+        }
+        val report = ProfessionalSkillRuntimeAuditor.audit(profiles, registry)
+        assertFalse(report.isHealthy)
+        assertEquals(SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER,
+            report.entries.single { it.skillId == "professional_video_editor" }.status)
+    }
+
+    @Test
+    fun specifiedOnlyAndDisabledProfilesRemainExplicitlyBlocked() {
+        val profiles = listOf(
+            ProfessionalSkillCatalog.find("documentary_story_architect")!!.copy(readiness = SkillReadiness.SPECIFIED_ONLY),
+            ProfessionalSkillCatalog.find("documentary_scriptwriter")!!.copy(readiness = SkillReadiness.DISABLED)
+        )
+        val report = ProfessionalSkillRuntimeAuditor.audit(profiles, SkillRegistry())
+        assertTrue(report.isHealthy)
+        assertEquals(2, report.blockedCount)
+        assertTrue(report.entries.all { it.status == SkillRuntimeAuditStatus.BLOCKED_BY_READINESS })
+    }
+}

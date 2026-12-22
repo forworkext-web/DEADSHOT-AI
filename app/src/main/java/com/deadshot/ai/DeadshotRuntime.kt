@@ -46,6 +46,8 @@ import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
+import com.deadshot.ai.core.skills.ProfessionalSkillRuntimeAuditor
+import com.deadshot.ai.core.skills.SkillRuntimeAuditReport
 
 /** Wires online-first Gemini with offline FunctionGemma action routing and local creator skills. */
 class DeadshotRuntime(context: Context) {
@@ -77,14 +79,12 @@ class DeadshotRuntime(context: Context) {
      * until their real integrations are installed and independently validated. The sound designer currently produces a verified narration-only PCM master; full licensed music/ambience/SFX sourcing and mastering remain in progress.
      */
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
-    private val modelAssistedTextSkillIds = professionalSkillProfiles
-        .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
-        .map { it.id }
-        .toSet()
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    val skillRuntimeAudit: SkillRuntimeAuditReport
+        get() = ProfessionalSkillRuntimeAuditor.audit(professionalSkillProfiles, skillRegistry)
     /** FunctionGemma is the offline action router for verified local skill execution. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
@@ -198,6 +198,9 @@ class DeadshotRuntime(context: Context) {
                 actions = CreatorYouTubeAccountActionGateway(youtubeChannelManager)
             )
         )
+        // Fail fast if a base profile is missing its declared engine or is wired to the wrong type.
+        val audit = skillRuntimeAudit
+        check(audit.isHealthy) { audit.summary() }
         // Restored custom recipes can reference only currently registered production skills.
         skillWorkshop.loadSavedSkills()
     }

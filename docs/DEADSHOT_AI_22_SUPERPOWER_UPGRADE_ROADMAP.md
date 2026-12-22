@@ -170,3 +170,16 @@ This extension adds 15 coordinated engines without replacing the original 22-pow
 - CI success validates build and automated tests only. Live provider/account-connector and Android handset tests remain separate release gates.
 
 This is a real engine foundation with local deterministic capabilities and encrypted persistence. It does not claim all 15 providers are connected or that all capabilities have been validated on the target phone.
+
+
+## 9. Skill execution audit and trust hardening
+
+Each runtime specialist now declares its concrete implementation kind. Application startup audits every profile against the registered adapter and fails fast if a required adapter is missing or mapped to the wrong engine. Text-only, partial, unverified and device-verified readiness states remain distinct.
+
+- 17 profiles are covered: 11 bounded model-assisted text/planning roles and 6 dedicated adapters.
+- The sound designer is partial: it creates a narration-only PCM mix, not a licensed music/ambience/SFX studio.
+- The video editor is a 960p H.264/AAC owner-review preview engine, not the final 2K export pipeline.
+- Voice generation, research, timeline materialization and YouTube operations still require target-handset/account acceptance evidence.
+- Truth Auditor requires a trusted host-side evidence-ledger verifier; a model-supplied `hostVerified` boolean is not accepted.
+- Self-Evolution requires host-verified unit-test, CI and security receipts bound to the exact diff SHA-256, safe repository paths, a trusted patch applier, exact owner approval and private-data transfer consent where applicable.
+- Automated audit tests cover complete registration, missing adapters, incorrect engine types and explicitly blocked profiles.
