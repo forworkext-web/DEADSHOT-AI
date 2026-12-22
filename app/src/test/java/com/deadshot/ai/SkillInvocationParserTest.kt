@@ -182,13 +182,13 @@ class SkillInvocationParserTest {
     )
 
     private fun registryWithCallable(
-        id: String,
+        skillId: String,
         kind: ActionKind,
         approval: Boolean,
         action: suspend () -> Result<String> = { Result.success("done") }
     ): SkillRegistry = SkillRegistry().apply {
         register(object : FunctionCallableSkill {
-            override val id = id
+            override val id = skillId
             override val displayName = "Test callable skill"
             override val functionToolContract = FunctionToolContract(
                 description = "A test function",
