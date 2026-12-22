@@ -1,7 +1,7 @@
 package com.deadshot.ai.core.skills
 
-import com.deadshot.ai.core.brain.ActionRiskPolicy
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 
 /**
  * Explicit opt-in contract for tools that FunctionGemma may call while offline.
