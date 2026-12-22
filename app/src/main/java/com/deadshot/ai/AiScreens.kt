@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
@@ -740,11 +741,26 @@ fun AssistantChatScreen(
                                 }
                                 parsedOutput.task?.let { task ->
                                     val toolResult = brain.taskOrchestrator.execute(task, ownerApproved = false)
+                                    if (toolResult.status == com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL) {
+                                        val decision = ActionRiskPolicy.decision(task.actionKind)
+                                        val skillName = brain.skillRegistry.find(task.skillId)?.displayName ?: task.skillId
+                                        if (pendingApprovals.none { it.id == task.id }) {
+                                            pendingApprovals += PendingSkillApproval(
+                                                id = task.id,
+                                                skillId = task.skillId,
+                                                skillName = skillName,
+                                                instruction = task.instruction,
+                                                actionKind = task.actionKind,
+                                                risk = decision.risk,
+                                                reason = decision.reason
+                                            )
+                                        }
+                                    }
                                     val toolMessage = when (toolResult.status) {
                                         com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
                                             "LOCAL SKILL RESULT · ${toolResult.message}"
                                         com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL ->
-                                            "LOCAL SKILL PAUSED · owner approval is required; no action was executed."
+                                            "LOCAL SKILL PAUSED · ${brain.skillRegistry.find(task.skillId)?.displayName ?: task.skillId} is waiting for your approval. No action has run."
                                         com.deadshot.ai.core.brain.TaskStatus.BLOCKED ->
                                             "LOCAL SKILL BLOCKED · ${toolResult.message}"
                                         com.deadshot.ai.core.brain.TaskStatus.FAILED ->
