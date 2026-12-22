@@ -64,7 +64,7 @@ class AesGcmCreatorProjectDataProtector(
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
-        const val MAX_PLAINTEXT_BYTES = 250_000
+        const val MAX_PLAINTEXT_BYTES = 2_000_000
         const val MAX_CIPHERTEXT_BYTES = MAX_PLAINTEXT_BYTES + 128
         val MAGIC = byteArrayOf(0x44, 0x53, 0x43, 0x50, 0x01)
     }
