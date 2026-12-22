@@ -3,17 +3,17 @@ package com.deadshot.ai.core.providers
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.skills.FunctionCallableSkill
+import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CancellationException
 
 /**
- * Offline FunctionGemma action router.
- *
- * FunctionGemma is intentionally exposed as a narrow function-calling provider, not a
- * replacement for a general knowledge/chat model. Its output is still passed through
- * SkillInvocationParser's strict local allowlist before any skill can execute.
+ * Offline action router. Only registered, explicitly callable adapters appear in
+ * its per-request tool catalogue. Other specialist profiles are never advertised.
  */
 class FunctionGemmaLocalProvider(
-    private val runtime: LocalLlamaRuntime
+    private val runtime: LocalLlamaRuntime,
+    private val skillRegistry: SkillRegistry
 ) : ModelProvider {
     override val id: String = "local-functiongemma-270m"
     override val isLocal: Boolean = true
@@ -25,20 +25,38 @@ class FunctionGemmaLocalProvider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
             require(request.image == null) {
-                "FunctionGemma is text-only. Image questions need an explicitly selected image-capable provider."
+                "FunctionGemma is text-only. Image requests need a separately configured image-capable provider."
             }
             val userRequest = request.prompt
                 .substringAfter("CURRENT USER REQUEST:", request.prompt)
                 .trim()
                 .take(MAX_USER_REQUEST_CHARS)
             require(userRequest.isNotBlank()) { "The offline action request is empty." }
-            require(isSupportedCatalogueIntent(userRequest)) {
-                "FunctionGemma is an offline function-calling model, not a general Q&A assistant. This build supports local capability-catalogue lookup and the app's explicit Android navigation commands. General offline conversation is not enabled in this setup. Qwen is retained only as a manually loadable recovery model and is not part of automatic routing; reconnect to Gemini for general questions."
+
+            val tools = skillRegistry.all().filterIsInstance<FunctionCallableSkill>()
+            require(tools.isNotEmpty()) {
+                "No verified offline action adapters are currently registered."
             }
-            val output = runtime.generateFunctionGemma(userRequest)
-            require(output.contains("<start_function_call>") && output.contains("<end_function_call>")) {
-                "FunctionGemma did not produce a valid registered function call. No local action was executed."
+            val toolList = tools.joinToString("\n") { skill ->
+                "- skill_id: ${skill.id}\n  name: ${skill.displayName}\n  description: ${skill.functionToolContract.description}"
             }
+            val prompt = """
+                You are DEADSHOT AI's offline action router. You do not answer general-knowledge questions.
+                Select at most ONE exact skill_id from the registered local tools below.
+                Never invent an ID, argument, permission, path, URL, device state or execution result.
+                Use deadshot_run_local_skill only when the user's request clearly matches a listed tool.
+                If prerequisites are missing, ask the owner for the missing project/workflow ID or explain that this action is not currently available offline.
+                Return a single function call or a short explanation in the user's language. Never emit shell commands or code.
+
+                REGISTERED OFFLINE TOOLS:
+                $toolList
+
+                CURRENT USER REQUEST:
+                $userRequest
+            """.trimIndent().take(MAX_MODEL_PROMPT_CHARS)
+
+            val output = runtime.generateFunctionGemma(prompt)
+            require(output.isNotBlank()) { "FunctionGemma returned an empty action response." }
             Result.success(ModelResponse(output, id))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -48,20 +66,7 @@ class FunctionGemmaLocalProvider(
     }
 
     private companion object {
-        const val MAX_USER_REQUEST_CHARS = 2_000
-
-        fun isSupportedCatalogueIntent(text: String): Boolean {
-            val normalized = text.lowercase()
-            val english = listOf(
-                "skill", "skills", "capability", "capabilities", "installed feature",
-                "available feature", "what can deadshot do", "local module", "setup skill",
-                "list feature", "list module"
-            )
-            val bengali = listOf(
-                "স্কিল", "স্কিলস", "দক্ষতা", "ক্যাপাবিলিটি", "ফিচার", "সুবিধা",
-                "কি কি পারে", "কী কী পারে", "ইনস্টল করা", "সেটআপ", "মডিউল"
-            )
-            return english.any(normalized::contains) || bengali.any(normalized::contains)
-        }
+        const val MAX_USER_REQUEST_CHARS = 4_000
+        const val MAX_MODEL_PROMPT_CHARS = 5_800
     }
 }
