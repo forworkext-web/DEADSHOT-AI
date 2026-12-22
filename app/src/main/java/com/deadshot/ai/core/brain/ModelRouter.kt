@@ -20,9 +20,9 @@ class ModelRouter(
     }
 
     /**
-     * AUTO is network-aware: validated internet selects Gemini first; no validated internet
-     * selects only the on-device FunctionGemma provider. If Gemini fails, the already-eligible
-     * local provider remains a fallback. Privacy eligibility is never widened by fallback.
+     * AUTO is network-aware: validated internet selects Gemini first; offline routing prefers
+     * the selected local reasoning GGUF (Qwen Master Brain), with FunctionGemma available only
+     * as the narrow action-router fallback. Privacy eligibility never widens during fallback.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
@@ -91,6 +91,9 @@ class ModelRouter(
     fun hasReadyProvider(): Boolean = providers.any { it.isReady }
 
     fun hasReadyLocalProvider(): Boolean = providers.any { it.isLocal && it.isReady }
+
+    fun hasReadyGeneralReasoningProvider(): Boolean =
+        providers.any { it.isReady && it.supportsGeneralReasoning }
 
     fun hasReadyOnlineProvider(): Boolean = providers.any { !it.isLocal && it.isReady }
 }

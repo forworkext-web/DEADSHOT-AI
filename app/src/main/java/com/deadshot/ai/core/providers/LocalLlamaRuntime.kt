@@ -108,6 +108,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
     val isFunctionGemmaLoaded: Boolean
         get() = isModelLoaded && activeModelId == MODEL_ID_FUNCTION_GEMMA
 
+    /** True only when the selected non-FunctionGemma GGUF is the active local model. */
+    val isSelectedReasoningModelLoaded: Boolean
+        get() = isModelLoaded && activeModelId != null &&
+            activeModelId != MODEL_ID_FUNCTION_GEMMA && selectedModel != null
+
     val selectedModelDisplayName: String
         get() = preferences.getString(KEY_MODEL_DISPLAY_NAME, null)
             ?: selectedModel?.name
@@ -288,6 +293,21 @@ class LocalLlamaRuntime private constructor(context: Context) {
             generateLocked(prompt, maxTokens = 160)
         } }
 
+    /** Run ordinary reasoning only on the selected non-FunctionGemma GGUF model. */
+    suspend fun generateSelectedReasoningModel(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS
+    ): String = engineMutex.withLock { withContext(Dispatchers.IO) {
+        check(
+            activeModelId != null &&
+                activeModelId != MODEL_ID_FUNCTION_GEMMA &&
+                selectedModel != null &&
+                engine.state.value.isModelLoaded
+        ) {
+            "The selected local reasoning model is not loaded. Load the Qwen/compatible GGUF Master Brain first."
+        }
+        generateLocked(prompt, maxTokens)
+    } }
 
     suspend fun loadSelectedModel() =
         modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {

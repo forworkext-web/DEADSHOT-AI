@@ -19,6 +19,7 @@ class FunctionGemmaLocalProvider(
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
+    override val supportsGeneralReasoning: Boolean = false
     override val isReady: Boolean
         get() = runtime.isFunctionGemmaLoaded
 

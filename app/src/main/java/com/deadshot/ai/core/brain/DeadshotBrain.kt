@@ -35,9 +35,22 @@ class DeadshotBrain(
      * Tries eligible providers in preference order. Fallback may use only providers already
      * permitted by the request's sensitivity policy.
      */
-    suspend fun generate(request: ModelRequest): Result<ModelResponse> {
-        val candidates = modelRouter.candidates(request)
+    suspend fun generate(
+        request: ModelRequest,
+        requireGeneralReasoning: Boolean = false
+    ): Result<ModelResponse> {
+        val routedCandidates = modelRouter.candidates(request)
+        val candidates = if (requireGeneralReasoning) {
+            routedCandidates.filter { it.supportsGeneralReasoning }
+        } else {
+            routedCandidates
+        }
         if (candidates.isEmpty()) {
+            if (requireGeneralReasoning) {
+                return Result.failure(IllegalStateException(
+                    "No general reasoning model is ready. Load the selected local Qwen/compatible GGUF Master Brain or configure an eligible Gemini provider. FunctionGemma is reserved for tool routing."
+                ))
+            }
             val unavailable = modelRouter.route(request) as? ModelRouteResult.Unavailable
             return Result.failure(IllegalStateException(
                 unavailable?.reason ?: "No provider is permitted to process this request."

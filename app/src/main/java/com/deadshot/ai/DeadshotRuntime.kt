@@ -20,6 +20,7 @@ import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.FunctionGemmaLocalProvider
+import com.deadshot.ai.core.providers.SelectedLocalGgufReasoningProvider
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -89,6 +90,10 @@ class DeadshotRuntime(context: Context) {
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel, skillRegistry)
+    private val selectedGgufReasoningProvider = SelectedLocalGgufReasoningProvider(
+        modelReady = { localModel.isSelectedReasoningModelLoaded },
+        infer = { prompt -> localModel.generateSelectedReasoningModel(prompt) }
+    )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
@@ -224,9 +229,10 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // ModelRouter sorts Gemini first only when Android reports validated internet.
-        // FunctionGemma is the only normal offline action route; Gemini remains optional and online-only.
+        // With validated internet Gemini is preferred. Offline, the already-loaded selected GGUF
+        // (Qwen Master Brain) handles reasoning; FunctionGemma remains a narrow tool-router fallback.
         if (configuration.hasApiKey()) add(geminiProvider)
+        add(selectedGgufReasoningProvider)
         add(functionGemmaProvider)
     }
 

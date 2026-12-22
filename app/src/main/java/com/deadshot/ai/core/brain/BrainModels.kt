@@ -91,6 +91,8 @@ interface ModelProvider {
     val id: String
     val supportsPersonalData: Boolean
     val supportsImages: Boolean get() = false
+    /** False for narrow tool routers that should never answer general reasoning tasks. */
+    val supportsGeneralReasoning: Boolean get() = true
     val isLocal: Boolean get() = false
     val isReady: Boolean get() = true
     suspend fun generate(request: ModelRequest): Result<ModelResponse>

@@ -149,6 +149,48 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun specialistReasoningUsesSelectedQwenInsteadOfFunctionGemmaToolRouter() = runBlocking {
+        val functionGemma = StubProvider(
+            "functiongemma", supportsPersonalData = true, isLocal = true,
+            supportsGeneralReasoning = false
+        )
+        val qwen = StubProvider(
+            "qwen-master", supportsPersonalData = true, isLocal = true,
+            supportsGeneralReasoning = true
+        )
+        val brain = DeadshotBrain(modelRouter = ModelRouter(
+            listOf(qwen, functionGemma), onlineAvailable = { false }
+        ))
+
+        val response = brain.generate(
+            ModelRequest("Draft a research-backed story outline", DataSensitivity.PERSONAL),
+            requireGeneralReasoning = true
+        ).getOrThrow()
+
+        assertEquals("qwen-master", response.providerId)
+        assertEquals(1, qwen.generateCalls)
+        assertEquals(0, functionGemma.generateCalls)
+    }
+
+    @Test
+    fun specialistReasoningFailsClearlyWhenOnlyFunctionGemmaIsReady() = runBlocking {
+        val functionGemma = StubProvider(
+            "functiongemma", supportsPersonalData = true, isLocal = true,
+            supportsGeneralReasoning = false
+        )
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(functionGemma)))
+
+        val result = brain.generate(
+            ModelRequest("Write a documentary script", DataSensitivity.PERSONAL),
+            requireGeneralReasoning = true
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("general reasoning model"))
+        assertEquals(0, functionGemma.generateCalls)
+    }
+
+    @Test
     fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()
         val first = StubProvider("duplicate", supportsPersonalData = false)
@@ -167,6 +209,7 @@ class ModelRouterIntegrationTest {
         override val supportsPersonalData: Boolean,
         override val isLocal: Boolean = false,
         override val isReady: Boolean = true,
+        override val supportsGeneralReasoning: Boolean = true,
         private val failureMessage: String? = null
     ) : ModelProvider {
         var generateCalls: Int = 0
