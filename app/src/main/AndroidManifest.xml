@@ -6,7 +6,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -37,11 +36,6 @@
             android:name="com.deadshot.ai.core.audio.DeadshotAudioCaptureService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-
-        <service
-            android:name="com.deadshot.ai.core.device.OneShotScreenCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name="com.deadshot.ai.core.device.DeadshotAccessibilityService"
