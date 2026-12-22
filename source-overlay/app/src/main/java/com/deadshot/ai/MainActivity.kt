@@ -59,7 +59,7 @@ private val COSMIC_LENS_CHANNEL_MEMORY = """
     PRODUCTION: research before script; script before storyboard; storyboard before rendering; preview and independent QA before final export. Long-form requires 3 or 5 original thumbnail candidates. Every Short requires its own vertical end-card/thumbnail inserted as the final exactly-one-second segment.
     PUBLISHING: default to unlisted review upload. Public or scheduled release requires explicit owner approval after processing, metadata, thumbnail, rights and available copyright checks. No final ZIP is required; use connected platform integrations and keep project history/backup.
     MULTI-AGENT RULE: research, script, visual, audio, editing, rights, audience and publishing agents must provide evidence, confidence and objections. Material decisions require cross-agent review and Producer/Orchestrator consensus; no single specialist decides alone.
-""
+"""
 
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
