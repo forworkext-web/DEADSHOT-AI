@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -12,7 +13,13 @@ import kotlinx.coroutines.CancellationException
 class CreatorVoiceoverSkill(
     private val profile: ProfessionalSkillProfile,
     private val engine: AndroidPlatformNarrationEngine
-) : DeadshotSkill {
+) : FunctionCallableSkill {
+    override val functionToolContract = FunctionToolContract(
+        description = "Generate a verified offline narration WAV from an explicitly supplied WORKFLOW id, narration block and language tag. Requires a complete script; never invent or shorten it.",
+        actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+        requiresApproval = true,
+        maxInstructionChars = 12_000
+    )
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
