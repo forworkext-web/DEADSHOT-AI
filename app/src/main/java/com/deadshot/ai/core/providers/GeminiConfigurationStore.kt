@@ -43,7 +43,11 @@ class GeminiConfigurationStore(context: Context) {
         ) { "Could not remove the saved Gemini API key." }
     }
 
-    fun modelId(): String = preferences.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+    fun modelId(): String {
+        val saved = preferences.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+        // Google retired the Gemini 2.5 Flash API route in December 2026.
+        return if (saved == "gemini-2.5-flash" || saved == "gemini-2.5-flash-lite") DEFAULT_MODEL else saved
+    }
 
     fun setModelId(value: String) {
         val model = value.trim()
@@ -62,7 +66,7 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
