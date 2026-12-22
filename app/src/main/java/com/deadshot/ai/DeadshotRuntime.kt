@@ -73,7 +73,7 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** FunctionGemma is the offline action brain. Qwen3.5-2B remains on disk as a recovery model. */
+    /** FunctionGemma is the offline action router for verified local skill execution. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel, skillRegistry)
@@ -178,7 +178,7 @@ class DeadshotRuntime(context: Context) {
 
     private fun initialProviders(): List<ModelProvider> = buildList {
         // ModelRouter sorts Gemini first only when Android reports validated internet.
-        // FunctionGemma is the only normal offline route; Qwen stays installed as a recovery model.
+        // FunctionGemma is the only normal offline action route; Gemini remains optional and online-only.
         if (configuration.hasApiKey()) add(geminiProvider)
         add(functionGemmaProvider)
     }
