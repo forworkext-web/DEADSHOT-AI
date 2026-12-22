@@ -5,6 +5,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubeChapter
 import com.deadshot.ai.core.workflow.CreatorYouTubeMetadata
+import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubeAnalyticsSnapshot
 import com.deadshot.ai.core.workflow.CreatorYouTubeComment
