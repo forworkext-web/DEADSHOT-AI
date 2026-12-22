@@ -42,7 +42,7 @@ class SkillInvocationParserTest {
     @Test
     fun genericFunctionGemmaCallUsesRegisteredSkillContract() {
         val parsed = SkillInvocationParser.parse(
-            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>creator_video_editor<escape>,instruction:<escape>WORKFLOW: project-1234<escape>}<end_function_call>",
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>professional_video_editor<escape>,instruction:<escape>WORKFLOW: project-1234<escape>}<end_function_call>",
             registryWithCallable(
                 skillId = "professional_video_editor",
                 kind = ActionKind.DELETE_OR_OVERWRITE_DATA,
