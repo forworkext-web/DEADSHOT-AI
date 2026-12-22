@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
@@ -20,7 +21,13 @@ class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer()
-) : DeadshotSkill {
+) : FunctionCallableSkill {
+    override val functionToolContract = FunctionToolContract(
+        description = "Create and peak-master the narration-only WAV mix for an existing project. Requires an exact WORKFLOW id and a verified narration manifest; overwrites the current local mix.",
+        actionKind = ActionKind.DELETE_OR_OVERWRITE_DATA,
+        requiresApproval = true,
+        maxInstructionChars = 240
+    )
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
