@@ -1607,18 +1607,34 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val loaded = runtime.isModelLoaded
 
     fun downloadFunctionGemmaModel() {
+        if (!functionGemmaLicenseAccepted || busy || runtime.isFunctionGemmaInstalled) return
         scope.launch {
             busy = true
-            operationMessage = "Downloading the pinned FunctionGemma 270M GGUF model. Keep at least 1 GiB of free storage."
-            val result = runCatchingCancellable { runtime.downloadFunctionGemma() }
-            operationMessage = result.fold(
-                onSuccess = {
-                    refresh++
-                    "FunctionGemma downloaded. GGUF header and pinned SHA-256 verification passed. Load it to activate offline action routing."
-                },
-                onFailure = { it.message ?: "FunctionGemma download failed." }
-            )
+            operationMessage = "Downloading the pinned FunctionGemma 270M GGUF model over the internet. Keep at least 1 GiB of free storage."
+            val download = runCatchingCancellable { runtime.downloadFunctionGemma() }
+            if (download.isSuccess) {
+                refresh++
+                operationMessage = "FunctionGemma downloaded and SHA-256 verified. Loading the offline action controller…"
+                val load = runCatchingCancellable { runtime.loadFunctionGemma() }
+                operationMessage = if (load.isSuccess) {
+                    "FunctionGemma downloaded, verified and loaded. Offline action routing is ready."
+                } else {
+                    "FunctionGemma is downloaded and verified, but could not load: " +
+                        (load.exceptionOrNull()?.message ?: "check available RAM and retry LOAD.")
+                }
+            } else {
+                operationMessage = download.exceptionOrNull()?.message ?: "FunctionGemma download failed."
+            }
             busy = false
+            refresh++
+            memoryRefresh++
+        }
+    }
+
+    LaunchedEffect(functionGemmaLicenseAccepted, functionGemmaInstalled) {
+        if (functionGemmaLicenseAccepted && !functionGemmaInstalled && !autoInstallAttempted) {
+            autoInstallAttempted = true
+            downloadFunctionGemmaModel()
         }
     }
 
