@@ -1045,8 +1045,8 @@
     },
     {
       "path": "tools/ci/universal_project.py",
-      "sha": "e72c434df270fb40a33ca0fce587b3ca93d64111",
-      "size": 23329,
+      "sha": "9fb3b21bbfb977b1f19b387d306b223fbd5968ab",
+      "size": 22294,
       "storage": "direct"
     },
     {
