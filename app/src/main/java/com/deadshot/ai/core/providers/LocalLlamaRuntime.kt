@@ -82,8 +82,24 @@ class LocalLlamaRuntime private constructor(context: Context) {
             ?.let { File(modelDirectory, it) }
             ?.takeIf { it.isFile && it.length() > 0L }
 
+    private val activeModelId: String?
+        get() = preferences.getString(KEY_ACTIVE_MODEL_ID, null)
+
     val isQwen35Loaded: Boolean
-        get() = isModelLoaded && selectedModelId == MODEL_ID_QWEN35
+        get() = isModelLoaded && activeModelId == MODEL_ID_QWEN35
+
+    val functionGemmaModelFile: File?
+        get() = File(modelDirectory, FUNCTION_GEMMA_FILE_NAME).takeIf {
+            it.isFile &&
+                it.length() in MINIMUM_FUNCTION_GEMMA_SIZE_BYTES..MAX_FUNCTION_GEMMA_SIZE_BYTES &&
+                preferences.getString(KEY_FUNCTION_GEMMA_SHA256, null) == FUNCTION_GEMMA_SHA256
+        }
+
+    val isFunctionGemmaInstalled: Boolean
+        get() = functionGemmaModelFile != null
+
+    val isFunctionGemmaLoaded: Boolean
+        get() = isModelLoaded && activeModelId == MODEL_ID_FUNCTION_GEMMA
 
     val isQwen35VisionInstalled: Boolean
         get() = isQwen35Installed &&
@@ -159,6 +175,119 @@ class LocalLlamaRuntime private constructor(context: Context) {
             if (temporaryFile.exists()) temporaryFile.delete()
         }
         } }
+
+    /** Download and independently verify a separate FunctionGemma GGUF pack. Qwen is not touched. */
+    suspend fun downloadFunctionGemma(): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
+            val destination = File(modelDirectory, FUNCTION_GEMMA_FILE_NAME)
+            if (functionGemmaModelFile != null &&
+                CancellableFileDigest.sha256(destination).equals(FUNCTION_GEMMA_SHA256, ignoreCase = true)
+            ) return@withContext destination
+            require(StatFs(modelDirectory.absolutePath).availableBytes >=
+                MAX_FUNCTION_GEMMA_SIZE_BYTES + MINIMUM_FREE_SPACE_BYTES
+            ) { "Not enough free storage. Keep at least 1 GiB free after the approximately 253 MB FunctionGemma pack." }
+
+            val partial = File(modelDirectory, "$FUNCTION_GEMMA_FILE_NAME.part")
+            var connection: HttpURLConnection? = null
+            try {
+                partial.delete()
+                connection = (URL(FUNCTION_GEMMA_DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 20_000
+                    readTimeout = 60_000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept-Encoding", "identity")
+                    setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
+                }
+                require(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    "FunctionGemma download failed with HTTP ${connection.responseCode}."
+                }
+                val length = connection.getHeaderFieldLong("Content-Length", -1L)
+                if (length > 0L) require(length in MINIMUM_FUNCTION_GEMMA_SIZE_BYTES..MAX_FUNCTION_GEMMA_SIZE_BYTES) {
+                    "FunctionGemma server returned an unexpected model size."
+                }
+                connection.inputStream.buffered().use { input ->
+                    FileOutputStream(partial, false).buffered(COPY_BUFFER_BYTES).use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_FUNCTION_GEMMA_SIZE_BYTES) { "FunctionGemma exceeded its download size limit." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                }
+                require(partial.length() in MINIMUM_FUNCTION_GEMMA_SIZE_BYTES..MAX_FUNCTION_GEMMA_SIZE_BYTES) {
+                    "FunctionGemma download is incomplete or has an unexpected size."
+                }
+                if (length > 0L) require(partial.length() == length) { "FunctionGemma download ended before Content-Length." }
+                validateGgufHeader(partial)
+                require(CancellableFileDigest.sha256(partial).equals(FUNCTION_GEMMA_SHA256, ignoreCase = true)) {
+                    "FunctionGemma SHA-256 verification failed. The rejected model pack was deleted."
+                }
+                if (destination.exists() && !destination.delete()) throw IOException("Could not replace the previous FunctionGemma file.")
+                if (!partial.renameTo(destination)) throw IOException("Could not install the verified FunctionGemma pack.")
+                check(preferences.edit().putString(KEY_FUNCTION_GEMMA_SHA256, FUNCTION_GEMMA_SHA256).commit()) {
+                    "FunctionGemma installed, but its verified state could not be saved."
+                }
+                destination
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                partial.delete()
+                if (error is IOException || error is IllegalArgumentException) throw error
+                throw IOException("FunctionGemma download failed: ${error.message ?: "network error"}", error)
+            } finally {
+                connection?.disconnect()
+            }
+        } }
+
+    /** Switches the single llama.cpp engine to FunctionGemma; Qwen remains safely stored for rollback. */
+    suspend fun loadFunctionGemma() =
+        modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
+            val model = functionGemmaModelFile
+                ?: throw IllegalStateException("Download and verify FunctionGemma before loading it.")
+            validateGgufHeader(model)
+            require(CancellableFileDigest.sha256(model).equals(FUNCTION_GEMMA_SHA256, ignoreCase = true)) {
+                "The installed FunctionGemma pack failed SHA-256 verification."
+            }
+            if (engine.state.value.isModelLoaded) {
+                engine.cleanUp()
+                initializedProjectorPath = null
+                preferences.edit().remove(KEY_ACTIVE_MODEL_ID).commit()
+            }
+            val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            val required = LocalModelMemoryBudget.requiredRamBytes(model.length())
+            require(info.availMem >= required) {
+                "Not enough free RAM for FunctionGemma. Available: ${info.availMem / (1024L * 1024L)} MB; recommended: ${required / (1024L * 1024L)} MB."
+            }
+            val initialized = withTimeout(90_000L) {
+                engine.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
+            }
+            if (initialized is InferenceEngine.State.Error) {
+                throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
+            }
+            engine.loadModel(model.absolutePath)
+            try {
+                engine.setSystemPrompt(FUNCTION_GEMMA_SYSTEM_PROMPT)
+                check(preferences.edit().putString(KEY_ACTIVE_MODEL_ID, MODEL_ID_FUNCTION_GEMMA).commit()) {
+                    "FunctionGemma loaded, but its active state could not be saved."
+                }
+            } catch (error: Throwable) {
+                runCatching { engine.cleanUp() }
+                throw error
+            }
+        } } }
+
+    suspend fun generateFunctionGemma(prompt: String): String {
+        check(isFunctionGemmaLoaded) { "FunctionGemma is not loaded." }
+        return generate(prompt, maxTokens = 160)
+    }
 
     /**
      * Downloads the pinned Qwen3.5-2B GGUF only after an explicit owner action.
@@ -499,12 +628,18 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "When a verified local Qwen vision projector is active, you may analyze the supplied image; otherwise never claim to see images. " +
                 "Keep output bounded and concise unless the user requests detail."
         engine.setSystemPrompt(systemPrompt)
+        check(preferences.edit().putString(KEY_ACTIVE_MODEL_ID, selectedModelId ?: "imported").commit()) {
+            "Local model loaded, but its active-model state could not be saved."
+        }
         // Local vision is initialized lazily by analyzeImageBytes(), not during text-model load.
         } } }
 
     suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
         initializedProjectorPath = null
+        check(preferences.edit().remove(KEY_ACTIVE_MODEL_ID).commit()) {
+            "Model unloaded, but the active-model state could not be cleared."
+        }
     } }
 
     /**
@@ -628,7 +763,23 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val KEY_PROJECTOR_PATH = "selected_projector_path"
         private const val KEY_PROJECTOR_VERIFIED_SHA256 = "selected_projector_verified_sha256"
         private const val KEY_MODEL_DISPLAY_NAME = "selected_model_display_name"
+        private const val KEY_ACTIVE_MODEL_ID = "active_runtime_model_id"
+        private const val KEY_FUNCTION_GEMMA_SHA256 = "functiongemma_verified_sha256"
         private const val MODEL_FILE_NAME = "deadshot-local.gguf"
+        private const val FUNCTION_GEMMA_FILE_NAME = "functiongemma-270m-it-Q4_K_M.gguf"
+        private const val FUNCTION_GEMMA_DOWNLOAD_URL = "https://huggingface.co/unsloth/functiongemma-270m-it-GGUF/resolve/4a5a319daa2c9a128837167025da7a088c0ea1f0/functiongemma-270m-it-Q4_K_M.gguf"
+        private const val FUNCTION_GEMMA_SHA256 = "7474135cf63b5de86bd29d2feb92c644d48e9df5e1ac31550662af373c67d0fc"
+        private const val MODEL_ID_FUNCTION_GEMMA = "functiongemma270m"
+        private const val MINIMUM_FUNCTION_GEMMA_SIZE_BYTES = 230L * 1024L * 1024L
+        private const val MAX_FUNCTION_GEMMA_SIZE_BYTES = 280L * 1024L * 1024L
+        private const val FUNCTION_GEMMA_SYSTEM_PROMPT = """
+            You are a model that can do function calling with the following functions.
+            You are DEADSHOT AI's offline FunctionGemma action router, not a general knowledge chatbot.
+            Only use the exact registered function below. Never invent functions, permissions, action status, device state, filenames, paths, URLs or results.
+            If no registered function applies, tell the owner in their language that offline mode currently supports only the registered local capability-catalogue lookup plus deterministic phone navigation commands. Do not fabricate an answer.
+            <start_function_declaration>declaration:local_capability_catalog_search{description:<escape>Search DEADSHOT's on-device capability catalogue for installed modules, local skill names, readiness states and setup instructions. Use this when the owner asks what DEADSHOT can do locally, which skills are installed, or how to configure a local capability.<escape>,parameters:{properties:{query:{description:<escape>A short search phrase describing the capability or setup information requested by the owner.<escape>,type:<escape>STRING<escape>}},required:[<escape>query<escape>],type:<escape>OBJECT<escape>}}<end_function_declaration>
+            Return a function call only for this exact function. Never emit shell commands, arbitrary code or free-form tool names.
+        """
         private const val QWEN_FILE_NAME = "qwen3.5-2b-Q4_K_M.gguf"
         private const val QWEN_DOWNLOAD_URL = "https://huggingface.co/gguf/Qwen3.5-2B-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen3.5-2b-Q4_K_M.gguf"
         private const val QWEN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
