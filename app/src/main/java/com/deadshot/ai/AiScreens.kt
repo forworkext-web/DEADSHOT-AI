@@ -564,7 +564,7 @@ It is read-only and never uploads, publishes, replies, edits, deletes or changes
                                     ?.substringAfter(":")?.trim()?.take(2_000)
                                     .orEmpty()
                                     .ifBlank { "No custom channel memory was supplied. Follow the selected topic and never invent an audience, niche or channel identity." }
-                                val modelWorkflowPlan = resumeCheckpoint?.plan ?: parsedWorkflow.plan?.let { plan ->
+                                val modelWorkflowPlan = resumeCheckpoint?.plan ?: if (workflowCommand.error != null) null else parsedWorkflow.plan?.let { plan ->
                                     if (isCreatorStudioRun) {
                                         val topicBoundPlan = if (creatorTopic.isNotBlank()) {
                                             CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
