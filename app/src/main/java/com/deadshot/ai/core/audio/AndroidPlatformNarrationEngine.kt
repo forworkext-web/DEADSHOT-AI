@@ -28,19 +28,29 @@ data class CreatorNarrationResult(
     val totalBytes: Long
 )
 
+/** Testable contract for an offline narration synthesis engine. */
+interface CreatorNarrationEngine {
+    suspend fun generate(
+        projectId: String,
+        script: String,
+        languageTag: String = "en-US",
+        channelId: String = "default"
+    ): CreatorNarrationResult
+}
+
 /**
  * Generates real, app-private narration audio through an installed Android TTS voice.
  * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
  * weights are not used because their native inference adapters are not integrated yet.
  */
-class AndroidPlatformNarrationEngine(context: Context) {
+class AndroidPlatformNarrationEngine(context: Context) : CreatorNarrationEngine {
     private val appContext = context.applicationContext
 
-    suspend fun generate(
+    override suspend fun generate(
         projectId: String,
         script: String,
-        languageTag: String = DEFAULT_LANGUAGE_TAG,
-        channelId: String = "default"
+        languageTag: String,
+        channelId: String
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)

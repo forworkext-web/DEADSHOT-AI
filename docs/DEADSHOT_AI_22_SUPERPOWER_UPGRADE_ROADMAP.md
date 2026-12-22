@@ -183,3 +183,10 @@ Each runtime specialist now declares its concrete implementation kind. Applicati
 - Truth Auditor requires a trusted host-side evidence-ledger verifier; a model-supplied `hostVerified` boolean is not accepted.
 - Self-Evolution requires host-verified unit-test, CI and security receipts bound to the exact diff SHA-256, safe repository paths, a trusted patch applier, exact owner approval and private-data transfer consent where applicable.
 - Automated audit tests cover complete registration, missing adapters, incorrect engine types and explicitly blocked profiles.
+
+
+## 12. Execution acceptance tests added after the runtime audit
+
+- Voiceover now depends on a narrow narration-engine interface so the specialist wrapper can be exercised without an Android TextToSpeech service. Tests cover script-marker validation, channel/language/project propagation, narrator label and empty-audio rejection. The Android TTS engine itself still requires physical-device acceptance.
+- Video-editor wrapper test proves the skill refuses to enter preview/codec work when a timeline is absent. MediaCodec H.264/AAC encoding and MP4 probing still require an Android handset.
+- Meta-Intelligence execution tests now exercise bounded Agent Swarm, project-memory save/search/delete approval, private translation transfer policy, network-gated scientific lookup, deterministic strategy scoring and execution via the existing WorkflowOrchestrator.

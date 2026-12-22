@@ -1,6 +1,6 @@
 package com.deadshot.ai.core.skills
 
-import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
+import com.deadshot.ai.core.audio.CreatorNarrationEngine
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.domain.ActionKind
@@ -12,7 +12,7 @@ import kotlinx.coroutines.CancellationException
  */
 class CreatorVoiceoverSkill(
     private val profile: ProfessionalSkillProfile,
-    private val engine: AndroidPlatformNarrationEngine
+    private val engine: CreatorNarrationEngine
 ) : FunctionCallableSkill, RuntimeSkillAdapter {
     override val implementationKind = SkillImplementationKind.OFFLINE_ANDROID_TTS_WAV
     override val functionToolContract = FunctionToolContract(

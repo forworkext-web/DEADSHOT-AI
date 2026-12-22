@@ -15,6 +15,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.AGENT_SWARM])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.PROJECT_MEMORY])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.MISSION_EXECUTOR])
+        assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.TRUTH_AUDITOR])
         assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.SELF_EVOLUTION])
     }
 
@@ -155,4 +156,164 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(SuperpowerStatus.COMPLETED, approved.status)
         assertTrue(applied)
     }
+
+    @Test fun agentSwarmRunsOnlyTheConfiguredBoundedAgentSet() = runBlocking {
+        var firstCalls = 0
+        var secondCalls = 0
+        val agents = listOf(
+            object : SpecialistAgent {
+                override suspend fun review(request: SuperpowerRequest): SpecialistFinding {
+                    firstCalls++
+                    return SpecialistFinding("research", "Evidence candidates found.", listOf("source-1"))
+                }
+            },
+            object : SpecialistAgent {
+                override suspend fun review(request: SuperpowerRequest): SpecialistFinding {
+                    secondCalls++
+                    return SpecialistFinding("visual", "Visual treatment proposed.")
+                }
+            }
+        )
+        val result = AgentSwarmEngine(agents).execute(
+            SuperpowerContext(maxParallelAgents = 1),
+            SuperpowerRequest("swarm-0001")
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertTrue(result.output["agent_findings"].orEmpty().contains("[research]"))
+        assertFalse(result.output["agent_findings"].orEmpty().contains("[visual]"))
+        assertEquals(1, firstCalls)
+        assertEquals(0, secondCalls)
+    }
+
+    @Test fun projectMemoryEngineSupportsSaveSearchAndApprovalGatedDelete() = runBlocking {
+        val notes = linkedMapOf<String, ProjectMemoryNote>()
+        val backend = object : ProjectMemoryStore {
+            override fun save(note: ProjectMemoryNote): ProjectMemoryNote {
+                notes[note.id] = note
+                return note
+            }
+            override fun search(projectId: String, query: String, tags: Set<String>, limit: Int, offset: Int): List<ProjectMemoryNote> =
+                notes.values.filter { it.projectId == projectId && (query.isBlank() || it.text.contains(query, ignoreCase = true)) }
+                    .drop(offset).take(limit)
+            override fun delete(projectId: String, noteId: String): Boolean =
+                notes[noteId]?.takeIf { it.projectId == projectId }?.let { notes.remove(noteId) != null } ?: false
+        }
+        val engine = ProjectMemoryEngine(backend)
+        val projectId = "project-memory-01"
+        val saved = engine.execute(
+            SuperpowerContext(projectId = projectId),
+            SuperpowerRequest("memory-save-001", memoryOperation = MemoryOperation.SAVE, memoryText = "Keep the same primary narrator.")
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, saved.status)
+        val search = engine.execute(
+            SuperpowerContext(projectId = projectId),
+            SuperpowerRequest("memory-search-01", memoryOperation = MemoryOperation.SEARCH, memoryQuery = "narrator")
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, search.status)
+        assertTrue(search.output["memories"].orEmpty().contains("primary narrator"))
+        val deleteRequest = SuperpowerRequest(
+            "memory-delete-01", memoryOperation = MemoryOperation.DELETE, memoryQuery = "memory-save-001"
+        )
+        val pending = engine.execute(SuperpowerContext(projectId = projectId), deleteRequest)
+        assertEquals(SuperpowerStatus.NEEDS_APPROVAL, pending.status)
+        val deleted = engine.execute(
+            SuperpowerContext(projectId = projectId, ownerApproved = true, approvedActionIds = setOf("memory-delete-01")),
+            deleteRequest
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, deleted.status)
+        assertTrue(notes.isEmpty())
+    }
+
+    @Test fun languageEngineBlocksPrivateTextTransferWithoutConsent() = runBlocking {
+        var calls = 0
+        val translator = object : TranslationProvider {
+            override val remoteOnly = true
+            override suspend fun translate(text: String, sourceLanguage: String, targetLanguage: String): String {
+                calls++
+                return "বাংলা অনুবাদ"
+            }
+        }
+        val engine = UniversalLanguageEngine(translator)
+        val request = SuperpowerRequest(
+            "language-0001", text = "Private project notes", sourceLanguage = "en",
+            targetLanguage = "bn", privateDataIncluded = true
+        )
+        val blocked = engine.execute(SuperpowerContext(cloudDataTransferAllowed = false), request)
+        assertEquals(SuperpowerStatus.BLOCKED, blocked.status)
+        assertEquals(0, calls)
+        val permitted = engine.execute(SuperpowerContext(cloudDataTransferAllowed = true), request)
+        assertEquals(SuperpowerStatus.COMPLETED, permitted.status)
+        assertEquals("বাংলা অনুবাদ", permitted.output["translation"])
+        assertEquals(1, calls)
+    }
+
+    @Test fun scientificDiscoveryRequiresValidatedNetworkAndLabelsResultsAsCandidates() = runBlocking {
+        var calls = 0
+        val provider = object : ScientificResearchProvider {
+            override val remoteOnly = false
+            override suspend fun search(query: String): List<ResearchFinding> {
+                calls++
+                return listOf(ResearchFinding("crossref", "https://doi.org/10.0000/example", "Abstract excerpt", "2025"))
+            }
+        }
+        val engine = ScientificDiscoveryEngine(provider)
+        val request = SuperpowerRequest("science-0001", researchQuery = "Venus cloud chemistry")
+        val offline = engine.execute(SuperpowerContext(networkValidated = false), request)
+        assertEquals(SuperpowerStatus.BLOCKED, offline.status)
+        assertEquals(0, calls)
+        val online = engine.execute(SuperpowerContext(networkValidated = true), request)
+        assertEquals(SuperpowerStatus.COMPLETED, online.status)
+        assertTrue(online.summary.contains("evidence candidates"))
+        assertTrue(online.output["findings"].orEmpty().contains("crossref"))
+        assertEquals(1, calls)
+    }
+
+    @Test fun strategicDecisionEngineRanksOnlyOwnerSuppliedMetrics() = runBlocking {
+        val engine = StrategicDecisionEngine()
+        val result = engine.execute(
+            SuperpowerContext(),
+            SuperpowerRequest(
+                "strategy-0001",
+                decisionOptions = listOf(
+                    StrategyOption("option-A", value = 100.0, cost = 10.0, risk = 1.0, effort = 2.0, confidence = 0.9),
+                    StrategyOption("option-B", value = 50.0, cost = 5.0, risk = 2.0, effort = 1.0, confidence = 0.6)
+                )
+            )
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertTrue(result.output["ranking"].orEmpty().startsWith("option-A:"))
+    }
+
+    @Test fun longTermMissionExecutorRunsTheExistingValidatedWorkflowEngine() = runBlocking {
+        var executed = false
+        val registry = com.deadshot.ai.core.skills.SkillRegistry()
+        registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "mission-local-skill"
+            override val displayName = "Mission Local Skill"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> {
+                executed = true
+                return Result.success("mission stage completed")
+            }
+        })
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val plan = com.deadshot.ai.core.workflow.WorkflowPlan(
+            "mission-project-01",
+            "Mission execution test",
+            listOf(com.deadshot.ai.core.workflow.WorkflowStepSpec(
+                id = "stage-1",
+                skillId = "mission-local-skill",
+                instruction = "Run a local mission stage."
+            ))
+        )
+        val result = LongTermMissionExecutorEngine(workflow).execute(
+            SuperpowerContext(),
+            SuperpowerRequest("mission-request-01", workflowPlan = plan)
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertEquals("COMPLETED", result.output["workflow_status"])
+        assertTrue(executed)
+    }
+
 }
