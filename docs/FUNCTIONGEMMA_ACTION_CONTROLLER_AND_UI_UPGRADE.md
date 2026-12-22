@@ -13,10 +13,10 @@ Make FunctionGemma 270M the single on-device action router for supported offline
 7. Online-only workflows (large research, long-form writing, cloud integrations) must be clearly marked online-required rather than represented as offline FunctionGemma capability.
 
 ## Required implementation work
-- [ ] Replace the one-function catalogue-only FunctionGemma prompt with a generated tool registry sourced from real registered adapters.
+- [x] Replace the catalogue-only prompt with a generated allowlist sourced from registered `FunctionCallableSkill` adapters. The live registry currently includes the local capability catalogue, offline voiceover, narration sound-design and video-preview adapters.
 - [ ] Add per-tool descriptions, argument contracts, action kind, risk, online/offline availability and approval policy. Default unknown tools to blocked/approval-required.
-- [ ] Expand FunctionGemma native-call parsing from the current single catalogue function to the registered allowlist; reject duplicate calls, unknown arguments, malformed markers and oversized values.
-- [ ] Wire actual adapters for each offline-capable skill; do not expose planning-only profiles as if they were production tools.
+- [x] Expand native-call parsing to the registered allowlist with exact skill-ID checks, duplicate/malformed-call rejection and per-adapter instruction limits. (The tool input remains a bounded instruction string rather than a rich per-tool JSON schema.)
+- [ ] Continue wiring and testing remaining offline-capable adapters. Current callable adapters are limited to catalogue lookup, offline voiceover, narration-only sound mix and local review-preview rendering; planning-only skills are not advertised.
 - [ ] Keep model output separate from execution results. Execute through TaskOrchestrator and show success only after verified adapter completion.
 - [ ] Add Bengali and English intent/function-call tests, negative tests, permission tests, duplicate-registration tests and no-model/no-network fallback tests.
 - [ ] Audit all registered skills and classify each as offline-ready, online-required, integration-in-progress or unavailable. Preserve existing working implementations and avoid duplicate registrations.
@@ -42,5 +42,7 @@ Make FunctionGemma 270M the single on-device action router for supported offline
 
 ## Current status
 - Home screen model-status text was corrected to show FunctionGemma instead of the obsolete Qwen label. The chat palette was aligned to the premium navy/cyan visual system; the deeper layout and interaction redesign remains pending.
-- The existing FunctionGemma provider still exposes only the read-only local capability-catalogue function. The full generated registry, broader adapter wiring, Qwen purge, premium chat redesign and device acceptance are not yet complete.
+- FunctionGemma now discovers four registered callable adapters at runtime: read-only capability catalogue, approval-gated offline voiceover, approval-gated narration-only sound mix and approval-gated local review-preview rendering. Other specialist profiles remain non-callable planning adapters or require further integration.
+- Current limitations remain: no full per-tool argument schemas, no broad arbitrary device-control execution, no first-launch auto-download UX proof, Qwen remnants remain in legacy recovery/snapshot material and runtime migration cleanup, and the deeper premium chat/navigation redesign is incomplete.
+- No current-head CI or physical Android 11 acceptance has yet been confirmed.
 - The prior successful CI run was for an older commit and does not validate the current PR head.
