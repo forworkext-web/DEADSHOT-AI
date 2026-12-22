@@ -21,7 +21,6 @@ class AndroidEntryPointValidationTests(unittest.TestCase):
 
     def valid_manifest(self):
         return """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
           <application>
             <activity android:name="com.deadshot.ai.MainActivity" android:exported="true">
               <intent-filter>
@@ -37,8 +36,6 @@ class AndroidEntryPointValidationTests(unittest.TestCase):
               <meta-data android:name="android.accessibilityservice"
                 android:resource="@xml/deadshot_accessibility_service" />
             </service>
-            <service android:name="com.deadshot.ai.core.device.OneShotScreenCaptureService"
-              android:exported="false" android:foregroundServiceType="mediaProjection" />
           </application>
         </manifest>"""
 
@@ -65,30 +62,10 @@ class AndroidEntryPointValidationTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             validate_android_entry_points(self.project)
 
-    def test_missing_media_projection_permission_fails(self):
-        path = self.main / "AndroidManifest.xml"
-        path.write_text(self.valid_manifest().replace(
-            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />', ''
-        ), encoding="utf-8")
-        with self.assertRaises(SystemExit):
-            validate_android_entry_points(self.project)
-
-    def test_missing_or_exported_screen_capture_service_fails(self):
-        path = self.main / "AndroidManifest.xml"
-        manifest = self.valid_manifest()
-        path.write_text(manifest.replace(
-            '<service android:name="com.deadshot.ai.core.device.OneShotScreenCaptureService"\n'
-            '              android:exported="false" android:foregroundServiceType="mediaProjection" />', ''
-        ), encoding="utf-8")
-        with self.assertRaises(SystemExit):
-            validate_android_entry_points(self.project)
-
-        path.write_text(self.valid_manifest().replace(
-            'android:exported="false" android:foregroundServiceType="mediaProjection"',
-            'android:exported="true" android:foregroundServiceType="mediaProjection"'
-        ), encoding="utf-8")
-        with self.assertRaises(SystemExit):
-            validate_android_entry_points(self.project)
+    def test_retired_screen_vision_permission_and_service_are_not_required(self):
+        # Screen inspection is no longer implemented through a MediaProjection
+        # foreground service. The normal accessibility declaration remains required.
+        validate_android_entry_points(self.project)
 
     def test_missing_gesture_capability_fails(self):
         path = self.main / "res" / "xml" / "deadshot_accessibility_service.xml"
