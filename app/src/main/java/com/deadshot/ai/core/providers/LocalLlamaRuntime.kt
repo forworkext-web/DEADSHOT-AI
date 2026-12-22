@@ -426,6 +426,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_PROMPT_CHARACTERS = 6_000
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
+        private const val COPY_BUFFER_BYTES = 64 * 1024
         private const val HASH_BUFFER_BYTES = 256 * 1024
 
         @Volatile
