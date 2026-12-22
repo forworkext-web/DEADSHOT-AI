@@ -11,7 +11,8 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - The reconstructed Android project has been restored to the repository root. Root source restoration passed.
 - The Motion Studio/channel-memory source branch (PR32 candidate) is integrated into the root project, excluding its workflow replacement so the audited CI pipeline remains in control.
 - The preview-gate correction from PR31 is applied: unresolved evidence and rights can be shown in owner-review previews, but continue to block final export.
-- The current root-project Android CI run is in progress. No successful APK build or target-device acceptance is claimed yet.
+- Android CI run 50975538552 completed successfully: unit tests, debug APK assembly, APK payload/hash verification and artifact upload all passed. This verifies the CI build only, not physical-device acceptance or every production workflow.
+- The current The Cosmic Lens autonomous production and publishing requirements are recorded in [COSMIC_LENS_AUTONOMOUS_PRODUCTION_SPEC.md](docs/COSMIC_LENS_AUTONOMOUS_PRODUCTION_SPEC.md).
 - See [PR_BRANCH_AUDIT.md](docs/PR_BRANCH_AUDIT.md) for branch selection, exclusions and remaining defects.
 
 ## Implemented source paths (not yet build-verified)
@@ -33,15 +34,17 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - Sensitive phone actions and external account/publishing actions require explicit owner approval.
 - Creator History supports save, archive, restore, delete, permanent delete and version history.
 - 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
-- Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
+- Normal video delivery uses app-managed project storage and approval-bound direct publishing; a final ZIP is not required. A diagnostic/export archive may be optional, never the default delivery.
 
 ## Known work still required
 
-- Complete the current unit-test/APK build and fix every verified compile or test failure.
-- Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
-- Build three independent Shorts projects and connect them to the documentary delivery package.
-- Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
-- Complete YouTube metadata/publishing workflows with explicit owner approval and verify OAuth scopes.
+- Finish the interactive YouTube dashboard, durable scheduled publishing orchestration and upload-session recovery; validate with a real authorised channel.
+- Implement persistent The Cosmic Lens profile injection, Google Trends/YouTube competitor intelligence and multi-agent council decisions.
+- Complete full sound design beyond narration mixing/peak normalization, including licensed music, ambience, SFX and loudness QA.
+- Complete the visual engine integrations, including decoded asset handling and structured chart/map rendering.
+- Integrate a real thumbnail image-generation provider and validate generated image artifacts.
+- Add Google Drive and official Meta Instagram/Facebook Page connectors with OAuth, permission and platform-policy checks.
+- Build three independent Shorts projects and connect them to per-video metadata/thumbnail/publishing workflows.
 - Rework primary navigation to Chat, History, Studio and Security.
 - Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
 
@@ -54,4 +57,4 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - `migration/restore_snapshot.py`: verified source restoration.
 - `docs/`: audits, architecture decisions and implementation notes.
 
-**Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+**Status:** Android CI build passed. Full autonomous video production, connector integration, real-account publishing and target-device acceptance remain unverified.
