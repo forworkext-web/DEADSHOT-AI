@@ -2,6 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -23,7 +24,13 @@ class CreatorVideoEditorSkill(
     private val timelineStore: CreatorTimelineProjectStore,
     private val previewArtifactStore: CreatorPreviewArtifactStore,
     private val previewPipeline: CreatorMp4PreviewPipeline = CreatorMp4PreviewPipeline()
-) : DeadshotSkill {
+) : FunctionCallableSkill {
+    override val functionToolContract = FunctionToolContract(
+        description = "Render an owner-review H.264/AAC preview for an existing approved timeline and verified narration. Requires an exact WORKFLOW id; replaces the existing review-preview.mp4.",
+        actionKind = ActionKind.DELETE_OR_OVERWRITE_DATA,
+        requiresApproval = true,
+        maxInstructionChars = 240
+    )
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
