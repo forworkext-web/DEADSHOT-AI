@@ -5,6 +5,8 @@ import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.FunctionCallableSkill
+import com.deadshot.ai.core.skills.FunctionToolContract
 import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
@@ -25,23 +27,7 @@ class SkillInvocationParserTest {
     }
 
     @Test
-    fun onlyAllowlistedRegisteredReadOnlyToolCanBeParsed() {
-        val parsed = SkillInvocationParser.parse(
-            """I will check the local catalogue.
-                |<DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"video editor"}</DEADSHOT_TOOL_CALL>
-            """.trimMargin(),
-            registry()
-        )
-        assertNotNull(parsed.task)
-        assertEquals("video editor", parsed.task?.instruction)
-        assertEquals(ActionKind.READ_LOCAL_FILE, parsed.task?.actionKind)
-        assertFalse(parsed.task?.requiresApproval ?: true)
-        assertFalse(parsed.visibleText.contains("DEADSHOT_TOOL_CALL"))
-        assertNull(parsed.warning)
-    }
-
-    @Test
-    fun nativeFunctionGemmaFormatParsesOnlyTheRegisteredReadOnlyFunction() {
+    fun legacyCatalogFunctionRemainsCompatible() {
         val parsed = SkillInvocationParser.parse(
             "<start_function_call>call:local_capability_catalog_search{query:<escape>video editor setup<escape>}<end_function_call>",
             registry()
@@ -54,7 +40,53 @@ class SkillInvocationParserTest {
     }
 
     @Test
-    fun nativeFunctionGemmaCannotSelectAnUnregisteredFunction() {
+    fun genericFunctionGemmaCallUsesRegisteredSkillContract() {
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>creator_video_editor<escape>,instruction:<escape>WORKFLOW: project-1234<escape>}<end_function_call>",
+            registryWithCallable(
+                id = "creator_video_editor",
+                kind = ActionKind.DELETE_OR_OVERWRITE_DATA,
+                approval = true
+            )
+        )
+        assertNotNull(parsed.task)
+        assertEquals("creator_video_editor", parsed.task?.skillId)
+        assertEquals("WORKFLOW: project-1234", parsed.task?.instruction)
+        assertEquals(ActionKind.DELETE_OR_OVERWRITE_DATA, parsed.task?.actionKind)
+        assertTrue(parsed.task?.requiresApproval == true)
+        assertNull(parsed.warning)
+    }
+
+    @Test
+    fun nativeCallCannotChooseItsOwnRiskOrPermission() {
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>read_tool<escape>,instruction:<escape>search skills<escape>}<end_function_call>",
+            registryWithCallable("read_tool", ActionKind.READ_LOCAL_FILE, approval = false)
+        )
+        assertNotNull(parsed.task)
+        assertEquals(ActionKind.READ_LOCAL_FILE, parsed.task?.actionKind)
+        assertFalse(parsed.task?.requiresApproval ?: true)
+    }
+
+    @Test
+    fun registeredButNonCallableSkillIsRejected() {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "not_callable"
+                override val displayName = "Not callable"
+                override suspend fun execute(task: BrainTask) = Result.success("must not run")
+            })
+        }
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>not_callable<escape>,instruction:<escape>do this<escape>}<end_function_call>",
+            registry
+        )
+        assertNull(parsed.task)
+        assertTrue(parsed.warning?.contains("not a registered offline-callable") == true)
+    }
+
+    @Test
+    fun unknownFunctionIsRejected() {
         val parsed = SkillInvocationParser.parse(
             "<start_function_call>call:execute_shell{command:<escape>do something<escape>}<end_function_call>",
             registry()
@@ -72,27 +104,58 @@ class SkillInvocationParserTest {
     }
 
     @Test
-    fun unknownSkillIsRejected() {
-        val parsed = SkillInvocationParser.parse(
-            """<DEADSHOT_TOOL_CALL>{"skill_id":"shell_exec","instruction":"run command"}</DEADSHOT_TOOL_CALL>""",
-            registry()
+    fun malformedOrMissingArgumentsAreRejected() {
+        val malformed = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>read_tool<escape>}<end_function_call>",
+            registryWithCallable("read_tool", ActionKind.READ_LOCAL_FILE, false)
         )
-        assertNull(parsed.task)
-        assertTrue(parsed.warning?.contains("allowlist") == true)
+        assertNull(malformed.task)
+        assertNotNull(malformed.warning)
+
+        val empty = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>read_tool<escape>,instruction:<escape><escape>}<end_function_call>",
+            registryWithCallable("read_tool", ActionKind.READ_LOCAL_FILE, false)
+        )
+        assertNull(empty.task)
+        assertNotNull(empty.warning)
     }
 
     @Test
-    fun unregisteredReadOnlySkillIsRejected() {
+    fun parsedReadOnlyTaskExecutesOnlyTheRegisteredSkill() = runBlocking {
+        var executed = false
+        val registry = registry {
+            executed = true
+            Result.success("catalogue result")
+        }
         val parsed = SkillInvocationParser.parse(
-            """<DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"find skills"}</DEADSHOT_TOOL_CALL>""",
-            SkillRegistry()
+            "<start_function_call>call:local_capability_catalog_search{query:<escape>sound designer<escape>}<end_function_call>",
+            registry
         )
-        assertNull(parsed.task)
-        assertTrue(parsed.warning?.contains("not in the read-only") == true)
+        val task = requireNotNull(parsed.task)
+        val result = TaskOrchestrator(registry).execute(task)
+        assertTrue(executed)
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals("catalogue result", result.message)
     }
 
     @Test
-    fun repeatedToolCallsAreRejected() {
+    fun destructiveFunctionCallRequiresHostApprovalBeforeExecution() = runBlocking {
+        var executed = false
+        val registry = registryWithCallable("dangerous_local", ActionKind.DELETE_OR_OVERWRITE_DATA, true) {
+            executed = true
+            Result.success("changed")
+        }
+        val parsed = SkillInvocationParser.parse(
+            "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>dangerous_local<escape>,instruction:<escape>WORKFLOW: project-1234<escape>}<end_function_call>",
+            registry
+        )
+        val result = TaskOrchestrator(registry).execute(requireNotNull(parsed.task))
+        assertEquals(TaskStatus.NEEDS_APPROVAL, result.status)
+        assertFalse(executed)
+    }
+
+    @Test
+    fun repeatedLegacyToolCallsAreRejected() {
         val block = """<DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"one"}</DEADSHOT_TOOL_CALL>"""
         val parsed = SkillInvocationParser.parse("$block\n$block", registry())
         assertNull(parsed.task)
@@ -109,30 +172,29 @@ class SkillInvocationParserTest {
         assertTrue(parsed.warning?.contains("unsupported fields") == true)
     }
 
-    @Test
-    fun parsedTaskExecutesOnlyTheRegisteredReadOnlySkill() = runBlocking {
-        var executed = false
-        val registry = registry {
-            executed = true
-            Result.success("catalogue result")
-        }
-        val parsed = SkillInvocationParser.parse(
-            """<DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"sound designer"}</DEADSHOT_TOOL_CALL>""",
-            registry
-        )
-        val task = requireNotNull(parsed.task)
-        val result = TaskOrchestrator(registry).execute(task)
-        assertTrue(executed)
-        assertEquals(TaskStatus.SUCCEEDED, result.status)
-        assertEquals("catalogue result", result.message)
-    }
-
     private fun registry(
         action: suspend () -> Result<String> = { Result.success("catalogue") }
+    ): SkillRegistry = registryWithCallable(
+        id = SkillInvocationParser.READ_ONLY_SKILL_ID,
+        kind = ActionKind.READ_LOCAL_FILE,
+        approval = false,
+        action = action
+    )
+
+    private fun registryWithCallable(
+        id: String,
+        kind: ActionKind,
+        approval: Boolean,
+        action: suspend () -> Result<String> = { Result.success("done") }
     ): SkillRegistry = SkillRegistry().apply {
-        register(object : DeadshotSkill {
-            override val id = SkillInvocationParser.READ_ONLY_SKILL_ID
-            override val displayName = "Local capability catalogue lookup"
+        register(object : FunctionCallableSkill {
+            override val id = id
+            override val displayName = "Test callable skill"
+            override val functionToolContract = FunctionToolContract(
+                description = "A test function",
+                actionKind = kind,
+                requiresApproval = approval
+            )
             override suspend fun execute(task: BrainTask): Result<String> = action()
         })
     }
