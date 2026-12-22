@@ -2,6 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
+import com.deadshot.ai.core.domain.ActionKind
 
 /**
  * Read-only access to DEADSHOT's bundled capability catalogue.
@@ -9,7 +10,13 @@ import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
  */
 class LocalKnowledgeLookupSkill(
     private val knowledge: LocalKnowledgeContextProvider
-) : DeadshotSkill {
+) : FunctionCallableSkill {
+    override val functionToolContract = FunctionToolContract(
+        description = "Search the on-device capability catalogue for skill names, readiness and setup instructions.",
+        actionKind = ActionKind.READ_LOCAL_FILE,
+        requiresApproval = false,
+        maxInstructionChars = 800
+    )
     override val id: String = "local_capability_catalog_search"
     override val displayName: String = "Local capability catalogue lookup"
 
