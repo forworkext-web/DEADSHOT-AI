@@ -53,7 +53,7 @@ Updated: 2026-12-22
   1. The Android validator still required the retired screen-capture foreground service.
   2. The source-snapshot manifest used character counts rather than UTF-8 byte sizes for two edited Python files.
 - Both issues have been corrected on this feature branch. The next CI run must still complete through unit tests, native build, debug APK assembly, and APK payload verification before a release APK is considered verified.
-- No successful CI result for the latest branch head is claimed here until GitHub Actions reports it.
+- GitHub Actions run 51031698233 (run #71) for exact head commit `42bf5ec061c68f3b96ffcd2e0d516144af06172c` completed successfully. Its single job passed the source snapshot restore, CI helper tests, Android project/knowledge JSON validation, unit tests, native build, debug APK assembly, APK payload/hash verification and artifact upload. Earlier run #69 failed at the combined unit-test/build step; the corrected later head passed. This is a CI build success, not physical-device or end-to-end creator workflow acceptance.
 - No physical installation or live inference has been performed on the owner's Android 11 / Helio G88 / 6 GB device in this work session.
 
 ## Remaining release gates
@@ -61,5 +61,5 @@ Updated: 2026-12-22
 1. Wait for a successful CI run on the exact latest commit, including Kotlin tests, CMake/NDK native build, APK assembly, and APK integrity checks.
 2. Install and test on the target Android device: first-run download, SHA verification, load/unload, low-RAM behavior, Bengali/English voice command flow, registered tool calls, owner approval, and output verification.
 3. Verify Gemini API-key setup and online routing on the target device; free quota is provider/account dependent and is not unlimited.
-4. Complete and separately validate creator features that are still not production-complete: broad web research/source validation, licensed footage matching, multitrack music/ambience/SFX, Shorts exports, advanced thumbnails, durable YouTube upload recovery/Studio integration, and final 2K export quality assurance.
-5. Keep this PR in Draft until these gates are satisfied. Do not merge into `main` without explicit owner approval.
+4. Complete and separately validate creator features that are still not production-complete: profile injection into every creator agent, live trend/competitor adapters, multi-agent deliberation, broad web research/source validation, licensed footage matching, multitrack music/ambience/SFX, Shorts exports and one-second end-card insertion, advanced image-generation thumbnails, durable YouTube upload recovery/Studio integration, Drive/Meta connectors, and final 2K export quality assurance.
+5. See [COSMIC_LENS_AUTONOMOUS_PRODUCTION_SPEC.md](COSMIC_LENS_AUTONOMOUS_PRODUCTION_SPEC.md) for the complete acceptance contract. Keep this PR in Draft until these gates are satisfied. Do not merge into `main` without explicit owner approval.
