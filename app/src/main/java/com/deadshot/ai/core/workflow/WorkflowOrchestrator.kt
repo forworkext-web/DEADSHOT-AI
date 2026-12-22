@@ -176,13 +176,23 @@ class WorkflowOrchestrator(
                 )
                 else -> {
                     val approval = ActionRiskPolicy.decision(step.actionKind)
+                    val specialistRequiresApproval = runCatching {
+                        skillRegistry.find(step.skillId)?.requiresOwnerApproval(
+                            BrainTask(
+                                id = "simulation.${step.id}",
+                                instruction = step.instruction,
+                                skillId = step.skillId,
+                                actionKind = step.actionKind
+                            )
+                        ) ?: false
+                    }.getOrDefault(true)
                     when {
-                        approval.required -> {
+                        approval.required || specialistRequiresApproval -> {
                             anyApproval = true
                             WorkflowPreflightStep(
                                 step.id, step.skillId, WorkflowPreflightStatus.NEEDS_APPROVAL,
                                 "Adapter is registered; execution pauses for explicit owner approval.",
-                                approval.reason
+                                approval.reason.ifBlank { "This specialist operation requires explicit owner approval." }
                             )
                         }
                         else -> WorkflowPreflightStep(
@@ -413,9 +423,7 @@ class WorkflowOrchestrator(
     private fun validatedOrder(plan: WorkflowPlan): List<WorkflowStepSpec> {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
         require(plan.title.isNotBlank() && plan.title.length <= 160) { "Workflow title is empty or too long." }
-        require(plan.steps.isNotEmpty() && plan.steps.size <= MAX_STEPS) {
-            "Workflow must contain between 1 and $MAX_STEPS steps."
-        }
+        require(plan.steps.isNotEmpty()) { "Workflow must contain at least one step." }
         val ids = plan.steps.map { it.id }
         require(ids.all { it.matches(Regex("[A-Za-z0-9._-]{1,64}")) }) { "A workflow step ID is invalid." }
         require(ids.size == ids.toSet().size) { "Workflow contains duplicate step IDs." }
@@ -427,7 +435,7 @@ class WorkflowOrchestrator(
             require(step.instruction.isNotBlank() && step.instruction.length <= 6_000) {
                 "Workflow step ${step.id} has an empty or oversized instruction."
             }
-            require(step.dependsOn.size <= MAX_STEPS && step.dependsOn.distinct().size == step.dependsOn.size) {
+            require(step.dependsOn.distinct().size == step.dependsOn.size) {
                 "Workflow step ${step.id} has duplicate or excessive dependencies."
             }
             step.dependsOn.forEach { dependency ->
@@ -453,7 +461,6 @@ class WorkflowOrchestrator(
     }
 
     private companion object {
-        const val MAX_STEPS = 64
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
     }
