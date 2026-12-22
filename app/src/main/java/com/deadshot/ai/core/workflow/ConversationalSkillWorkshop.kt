@@ -255,6 +255,9 @@ class ConversationalSkillWorkshop(
     fun draft(id: String): ReusableSkillDefinition? = drafts[id]
 
     @Synchronized
+    fun discardDraft(id: String): Boolean = drafts.remove(id) != null
+
+    @Synchronized
     fun preview(id: String): SkillWorkshopPreview {
         val definition = drafts[id] ?: throw IllegalArgumentException("No active skill draft exists for " + id + ".")
         return SkillWorkshopPreview(definition, workflow.simulate(definition.workflowPlan("skill-" + id + "-preview")))
