@@ -16,15 +16,14 @@ data class WorkflowCheckpoint(
  */
 object WorkflowCheckpointCodec {
     private const val SCHEMA_VERSION = 1
-    private const val MAX_CHECKPOINT_CHARS = 180_000
-    private const val MAX_PLAN_JSON_CHARS = 128_000
+    private const val MAX_CHECKPOINT_CHARS = 1_500_000
+    private const val MAX_PLAN_JSON_CHARS = 1_048_576
     private const val MAX_STEP_OUTPUT_CHARS = 1_000
-    private const val MAX_STEPS = 64
 
     fun encode(plan: WorkflowPlan, completedSteps: List<WorkflowStepResult>): String {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
         require(plan.title.isNotBlank() && plan.title.length <= 160) { "Workflow title is invalid." }
-        require(plan.steps.size in 1..MAX_STEPS) { "Workflow step count is invalid." }
+        require(plan.steps.isNotEmpty()) { "Workflow must contain at least one step." }
         val planIds = plan.steps.associateBy { it.id }
         require(planIds.size == plan.steps.size) { "Workflow contains duplicate step IDs." }
 
