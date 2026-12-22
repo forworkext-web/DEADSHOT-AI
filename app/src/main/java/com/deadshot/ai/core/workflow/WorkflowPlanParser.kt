@@ -14,8 +14,8 @@ data class ParsedWorkflowPlan(
 object WorkflowPlanParser {
     const val START = "<DEADSHOT_WORKFLOW_PLAN>"
     const val END = "</DEADSHOT_WORKFLOW_PLAN>"
-    private const val MAX_JSON_CHARS = 16_000
-    private const val MAX_STEPS = 20
+    private const val MAX_JSON_CHARS = 128_000
+    private const val MAX_STEPS = 64
 
     fun parse(raw: String, allowedSkillIds: Set<String>): ParsedWorkflowPlan {
         val startCount = raw.windowed(START.length).count { it == START }
@@ -62,7 +62,7 @@ object WorkflowPlanParser {
             val instruction = item.optString("instruction").trim()
             if (!stepId.matches(Regex("[A-Za-z0-9._-]{1,64}"))) return reject("Workflow step $index has an invalid ID.")
             if (skillId !in allowedSkillIds) return reject("Workflow step $stepId selected an unknown specialist ID.")
-            if (instruction.isBlank() || instruction.length > 3_000) return reject("Workflow step $stepId has an invalid instruction.")
+            if (instruction.isBlank() || instruction.length > 6_000) return reject("Workflow step $stepId has an invalid instruction.")
             val dependencies = item.optJSONArray("depends_on") ?: return reject("Workflow step $stepId must declare depends_on.")
             if (dependencies.length() > MAX_STEPS) return reject("Workflow step $stepId has too many dependencies.")
             val dependencyIds = parseStrings(dependencies) ?: return reject("Workflow step $stepId has invalid dependencies.")
