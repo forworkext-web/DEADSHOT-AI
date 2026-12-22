@@ -13,6 +13,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePage
 import com.deadshot.ai.core.workflow.CreatorYouTubePlaylistSummary
 import com.deadshot.ai.core.workflow.CreatorYouTubeVideoSummary
 import com.deadshot.ai.core.workflow.YouTubeAccountReadGateway
+import com.deadshot.ai.core.workflow.CreatorYouTubeCapability
 import com.deadshot.ai.core.workflow.YouTubeAccountActionGateway
 import com.deadshot.ai.core.brain.TaskOwnerApprovalReceipt
 import kotlinx.coroutines.CancellationException
@@ -55,11 +56,13 @@ class YouTubeAccountSpecialistSkill(
             }
             "channel_profile" -> {
                 requireKeys(command, setOf("operation"), setOf("operation"))
+                requireCapability(CreatorYouTubeCapability.READ_CHANNEL)
                 profileJson(gateway.channelProfile())
             }
             "analytics" -> {
                 requireKeys(command, setOf("operation", "start_date", "end_date"),
                     setOf("operation", "start_date", "end_date"))
+                requireCapability(CreatorYouTubeCapability.READ_ANALYTICS)
                 val start = validDate(command.optString("start_date"), "start_date")
                 val end = validDate(command.optString("end_date"), "end_date")
                 require(!end.isBefore(start)) { "end_date must be on or after start_date." }
@@ -203,6 +206,13 @@ class YouTubeAccountSpecialistSkill(
 
     private fun requireActions(): YouTubeAccountActionGateway =
         actions ?: throw IllegalStateException("YouTube account mutation gateway is not installed.")
+
+    private suspend fun requireCapability(capability: CreatorYouTubeCapability) {
+        val granted = gateway.grantedCapabilities()
+        require(capability in granted) {
+            "Required YouTube OAuth capability ${capability.name} was not granted."
+        }
+    }
 
     private fun actionApproval(
         task: BrainTask,
