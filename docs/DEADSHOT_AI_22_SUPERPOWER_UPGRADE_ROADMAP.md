@@ -134,3 +134,39 @@ A milestone is complete only when:
 8. The owner reviews the evidence before merge or release.
 
 **Current status:** roadmap captured on the working branch. This document does not claim any of the 22 Superpowers are implemented or device-verified.
+
+
+## 8. Meta-Intelligence extension — Superpowers 23–37
+
+This extension adds 15 coordinated engines without replacing the original 22-power roadmap or introducing a parallel workflow runner. All engines are registered in one `SuperpowerEngineHub`; each returns a structured result and an honest readiness state.
+
+| # | Superpower | Engine responsibility | Initial implementation state |
+|---|---|---|---|
+| 23 | Intent Prediction | Rule-scored next-intent suggestions; predictions never execute actions. | Local engine integrated |
+| 24 | Digital Twin Simulator | Side-effect-free dependency, capability, resource and approval simulation. | Local engine integrated |
+| 25 | Agent Swarm Intelligence | Bounded concurrent specialist adapters; dissenting findings are retained. | Engine integrated; agents need providers |
+| 26 | Infinite Project Memory | Project-scoped encrypted notes, tags, search, pagination and deletion. | Android Keystore-backed storage integrated |
+| 27 | Autonomous Cyber Guardian | Host policy checks for arbitrary code, private-data transfer, destructive actions and connector writes. | Local policy engine integrated |
+| 28 | Predictive Failure Prevention | Failure classification; retry only when operation is retryable and idempotent. | Local policy engine integrated |
+| 29 | Multimodal Understanding | Pluggable image/audio/video/screen analysis with remote private-data transfer gate. | Adapter contract integrated; analyzer needs provider |
+| 30 | Universal Language Intelligence | Pluggable translation with private-data transfer gate and review warning. | Adapter contract integrated; translator needs provider |
+| 31 | Scientific Discovery | Source-linked literature/search adapter; records remain evidence candidates. | Adapter contract integrated; provider needs setup |
+| 32 | Strategic Decision Intelligence | Deterministic scoring of owner-supplied value, cost, risk, effort and confidence. | Local engine integrated |
+| 33 | Universal Workflow Bridge | Capability-scoped connector dispatch; connector actions default to approval. | Connector contract integrated; app connectors need setup |
+| 34 | Independent Truth Auditor | Corroboration/contest assessment from host-verified independent source records. | Local evidence evaluator integrated |
+| 35 | Adaptive Resource Intelligence | Staged-local, lightweight, consented-remote or deferred policy from resource telemetry. | Decision engine integrated; live telemetry adapter needed |
+| 36 | Long-Term Mission Executor | Uses existing WorkflowOrchestrator and exact per-step approval IDs. | Existing workflow integration wired |
+| 37 | Controlled Self-Evolution | Validates paths, test/CI/security gates and approval before repository-adapter handoff. | Gate engine integrated; repository applier needs provider |
+
+### Shared execution guarantees
+
+- Provider-dependent engines report `NEEDS_PROVIDER` or `NEEDS_SETUP`; interfaces are not presented as live integrations.
+- The hub bounds request sizes, evidence count, workflow steps, memory page size and duplicate active request IDs; cancellation propagates.
+- Remote agents, translators, media analyzers, research providers, connectors and repository adapters cannot receive private project material without explicit transfer permission.
+- External connector actions default to owner approval unless the trusted connector explicitly classifies an action as read-only.
+- Destructive memory operations, external mutations and code changes require approval bound to the exact request/action ID.
+- Self-evolution cannot invoke shell commands or arbitrary code. Repository patch application remains unavailable until a trusted adapter exists.
+- Encrypted memory uses a separate Android Keystore AES-GCM alias and project-isolated directories; unreadable records are preserved rather than overwritten or silently deleted.
+- CI success validates build and automated tests only. Live provider/account-connector and Android handset tests remain separate release gates.
+
+This is a real engine foundation with local deterministic capabilities and encrypted persistence. It does not claim all 15 providers are connected or that all capabilities have been validated on the target phone.

@@ -44,6 +44,8 @@ import com.deadshot.ai.core.workflow.ConversationalSkillWorkshop
 import com.deadshot.ai.core.workflow.EncryptedFileReusableSkillDefinitionStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
+import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
 
 /** Wires online-first Gemini with offline FunctionGemma action routing and local creator skills. */
 class DeadshotRuntime(context: Context) {
@@ -59,6 +61,11 @@ class DeadshotRuntime(context: Context) {
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
+    /** Encrypted project memory for the Meta-Intelligence engine layer. */
+    val superpowerMemoryStore = EncryptedProjectMemoryStore(
+        File(context.filesDir, "meta-intelligence"),
+        AndroidKeystoreCreatorProjectDataProtector("deadshot.meta.memory.aes.v1")
+    )
 
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
@@ -90,6 +97,14 @@ class DeadshotRuntime(context: Context) {
         ),
         localKnowledge
     )
+
+    /** Discoverable 15-engine layer; missing external providers remain explicitly unconfigured. */
+    val metaIntelligence: SuperpowerEngineHub by lazy {
+        SuperpowerEngineHub.standard(
+            memoryStore = superpowerMemoryStore,
+            workflowOrchestrator = brain.workflowOrchestrator
+        )
+    }
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
