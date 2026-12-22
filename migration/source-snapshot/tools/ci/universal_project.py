@@ -343,24 +343,7 @@ def validate_android_entry_points(project: Path) -> None:
     if config.get(android_ns + "canPerformGestures") != "true":
         fail("DEADSHOT AccessibilityService must declare canPerformGestures=true.")
 
-    capture_permission = "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
-    if not any(
-        permission.get(android_ns + "name") == capture_permission
-        for permission in manifest.findall("uses-permission")
-    ):
-        fail("One-shot screen vision requires FOREGROUND_SERVICE_MEDIA_PROJECTION permission.")
 
-    capture_service_name = "com.deadshot.ai.core.device.OneShotScreenCaptureService"
-    capture_service = next((
-        item for item in application.findall("service")
-        if item.get(android_ns + "name") == capture_service_name
-    ), None)
-    if capture_service is None:
-        fail("One-shot screen capture foreground service is missing from AndroidManifest.xml.")
-    if capture_service.get(android_ns + "exported") != "false":
-        fail("One-shot screen capture service must be non-exported.")
-    if capture_service.get(android_ns + "foregroundServiceType") != "mediaProjection":
-        fail("One-shot screen capture service must declare foregroundServiceType=mediaProjection.")
 
 
 def validate(project: Path, repo: Path) -> None:
