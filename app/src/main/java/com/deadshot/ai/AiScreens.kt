@@ -616,6 +616,26 @@ fun AssistantChatScreen(
                                         lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence. ${fallbackReason ?: "The model plan was incomplete or invalid."}")
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
+                                    val preflight = brain.workflowOrchestrator.simulate(plan)
+                                    lines += ChatLine(nextId++, false, "WORKFLOW PREFLIGHT · ${preflight.summary()}")
+                                    preflight.steps.forEach { previewStep ->
+                                        val preflightLabel = previewStep.status.name.replace('_', ' ')
+                                        val approvalText = previewStep.approvalReason?.let { " · $it" }.orEmpty()
+                                        lines += ChatLine(
+                                            nextId++,
+                                            false,
+                                            "PREFLIGHT STEP ${previewStep.stepId} · $preflightLabel\\n${previewStep.message}$approvalText".take(1_800)
+                                        )
+                                    }
+                                    lines += ChatLine(
+                                        nextId++,
+                                        false,
+                                        if (preflight.canStart) {
+                                            "PREFLIGHT COMPLETE · This report did not execute skills or change files. The workflow execution stage will now enforce the same approval and readiness rules."
+                                        } else {
+                                            "PREFLIGHT BLOCKED · The execution stage will not treat blocked adapters as completed."
+                                        }
+                                    )
                                     val completedStepResults = resumeCheckpoint?.completedSteps?.toMutableList() ?: mutableListOf()
                                     val initialWorkflowState = WorkflowCheckpointCodec.encode(plan, completedStepResults)
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
