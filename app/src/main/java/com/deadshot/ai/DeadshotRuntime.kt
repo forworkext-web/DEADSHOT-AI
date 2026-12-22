@@ -176,7 +176,7 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
-        // Real OAuth-backed read-only YouTube account engine. Mutations remain approval-gated elsewhere.
+        // Real OAuth-backed YouTube account reads plus a separate exact-approval-gated mutation adapter.
         skillRegistry.register(
             YouTubeAccountSpecialistSkill(
                 gateway = CreatorYouTubeAccountReadGateway(youtubeChannelManager),
