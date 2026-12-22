@@ -424,6 +424,45 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
 
 extern "C"
 JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_processDeveloperPrompt(
+        JNIEnv *env,
+        jobject /*unused*/,
+        jstring jdeveloper_prompt
+) {
+    // FunctionGemma expects function declarations in a developer-role turn.
+    reset_long_term_states();
+    reset_short_term_states();
+
+    const auto *developer_prompt = env->GetStringUTFChars(jdeveloper_prompt, nullptr);
+    LOGd("%s: Developer prompt received (%zu chars)", __func__, strlen(developer_prompt));
+    std::string formatted_developer_prompt(developer_prompt);
+
+    const bool has_chat_template = common_chat_templates_was_explicit(g_chat_templates.get());
+    if (has_chat_template) {
+        formatted_developer_prompt = chat_add_and_format("developer", developer_prompt);
+    }
+    env->ReleaseStringUTFChars(jdeveloper_prompt, developer_prompt);
+
+    const auto developer_tokens = common_tokenize(g_context, formatted_developer_prompt,
+                                                  has_chat_template, has_chat_template);
+    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    if ((int) developer_tokens.size() > max_batch_size) {
+        LOGe("%s: Developer prompt too long for context! %d tokens, max: %d",
+             __func__, (int) developer_tokens.size(), max_batch_size);
+        return 1;
+    }
+
+    if (decode_tokens_in_batches(g_context, g_batch, developer_tokens, current_position)) {
+        LOGe("%s: llama_decode() failed while processing developer prompt!", __func__);
+        return 2;
+    }
+
+    system_prompt_position = current_position = (int) developer_tokens.size();
+    return 0;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         JNIEnv *env,
         jobject /*unused*/,
