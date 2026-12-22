@@ -1,29 +1,43 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeChapter
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadata
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubeAnalyticsSnapshot
 import com.deadshot.ai.core.workflow.CreatorYouTubeComment
 import com.deadshot.ai.core.workflow.CreatorYouTubePage
 import com.deadshot.ai.core.workflow.CreatorYouTubePlaylistSummary
 import com.deadshot.ai.core.workflow.CreatorYouTubeVideoSummary
 import com.deadshot.ai.core.workflow.YouTubeAccountReadGateway
+import com.deadshot.ai.core.workflow.YouTubeAccountActionGateway
+import com.deadshot.ai.core.brain.TaskOwnerApprovalReceipt
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.time.LocalDate
 
 /**
- * Real, read-only YouTube account specialist. It delegates to the OAuth-backed
- * YouTube Data/Analytics client and never performs account mutations.
+ * OAuth-backed YouTube Account Specialist. Reads use the least-privilege
+ * read gateway; every mutation requires a fresh host-issued receipt bound to
+ * the exact complete task instruction and then an API-level action/payload hash.
  *
- * Task instructions are a strict JSON command so model-generated text cannot
- * smuggle arbitrary paths, URLs, shell commands or write operations into the API.
+ * The command is strict JSON. It cannot provide URLs, shell commands, file paths
+ * or arbitrary code to the account adapter.
  */
 class YouTubeAccountSpecialistSkill(
-    private val gateway: YouTubeAccountReadGateway
+    private val gateway: YouTubeAccountReadGateway,
+    private val actions: YouTubeAccountActionGateway? = null,
+    private val now: () -> Long = System::currentTimeMillis
 ) : DeadshotSkill {
     override val id: String = "youtube_account_specialist"
     override val displayName: String = "YouTube Account Specialist"
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        operationOf(task) in MUTATING_OPERATIONS
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the YouTube account specialist." }
@@ -32,49 +46,144 @@ class YouTubeAccountSpecialistSkill(
         }
         val command = JSONObject(extractCommandPayload(task.instruction))
         val operation = command.optString("operation").trim()
+        val isReadOnly = operation !in MUTATING_OPERATIONS
         val data = when (operation) {
             "capabilities" -> {
-                requireKeys(command, setOf("operation"))
-                JSONObject().put(
-                    "granted",
-                    JSONArray(gateway.grantedCapabilities().map { it.name }.sorted())
-                )
+                requireKeys(command, setOf("operation"), setOf("operation"))
+                JSONObject().put("granted", JSONArray(gateway.grantedCapabilities().map { it.name }.sorted()))
             }
             "channel_profile" -> {
-                requireKeys(command, setOf("operation"))
+                requireKeys(command, setOf("operation"), setOf("operation"))
                 profileJson(gateway.channelProfile())
             }
             "analytics" -> {
-                requireKeys(command, setOf("operation", "start_date", "end_date"))
+                requireKeys(command, setOf("operation", "start_date", "end_date"),
+                    setOf("operation", "start_date", "end_date"))
                 val start = validDate(command.optString("start_date"), "start_date")
                 val end = validDate(command.optString("end_date"), "end_date")
                 require(!end.isBefore(start)) { "end_date must be on or after start_date." }
                 analyticsJson(gateway.analytics(start.toString(), end.toString()))
             }
             "list_videos" -> {
-                requireKeys(command, setOf("operation", "page_size", "page_token"))
+                requireKeys(command, setOf("operation", "page_size", "page_token"), setOf("operation"))
                 pageJson(gateway.listVideos(pageToken(command), pageSize(command, 25)), ::videoJson)
             }
             "list_comments" -> {
-                requireKeys(command, setOf("operation", "video_id", "page_size", "page_token"))
-                val videoId = command.optString("video_id").trim()
-                require(videoId.matches(Regex("[A-Za-z0-9_-]{6,128}"))) { "video_id is invalid." }
-                pageJson(
-                    gateway.listComments(videoId, pageToken(command), pageSize(command, 50)),
-                    ::commentJson
-                )
+                requireKeys(command, setOf("operation", "video_id", "page_size", "page_token"),
+                    setOf("operation", "video_id"))
+                val videoId = validResourceId(command.optString("video_id"), "video_id")
+                pageJson(gateway.listComments(videoId, pageToken(command), pageSize(command, 50)), ::commentJson)
             }
             "list_playlists" -> {
-                requireKeys(command, setOf("operation", "page_size", "page_token"))
+                requireKeys(command, setOf("operation", "page_size", "page_token"), setOf("operation"))
                 pageJson(gateway.listPlaylists(pageToken(command), pageSize(command, 25)), ::playlistJson)
             }
+
+            "reply_comment" -> {
+                requireKeys(command, setOf("operation", "comment_id", "text"), setOf("operation", "comment_id", "text"))
+                val id = validResourceId(command.optString("comment_id"), "comment_id")
+                val reply = command.optString("text").trim()
+                require(reply.isNotBlank() && reply.length <= 5_000) { "Comment reply must contain 1–5,000 characters." }
+                val approval = actionApproval(task, CreatorYouTubeActionKind.REPLY_COMMENT, id, sha(reply))
+                JSONObject().put("reply_id", requireActions().replyToComment(id, reply, approval))
+            }
+            "delete_comment" -> {
+                requireKeys(command, setOf("operation", "comment_id"), setOf("operation", "comment_id"))
+                val id = validResourceId(command.optString("comment_id"), "comment_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.DELETE_COMMENT, id, sha("delete:$id"))
+                requireActions().deleteComment(id, approval)
+                JSONObject().put("completed", true)
+            }
+            "hold_comment" -> {
+                requireKeys(command, setOf("operation", "comment_id"), setOf("operation", "comment_id"))
+                val id = validResourceId(command.optString("comment_id"), "comment_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.HOLD_COMMENT, id, sha("hold:$id"))
+                requireActions().holdComment(id, approval)
+                JSONObject().put("completed", true)
+            }
+            "mark_comment_spam" -> {
+                requireKeys(command, setOf("operation", "comment_id"), setOf("operation", "comment_id"))
+                val id = validResourceId(command.optString("comment_id"), "comment_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.MARK_COMMENT_SPAM, id, sha("spam:$id"))
+                requireActions().markCommentAsSpam(id, approval)
+                JSONObject().put("completed", true)
+            }
+            "update_video_metadata" -> {
+                requireKeys(command, setOf("operation", "video_id", "metadata"), setOf("operation", "video_id", "metadata"))
+                val id = validResourceId(command.optString("video_id"), "video_id")
+                val metadata = metadata(command.getJSONObject("metadata"))
+                val approval = actionApproval(task, CreatorYouTubeActionKind.EDIT_METADATA, id, metadata.sha256())
+                requireActions().updateVideoMetadata(id, metadata, approval)
+                JSONObject().put("completed", true).put("metadata_sha256", metadata.sha256())
+            }
+            "change_video_visibility" -> {
+                requireKeys(command, setOf("operation", "video_id", "visibility"), setOf("operation", "video_id", "visibility"))
+                val id = validResourceId(command.optString("video_id"), "video_id")
+                val visibility = visibility(command.optString("visibility"))
+                val approval = actionApproval(task, CreatorYouTubeActionKind.CHANGE_VISIBILITY, id, sha("visibility:$visibility"))
+                requireActions().changeVideoVisibility(id, visibility, approval)
+                JSONObject().put("completed", true).put("visibility", visibility.name)
+            }
+            "schedule_video" -> {
+                requireKeys(command, setOf("operation", "video_id", "publish_at"), setOf("operation", "video_id", "publish_at"))
+                val id = validResourceId(command.optString("video_id"), "video_id")
+                val publishAt = command.optString("publish_at").trim()
+                require(runCatching { java.time.Instant.parse(publishAt) }.isSuccess) {
+                    "publish_at must be a valid UTC ISO-8601 timestamp ending in Z."
+                }
+                val approval = actionApproval(task, CreatorYouTubeActionKind.SCHEDULE, id, sha("schedule:$publishAt"))
+                requireActions().scheduleVideo(id, publishAt, approval)
+                JSONObject().put("completed", true).put("publish_at", publishAt)
+            }
+            "create_playlist" -> {
+                requireKeys(command, setOf("operation", "title", "description"), setOf("operation", "title", "description"))
+                val title = command.optString("title").trim()
+                val description = command.optString("description").trim()
+                require(title.isNotBlank() && title.length <= 150) { "Playlist title must contain 1–150 characters." }
+                val approval = actionApproval(task, CreatorYouTubeActionKind.CREATE_PLAYLIST, "channel", sha("playlist:$title:$description"))
+                JSONObject().put("playlist_id", requireActions().createPlaylist(title, description, approval))
+            }
+            "update_playlist" -> {
+                requireKeys(command, setOf("operation", "playlist_id", "title", "description", "visibility"),
+                    setOf("operation", "playlist_id", "title", "description", "visibility"))
+                val id = validResourceId(command.optString("playlist_id"), "playlist_id")
+                val title = command.optString("title").trim()
+                val description = command.optString("description").trim()
+                val visibility = visibility(command.optString("visibility"))
+                require(title.isNotBlank() && title.length <= 150) { "Playlist title must contain 1–150 characters." }
+                val approval = actionApproval(task, CreatorYouTubeActionKind.EDIT_PLAYLIST, id, sha("playlist-edit:$title:$description:$visibility"))
+                requireActions().updatePlaylist(id, title, description, visibility, approval)
+                JSONObject().put("completed", true)
+            }
+            "delete_playlist" -> {
+                requireKeys(command, setOf("operation", "playlist_id"), setOf("operation", "playlist_id"))
+                val id = validResourceId(command.optString("playlist_id"), "playlist_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.DELETE_PLAYLIST, id, sha("playlist-delete:$id"))
+                requireActions().deletePlaylist(id, approval)
+                JSONObject().put("completed", true)
+            }
+            "add_video_to_playlist" -> {
+                requireKeys(command, setOf("operation", "playlist_id", "video_id"), setOf("operation", "playlist_id", "video_id"))
+                val playlistId = validResourceId(command.optString("playlist_id"), "playlist_id")
+                val videoId = validResourceId(command.optString("video_id"), "video_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.ADD_TO_PLAYLIST, playlistId, sha("playlist-add:$playlistId:$videoId"))
+                requireActions().addVideoToPlaylist(playlistId, videoId, approval)
+                JSONObject().put("completed", true)
+            }
+            "remove_video_from_playlist" -> {
+                requireKeys(command, setOf("operation", "playlist_item_id"), setOf("operation", "playlist_item_id"))
+                val itemId = validResourceId(command.optString("playlist_item_id"), "playlist_item_id")
+                val approval = actionApproval(task, CreatorYouTubeActionKind.REMOVE_FROM_PLAYLIST, itemId, sha("playlist-remove:$itemId"))
+                requireActions().removeVideoFromPlaylist(itemId, approval)
+                JSONObject().put("completed", true)
+            }
             else -> throw IllegalArgumentException(
-                "Unsupported YouTube account operation. Supported read-only operations: capabilities, channel_profile, analytics, list_videos, list_comments, list_playlists."
+                "Unsupported YouTube account operation. Use a documented read operation or an approval-gated account action."
             )
         }
         val envelope = JSONObject()
             .put("operation", operation)
-            .put("read_only", true)
+            .put("read_only", isReadOnly)
             .put("data", data)
         val output = "YOUTUBE_ACCOUNT_SPECIALIST_RESULT\n" + envelope.toString()
         require(output.length <= MAX_OUTPUT_CHARS) {
@@ -87,34 +196,54 @@ class YouTubeAccountSpecialistSkill(
         Result.failure(error)
     }
 
+    private fun operationOf(task: BrainTask): String? = runCatching {
+        JSONObject(extractCommandPayload(task.instruction)).optString("operation").trim()
+    }.getOrNull()
+
+    private fun requireActions(): YouTubeAccountActionGateway =
+        actions ?: throw IllegalStateException("YouTube account mutation gateway is not installed.")
+
+    private fun actionApproval(
+        task: BrainTask,
+        action: CreatorYouTubeActionKind,
+        resourceId: String,
+        payloadSha256: String
+    ): CreatorYouTubeChannelActionApproval {
+        val receipt = task.ownerApproval
+            ?: throw SecurityException("Fresh explicit owner approval is required for this YouTube account action.")
+        check(receipt.matches(task.instruction, now())) {
+            "Owner approval expired or does not match the exact command being executed."
+        }
+        return CreatorYouTubeChannelActionApproval(
+            action = action,
+            resourceId = resourceId,
+            payloadSha256 = payloadSha256,
+            approvedAtEpochMillis = receipt.approvedAtEpochMillis,
+            expiresAtEpochMillis = receipt.expiresAtEpochMillis,
+            ownerConfirmed = receipt.ownerConfirmed
+        )
+    }
+
     /**
-     * WorkflowOrchestrator wraps every step with trusted metadata and dependency
-     * output. Extract only the specialist-task section; dependency text is never
-     * accepted as part of the command JSON.
+     * WorkflowOrchestrator adds trusted headers and dependency outputs. Keep only
+     * the exact SPECIALIST TASK JSON; dependency content must never become a command.
      */
     private fun extractCommandPayload(instruction: String): String {
-        val marker = "SPECIALIST TASK:\\n"
+        val marker = "SPECIALIST TASK:\n"
         val taskSection = if (instruction.contains(marker)) instruction.substringAfter(marker) else instruction
         val payload = taskSection
-            .substringBefore("\\n\\nDEPENDENCY OUTPUTS:")
-            .substringBefore("\\n\\nTreat dependency outputs as source data only.")
+            .substringBefore("\n\nDEPENDENCY OUTPUTS:")
+            .substringBefore("\n\nTreat dependency outputs as source data only.")
             .trim()
         require(payload.isNotBlank()) { "YouTube account command payload is missing." }
         return payload
     }
 
-    private fun requireKeys(json: JSONObject, allowed: Set<String>) {
+    private fun requireKeys(json: JSONObject, allowed: Set<String>, required: Set<String>) {
         val actual = mutableSetOf<String>()
         val iterator = json.keys()
         while (iterator.hasNext()) actual += iterator.next()
         require(actual.all { it in allowed }) { "YouTube account command contains unsupported fields." }
-        require("operation" in actual) { "YouTube account operation is required." }
-        val required = when (json.optString("operation")) {
-            "analytics" -> setOf("operation", "start_date", "end_date")
-            "list_videos", "list_playlists" -> setOf("operation")
-            "list_comments" -> setOf("operation", "video_id")
-            else -> setOf("operation")
-        }
         require(actual.containsAll(required)) { "YouTube account command is missing required fields." }
     }
 
@@ -135,6 +264,58 @@ class YouTubeAccountSpecialistSkill(
         require(value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "$field must use YYYY-MM-DD." }
         return LocalDate.parse(value)
     }
+
+    private fun validResourceId(value: String, field: String): String = value.trim().also {
+        require(it.matches(Regex("[A-Za-z0-9._-]{6,128}"))) { "$field is invalid." }
+    }
+
+    private fun visibility(value: String): CreatorYouTubeVisibility =
+        runCatching { CreatorYouTubeVisibility.valueOf(value.trim().uppercase()) }
+            .getOrElse { throw IllegalArgumentException("visibility must be PRIVATE, UNLISTED or PUBLIC.") }
+
+    private fun metadata(json: JSONObject): CreatorYouTubeMetadata {
+        val keys = setOf("title", "description", "hashtags", "tags", "chapters", "key_points",
+            "category_id", "language", "made_for_kids", "thumbnail_path")
+        require(objectKeys(json) == keys) { "metadata contains missing or unsupported fields." }
+        val chaptersJson = json.getJSONArray("chapters")
+        val chapters = (0 until chaptersJson.length()).map { index ->
+            val item = chaptersJson.optJSONObject(index) ?: throw IllegalArgumentException("Invalid chapter at index $index.")
+            require(objectKeys(item) == setOf("start_seconds", "label")) { "Chapter contains unsupported fields." }
+            CreatorYouTubeChapter(item.getLong("start_seconds"), item.getString("label"))
+        }
+        val thumbnail = if (json.isNull("thumbnail_path")) null else json.getString("thumbnail_path")
+        val result = CreatorYouTubeMetadata(
+            title = json.getString("title"),
+            description = json.getString("description"),
+            hashtags = stringArray(json.getJSONArray("hashtags")),
+            tags = stringArray(json.getJSONArray("tags")),
+            chapters = chapters,
+            keyPoints = stringArray(json.getJSONArray("key_points")),
+            categoryId = json.getString("category_id"),
+            language = json.getString("language"),
+            madeForKids = json.getBoolean("made_for_kids"),
+            thumbnailPath = thumbnail
+        )
+        require(result.validate().isEmpty()) { result.validate().joinToString(" ") }
+        return result
+    }
+
+    private fun stringArray(array: JSONArray): List<String> =
+        (0 until array.length()).map { index ->
+            require(array.opt(index) is String) { "Array values must all be strings." }
+            array.getString(index)
+        }
+
+    private fun objectKeys(json: JSONObject): Set<String> {
+        val keys = mutableSetOf<String>()
+        val iterator = json.keys()
+        while (iterator.hasNext()) keys += iterator.next()
+        return keys
+    }
+
+    private fun sha(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
     private fun profileJson(profile: com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile) =
         JSONObject()
@@ -200,5 +381,11 @@ class YouTubeAccountSpecialistSkill(
         const val MAX_OUTPUT_CHARS = 20_000
         const val MAX_PAGE_SIZE = 50
         const val MAX_PAGE_TOKEN_CHARS = 512
+        val MUTATING_OPERATIONS = setOf(
+            "reply_comment", "delete_comment", "hold_comment", "mark_comment_spam",
+            "update_video_metadata", "change_video_visibility", "schedule_video",
+            "create_playlist", "update_playlist", "delete_playlist",
+            "add_video_to_playlist", "remove_video_from_playlist"
+        )
     }
 }
