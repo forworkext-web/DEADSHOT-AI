@@ -11,6 +11,7 @@ class ModelAssistedSpecialistSkill(
     private val profile: ProfessionalSkillProfile,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
 ) : RuntimeSkillAdapter {
+    override val implementationKind = SkillImplementationKind.MODEL_ASSISTED_TEXT
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 

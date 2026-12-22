@@ -44,14 +44,15 @@ class MetaIntelligenceSuperpowerTest {
     }
 
     @Test fun truthAuditorIgnoresUnverifiedModelSuppliedSources() = runBlocking {
-        val engine = IndependentTruthAuditorEngine()
         val evidence = listOf(
-            ClaimEvidence("claim-1", "src-a", "https://example.org/a", true, false, 0.9),
-            ClaimEvidence("claim-1", "src-b", "https://example.org/b", true, false, 0.9)
+            ClaimEvidence("claim-1", "src-a", "https://example.org/a", true, 0.9),
+            ClaimEvidence("claim-1", "src-b", "https://example.org/b", true, 0.9)
         )
-        val pending = engine.execute(SuperpowerContext(), SuperpowerRequest("truth-pend-1", claimId = "claim-1", evidence = evidence))
+        val untrustedEngine = IndependentTruthAuditorEngine(ClaimEvidenceVerifier { false })
+        val pending = untrustedEngine.execute(SuperpowerContext(), SuperpowerRequest("truth-pend-1", claimId = "claim-1", evidence = evidence))
         assertEquals("INSUFFICIENT_EVIDENCE", pending.output["verdict"])
-        val verified = engine.execute(SuperpowerContext(), SuperpowerRequest("truth-pass-1", claimId = "claim-1", evidence = evidence.map { it.copy(hostVerified = true) }))
+        val trustedEngine = IndependentTruthAuditorEngine(ClaimEvidenceVerifier { true })
+        val verified = trustedEngine.execute(SuperpowerContext(), SuperpowerRequest("truth-pass-1", claimId = "claim-1", evidence = evidence))
         assertEquals("CORROBORATED", verified.output["verdict"])
     }
 
@@ -137,8 +138,15 @@ class MetaIntelligenceSuperpowerTest {
             override suspend fun apply(proposal: CodeChangeProposal): String { applied = true; return "test-commit" }
         }
         val proposal = CodeChangeProposal("proposal-01", listOf("app/src/main/java/com/deadshot/ai/Example.kt"),
-            "diff --git a/Example.kt b/Example.kt", true, true, true)
-        val engine = ControlledSelfEvolutionEngine(applier)
+            "diff --git a/Example.kt b/Example.kt", "unit-test-receipt", "ci-receipt", "security-receipt")
+        val verifier = CodeChangeGateVerifier { _, _, gate, receiptId ->
+            receiptId == when (gate) {
+                CodeChangeGate.UNIT_TESTS -> "unit-test-receipt"
+                CodeChangeGate.CI -> "ci-receipt"
+                CodeChangeGate.SECURITY_REVIEW -> "security-receipt"
+            }
+        }
+        val engine = ControlledSelfEvolutionEngine(applier, verifier)
         val pending = engine.execute(SuperpowerContext(), SuperpowerRequest("evolve-0001", codeProposal = proposal))
         assertEquals(SuperpowerStatus.NEEDS_APPROVAL, pending.status)
         assertFalse(applied)

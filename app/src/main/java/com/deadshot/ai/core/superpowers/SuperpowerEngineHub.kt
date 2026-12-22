@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
+import java.security.MessageDigest
 
 enum class SuperpowerId(val key: String) {
     INTENT_PREDICTION("intent_prediction"), DIGITAL_TWIN("digital_twin_simulator"),
@@ -41,9 +42,12 @@ data class SimulatedStep(
 )
 data class ClaimEvidence(
     val claimId: String, val sourceId: String, val reference: String, val supportsClaim: Boolean,
-    /** Set only by trusted host-side source verification, never by model text. */
-    val hostVerified: Boolean, val authorityScore: Double, val excerpt: String = ""
+    val authorityScore: Double, val excerpt: String = ""
 )
+fun interface ClaimEvidenceVerifier {
+    /** Resolves evidence against a trusted host-side ledger. */
+    fun verifies(evidence: ClaimEvidence): Boolean
+}
 data class StrategyOption(val id: String, val value: Double, val cost: Double, val risk: Double, val effort: Double, val confidence: Double = 0.5)
 data class FailureObservation(val stageId: String, val message: String, val retryable: Boolean, val idempotent: Boolean, val attempt: Int, val maxAttempts: Int = 3)
 data class DeviceResourceSnapshot(
@@ -53,9 +57,18 @@ data class DeviceResourceSnapshot(
 data class ProjectMemoryNote(val id: String, val projectId: String, val text: String, val tags: Set<String> = emptySet(), val createdAtEpochMillis: Long = System.currentTimeMillis())
 enum class MemoryOperation { SAVE, SEARCH, DELETE }
 data class CodeChangeProposal(
-    val id: String, val targetPaths: List<String>, val unifiedDiff: String,
-    val unitTestsPassed: Boolean, val ciPassed: Boolean, val securityReviewPassed: Boolean
+    val id: String,
+    val targetPaths: List<String>,
+    val unifiedDiff: String,
+    val unitTestReceiptId: String,
+    val ciReceiptId: String,
+    val securityReviewReceiptId: String
 )
+enum class CodeChangeGate { UNIT_TESTS, CI, SECURITY_REVIEW }
+fun interface CodeChangeGateVerifier {
+    /** Confirms that a trusted receipt is bound to this proposal, diff hash and specific gate. */
+    fun verifies(proposal: CodeChangeProposal, diffSha256: String, gate: CodeChangeGate, receiptId: String): Boolean
+}
 data class SuperpowerRequest(
     val requestId: String, val text: String = "", val projectId: String? = null,
     val proposedSteps: List<SimulatedStep> = emptyList(), val workflowPlan: WorkflowPlan? = null,
@@ -113,15 +126,17 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             memoryStore: ProjectMemoryStore? = null, workflowOrchestrator: WorkflowOrchestrator? = null,
             agents: List<SpecialistAgent> = emptyList(), multimodalAnalyzer: MultimodalAnalyzer? = null,
             translator: TranslationProvider? = null, scientificProvider: ScientificResearchProvider? = null,
-            connectors: List<WorkflowToolConnector> = emptyList(), codeChangeApplier: CodeChangeApplier? = null
+            connectors: List<WorkflowToolConnector> = emptyList(), codeChangeApplier: CodeChangeApplier? = null,
+            claimEvidenceVerifier: ClaimEvidenceVerifier? = null,
+            codeChangeGateVerifier: CodeChangeGateVerifier? = null
         ) = SuperpowerEngineHub(listOf(
             IntentPredictionEngine(), DigitalTwinSimulationEngine(), AgentSwarmEngine(agents),
             ProjectMemoryEngine(memoryStore), CyberGuardianEngine(), FailurePreventionEngine(),
             MultimodalUnderstandingEngine(multimodalAnalyzer), UniversalLanguageEngine(translator),
             ScientificDiscoveryEngine(scientificProvider), StrategicDecisionEngine(),
-            UniversalWorkflowBridgeEngine(connectors), IndependentTruthAuditorEngine(),
+            UniversalWorkflowBridgeEngine(connectors), IndependentTruthAuditorEngine(claimEvidenceVerifier),
             AdaptiveResourceIntelligenceEngine(), LongTermMissionExecutorEngine(workflowOrchestrator),
-            ControlledSelfEvolutionEngine(codeChangeApplier)
+            ControlledSelfEvolutionEngine(codeChangeApplier, codeChangeGateVerifier)
         ))
     }
 }
@@ -384,13 +399,20 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
     }
 }
 
-/** Corroborates only host-verified, independently identified sources. */
-class IndependentTruthAuditorEngine : SuperpowerEngine {
+/** Corroborates only evidence independently resolved by a trusted host ledger. */
+class IndependentTruthAuditorEngine(
+    private val evidenceVerifier: ClaimEvidenceVerifier?
+) : SuperpowerEngine {
     override val id = SuperpowerId.TRUTH_AUDITOR
-    override val readiness = SuperpowerReadiness.AVAILABLE
+    override val readiness = if (evidenceVerifier == null) SuperpowerReadiness.NEEDS_SETUP else SuperpowerReadiness.AVAILABLE
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
+        val verifier = evidenceVerifier
+            ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Trusted claim-evidence ledger verifier is not connected.")
         val claimId = request.claimId ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Claim ID is required.")
-        val valid = request.evidence.filter { it.claimId == claimId && it.hostVerified && it.reference.isNotBlank() && it.sourceId.isNotBlank() && it.authorityScore in 0.0..1.0 }
+        val valid = request.evidence.filter {
+            it.claimId == claimId && it.reference.isNotBlank() && it.sourceId.isNotBlank() &&
+                it.authorityScore in 0.0..1.0 && runCatching { verifier.verifies(it) }.getOrDefault(false)
+        }
         val groups = valid.groupBy { it.sourceId }
         val support = groups.values.count { group -> group.any { it.supportsClaim } }
         val refutation = groups.values.count { group -> group.any { !it.supportsClaim } }
@@ -452,19 +474,56 @@ interface CodeChangeApplier {
     val remoteOnly: Boolean get() = true
     suspend fun apply(proposal: CodeChangeProposal): String
 }
-/** Validates reviewed proposals and routes them to a trusted adapter; never runs arbitrary code. */
-class ControlledSelfEvolutionEngine(private val applier: CodeChangeApplier?) : SuperpowerEngine {
+/** Requires verified gate receipts before a repository adapter can receive a patch. */
+class ControlledSelfEvolutionEngine(
+    private val applier: CodeChangeApplier?,
+    private val gateVerifier: CodeChangeGateVerifier?
+) : SuperpowerEngine {
     override val id = SuperpowerId.SELF_EVOLUTION
-    override val readiness = if (applier == null) SuperpowerReadiness.NEEDS_PROVIDER else SuperpowerReadiness.AVAILABLE
+    override val readiness = if (applier == null || gateVerifier == null) SuperpowerReadiness.NEEDS_PROVIDER else SuperpowerReadiness.AVAILABLE
+
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val p = request.codeProposal ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A structured code-change proposal is required.")
-        val allowed = p.targetPaths.isNotEmpty() && p.targetPaths.all { it.startsWith("app/src/main/java/") || it.startsWith("app/src/test/java/") || it.startsWith("docs/") }
-        if (!allowed || p.id.isBlank() || p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Proposal path or size validation failed.")
-        if (!p.unitTestsPassed || !p.ciPassed || !p.securityReviewPassed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Tests, CI and security review must all pass before an application attempt.")
-        if (!context.ownerApproved || request.requestId !in context.approvedActionIds) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "Code changes require fresh approval tied to this proposal.")
-        val adapter = applier ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No repository patch-application adapter is connected; proposal remains unapplied.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private source code cannot be sent to a remote repository adapter without consent.")
+        val allowedRoots = listOf("app/src/main/java/", "app/src/test/java/", "docs/")
+        val safePaths = p.targetPaths.isNotEmpty() && p.targetPaths.distinct().size == p.targetPaths.size &&
+            p.targetPaths.all { path ->
+                !path.startsWith("/") && !path.contains('\\') &&
+                    path.split('/').none { it.isBlank() || it == "." || it == ".." } &&
+                    allowedRoots.any { path.startsWith(it) }
+            }
+        if (!safePaths || p.id.isBlank() || p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Proposal path or size validation failed.")
+        }
+        if (!context.ownerApproved || request.requestId !in context.approvedActionIds) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "Code changes require fresh approval tied to this proposal.")
+        }
+        val verifier = gateVerifier
+            ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "Trusted test/CI/security receipt verifier is not connected.")
+        val diffHash = MessageDigest.getInstance("SHA-256")
+            .digest(p.unifiedDiff.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val gates = listOf(
+            Triple(CodeChangeGate.UNIT_TESTS, p.unitTestReceiptId, "unit-test"),
+            Triple(CodeChangeGate.CI, p.ciReceiptId, "CI"),
+            Triple(CodeChangeGate.SECURITY_REVIEW, p.securityReviewReceiptId, "security-review")
+        )
+        val failed = gates.filter { gate ->
+            gate.second.isBlank() || !runCatching {
+                verifier.verifies(p, diffHash, gate.first, gate.second)
+            }.getOrDefault(false)
+        }.map { it.third }
+        if (failed.isNotEmpty()) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED,
+                "Trusted receipts are missing or invalid for: ${failed.joinToString()}.")
+        }
+        val adapter = applier
+            ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No repository patch-application adapter is connected.")
+        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private source code cannot be sent to a remote repository adapter without consent.")
+        }
         val receipt = adapter.apply(p)
-        return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, "Approved proposal was handed to the repository adapter; verify its commit and CI receipt.", mapOf("application_receipt" to receipt))
+        return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED,
+            "Approved proposal was handed to the repository adapter; verify its commit and CI receipt.",
+            mapOf("application_receipt" to receipt, "diff_sha256" to diffHash))
     }
 }
