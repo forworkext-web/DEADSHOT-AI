@@ -70,16 +70,19 @@ class YouTubeAccountSpecialistSkill(
             }
             "list_videos" -> {
                 requireKeys(command, setOf("operation", "page_size", "page_token"), setOf("operation"))
+                requireCapability(CreatorYouTubeCapability.READ_VIDEOS)
                 pageJson(gateway.listVideos(pageToken(command), pageSize(command, 25)), ::videoJson)
             }
             "list_comments" -> {
                 requireKeys(command, setOf("operation", "video_id", "page_size", "page_token"),
                     setOf("operation", "video_id"))
+                requireCapability(CreatorYouTubeCapability.READ_COMMENTS)
                 val videoId = validResourceId(command.optString("video_id"), "video_id")
                 pageJson(gateway.listComments(videoId, pageToken(command), pageSize(command, 50)), ::commentJson)
             }
             "list_playlists" -> {
                 requireKeys(command, setOf("operation", "page_size", "page_token"), setOf("operation"))
+                requireCapability(CreatorYouTubeCapability.READ_PLAYLISTS)
                 pageJson(gateway.listPlaylists(pageToken(command), pageSize(command, 25)), ::playlistJson)
             }
 
