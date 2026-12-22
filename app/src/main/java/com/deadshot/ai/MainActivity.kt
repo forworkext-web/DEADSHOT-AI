@@ -255,6 +255,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
+                    skillWorkshop = runtime.skillWorkshop,
                     onSetup = { nav.navigate("security") },
                     initialPrompt = studioPrompt,
                     workflowScope = workflowScope,
