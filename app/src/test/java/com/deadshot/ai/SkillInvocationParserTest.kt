@@ -44,13 +44,13 @@ class SkillInvocationParserTest {
         val parsed = SkillInvocationParser.parse(
             "<start_function_call>call:deadshot_run_local_skill{skill_id:<escape>creator_video_editor<escape>,instruction:<escape>WORKFLOW: project-1234<escape>}<end_function_call>",
             registryWithCallable(
-                id = "creator_video_editor",
+                skillId = "professional_video_editor",
                 kind = ActionKind.DELETE_OR_OVERWRITE_DATA,
                 approval = true
             )
         )
         assertNotNull(parsed.task)
-        assertEquals("creator_video_editor", parsed.task?.skillId)
+        assertEquals("professional_video_editor", parsed.task?.skillId)
         assertEquals("WORKFLOW: project-1234", parsed.task?.instruction)
         assertEquals(ActionKind.DELETE_OR_OVERWRITE_DATA, parsed.task?.actionKind)
         assertTrue(parsed.task?.requiresApproval == true)
