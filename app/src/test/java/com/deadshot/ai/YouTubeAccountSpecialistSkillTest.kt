@@ -76,23 +76,25 @@ class YouTubeAccountSpecialistSkillTest {
     private class FakeActionGateway : YouTubeAccountActionGateway {
         val calls = mutableListOf<String>()
         var replyApproval: CreatorYouTubeChannelActionApproval? = null
+        val approvals = mutableListOf<CreatorYouTubeChannelActionApproval>()
 
         override suspend fun replyToComment(commentId: String, text: String, approval: CreatorYouTubeChannelActionApproval): String {
             calls += "reply:$commentId:$text"
             replyApproval = approval
+            approvals += approval
             return "reply-1"
         }
-        override suspend fun deleteComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete:$commentId" }
-        override suspend fun holdComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "hold:$commentId" }
-        override suspend fun markCommentAsSpam(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "spam:$commentId" }
-        override suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval) { calls += "metadata:$videoId" }
-        override suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "visibility:$videoId:$visibility" }
-        override suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval) { calls += "schedule:$videoId" }
-        override suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval): String { calls += "create_playlist:$title"; return "playlist-new" }
-        override suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "update_playlist:$playlistId" }
-        override suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete_playlist:$playlistId" }
-        override suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "add_video:$playlistId:$videoId" }
-        override suspend fun removeVideoFromPlaylist(playlistItemId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "remove_video:$playlistItemId" }
+        override suspend fun deleteComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete:$commentId"; approvals += approval }
+        override suspend fun holdComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "hold:$commentId"; approvals += approval }
+        override suspend fun markCommentAsSpam(commentId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "spam:$commentId"; approvals += approval }
+        override suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval) { calls += "metadata:$videoId"; approvals += approval }
+        override suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "visibility:$videoId:$visibility"; approvals += approval }
+        override suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval) { calls += "schedule:$videoId"; approvals += approval }
+        override suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval): String { calls += "create_playlist:$title"; approvals += approval; return "playlist-new" }
+        override suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) { calls += "update_playlist:$playlistId"; approvals += approval }
+        override suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "delete_playlist:$playlistId"; approvals += approval }
+        override suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "add_video:$playlistId:$videoId"; approvals += approval }
+        override suspend fun removeVideoFromPlaylist(playlistItemId: String, approval: CreatorYouTubeChannelActionApproval) { calls += "remove_video:$playlistItemId"; approvals += approval }
     }
 
     @Test
@@ -146,6 +148,142 @@ class YouTubeAccountSpecialistSkillTest {
                 1_000L
             )
         )
+    }
+
+    private suspend fun runApprovedMutation(
+        command: String,
+        actionGateway: FakeActionGateway = FakeActionGateway()
+    ): Pair<com.deadshot.ai.core.brain.BrainTaskResult, FakeActionGateway> {
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply {
+            register(YouTubeAccountSpecialistSkill(FakeGateway(), actionGateway) { 1_000L })
+        }
+        val result = TaskOrchestrator(registry) { 1_000L }.execute(
+            BrainTask(
+                id = "account-mutation01",
+                instruction = command,
+                skillId = "youtube_account_specialist",
+                actionKind = ActionKind.CREATE_LOCAL_DRAFT
+            ),
+            ownerApproved = true
+        )
+        return result to actionGateway
+    }
+
+    private val validMetadataJson = """
+        {
+          "title":"A new science video",
+          "description":"A carefully researched documentary.",
+          "hashtags":["#science"],
+          "tags":["science","space"],
+          "chapters":[],
+          "key_points":["Evidence-led explanation"],
+          "category_id":"28",
+          "language":"en",
+          "made_for_kids":false,
+          "thumbnail_path":null
+        }
+    """.trimIndent()
+
+    @Test fun deleteCommentRunsOnlyAfterItsOwnOwnerApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation("""{"operation":"delete_comment","comment_id":"comment-123"}""")
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("delete:comment-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.DELETE_COMMENT, gateway.approvals.single().action)
+    }
+
+    @Test fun holdCommentUsesTheModerationActionAndApprovalReceipt() = runBlocking {
+        val (result, gateway) = runApprovedMutation("""{"operation":"hold_comment","comment_id":"comment-123"}""")
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("hold:comment-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.HOLD_COMMENT, gateway.approvals.single().action)
+    }
+
+    @Test fun spamCommentUsesTheSeparateSpamActionAndApprovalReceipt() = runBlocking {
+        val (result, gateway) = runApprovedMutation("""{"operation":"mark_comment_spam","comment_id":"comment-123"}""")
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("spam:comment-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.MARK_COMMENT_SPAM, gateway.approvals.single().action)
+    }
+
+    @Test fun videoMetadataUpdateBindsTheExactMetadataDigest() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"update_video_metadata","video_id":"video-123","metadata":$validMetadataJson}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("metadata:video-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.EDIT_METADATA, gateway.approvals.single().action)
+        assertTrue(result.message.contains("metadata_sha256"))
+    }
+
+    @Test fun videoVisibilityChangeUsesTheRequestedVisibility() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"change_video_visibility","video_id":"video-123","visibility":"UNLISTED"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("visibility:video-123:UNLISTED"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.CHANGE_VISIBILITY, gateway.approvals.single().action)
+    }
+
+    @Test fun videoSchedulingRequiresAValidUtcTimestampAndApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"schedule_video","video_id":"video-123","publish_at":"2030-01-01T00:00:00Z"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("schedule:video-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.SCHEDULE, gateway.approvals.single().action)
+    }
+
+    @Test fun playlistCreationUsesChannelScopedApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"create_playlist","title":"Space Explained","description":"A space documentary collection"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("create_playlist:Space Explained"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.CREATE_PLAYLIST, gateway.approvals.single().action)
+        assertTrue(result.message.contains("playlist-new"))
+    }
+
+    @Test fun playlistUpdateUsesExactPlaylistPayloadApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"update_playlist","playlist_id":"playlist-123","title":"Space Explained","description":"Updated description","visibility":"UNLISTED"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("update_playlist:playlist-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.EDIT_PLAYLIST, gateway.approvals.single().action)
+    }
+
+    @Test fun playlistDeletionRequiresExplicitOwnerApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation("""{"operation":"delete_playlist","playlist_id":"playlist-123"}""")
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("delete_playlist:playlist-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.DELETE_PLAYLIST, gateway.approvals.single().action)
+    }
+
+    @Test fun addVideoToPlaylistUsesPlaylistScopedApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"add_video_to_playlist","playlist_id":"playlist-123","video_id":"video-123"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("add_video:playlist-123:video-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.ADD_TO_PLAYLIST, gateway.approvals.single().action)
+    }
+
+    @Test fun removeVideoFromPlaylistUsesPlaylistItemScopedApproval() = runBlocking {
+        val (result, gateway) = runApprovedMutation(
+            """{"operation":"remove_video_from_playlist","playlist_item_id":"item-123"}"""
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf("remove_video:item-123"), gateway.calls)
+        assertEquals(CreatorYouTubeActionKind.REMOVE_FROM_PLAYLIST, gateway.approvals.single().action)
+    }
+
+    @Test fun accountMutationCannotRunWithoutHostMintedOwnerReceipt() = runBlocking {
+        val gateway = FakeActionGateway()
+        val skill = YouTubeAccountSpecialistSkill(FakeGateway(), gateway) { 1_000L }
+        val result = skill.execute(task("""{"operation":"delete_comment","comment_id":"comment-123"}"""))
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("owner approval"))
+        assertTrue(gateway.calls.isEmpty())
     }
 
     @Test fun channelProfileUsesLiveReadGatewayAndReturnsStructuredResult() = runBlocking {
