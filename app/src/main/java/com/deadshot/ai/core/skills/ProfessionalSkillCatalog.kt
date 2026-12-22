@@ -286,7 +286,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "youtube_account_specialist", "YouTube Account Specialist",
-            "Inspect the owner's connected YouTube channel, videos, comments, playlists and Analytics through the real OAuth-backed Data/Analytics API adapter. This engine is read-only; account mutations, replies, uploads, scheduling and publishing require a separate exact-payload owner-approval workflow.",
+            "Inspect the owner's connected YouTube channel, videos, comments, playlists and Analytics through the OAuth-backed Data/Analytics API adapter. Execute supported replies, moderation, metadata, visibility, scheduling and playlist operations through least-privilege OAuth capabilities and short-lived exact-task plus exact-payload owner approvals. Video upload and final publishing remain on the dedicated private-upload and separate-visibility approval pipeline.",
             listOf("google_oauth_session", "youtube_data_api_readonly", "youtube_analytics_api_readonly", "least_privilege_scope_check"),
             listOf("channel profile", "channel analytics snapshot", "paged video/comment/playlist records", "granted capability report"),
             listOf(
