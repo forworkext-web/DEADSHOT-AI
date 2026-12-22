@@ -10,6 +10,7 @@ import com.deadshot.ai.core.media.CreatorNarrationBeat
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorNarrationRole
 import com.deadshot.ai.core.media.CreatorTimelineCanvas
+import com.deadshot.ai.core.media.CreatorTimelineAsset
 import com.deadshot.ai.core.media.CreatorTimelineClip
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
@@ -316,7 +317,13 @@ class CreatorTimelineMaterializerSkill(
             durationFrames = projectDurationFrames,
             primaryNarratorId = manifest.narratorProfileId,
             narrationBeats = beats,
-            assets = emptyList(),
+            assets = selectedAssets.values.map { asset ->
+                CreatorTimelineAsset(
+                    id = asset.id,
+                    sha256 = asset.sha256,
+                    sourceReference = asset.sourceReference
+                )
+            },
             clips = clips
         )
 
