@@ -274,7 +274,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
             engine.loadModel(model.absolutePath)
             try {
-                engine.setSystemPrompt(FUNCTION_GEMMA_SYSTEM_PROMPT)
+                engine.setDeveloperPrompt(FUNCTION_GEMMA_SYSTEM_PROMPT)
                 check(preferences.edit().putString(KEY_ACTIVE_MODEL_ID, MODEL_ID_FUNCTION_GEMMA).commit()) {
                     "FunctionGemma loaded, but its active state could not be saved."
                 }
