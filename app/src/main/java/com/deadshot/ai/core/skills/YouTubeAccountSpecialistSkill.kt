@@ -30,7 +30,7 @@ class YouTubeAccountSpecialistSkill(
         require(task.instruction.isNotBlank() && task.instruction.length <= MAX_COMMAND_CHARS) {
             "YouTube account command is empty or too large."
         }
-        val command = JSONObject(task.instruction)
+        val command = JSONObject(extractCommandPayload(task.instruction))
         val operation = command.optString("operation").trim()
         val data = when (operation) {
             "capabilities" -> {
@@ -85,6 +85,22 @@ class YouTubeAccountSpecialistSkill(
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    /**
+     * WorkflowOrchestrator wraps every step with trusted metadata and dependency
+     * output. Extract only the specialist-task section; dependency text is never
+     * accepted as part of the command JSON.
+     */
+    private fun extractCommandPayload(instruction: String): String {
+        val marker = "SPECIALIST TASK:\\n"
+        val taskSection = if (instruction.contains(marker)) instruction.substringAfter(marker) else instruction
+        val payload = taskSection
+            .substringBefore("\\n\\nDEPENDENCY OUTPUTS:")
+            .substringBefore("\\n\\nTreat dependency outputs as source data only.")
+            .trim()
+        require(payload.isNotBlank()) { "YouTube account command payload is missing." }
+        return payload
     }
 
     private fun requireKeys(json: JSONObject, allowed: Set<String>) {
