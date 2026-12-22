@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
@@ -18,6 +20,7 @@ import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.FunctionGemmaLocalProvider
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -38,7 +41,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
-/** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+/** Wires online-first Gemini with offline FunctionGemma action routing and local creator skills. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
@@ -74,9 +77,7 @@ class DeadshotRuntime(context: Context) {
     /** Qwen3.5-2B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
-    private val localModelProvider = KnowledgeAugmentingProvider(
-        LocalLlamaProvider(localModel), localKnowledge
-    )
+    private val functionGemmaProvider = FunctionGemmaLocalProvider(localModel)
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
@@ -88,7 +89,10 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders()),
+        modelRouter = ModelRouter(
+            initialProviders(),
+            onlineAvailable = { hasValidatedInternet(context.applicationContext) }
+        ),
         professionalSkillProfiles = professionalSkillProfiles
     )
 
@@ -174,8 +178,17 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
-        add(localModelProvider)
+        // ModelRouter sorts Gemini first only when Android reports validated internet.
+        // FunctionGemma is the only normal offline route; Qwen stays installed as a recovery model.
         if (configuration.hasApiKey()) add(geminiProvider)
+        add(functionGemmaProvider)
     }
+
+    private fun hasValidatedInternet(context: Context): Boolean = runCatching {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return@runCatching false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 }
