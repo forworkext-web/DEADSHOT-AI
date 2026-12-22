@@ -30,6 +30,9 @@ The app calls the Gemini Developer API Interactions REST endpoint `/v1beta/inter
 
 **Capability boundary:** FunctionGemma is a small function-calling model, not a general-purpose conversational/reasoning model. This initial implementation exposes only the registered read-only `local_capability_catalog_search` function to it. Deterministic, explicit phone-navigation commands are still handled by the app's existing Android command adapter. Shell execution, arbitrary device actions, multi-step creator workflows and broad tool execution are not exposed to FunctionGemma. Those need individual allowlisted Android adapters, owner approval where appropriate, and DEADSHOT-specific fine-tuning/evaluation.
 
+- FunctionGemma's tool declaration is supplied through a native `developer`-role prompt path (the role required by its model card); Qwen continues using the existing `system`-role prompt path.
+- The offline provider rejects general Q&A rather than passing through unsupported FunctionGemma free-form answers as factual responses. General offline chat is not enabled in this hybrid routing branch. Qwen remains separately stored and manually loadable as a recovery model, but it is not included in automatic routing.
+
 Qwen remains available as a recovery model and can be loaded manually from Local Model Core. It is not in the default online/offline provider list.
 
 ## Creator / video-production skill audit
