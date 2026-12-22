@@ -4,7 +4,11 @@ enum class SkillImplementationKind {
     MODEL_ASSISTED_TEXT, OPEN_SCHOLARLY_RESEARCH, OFFLINE_ANDROID_TTS_WAV,
     NARRATION_PCM_MIX, TIMELINE_MATERIALIZER, H264_AAC_REVIEW_RENDERER, YOUTUBE_ACCOUNT_API
 }
-interface RuntimeSkillAdapter : DeadshotSkill { val implementationKind: SkillImplementationKind }
+interface RuntimeSkillAdapter : DeadshotSkill {
+    val implementationKind: SkillImplementationKind
+    /** True only for a concrete application adapter wired to a real engine or provider. */
+    val isProductionAdapter: Boolean get() = false
+}
 
 enum class SkillRuntimeAuditStatus {
     REGISTERED_TEXT_ONLY, REGISTERED_PARTIAL_ENGINE, REGISTERED_UNVERIFIED_ENGINE,
@@ -68,8 +72,8 @@ object ProfessionalSkillRuntimeAuditor {
                     SkillRuntimeAuditStatus.UNSUPPORTED_READINESS,"No runtime adapter contract is defined for this profile.")
                 skill==null -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,null,
                     SkillRuntimeAuditStatus.MISSING_ADAPTER,"No executable adapter is registered for this profile.")
-                skill !is RuntimeSkillAdapter || actual!=expected -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
-                    SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER,"Registered adapter does not match the required implementation kind.")
+                skill !is RuntimeSkillAdapter || actual!=expected || !skill.isProductionAdapter -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
+                    SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER,"Registered adapter does not attest to the required production implementation contract.")
                 profile.readiness==SkillReadiness.MODEL_ASSISTED_TEXT_ONLY -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
                     SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY,"Bounded text/planning artefacts only.")
                 profile.readiness==SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
