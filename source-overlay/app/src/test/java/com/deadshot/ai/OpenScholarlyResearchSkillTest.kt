@@ -19,7 +19,8 @@ import java.nio.file.Files
 
 class OpenScholarlyResearchSkillTest {
     @Test
-    fun researchSkillUsesLiveSourceRecordsForPublicOwnerTopic() = runBlocking {
+    fun researchSkillUsesLiveSourceRecordsForPublicOwnerTopic() {
+        runBlocking {
         var capturedPrompt = ""
         val profile = ProfessionalSkillCatalog.find("research_verification")!!
         val repo = OpenScholarlyResearchRepository { url ->
@@ -59,10 +60,12 @@ class OpenScholarlyResearchSkillTest {
         assertEquals(CreatorClaimReviewStatus.PENDING, saved.status)
         assertTrue(ledger.verifiedClaimIds().isEmpty())
         projectsRoot.deleteRecursively()
+        }
     }
 
     @Test
-    fun privateResearchFailsClosedWithoutCallingModel() = runBlocking {
+    fun privateResearchFailsClosedWithoutCallingModel() {
+        runBlocking {
         var modelCalled = false
         val profile = ProfessionalSkillCatalog.find("research_verification")!!
         val projectsRoot = Files.createTempDirectory("deadshot-private-research-").toFile()
@@ -83,5 +86,6 @@ class OpenScholarlyResearchSkillTest {
         assertTrue(result.isFailure)
         assertTrue(!modelCalled)
         projectsRoot.deleteRecursively()
+        }
     }
 }
