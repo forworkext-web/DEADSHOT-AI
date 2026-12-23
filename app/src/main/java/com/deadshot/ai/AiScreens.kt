@@ -1550,7 +1550,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= requiredRam,
                         onClick = { loadModel() }
-                    ) { Text("LOAD FUNCTIONGEMMA MASTER BRAIN") }
+                    ) { Text(if (busy) "LOADING FUNCTIONGEMMA…" else "LOAD FUNCTIONGEMMA MASTER BRAIN") }
                     if (availableRamBytes < requiredRam) {
                         Text(
                             "Needs about ${requiredRam / (1024L * 1024L)} MB free RAM; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close background apps and refresh RAM.",
@@ -1580,6 +1580,21 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                             }
                         }
                     ) { Text(if (busy) "TEST RUNNING…" else "TEST FUNCTIONGEMMA INFERENCE") }
+                }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (operationMessage.isNotBlank()) {
+                    Text(
+                        operationMessage,
+                        color = if (operationMessage.contains("failed", ignoreCase = true) ||
+                            operationMessage.contains("could not", ignoreCase = true)
+                        ) Color(0xFFFFC66D) else AiMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
+                }
+                Text("NATIVE ENGINE STATE · $engineStateName", color = AiMuted, fontSize = 9.sp)
+                runtime.failureMessage?.let { diagnostic ->
+                    Text("NATIVE LOAD DIAGNOSTIC · $diagnostic", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
         }
@@ -1655,9 +1670,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
         Text("The APK keeps large GGUF weights out of the installer. FunctionGemma is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
-        if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-        Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
-        runtime.failureMessage?.let { Text("Native inference diagnostic: $it", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp) }
+        // Load status and native engine diagnostics are shown in the model card above.
     }
 }
 
