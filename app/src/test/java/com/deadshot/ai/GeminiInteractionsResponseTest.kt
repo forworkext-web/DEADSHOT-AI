@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
+import com.deadshot.ai.core.providers.buildGeminiInteractionsPayload
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,6 +15,21 @@ class GeminiInteractionsResponseTest {
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             GEMINI_INTERACTIONS_ENDPOINT
         )
+    }
+
+    @Test
+    fun buildsDocumentedTypedUserInputArrayForGeminiInteractions() {
+        val payload = buildGeminiInteractionsPayload(
+            model = "gemini-3.8-flash",
+            prompt = "Hello DEADSHOT"
+        )
+
+        assertEquals("gemini-3.8-flash", payload.getString("model"))
+        assertEquals(false, payload.getBoolean("store"))
+        val input = payload.getJSONArray("input")
+        assertEquals(1, input.length())
+        assertEquals("user_input", input.getJSONObject(0).getString("type"))
+        assertEquals("Hello DEADSHOT", input.getJSONObject(0).getString("content"))
     }
 
     @Test
