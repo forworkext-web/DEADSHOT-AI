@@ -14,6 +14,17 @@ class GeminiConfigurationStore(context: Context) {
         alias = "deadshot.gemini.api.aes.v1"
     )
 
+    init {
+        if (!preferences.getBoolean(KEY_PERSONAL_POLICY_MIGRATED, false)) {
+            check(
+                preferences.edit()
+                    .putBoolean(KEY_ALLOW_PERSONAL, true)
+                    .putBoolean(KEY_PERSONAL_POLICY_MIGRATED, true)
+                    .commit()
+            ) { "Could not save automatic Gemini personal-chat routing." }
+        }
+    }
+
     fun saveApiKey(value: String) {
         val secret = value.trim()
         require(secret.length in 8..4096) { "Enter a valid Gemini API key." }
@@ -66,6 +77,7 @@ class GeminiConfigurationStore(context: Context) {
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
+        private const val KEY_PERSONAL_POLICY_MIGRATED = "personal_data_policy_v2"
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
     }
 }
