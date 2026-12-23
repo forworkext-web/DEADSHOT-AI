@@ -123,6 +123,19 @@ object ProfessionalSkillCatalog {
 
     private val profiles = listOf(
         ProfessionalSkillProfile(
+            "github_repository_intelligence", "GitHub Repository Intelligence",
+            "Inspect public GitHub repository metadata and its default source tree, report the declared SPDX license signal and Android compatibility markers, and disclose limitations. Never download, execute, copy or integrate arbitrary repository code.",
+            listOf("github_repository_metadata", "recursive_source_tree_inventory", "declared_license_signal", "android_compatibility_markers"),
+            listOf("repository audit report", "compatibility recommendation", "license and security review warnings"),
+            listOf(
+                g("repository_identity", "Owner/repository identity and default branch come from GitHub's API."),
+                g("license_signal", "The declared SPDX license is reported without substituting for legal review."),
+                g("compatibility", "Android manifest, Gradle, Kotlin, Java and native source markers are counted."),
+                g("tree_completeness", "Archived and truncated trees are flagged."),
+                g("non_execution", "No source execution, dependency security audit, build test or APK integration is claimed.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "research_verification", "Scholarly Research & Evidence Intake",
             "Retrieve Crossref and Europe PMC metadata/abstracts, attach exact source excerpts to provisional claims, and keep every claim pending until owner review. This is not general-web search or automatic truth verification.",
             listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "pending_evidence_ledger"),
@@ -358,6 +371,7 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
+            "github_repository_intelligence",
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer" ->

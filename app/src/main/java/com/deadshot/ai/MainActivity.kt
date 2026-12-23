@@ -241,7 +241,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
-                    onModelSettings = { nav.navigate("offline-model") }
+                    onModelSettings = { nav.navigate("offline-model") },
+                    onOpenStudio = { nav.navigate("studio") }
                 )
             }
             composable("chat") {
@@ -279,7 +280,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("studio") {
                 CreatorStudioScreen(
                     brain = runtime.brain,
-                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
+                    onOpenEvidenceReview = { nav.navigate("research-evidence") },
+                    onOpenPhotoStudio = { nav.navigate("photo-studio") }
                 ) { format, topic, channelId, channelName, channelProfile ->
                     studioPrompt = buildString {
                         appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
@@ -308,6 +310,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }
+            composable("photo-studio") {
+                PhotoStudioScreen(engine = runtime.photoProcessingEngine, onBack = { nav.popBackStack() })
+            }
             composable("security") {
                 SecurityScreen(
                     runtime = runtime,
@@ -330,6 +335,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
 private fun CreatorStudioScreen(
     brain: com.deadshot.ai.core.brain.DeadshotBrain,
     onOpenEvidenceReview: () -> Unit,
+    onOpenPhotoStudio: () -> Unit,
     onStartProject: (String, String, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -413,6 +419,11 @@ private fun CreatorStudioScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("OPEN RESEARCH EVIDENCE REVIEW") }
+                OutlinedButton(
+                    onClick = onOpenPhotoStudio,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("OPEN PHOTO STUDIO") }
             }
         }
 

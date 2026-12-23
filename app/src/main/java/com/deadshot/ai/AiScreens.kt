@@ -1039,7 +1039,11 @@ fun AssistantChatScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
+                            if (line.isUser) {
+                                Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
+                            } else {
+                                DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
+                            }
                             if (!line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }

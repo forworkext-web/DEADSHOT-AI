@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.engines.VersionedEngineRegistry
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
+import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
@@ -123,6 +124,7 @@ class DeadshotRuntime(context: Context) {
     )
 
     init {
+        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,

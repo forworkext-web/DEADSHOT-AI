@@ -76,6 +76,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("org.commonmark:commonmark:0.24.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")

@@ -179,7 +179,8 @@ fun DeadshotHomeScreen(
     onTalk: () -> Unit,
     onSettings: () -> Unit,
     onProviderSettings: () -> Unit,
-    onModelSettings: () -> Unit
+    onModelSettings: () -> Unit,
+    onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val audio by AudioUiStateStore.state.collectAsState()
@@ -330,6 +331,12 @@ fun DeadshotHomeScreen(
                 }
             }
             Spacer(Modifier.height(3.dp))
+            OutlinedButton(
+                onClick = onOpenStudio,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HomeCyan),
+                shape = RoundedCornerShape(17.dp)
+            ) { Text("OPEN CONTENT STUDIO", fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp) }
         }
     }
 }
