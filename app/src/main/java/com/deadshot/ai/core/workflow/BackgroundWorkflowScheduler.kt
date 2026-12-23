@@ -54,3 +54,13 @@ object BackgroundWorkflowScheduler {
 
     private const val TAG = "deadshot-creator-workflow"
 }
+
+/** Detects an explicit user Wi-Fi-only instruction without forcing all network work onto Wi-Fi. */
+object BackgroundNetworkPolicy {
+    private val unmeteredOnlyPattern = Regex(
+        """(?i)(?:\bwi[\s-]?fi\b.{0,20}\bonly\b|\bonly\b.{0,20}\bwi[\s-]?fi\b|\bunmetered\b)"""
+    )
+
+    fun requiresUnmeteredNetwork(instruction: String): Boolean =
+        unmeteredOnlyPattern.containsMatchIn(instruction)
+}
