@@ -128,7 +128,7 @@ private data class ChatLine(
 
 private fun isCredentialOrLocalOnlyRequest(prompt: String): Boolean {
     val credentialPattern = Regex(
-        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|otp|access token|refresh token|bearer\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\s*কী)"""
+        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|\\botp\\b|access token|refresh token|bearer\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\s*কী)"""
     )
     val localOnlyPattern = Regex(
         """(?i)\b(?:local only|offline only|keep this on (?:this )?device|do not upload|don't upload|on this device only|শুধু লোকাল|ডিভাইসেই রাখো)\b"""
@@ -798,7 +798,7 @@ fun AssistantChatScreen(
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
             "GEMINI ONLINE · FUNCTIONGEMMA LOCAL READY"
         brainHealth.optionalOnlineModelReady ->
-            "GEMINI ONLINE READY · FUNCTIONGEMMA LOCAL FALLBACK"
+            "GEMINI ONLINE · LOCAL FUNCTIONGEMMA NOT LOADED"
         brainHealth.localModelReady -> "FUNCTIONGEMMA READY · OFFLINE"
         else -> "NO PROVIDER READY · OPEN SECURITY"
     }
