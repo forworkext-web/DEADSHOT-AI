@@ -284,7 +284,12 @@ fun AssistantChatScreen(
      * so the owner does not need a second Send tap after choosing the topic.
      */
     fun submitPrompt(promptOverride: String? = null) {
-
+                    // Prevent the asynchronous encrypted-history restore from clearing a
+                    // just-submitted message while the initial conversation is being loaded.
+                    if (!historyRestored) {
+                        voiceStatus = "Restoring encrypted conversation history. Please wait…"
+                        return
+                    }
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
@@ -938,6 +943,13 @@ fun AssistantChatScreen(
                 color = Color(0xFFFFC66D),
                 fontSize = 10.sp
             )
+            if (!historyRestored) {
+                Text(
+                    "RESTORING ENCRYPTED CONVERSATION HISTORY…",
+                    color = AiMuted,
+                    fontSize = 9.sp
+                )
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp),
                 state = listState,
@@ -1075,7 +1087,7 @@ fun AssistantChatScreen(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
-                    enabled = connected && !busy,
+                    enabled = connected && !busy && historyRestored,
                     placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
                     maxLines = 4,
@@ -1101,7 +1113,7 @@ fun AssistantChatScreen(
                 ) { Text("MIC") }
                 Button(
                     onClick = { submitPrompt() },
-                    enabled = connected && !busy && draft.isNotBlank(),
+                    enabled = connected && !busy && historyRestored && draft.isNotBlank(),
                     modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 ) { Text(if (busy) "WAIT" else "SEND", fontSize = 10.sp) }
