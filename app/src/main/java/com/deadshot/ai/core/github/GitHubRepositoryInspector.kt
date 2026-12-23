@@ -95,7 +95,7 @@ class GitHubRepositoryInspector {
                 fullName = fullName, isPrivate = isPrivate, archived = archived,
                 defaultBranch = branch, licenseSpdx = license, licenseDisposition = licenseDisposition,
                 primaryLanguage = metadata.optString("language").takeIf { it.isNotBlank() && it != "null" },
-                kotlinFileCount = lower.count { it.endsWith(".kt") || it.endsWith(".kts") },
+                kotlinFileCount = lower.count { it.endsWith(".kt") },
                 javaFileCount = lower.count { it.endsWith(".java") },
                 nativeCppFileCount = lower.count { it.endsWith(".cpp") || it.endsWith(".cc") || it.endsWith(".h") || it.endsWith(".hpp") },
                 hasAndroidManifest = hasManifest, hasGradleBuild = hasGradle, hasGradleWrapper = hasWrapper,
