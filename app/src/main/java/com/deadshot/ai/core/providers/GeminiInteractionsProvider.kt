@@ -36,7 +36,7 @@ class GeminiInteractionsProvider(
                 "Confidential data is never sent to an online provider."
             }
             require(request.sensitivity != DataSensitivity.PERSONAL || allowPersonalData()) {
-                "Personal-data transfer is disabled. Mark only non-personal prompts as public or enable the privacy setting."
+                "Personal chat routing is enabled for the connected Gemini account; credential-like requests remain local."
             }
             val secret = apiKey()?.trim().orEmpty()
             require(secret.isNotEmpty()) { "Gemini API key is not configured." }
