@@ -17,6 +17,22 @@ import java.nio.charset.StandardCharsets
 internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 /**
+ * Builds the documented Gemini Interactions request. The REST API expects
+ * input as a sequence of typed user_input items, not a bare string.
+ */
+internal fun buildGeminiInteractionsPayload(model: String, prompt: String): JSONObject {
+    require(model.isNotBlank()) { "Gemini model ID cannot be blank." }
+    require(prompt.isNotBlank()) { "Gemini prompt cannot be blank." }
+    val userInput = JSONObject()
+        .put("type", "user_input")
+        .put("content", prompt)
+    return JSONObject()
+        .put("model", model)
+        .put("input", JSONArray().put(userInput))
+        .put("store", false)
+}
+
+/**
  * Optional online provider using Google's stateless Interactions REST API.
  * The API key is obtained from the encrypted store at request time and is never
  * written to logs. store=false opts out of server-side interaction retention.
@@ -60,10 +76,7 @@ class GeminiInteractionsProvider(
             }
 
             try {
-                val payload = JSONObject()
-                    .put("model", model)
-                    .put("input", request.prompt)
-                    .put("store", false)
+                val payload = buildGeminiInteractionsPayload(model, request.prompt)
                 connection.outputStream.use { stream ->
                     stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
                     stream.flush()
