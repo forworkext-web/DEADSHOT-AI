@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Owner-enabled bridge for supported, no-root Android accessibility actions.
@@ -62,6 +63,26 @@ class DeadshotAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var activeService: DeadshotAccessibilityService? = null
+
+        @Volatile
+        private var pilotSessionActive: Boolean = false
+
+        private val pilotSessionSteps = AtomicInteger(0)
+
+        /** Starts a fresh bounded Pilot session; only one session may run at a time. */
+        fun beginPilotSession(): Boolean {
+            synchronized(this) {
+                if (pilotSessionActive) return false
+                pilotSessionSteps.set(0)
+                pilotSessionActive = true
+                return true
+            }
+        }
+
+        /** STOP control: prevents every subsequent Pilot action immediately. */
+        fun stopPilotSession() {
+            pilotSessionActive = false
+        }
 
         /**
          * Direct diagnostic actions only. Model-generated text cannot call this
