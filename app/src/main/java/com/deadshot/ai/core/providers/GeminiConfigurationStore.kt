@@ -48,7 +48,11 @@ class GeminiConfigurationStore(context: Context) {
         require(secret.length in 8..4096) { "Enter a valid Gemini API key." }
         val encrypted = protector.encrypt(secret.toByteArray(StandardCharsets.UTF_8))
         val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
-        check(preferences.edit().putString(KEY_API_KEY, encoded).commit()) {
+        check(preferences.edit()
+            .putString(KEY_API_KEY, encoded)
+            .putBoolean(KEY_MODEL_VERIFIED, false)
+            .commit()
+        ) {
             "Could not save the encrypted Gemini API key."
         }
     }
@@ -67,6 +71,7 @@ class GeminiConfigurationStore(context: Context) {
         check(
             preferences.edit()
                 .remove(KEY_API_KEY)
+                .putBoolean(KEY_MODEL_VERIFIED, false)
                 .putBoolean(KEY_ALLOW_PERSONAL, false)
                 .commit()
         ) { "Could not remove the saved Gemini API key." }
@@ -77,10 +82,17 @@ class GeminiConfigurationStore(context: Context) {
     fun setModelId(value: String) {
         val model = value.trim()
         require(MODEL_ID.matches(model)) { "Gemini model ID is invalid." }
-        check(preferences.edit().putString(KEY_MODEL, model).commit()) {
+        check(preferences.edit()
+            .putString(KEY_MODEL, model)
+            .putBoolean(KEY_MODEL_VERIFIED, true)
+            .commit()
+        ) {
             "Could not save the Gemini model selection."
         }
     }
+
+    /** True only after the selected model was returned by this API key's catalogue. */
+    fun isModelVerified(): Boolean = preferences.getBoolean(KEY_MODEL_VERIFIED, false)
 
     fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
 
@@ -97,6 +109,7 @@ class GeminiConfigurationStore(context: Context) {
         private const val KEY_MODEL_DEFAULT_MIGRATED_V3 = "model_default_migrated_v3"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
+        private const val KEY_MODEL_VERIFIED = "model_verified_for_api_key"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
         private const val KEY_PERSONAL_POLICY_MIGRATED = "personal_data_policy_v2"
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
