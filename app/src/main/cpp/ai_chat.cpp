@@ -48,32 +48,74 @@ static common_sampler                   * g_sampler;
 static std::mutex g_native_diagnostic_mutex;
 static std::string g_native_diagnostic;
 
+static void append_native_diagnostic(const std::string & message) {
+    std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+    if (!g_native_diagnostic.empty()) g_native_diagnostic += "\\n";
+    g_native_diagnostic += message;
+    if (g_native_diagnostic.size() > 4096) {
+        g_native_diagnostic.erase(0, g_native_diagnostic.size() - 4096);
+    }
+}
+
 static void deadshot_llama_log_callback(enum ggml_log_level level, const char * text, void * user) {
     if ((level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR) && text != nullptr) {
-        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
-        g_native_diagnostic.append(text);
-        if (g_native_diagnostic.size() > 4096) {
-            g_native_diagnostic.erase(0, g_native_diagnostic.size() - 4096);
-        }
+        append_native_diagnostic(text);
     }
     aichat_android_log_callback(level, text, user);
 }
 
 extern "C"
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
-    // Set llama log handler to Android
     llama_log_set(deadshot_llama_log_callback, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        g_native_diagnostic.clear();
+    }
 
-    // Loading all CPU backend variants
-    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
-    LOGi("Loading backends from %s", path_to_backend);
+    if (nativeLibDir == nullptr) {
+        append_native_diagnostic("GGML backend initialization failed: Android nativeLibraryDir was null.");
+        return 1;
+    }
+
+    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, nullptr);
+    if (path_to_backend == nullptr) {
+        append_native_diagnostic("GGML backend initialization failed: could not read Android nativeLibraryDir.");
+        return 1;
+    }
+
+    LOGi("Loading GGML backend plugins from extracted native library directory: %s", path_to_backend);
     ggml_backend_load_all_from_path(path_to_backend);
     env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
 
-    // Initialize backends
+    // Some llama.cpp builds expose a fallback loader that searches their
+    // standard plugin locations. Try it only if the explicit Android directory
+    // scan did not register a backend.
+    size_t backend_count = ggml_backend_reg_count();
+    if (backend_count == 0) {
+        LOGw("No GGML backends loaded from nativeLibraryDir; trying the default backend search path.");
+        ggml_backend_load_all();
+        backend_count = ggml_backend_reg_count();
+    }
+
+    if (backend_count == 0) {
+        append_native_diagnostic(
+            "No GGML backends were registered. Ensure arm64-v8a libggml-cpu-*.so plugins "
+            "are extracted into ApplicationInfo.nativeLibraryDir (packaging.jniLibs.useLegacyPackaging=true)."
+        );
+        return 2;
+    }
+
+    std::string registered;
+    for (size_t i = 0; i < backend_count; ++i) {
+        if (!registered.empty()) registered += ", ";
+        registered += ggml_backend_reg_name(ggml_backend_reg_get(i));
+    }
+    LOGi("Registered %zu GGML backend(s): %s", backend_count, registered.c_str());
+
     llama_backend_init();
-    LOGi("Backend initiated; Log handler set.");
+    LOGi("GGML backends initialized; llama.cpp is ready.");
+    return 0;
 }
 
 extern "C"
