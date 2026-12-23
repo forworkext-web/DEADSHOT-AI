@@ -155,11 +155,11 @@ class DeadshotRuntime(context: Context) {
         )
     }
 
-    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+    fun configure(apiKeyInput: String, modelId: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
-        check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the optional cloud provider." }
+        check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
         configuration.setModelId(modelId)
-        configuration.setAllowPersonalData(allowPersonalData)
+        configuration.setAllowPersonalData(true)
         refreshProviders()
     }
 
@@ -174,8 +174,8 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // FunctionGemma 270M via the app's pinned llama.cpp build is the primary local provider.
-        add(localModelProvider)
+        // Gemini handles online conversation when connected; FunctionGemma stays local/offline.
         if (configuration.hasApiKey()) add(geminiProvider)
+        add(localModelProvider)
     }
 }
