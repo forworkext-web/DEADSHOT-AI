@@ -797,7 +797,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "QWEN3-1.7B MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3 270M model for offline function routing and local reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3-1.7B Q4_K_M model for offline Bengali/English chat and task planning.",
             onOfflineSettings
         )
 
@@ -925,7 +925,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3 270M is downloaded on demand and verified before loading.",
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3-1.7B Q4_K_M is downloaded on demand and verified before loading.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1083,7 +1083,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3 270M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 600 MB free."
+            "Qwen3-1.7B Q4_K_M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 1.9 GB free for model download and staging."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",
