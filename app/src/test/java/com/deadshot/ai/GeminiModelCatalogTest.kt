@@ -3,34 +3,41 @@ package com.deadshot.ai
 import com.deadshot.ai.core.providers.GeminiModelCatalog
 import com.deadshot.ai.core.providers.GeminiModelOption
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GeminiModelCatalogTest {
     @Test
-    fun mergeSuggestionsOnlyReturnsModelsActuallyDiscoveredForTheAccount() {
+    fun catalogContainsOnlyModelsReturnedByTheApiKeyDiscoveryResponse() {
         val discovered = listOf(
-            GeminiModelOption("gemini-helium", "Helium", "Available", 1000, 100),
-            GeminiModelOption("gemini-custom-preview", "Custom", "Account preview", 2000, 200)
+            GeminiModelOption("models/gemini-preview-x", "Preview X", "Account preview", 1000, 100),
+            GeminiModelOption("gemini-fast-y", "Fast Y", "Fast generation", 2000, 200)
         )
 
-        val merged = GeminiModelCatalog.mergeSuggestions(discovered)
+        val listed = GeminiModelCatalog.prioritizeDiscovered(discovered)
 
-        assertEquals(listOf("gemini-helium", "gemini-custom-preview"), merged.map { it.id })
-        assertTrue(merged.none { it.id == "gemini-4-carbon" })
+        assertEquals(2, listed.size)
+        assertEquals(setOf("models/gemini-preview-x", "gemini-fast-y"), listed.map { it.id }.toSet())
     }
 
     @Test
-    fun mergeSuggestionsPrioritizesTheStrongestDiscoveredModels() {
+    fun higherCapabilityDescriptionIsListedBeforeFlashAndLiteVariants() {
         val discovered = listOf(
-            GeminiModelOption("gemini-helium", "Helium", "", 1, 1),
-            GeminiModelOption("gemini-4-argon", "Argon", "", 1, 1),
-            GeminiModelOption("gemini-4-carbon", "Carbon", "", 1, 1)
+            GeminiModelOption("gemini-lite", "Lite", "Efficient lightweight model", 1000, 100),
+            GeminiModelOption("gemini-pro", "Pro", "Advanced reasoning model", 1000, 100),
+            GeminiModelOption("gemini-flash", "Flash", "Fast general-purpose model", 1000, 100)
         )
 
-        val merged = GeminiModelCatalog.mergeSuggestions(discovered)
+        val listed = GeminiModelCatalog.prioritizeDiscovered(discovered)
 
-        assertEquals("gemini-4-carbon", merged.first().id)
-        assertEquals("gemini-4-argon", merged[1].id)
+        assertEquals(listOf("gemini-pro", "gemini-flash", "gemini-lite"), listed.map { it.id })
+    }
+
+    @Test
+    fun duplicateModelIdsAreRemoved() {
+        val duplicate = GeminiModelOption("gemini-same", "Same", "Advanced", 1000, 100)
+
+        val listed = GeminiModelCatalog.prioritizeDiscovered(listOf(duplicate, duplicate))
+
+        assertEquals(1, listed.size)
     }
 }
