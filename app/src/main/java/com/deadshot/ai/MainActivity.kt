@@ -732,19 +732,19 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "FUNCTIONGEMMA LOCAL + GEMINI ONLINE READY"
+        health.optionalOnlineModelReady -> "GEMINI ONLINE READY"
+        health.localModelReady -> "FUNCTIONGEMMA LOCAL READY · GEMINI NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
     val localEngineState by localModel.state.collectAsState()
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA MASTER BRAIN READY · OFFLINE"
+        localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA MODEL VERIFIED · NOT IN RAM"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        else -> "FUNCTIONGEMMA NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 
     Column(
@@ -763,7 +763,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage optional Gemini online credentials and data-routing preferences.",
             onProviderSettings
         )
         Card(
@@ -787,9 +787,9 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "QWEN 3.5-2B MASTER BRAIN",
+            "FUNCTIONGEMMA 270M MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified FunctionGemma 270M model for offline function routing and local reasoning.",
             onOfflineSettings
         )
 
@@ -917,7 +917,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. Large Qwen Master Brain weights are the only separately downloaded brain model.",
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. FunctionGemma 270M is downloaded on demand and verified before loading.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1075,7 +1075,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "FunctionGemma 270M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 600 MB free."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",
