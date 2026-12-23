@@ -62,7 +62,7 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-4-carbon"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
