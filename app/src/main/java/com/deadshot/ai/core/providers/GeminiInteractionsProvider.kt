@@ -19,6 +19,9 @@ import java.time.format.DateTimeFormatter
 
 /** Current official Gemini Interactions REST endpoint. */
 internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+private const val GEMINI_MAX_TRANSIENT_RETRIES = 1
+private const val GEMINI_MAX_RETRY_DELAY_MS = 1_500L
+private val GEMINI_RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
 
 /**
  * Builds the documented Gemini Interactions request. The REST API expects
@@ -48,9 +51,9 @@ internal class GeminiHttpException(
  * chat responsive; permanent auth/model/validation errors fail immediately.
  */
 internal suspend fun <T> withGeminiTransientRetry(
-    maxRetries: Int = MAX_TRANSIENT_RETRIES,
+    maxRetries: Int = GEMINI_MAX_TRANSIENT_RETRIES,
     retryDelayMillis: (attempt: Int, serverHintMillis: Long?) -> Long = { attempt, serverHint ->
-        (serverHint ?: (450L + attempt * 450L)).coerceIn(0L, MAX_RETRY_DELAY_MS)
+        (serverHint ?: (450L + attempt * 450L)).coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
     },
     request: suspend () -> T
 ): T {
@@ -62,7 +65,7 @@ internal suspend fun <T> withGeminiTransientRetry(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: GeminiHttpException) {
-            val retryable = error.statusCode in RETRYABLE_HTTP_CODES
+            val retryable = error.statusCode in GEMINI_RETRYABLE_HTTP_CODES
             if (!retryable || retryIndex >= maxRetries) {
                 if (retryable && retryIndex > 0) {
                     throw GeminiHttpException(
@@ -74,7 +77,7 @@ internal suspend fun <T> withGeminiTransientRetry(
                 throw error
             }
             val waitMillis = retryDelayMillis(retryIndex, error.retryAfterMillis)
-                .coerceIn(0L, MAX_RETRY_DELAY_MS)
+                .coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
             delay(waitMillis)
             retryIndex += 1
         }
@@ -169,12 +172,12 @@ class GeminiInteractionsProvider(
     private fun parseRetryAfterMillis(raw: String?): Long? {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         value.toLongOrNull()?.let { seconds ->
-            return (seconds.coerceAtLeast(0L) * 1000L).coerceAtMost(MAX_RETRY_DELAY_MS)
+            return (seconds.coerceAtLeast(0L) * 1000L).coerceAtMost(GEMINI_MAX_RETRY_DELAY_MS)
         }
         return runCatching {
             val retryAt = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
                 .toInstant().toEpochMilli()
-            (retryAt - System.currentTimeMillis()).coerceIn(0L, MAX_RETRY_DELAY_MS)
+            (retryAt - System.currentTimeMillis()).coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
         }.getOrNull()
     }
 
@@ -182,9 +185,6 @@ class GeminiInteractionsProvider(
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 60_000
         const val MAX_PROMPT_CHARS = 60_000
-        internal const val MAX_TRANSIENT_RETRIES = 1
-        internal const val MAX_RETRY_DELAY_MS = 1_500L
-        private val RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
         val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9.-]{1,79}$")
     }
 }
