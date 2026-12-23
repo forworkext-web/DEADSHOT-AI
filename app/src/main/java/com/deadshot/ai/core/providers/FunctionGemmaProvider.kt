@@ -11,13 +11,26 @@ class FunctionGemmaProvider(private val runtime: FunctionGemmaRuntime) : ModelPr
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
-    override val isReady: Boolean get() = runtime.isFunctionGemmaLoaded
+
+    // An installed, verified model is eligible for routing even before its native
+    // context is loaded. generate() performs the bounded load on demand, so a
+    // failed Gemini request can actually fall through to the local brain.
+    override val isReady: Boolean
+        get() = runtime.isFunctionGemmaLoaded || runtime.isFunctionGemmaInstalled
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = try {
         require(request.image == null) {
             "FunctionGemma 270M is text/function-calling only. Screen-image understanding is not enabled in this Master Brain."
         }
-        require(isReady) { "Load FunctionGemma 270M before using the local Master Brain." }
+        require(runtime.isFunctionGemmaInstalled) {
+            "FunctionGemma 270M is not installed or has not passed its pinned file checks. Install it in Security."
+        }
+        if (!runtime.isFunctionGemmaLoaded) {
+            runtime.loadSelectedModel()
+        }
+        check(runtime.isFunctionGemmaLoaded) {
+            runtime.failureMessage ?: "FunctionGemma native model load did not reach the ready state."
+        }
         val answer = runtime.generate(request.prompt)
         require(answer.isNotBlank()) { "FunctionGemma returned an empty response." }
         Result.success(ModelResponse(answer, id))
