@@ -158,6 +158,7 @@ fun AssistantChatScreen(
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
@@ -836,10 +837,11 @@ fun AssistantChatScreen(
     // Auto-load only an already verified local model; never download over mobile data.
     LaunchedEffect(Unit) {
         if (functionGemmaRuntime.isFunctionGemmaInstalled && !functionGemmaRuntime.isModelLoaded) {
+            localBrainLoading = true
             val loadResult = runCatchingCancellable { functionGemmaRuntime.loadSelectedModel() }
+            localBrainLoading = false
             loadResult.exceptionOrNull()?.let { error ->
                 voiceStatus = "FunctionGemma auto-load failed: ${error.message ?: "local runtime error"}"
-                AudioUiStateStore.error("FunctionGemma could not load. Open Security to retry.")
             }
         }
     }
@@ -912,6 +914,24 @@ fun AssistantChatScreen(
             }
             if (!functionGemmaRuntime.isModelLoaded && functionGemmaRuntime.failureMessage != null) {
                 Text("LOCAL ENGINE ERROR: ${functionGemmaRuntime.failureMessage}", color = Color(0xFFFFC66D), fontSize = 9.sp, lineHeight = 12.sp)
+            }
+            if (functionGemmaRuntime.isFunctionGemmaInstalled && !functionGemmaRuntime.isModelLoaded) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            localBrainLoading = true
+                            val result = runCatchingCancellable { functionGemmaRuntime.loadSelectedModel() }
+                            localBrainLoading = false
+                            result.exceptionOrNull()?.let { error ->
+                                voiceStatus = "FunctionGemma load failed: ${error.message ?: "local runtime error"}"
+                            }
+                        }
+                    },
+                    enabled = !localBrainLoading && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (localBrainLoading) "LOADING LOCAL MASTER BRAIN…" else "RETRY LOCAL MASTER BRAIN")
+                }
             }
             if (!connected) Text(
                 "No AI provider is ready. Connect Gemini or load FunctionGemma in Security.",
