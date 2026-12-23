@@ -48,6 +48,23 @@ This is a target organization, not a claim that every package already exists. Mo
 5. Sensitive device operations, account operations and publishing remain behind explicit approval.
 6. No cloud fallback may widen a request's sensitivity policy. Images remain local in AUTO mode unless the owner explicitly selects a cloud route.
 
+## FunctionGemma model and responsibility boundary
+
+Google describes FunctionGemma as a Gemma 3 270M model tuned for function calling and local agents, not as a general-purpose dialogue model. The intended split is therefore:
+- Gemini handles normal online conversation and complex reasoning.
+- FunctionGemma handles local intent-to-action routing against DEADSHOT's explicitly declared tool surface.
+- Offline general conversation must not be falsely represented as FunctionGemma's strength; if a separate local conversational model is later considered, it requires a separate owner decision.
+
+A reproducible candidate GGUF was verified:
+- Repository: `bartowski/google_functiongemma-270m-it-GGUF`
+- File: `google_functiongemma-270m-it-Q4_K_M.gguf`
+- Approximate size: 253 MB
+- SHA-256: `321e83ac555d43b7d045f563413acef9e094ba26290360e656e7fd9ae6c6bb94`
+- Model architecture: Gemma 3
+- The GGUF card documents the FunctionGemma turn format and says the quantization was produced with llama.cpp b7429. The repository's pinned llama.cpp source is newer, but still needs an actual FunctionGemma load test on the target Android device.
+
+FunctionGemma's native calls use markers such as `<start_function_call>`, `call:tool_name{...}`, `<escape>`, and `<end_function_call>`. DEADSHOT's current `SkillInvocationParser` expects a different custom marker and is not yet a compatible FunctionGemma parser. Do not enable FunctionGemma execution until a dedicated parser, tool-schema prompt builder, allowlist validation, approval gate and adversarial tests are integrated.
+
 ## Gemini model selection
 
 - Discover the model list using the configured API key; do not assume every publicly documented model is enabled for the account.
