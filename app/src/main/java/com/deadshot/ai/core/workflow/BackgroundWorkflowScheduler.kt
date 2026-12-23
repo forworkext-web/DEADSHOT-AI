@@ -12,10 +12,23 @@ import java.util.concurrent.TimeUnit
 
 /** Enqueues a persistent creator workflow; WorkManager enforces unique execution. */
 object BackgroundWorkflowScheduler {
-    fun enqueue(context: Context, projectId: String, requiresNetwork: Boolean): UUID {
+    fun enqueue(
+        context: Context,
+        projectId: String,
+        requiresNetwork: Boolean,
+        requiresUnmeteredNetwork: Boolean = false
+    ): UUID {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Project ID is invalid." }
+        require(!requiresUnmeteredNetwork || requiresNetwork) {
+            "Unmetered network requires network connectivity."
+        }
+        val networkType = when {
+            requiresUnmeteredNetwork -> NetworkType.UNMETERED
+            requiresNetwork -> NetworkType.CONNECTED
+            else -> NetworkType.NOT_REQUIRED
+        }
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (requiresNetwork) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED)
+            .setRequiredNetworkType(networkType)
             .setRequiresBatteryNotLow(true)
             .setRequiresStorageNotLow(true)
             .build()
