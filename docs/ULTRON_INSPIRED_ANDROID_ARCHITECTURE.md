@@ -63,7 +63,7 @@ A reproducible candidate GGUF was verified:
 - Model architecture: Gemma 3
 - The GGUF card documents the FunctionGemma turn format and says the quantization was produced with llama.cpp b7429. The repository's pinned llama.cpp source is newer, but still needs an actual FunctionGemma load test on the target Android device.
 
-FunctionGemma's native calls use markers such as `<start_function_call>`, `call:tool_name{...}`, `<escape>`, and `<end_function_call>`. DEADSHOT's current `SkillInvocationParser` expects a different custom marker and is not yet a compatible FunctionGemma parser. Do not enable FunctionGemma execution until a dedicated parser, tool-schema prompt builder, allowlist validation, approval gate and adversarial tests are integrated.
+FunctionGemma's native calls use markers such as `<start_function_call>`, `call:tool_name{...}`, `<escape>`, and `<end_function_call>`. DEADSHOT now has a standalone `FunctionGemmaToolCallParser` with strict single-call parsing, escaped-string argument handling, tool/argument allowlists and fail-closed rejection tests. It is not yet wired to the active local model runtime or SkillRegistry. Do not enable FunctionGemma execution until the FunctionGemma GGUF is loaded, a matching tool-schema prompt builder is connected, proposals are validated against real skill contracts, and approval/adversarial tests pass.
 
 ## Gemini model selection
 
