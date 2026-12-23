@@ -85,7 +85,7 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
+    fun brainPrefersGeminiForEligibleOnlineChatWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
@@ -96,7 +96,7 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun brainFallsBackToOnlineProviderOnlyAfterLocalFailureForPublicData() = runBlocking {
+    fun brainFallsBackToLocalProviderWhenGeminiFailsForPublicData() = runBlocking {
         val local = StubProvider(
             "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
         )
@@ -106,6 +106,21 @@ class ModelRouterIntegrationTest {
         val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
 
         assertEquals("cloud", response.providerId)
+    }
+
+
+    @Test
+    fun explicitLocalOnlyRequestNeverSelectsGemini() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(local, cloud))
+
+        val route = router.route(
+            ModelRequest("offline request", DataSensitivity.PUBLIC, providerMode = com.deadshot.ai.core.brain.ProviderMode.LOCAL_ONLY)
+        )
+
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("local", (route as ModelRouteResult.Available).provider.id)
     }
 
     @Test
