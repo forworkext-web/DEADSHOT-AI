@@ -1823,7 +1823,10 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             scope.launch {
                                 testing = true
                                 status = "Testing the Gemini API with a real cloud-only request…"
-                                val result = runCatchingCancellable { runtime.testGeminiConnection() }
+                                val result = runCatchingCancellable {
+                                    runtime.configure("", modelId)
+                                    runtime.testGeminiConnection()
+                                }
                                 status = result.fold(
                                     onSuccess = { "GEMINI API TEST PASSED · " + it.take(180) },
                                     onFailure = { "GEMINI API TEST FAILED · " + (it.message ?: "Unknown API or network error") }
