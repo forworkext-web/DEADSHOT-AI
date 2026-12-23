@@ -43,7 +43,9 @@ class DeadshotAccessibilityService : AccessibilityService() {
         // Intentionally no background screen scraping or event-content logging.
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        stopPilotSession()
+    }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         if (activeService === this) activeService = null
