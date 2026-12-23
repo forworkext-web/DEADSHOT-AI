@@ -495,7 +495,11 @@ fun AssistantChatScreen(
                                     }
                                 }
                                 effectiveWorkflowPlan?.let { plan ->
-                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
+                                    val backgroundFormat = if (creatorTopic.isNotBlank()) creatorFormat else "General workflow"
+                                    val backgroundTopic = creatorTopic.ifBlank {
+                                        prompt.replace(Regex("\\s+"), " ").trim().take(300).ifBlank { plan.title }
+                                    }
+                                    if (plan.steps.size > 1 || isCreatorStudioRun) {
                                         // Creator work is persisted before enqueue. WorkManager only
                                         // receives a non-sensitive project ID; the plan/checkpoint
                                         // remain encrypted in app-private project history.
@@ -509,8 +513,8 @@ fun AssistantChatScreen(
                                                 val base = current ?: CreatorProjectRecord(
                                                     id = plan.id,
                                                     title = plan.title,
-                                                    format = creatorFormat,
-                                                    topic = creatorTopic,
+                                                    format = backgroundFormat,
+                                                    topic = backgroundTopic,
                                                     status = "QUEUED",
                                                     content = "Background workflow queued. Project data remains encrypted in app-private storage."
                                                 )
