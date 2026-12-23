@@ -657,7 +657,8 @@ fun AssistantChatScreen(
                                         )
                                     }
                                 }
-                                AudioUiStateStore.error("The Master Brain could not complete the request.")
+                                // Chat inference failures are not microphone/audio failures.
+                                voiceStatus = ""
                             }
                         )
                         busy = false
