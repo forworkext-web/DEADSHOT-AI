@@ -72,8 +72,10 @@ class LocalPhotoProcessingEngine(context: Context) {
         }
         if (!outputRoot.exists() && !outputRoot.mkdirs()) throw IOException("Could not create photo output storage.")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        appContext.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val boundsStream = appContext.contentResolver.openInputStream(source)
             ?: throw IOException("Could not open the selected photo.")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        // decodeStream intentionally returns null when inJustDecodeBounds is true.
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a supported image." }
 
         val sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, plan.maxLongEdge)
