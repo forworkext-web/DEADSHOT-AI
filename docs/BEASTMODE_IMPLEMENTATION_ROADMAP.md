@@ -3,12 +3,13 @@
 A phase is not Ready merely because a screen, catalog entry, prompt, or plan exists. Ready requires an executable adapter, tests, independent output verification, and required owner/device acceptance.
 
 ## Architecture decisions
-- One active local LLM: integrity-pinned Qwen3-1.7B Q4_K_M. The native llama.cpp singleton remains the only local LLM runtime. FunctionGemma source is retained for rollback/audit only and is no longer wired as the active provider.
+- One active local LLM: integrity-pinned Qwen3-1.7B Q4_K_M. The native llama.cpp singleton remains the only local LLM runtime. FunctionGemma source is retained for rollback/audit only and is not wired as the active provider.
 - The mobile context starts at 4,096 tokens. A larger upstream context does not guarantee safe allocation on a 6 GB phone. Long conversations require local summaries, retrieval, and workflow handoff.
 - Private data and media remain in app-private storage. API keys use Android Keystore-backed storage. No private project/media upload to cloud drives, GitHub, or build artifacts.
 - Online providers remain optional, user-keyed and privacy-gated. Provider/model selection and any benchmark must be cached, never repeated for every prompt.
 - Only the Android host executes tools. Model text is untrusted input; strict allowlists, approval gates, and verified receipts remain mandatory.
-- Android background execution is best-effort under WorkManager/foreground-service rules. Force-stop, Doze, low-memory and OEM battery policy can suspend or stop work.
+- Android background execution is best-effort under WorkManager/foreground-service rules. Force-stop, Doze, low-memory and OEM battery policy can suspend or stop work. No hidden bypass is permitted.
+- The runtime is resource-constrained: one local LLM at a time, model loading on demand, and media/resource-heavy engines loaded only when a requested task needs them.
 
 ## Phase gates
 
@@ -33,11 +34,23 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 | 16 | Security/performance | Keystore, least privilege, resource/thermal checks, dependency/license review |
 | 17 | Triple verification | Unit, integration/CI, and device acceptance evidence |
 | 18 | Final APK | Stable applicationId/signing/versioning and install-over-existing verification |
-| 19 | Background intelligence | User-visible foreground work, persistent recovery, no hidden Android bypass |
+| 19 | Background intelligence | User-visible foreground work, persistent recovery, RAM/thermal/battery deferral, Wi-Fi-only constraints, notification and device acceptance |
+
+## Phase 19 — Background execution contract
+
+- Enqueue long creator/multi-step work as unique WorkManager work. Duplicate enqueue requests for the same project keep the existing work rather than creating a second active execution.
+- Keep WorkManager input minimal: only a validated project ID. Plans and successful-step outputs stay in the encrypted app-private project history/checkpoint store; credentials, prompts, media bytes and OAuth tokens are never placed in WorkManager input Data.
+- Network work can require connected network or unmetered network. Explicit user instructions such as "Wi-Fi only" are converted to WorkManager's UNMETERED constraint; mobile data must not be used for those jobs.
+- Keep battery-not-low and storage-not-low constraints. Before execution and before each workflow step, evaluate available memory, Android's low-memory signal, thermal status and battery level. Defer when available memory is below 512 MiB, Android reports low memory, thermal status is moderate or higher, or battery is below 15% while not charging. These are conservative initial policy thresholds and require HOT 11S benchmarking.
+- On resource deferral, write the latest successful-step checkpoint and visible pause reason to encrypted project history, return WorkManager retry, and allow its backoff/OS scheduling to resume when possible. Completed step outputs are checkpointed before checking for pressure at the next step to avoid re-running an already-completed step unnecessarily.
+- Use foreground WorkManager notification for user-visible long work, progress, and failure/status reporting. Notification delivery is subject to Android notification permission/channel settings.
+- Cancellation is explicit through unique-work cancellation. Process death can be recovered by WorkManager when Android permits; force-stop, Doze, OEM power managers and OS quotas can still delay or stop work. Force-stop recovery is not promised until the owner launches the app again.
+- No battery-optimization bypass, hidden service, persistent microphone restart, or unrestricted background execution is allowed.
 
 ## Status at this commit
-- **In progress:** phase 0 branch isolation; phase 2 active local-provider migration and bounded 4K context.
+
+- **Branch:** upgrade/master-blueprint-v3-qwen3-background (isolated draft PR; main is unchanged).
+- **Implemented in source; CI not yet verified:** existing unique WorkManager creator workflow, encrypted checkpoint persistence, foreground progress notification, cancel path, battery/storage/network constraints; new resource snapshot/policy (available memory, Android low-memory flag, thermal status, battery), retry-and-resume on resource pressure, unmetered-network scheduler option, and natural-language Wi-Fi-only detection. JVM tests cover policy thresholds and Wi-Fi-only intent parsing.
 - **Existing partial foundations:** encrypted project/history store, skill registry, strict workflow-plan parser, workflow checkpoints, Android screen-capture/accessibility declarations, voice capture/ASR assets, creator timeline/preview/export code, YouTube OAuth/publish job store.
-- **Implemented in this update (CI pending):** Creator workflow queue via unique WorkManager requests; encrypted app-private checkpoint recovery; foreground progress notification; connectivity/battery/storage constraints.
-- **Not yet Ready:** Qwen3 load/inference on Infinix HOT 11S; automatic provider benchmark; full workflow resume/approval UI; production photo/video generation; native Tiny-Swara/Mithi TTS; full social-platform coverage; Doze/thermal/permissions validation; stable release signing.
-- Keep PR draft until CI passes and target-device acceptance is supplied. Do not merge or delete rollback source before acceptance.
+- **Not yet Ready:** CI for the latest exact PR head; Qwen3 load/inference on Infinix HOT 11S; cached cross-provider performance benchmark and task-aware routing; full workflow resume/approval UI; production photo/video generation and animation; native Tiny-Swara/Mithi TTS; complete social-platform coverage; notification permission and Android 13+ behavior; Doze/force-stop/OEM thermal acceptance; autonomous sandboxed coding loop; stable production release signing and install-over-existing migration.
+- **Release gate:** do not mark a phase or APK ready from source presence alone. Keep PR draft until CI passes, artifacts are verified, and target-device/owner acceptance gates are completed. Do not merge or delete rollback source before acceptance.
