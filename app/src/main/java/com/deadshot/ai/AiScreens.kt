@@ -1629,6 +1629,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     Text("Verified model file: ${modelBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 10.sp)
                 }
                 if (functionGemmaInstalled && !functionGemmaLoaded) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = { downloadFunctionGemmaModel() }
+                    ) { Text("VERIFY / REPAIR FUNCTIONGEMMA MODEL") }
+                }
+                if (functionGemmaInstalled && !functionGemmaLoaded) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= requiredRam,
