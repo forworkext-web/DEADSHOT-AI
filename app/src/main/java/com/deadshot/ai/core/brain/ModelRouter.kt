@@ -4,7 +4,10 @@ package com.deadshot.ai.core.brain
  * Privacy-aware routing. Local models can process personal and confidential data.
  * Cloud providers can process public data and only explicitly opted-in personal data.
  */
-class ModelRouter(providers: List<ModelProvider> = emptyList()) {
+class ModelRouter(
+    providers: List<ModelProvider> = emptyList(),
+    private val latencyMillis: (providerId: String) -> Long? = { null }
+) {
     @Volatile
     private var providers: List<ModelProvider> = providers.toList()
 
@@ -23,7 +26,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
-        return snapshot.filter { provider ->
+        val eligible = snapshot.filter { provider ->
             provider.isReady &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
@@ -33,11 +36,22 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     ProviderMode.AUTO -> request.image == null || provider.isLocal
                 } &&
                 when (request.sensitivity) {
-                DataSensitivity.PUBLIC -> true
-                DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                DataSensitivity.CONFIDENTIAL -> provider.isLocal
-            }
+                    DataSensitivity.PUBLIC -> true
+                    DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                }
         }
+        if (eligible.size < 2) return eligible
+
+        // Preserve the runtime's safe local-first order until every eligible
+        // provider has a valid measurement. Never ping or benchmark per prompt.
+        val measurements = eligible.map { provider ->
+            runCatching { latencyMillis(provider.id) }.getOrNull()?.takeIf { it > 0L }
+        }
+        if (measurements.any { it == null }) return eligible
+        return eligible.zip(measurements)
+            .sortedBy { (_, latency) -> latency ?: Long.MAX_VALUE }
+            .map { (provider, _) -> provider }
     }
 
     fun route(request: ModelRequest): ModelRouteResult {
