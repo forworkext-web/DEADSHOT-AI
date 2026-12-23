@@ -735,8 +735,8 @@ private fun SecurityScreen(
     // Do not subscribe to localModel.state here: that getter creates the native engine.
     // Security must remain safe to open before the owner explicitly loads the model.
     val localStatus = when {
-        localModel.isQwen3Loaded -> "FUNCTIONGEMMA LOADED"
-        localModel.isQwen3Installed -> "FUNCTIONGEMMA INSTALLED · NOT LOADED"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B LOADED"
+        localModel.isQwen3Installed -> "QWEN3-1.7B INSTALLED · NOT LOADED"
         else -> "LOCAL MODEL NOT INSTALLED"
     }
     val onlineStatus = when {
@@ -749,10 +749,10 @@ private fun SecurityScreen(
     val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen3Loaded -> "FUNCTIONGEMMA MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen3Installed -> "FUNCTIONGEMMA MODEL VERIFIED · NOT IN RAM"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
         localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
-        else -> "FUNCTIONGEMMA NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · DOWNLOAD REQUIRED"
     }
 
     Column(
@@ -795,7 +795,7 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "FUNCTIONGEMMA 270M MASTER BRAIN",
+            "QWEN3-1.7B MASTER BRAIN",
             modelStatus,
             if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3 270M model for offline function routing and local reasoning.",
             onOfflineSettings
