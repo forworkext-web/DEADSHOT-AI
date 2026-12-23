@@ -14,7 +14,7 @@ class GeminiModelCatalogTest {
         val body = """{"models":[
             {"name":"models/gemini-4-carbon","displayName":"Gemini 4 Carbon","description":"Reasoning","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1048576,"outputTokenLimit":32768},
             {"name":"models/text-embedding-004","displayName":"Embedding","supportedGenerationMethods":["embedContent"]},
-            {"name":"models/gemini-custom","displayName":"Custom Gemini"}
+            {"name":"models/gemini-custom","displayName":"Custom Gemini","supportedGenerationMethods":["generateContent"]}
         ]}"""
 
         val parsed = parseGeminiModelsResponse(body)
