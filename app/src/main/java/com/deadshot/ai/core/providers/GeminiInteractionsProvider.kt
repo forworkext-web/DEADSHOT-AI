@@ -45,7 +45,7 @@ class GeminiInteractionsProvider(
             require(request.prompt.isNotBlank()) { "Prompt cannot be blank." }
             require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
-            val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+            val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -93,8 +93,8 @@ class GeminiInteractionsProvider(
         result
     }
 
-    private companion object {
-        const val ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
+    companion object {
+        internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_PROMPT_CHARS = 60_000

@@ -1661,6 +1661,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
@@ -1708,11 +1710,27 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.configure(apiKey, modelId)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected. Automatic personal-chat routing is enabled; FunctionGemma remains the local fallback."
+                            "API key saved securely. Run the connection test below to verify model access and network connectivity."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
                 ) { Text("SAVE AND CONNECT GEMINI") }
                 if (hasKey) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !testing,
+                        onClick = {
+                            scope.launch {
+                                testing = true
+                                status = "Testing the Gemini API with a real cloud-only request…"
+                                val result = runCatchingCancellable { runtime.testGeminiConnection() }
+                                status = result.fold(
+                                    onSuccess = { "GEMINI API TEST PASSED · " + it.take(180) },
+                                    onFailure = { "GEMINI API TEST FAILED · " + (it.message ?: "Unknown API or network error") }
+                                )
+                                testing = false
+                            }
+                        }
+                    ) { Text(if (testing) "TESTING GEMINI…" else "TEST GEMINI CONNECTION") }
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()

@@ -23,6 +23,15 @@ class GeminiConfigurationStore(context: Context) {
                     .commit()
             ) { "Could not save automatic Gemini personal-chat routing." }
         }
+        // Upgrade only installations still using the former app default; preserve custom IDs.
+        if (!preferences.getBoolean(KEY_MODEL_DEFAULT_MIGRATED, false)) {
+            val currentModel = preferences.getString(KEY_MODEL, null)
+            val editor = preferences.edit().putBoolean(KEY_MODEL_DEFAULT_MIGRATED, true)
+            if (currentModel.isNullOrBlank() || currentModel == LEGACY_DEFAULT_MODEL) {
+                editor.putString(KEY_MODEL, DEFAULT_MODEL)
+            }
+            check(editor.commit()) { "Could not update the default Gemini model selection." }
+        }
     }
 
     fun saveApiKey(value: String) {
@@ -73,7 +82,9 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
+        private const val LEGACY_DEFAULT_MODEL = "gemini-2.5-flash"
+        private const val KEY_MODEL_DEFAULT_MIGRATED = "model_default_migrated_v2"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"

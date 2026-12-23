@@ -176,6 +176,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     }
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
+        Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
         Triple("Studio", "studio", "✦"),
         Triple("Security", "security", "◇")
@@ -183,7 +184,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
         else -> currentRoute
     }
 

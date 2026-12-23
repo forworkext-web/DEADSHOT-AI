@@ -2,6 +2,9 @@ package com.deadshot.ai
 
 import android.content.Context
 import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
@@ -159,6 +162,19 @@ class DeadshotRuntime(context: Context) {
         configuration.setModelId(modelId)
         configuration.setAllowPersonalData(true)
         refreshProviders()
+    }
+
+    /** Performs a real, minimal cloud-only request; a saved key is not proof of API access. */
+    suspend fun testGeminiConnection(): String {
+        check(configuration.hasApiKey()) { "Gemini API key is not configured." }
+        val response = brain.generate(
+            ModelRequest(
+                prompt = "Reply with exactly: DEADSHOT GEMINI READY",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+        return response.text
     }
 
     /** Backward-compatible call shape; the owner's new default is automatic personal-chat routing. */

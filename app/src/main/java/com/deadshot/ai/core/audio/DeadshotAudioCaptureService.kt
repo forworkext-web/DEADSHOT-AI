@@ -40,6 +40,11 @@ class DeadshotAudioCaptureService : Service() {
     @Volatile private var captureThread: Thread? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        AudioSpeechOutput.initialize(this)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -226,6 +231,7 @@ class DeadshotAudioCaptureService : Service() {
         intelligenceSession = null
         sessionAttachStarted.set(false)
         serviceScope.cancel()
+        AudioSpeechOutput.shutdown()
         super.onDestroy()
     }
 
