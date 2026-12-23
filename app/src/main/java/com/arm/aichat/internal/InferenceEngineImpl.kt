@@ -93,6 +93,10 @@ internal class InferenceEngineImpl private constructor(
 
     private external fun processUserPrompt(userPrompt: String, predictLength: Int): Int
 
+    private external fun nativeCountPromptTokens(userPrompt: String): Int
+
+    private external fun nativeAvailablePromptTokens(predictLength: Int): Int
+
     private external fun generateNextToken(): String?
 
     private external fun unload()
@@ -246,6 +250,25 @@ internal class InferenceEngineImpl private constructor(
             Log.i(TAG, "System prompt processed! Awaiting user prompt...")
             _state.value = InferenceEngine.State.ModelReady
         }
+
+    override suspend fun countPromptTokens(message: String): Int = withContext(llamaDispatcher) {
+        require(message.isNotEmpty()) { "User prompt discarded due to being empty!" }
+        check(_state.value is InferenceEngine.State.ModelReady) {
+            "Token estimation requires a loaded model: ${_state.value.javaClass.simpleName}"
+        }
+        nativeCountPromptTokens(message).also {
+            check(it >= 0) { "The native tokenizer could not estimate this prompt." }
+        }
+    }
+
+    override suspend fun availablePromptTokens(predictLength: Int): Int = withContext(llamaDispatcher) {
+        check(_state.value is InferenceEngine.State.ModelReady) {
+            "Context estimation requires a loaded model: ${_state.value.javaClass.simpleName}"
+        }
+        nativeAvailablePromptTokens(predictLength.coerceIn(1, DEFAULT_PREDICT_LENGTH)).also {
+            check(it >= 0) { "The native engine could not calculate remaining context." }
+        }
+    }
 
     /**
      * Send plain text user prompt to LLM, which starts generating tokens in a [Flow]

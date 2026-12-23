@@ -512,6 +512,53 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
 
 extern "C"
 JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_nativeAvailablePromptTokens(
+        JNIEnv * /*env*/, jobject /*unused*/, jint n_predict
+) {
+    if (g_context == nullptr || g_model == nullptr) return -1;
+    const int remaining = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM -
+                          (int) current_position - (int) n_predict;
+    return std::max(0, remaining);
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_nativeCountPromptTokens(
+        JNIEnv *env, jobject /*unused*/, jstring juser_prompt
+) {
+    if (g_context == nullptr || g_chat_templates == nullptr || juser_prompt == nullptr) return -1;
+    const auto *const user_prompt = env->GetStringUTFChars(juser_prompt, nullptr);
+    if (user_prompt == nullptr) return -1;
+    std::string formatted_user_prompt(user_prompt);
+    env->ReleaseStringUTFChars(juser_prompt, user_prompt);
+
+    const bool has_chat_template = common_chat_templates_was_explicit(g_chat_templates.get());
+    if (has_chat_template) {
+        common_chat_msg new_msg;
+        new_msg.role = ROLE_USER;
+        new_msg.content = formatted_user_prompt;
+        const auto history_copy = chat_msgs;
+        try {
+            formatted_user_prompt = common_chat_format_single(
+                    g_chat_templates.get(), history_copy, new_msg, true, /* use_jinja */ true);
+        } catch (const std::exception & error) {
+            LOGw("%s: Token-count Jinja formatting failed (%s); using legacy formatter.",
+                 __func__, error.what());
+            try {
+                formatted_user_prompt = common_chat_format_single(
+                        g_chat_templates.get(), history_copy, new_msg, true, /* use_jinja */ false);
+            } catch (...) {
+                return -1;
+            }
+        }
+    }
+    const auto tokens = common_tokenize(
+            g_context, formatted_user_prompt, has_chat_template, has_chat_template);
+    return (jint) tokens.size();
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         JNIEnv *env,
         jobject /*unused*/,

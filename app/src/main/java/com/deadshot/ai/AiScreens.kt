@@ -375,7 +375,7 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
-                            val boundedCurrentPrompt = prompt.take(8_000)
+                            val boundedCurrentPrompt = prompt
                             val recentContext = recentSessionContext.takeLast(3_000)
                             val memoryContext = savedMemoryContext.takeLast(1_600)
                             val contextualPrompt = buildString {
@@ -387,7 +387,7 @@ fun AssistantChatScreen(
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
-                            }.take(12_000)
+                            }
                             if (resumeCheckpoint != null) {
                                 com.deadshot.ai.core.brain.ModelResponse(
                                     text = "Resuming the saved Creator workflow from its verified checkpoint.",

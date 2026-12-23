@@ -208,13 +208,16 @@ class Qwen3Runtime private constructor(context: Context) {
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
             require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
-            require(prompt.length <= MAX_PROMPT_CHARS) {
-                "This request exceeds the configured Qwen3-1.7B mobile context budget. Use saved conversation summaries or split the workflow into steps."
-            }
             check(isModelLoaded) { "Qwen3 Master Brain is not loaded." }
             val model = selectedModel ?: throw IllegalStateException("Verified Qwen3 model file is missing.")
+            val outputBudget = maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS)
+            val availableTokens = engine.availablePromptTokens(outputBudget)
+            val requiredTokens = engine.countPromptTokens(prompt)
+            require(requiredTokens <= availableTokens) {
+                "This request needs $requiredTokens input tokens, but the active 4K Qwen3 context has $availableTokens available after its system prompt and output reserve. No text was silently truncated; continue from a saved summary or split the task."
+            }
             try {
-                collectGeneration(prompt, maxTokens)
+                collectGeneration(prompt, outputBudget)
             } catch (firstError: Exception) {
                 // A native decode/runtime error can leave llama.cpp in Error state. Reset and
                 // reload the verified model once, then retry the same request exactly once.
@@ -299,7 +302,6 @@ For multi-step requests, produce exactly one concise <DEADSHOT_WORKFLOW_PLAN> JS
         private const val EXPECTED_SIZE = Qwen3ModelSpec.SIZE_BYTES
         private const val MINIMUM_FREE_BYTES = 600L * 1024L * 1024L
         private const val COPY_BUFFER_BYTES = 128 * 1024
-        private const val MAX_PROMPT_CHARS = 12_000
         private const val DEFAULT_OUTPUT_TOKENS = Qwen3ModelSpec.DEFAULT_OUTPUT_TOKENS
         private const val GENERATION_TIMEOUT_MS = 90_000L
         private const val MIB = 1024L * 1024L
