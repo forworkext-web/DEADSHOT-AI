@@ -1,19 +1,20 @@
 package com.deadshot.ai.core.brain
 
-/**
- * Converts FunctionGemma's native function-call text into the app's existing
- * strict, allowlisted read-only skill envelope. Unknown calls are never executed.
- */
+/** Bridges FunctionGemma native function calls into DEADSHOT's strict allowlisted parser. */
 object FunctionGemmaOutputAdapter {
-    private val callPattern = Regex(
+    private val escapeCall = Regex(
+        """<start_function_call>\s*call:lookup_local_capabilities\s*\{\s*query\s*:\s*<escape>(.*?)<escape>\s*}\s*<end_function_call>""",
+        setOf(RegexOption.DOT_MATCHES_ALL)
+    )
+    private val quotedCall = Regex(
         """<start_function_call>\s*call:lookup_local_capabilities\s*\{\s*query\s*:\s*["']((?:\\.|[^"'\\])*)["']\s*}\s*<end_function_call>"""
     )
 
     fun normalize(raw: String): String {
-        val match = callPattern.find(raw) ?: return raw
+        val match = escapeCall.find(raw) ?: quotedCall.find(raw) ?: return raw
         val query = match.groupValues[1]
-            .replace("\\\"", "\"")
             .replace("\\n", " ")
+            .replace("\\\"", "\"")
             .replace("\\\\", "\\")
             .trim()
             .takeIf { it.isNotBlank() && it.length <= 800 } ?: return raw
