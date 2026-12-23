@@ -84,7 +84,7 @@ class DeadshotRuntime(context: Context) {
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
             allowPersonalData = configuration::allowPersonalData,
-            modelId = configuration::modelId
+            modelId = { configuration.modelId().takeIf { configuration.isModelVerified() }.orEmpty() }
         ),
         localKnowledge
     )
