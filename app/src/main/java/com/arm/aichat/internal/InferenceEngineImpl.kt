@@ -77,7 +77,7 @@ internal class InferenceEngineImpl private constructor(
      * JNI methods
      * @see ai_chat.cpp
      */
-    private external fun init(nativeLibDir: String)
+    private external fun init(nativeLibDir: String): Int
 
     private external fun load(modelPath: String): Int
 
@@ -126,7 +126,17 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading native library...")
                 System.loadLibrary("ai-chat")
                 _nativeLibraryLoaded = true
-                init(nativeLibDir)
+                val backendResult = init(nativeLibDir)
+                if (backendResult != 0) {
+                    val nativeDetail = runCatching { lastNativeError().trim() }
+                        .getOrDefault("")
+                        .takeLast(1800)
+                    throw IllegalStateException(
+                        "GGML backend initialization failed (native code $backendResult)." +
+                            if (nativeDetail.isNotBlank()) " $nativeDetail"
+                            else " No dynamic CPU backend was registered. Check extracted arm64-v8a libraries."
+                    )
+                }
                 _nativeBackendInitialized = true
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
