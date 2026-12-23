@@ -389,7 +389,7 @@ object ProfessionalSkillCatalog {
         when (profile.id) {
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor", "youtube_account_specialist", "youtube_channel_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "sound_designer" ->
+            "sound_designer", "copyright_licensing_auditor" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
