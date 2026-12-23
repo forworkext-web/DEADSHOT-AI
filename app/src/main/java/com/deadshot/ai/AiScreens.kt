@@ -1577,6 +1577,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val functionGemmaInstalled = remember(refresh) { runtime.isFunctionGemmaInstalled }
     val functionGemmaLoaded = runtime.isFunctionGemmaLoaded
+    val loaded = runtime.isModelLoaded
     val modelBytes = if (functionGemmaInstalled) selectedFile?.length() ?: 0L else 0L
     val requiredRam = if (modelBytes > 0L) LocalModelMemoryBudget.requiredRamBytes(modelBytes) else 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }

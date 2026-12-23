@@ -1,0 +1,21 @@
+package com.deadshot.ai.core.brain
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FunctionGemmaOutputAdapterTest {
+    @Test
+    fun convertsOnlyTheApprovedReadOnlyFunction() {
+        val raw = """<start_function_call>call:lookup_local_capabilities{query:"screen capture"}<end_function_call>"""
+        val normalized = FunctionGemmaOutputAdapter.normalize(raw)
+        assertTrue(normalized.contains("<DEADSHOT_TOOL_CALL>"))
+        assertTrue(normalized.contains("local_capability_catalog_search"))
+        assertTrue(normalized.contains("screen capture"))
+    }
+
+    @Test
+    fun leavesUnknownFunctionsUntouchedForFailClosedHandling() {
+        val raw = """<start_function_call>call:delete_files{path:"/"}<end_function_call>"""
+        assertTrue(FunctionGemmaOutputAdapter.normalize(raw) == raw)
+    }
+}
