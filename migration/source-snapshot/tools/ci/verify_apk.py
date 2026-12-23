@@ -11,8 +11,11 @@ from pathlib import Path, PurePosixPath
 MAX_APK_BYTES = 900 * 1024 * 1024
 MAX_TTS_BYTES = 64 * 1024 * 1024
 MAX_OFFLINE_AUDIO_BYTES = 140 * 1024 * 1024
+BUNDLED_GGUF_ALLOWLIST = {"assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf"}
+QWEN_VISION_PROJECTOR_SHA256 = "3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24"
 REQUIRED = [
     "AndroidManifest.xml", "classes.dex", "assets/tts/asset-manifest.json",
+    "assets/models/asset-manifest.json", "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf",
     "assets/audio/deadshot-keywords.txt", "assets/audio/deadshot-keywords-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/model-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
@@ -74,9 +77,45 @@ def main() -> None:
                                 if name.startswith("assets/tts/mithi-tiny/onnx/"))
                 fail("APK is missing required files: " + ", ".join(missing) +
                      "; packaged Mithi ONNX paths: " + (", ".join(nearby) or "(none)"))
-            gguf = sorted(name for name in names if name.lower().endswith(".gguf"))
-            if gguf:
-                fail("No GGUF model weights may be embedded in the APK; FunctionGemma is downloaded on demand after owner action: " + ", ".join(gguf[:8]))
+            gguf = [name for name in names if name.lower().endswith(".gguf")]
+            unexpected_gguf = sorted(set(gguf) - BUNDLED_GGUF_ALLOWLIST)
+            if unexpected_gguf:
+                fail("The Qwen text Master Brain and unrelated GGUF weights must not be embedded in the APK: " + ", ".join(unexpected_gguf[:8]))
+            model_manifest_path = "assets/models/asset-manifest.json"
+            model_manifest = json.loads(archive.read(model_manifest_path))
+            if model_manifest.get("assets_are_bundled") is not False:
+                fail("Model manifest incorrectly marks the text Master Brain as bundled.")
+            if any(str(item.get("path", "")).lower().endswith(".gguf")
+                   for item in model_manifest.get("files", [])):
+                fail("Model manifest contains a Qwen text GGUF payload entry.")
+            projector = model_manifest.get("vision_projector", {})
+            projector_path = "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf"
+            if (projector.get("bundled_in_apk") is not True
+                    or projector.get("asset_path") != "models/mmproj-Qwen3.5-2B-Q8_0.gguf"
+                    or projector.get("sha256") != QWEN_VISION_PROJECTOR_SHA256):
+                fail("Qwen vision-projector manifest does not match the pinned bundled asset.")
+            projector_info = archive.getinfo(projector_path)
+            minimum_size = int(projector.get("minimum_size_bytes", -1))
+            maximum_size = int(projector.get("maximum_size_bytes", -1))
+            if not minimum_size <= projector_info.file_size <= maximum_size:
+                fail("Bundled Qwen vision-projector size is outside the pinned range.")
+            projector_digest = hashlib.sha256()
+            projector_total = 0
+            with archive.open(projector_path, "r") as projector_stream:
+                magic = projector_stream.read(4)
+                if magic != b"GGUF":
+                    fail("Bundled Qwen vision projector has an invalid GGUF header.")
+                projector_digest.update(magic)
+                projector_total += len(magic)
+                while True:
+                    block = projector_stream.read(1024 * 1024)
+                    if not block:
+                        break
+                    projector_digest.update(block)
+                    projector_total += len(block)
+            if (projector_total != projector_info.file_size
+                    or projector_digest.hexdigest() != projector.get("sha256")):
+                fail("Bundled Qwen vision projector failed size or SHA-256 verification.")
             wake_keywords = archive.read("assets/audio/deadshot-keywords.txt").decode("utf-8")
             wake_manifest = json.loads(archive.read("assets/audio/deadshot-keywords-manifest.json"))
             expected_archive_sha256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
@@ -174,7 +213,8 @@ def main() -> None:
             print(f"APK verification passed: {apk.stat().st_size:,} bytes; "
                   f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
                   f"{offline_audio_bytes:,} verified offline audio bytes; "
-                  f"native ABI={','.join(sorted(native_abis))}; no GGUF weights embedded.")
+                  f"{projector_total:,} verified Qwen vision-projector bytes; "
+                  f"native ABI={','.join(sorted(native_abis))}.")
     except zipfile.BadZipFile:
         fail("Generated APK is not a valid ZIP/APK archive.")
 
