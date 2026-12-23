@@ -14,6 +14,14 @@ class FunctionGemmaOutputAdapterTest {
     }
 
     @Test
+    fun convertsFunctionGemmaEscapeDelimitedQuery() {
+        val raw = """<start_function_call>call:lookup_local_capabilities{query:<escape>স্থানীয় capability খুঁজে দাও<escape>}<end_function_call>"""
+        val normalized = FunctionGemmaOutputAdapter.normalize(raw)
+        assertTrue(normalized.contains("local_capability_catalog_search"))
+        assertTrue(normalized.contains("স্থানীয় capability খুঁজে দাও"))
+    }
+
+    @Test
     fun leavesUnknownFunctionsUntouchedForFailClosedHandling() {
         val raw = """<start_function_call>call:delete_files{path:"/"}<end_function_call>"""
         assertTrue(FunctionGemmaOutputAdapter.normalize(raw) == raw)
