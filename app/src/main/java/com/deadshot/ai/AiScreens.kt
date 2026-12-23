@@ -1088,7 +1088,9 @@ fun AssistantChatScreen(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
-                    enabled = connected && !busy && historyRestored,
+                    // Keep the composer usable before a provider is configured.
+                    // Sending without a provider returns a clear routing error in chat.
+                    enabled = !busy && historyRestored,
                     placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
                     maxLines = 4,
@@ -1114,7 +1116,7 @@ fun AssistantChatScreen(
                 ) { Text("MIC") }
                 Button(
                     onClick = { submitPrompt() },
-                    enabled = connected && !busy && historyRestored && draft.isNotBlank(),
+                    enabled = !busy && historyRestored && draft.isNotBlank(),
                     modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 ) { Text(if (busy) "WAIT" else "SEND", fontSize = 10.sp) }
