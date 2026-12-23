@@ -217,14 +217,7 @@ class FunctionGemmaRuntime private constructor(context: Context) {
                 "Native inference engine is not initialized; current state is ${initialized::class.simpleName}."
             }
             nativeInitialized = true
-            engine.loadModel(model.absolutePath)
-            engine.setSystemPrompt(
-                """You are a model that can do function calling with the following functions.
-You are DEADSHOT's on-device function router. Understand Bengali and English requests.
-For simple conversation, reply briefly in the same language. For local catalogue lookup, use only lookup_local_capabilities.
-Never claim a function or device action has executed. The Android host is the only executor and enforces its approval policy.
-<start_function_declaration>declaration:lookup_local_capabilities{description:<escape>Search the registered DEADSHOT backend capability catalogue. This is a read-only lookup and never executes a skill.<escape>,parameters:{properties:{query:{description:<escape>A short Bengali or English query for a capability to find.<escape>,type:<escape>STRING<escape>}},required:[<escape>query<escape>],type:<escape>OBJECT<escape>}}<end_function_declaration>"""
-            )
+            prepareModel(model)
         }
     } }
 
@@ -239,13 +232,49 @@ Never claim a function or device action has executed. The Android host is the on
                 "This request exceeds FunctionGemma's compact on-device context budget. Shorten the request or split it into steps."
             }
             check(isModelLoaded) { "FunctionGemma Master Brain is not loaded." }
-            val output = StringBuilder()
-            withTimeout(GENERATION_TIMEOUT_MS) {
-                engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
-                    .collect { output.append(it) }
+            val model = selectedModel ?: throw IllegalStateException("Verified FunctionGemma model file is missing.")
+            try {
+                collectGeneration(prompt, maxTokens)
+            } catch (firstError: Exception) {
+                // A native decode/runtime error can leave llama.cpp in Error state. Reset and
+                // reload the verified model once, then retry the same request exactly once.
+                if (!nativeInitialized || engine.state.value !is InferenceEngine.State.Error) throw firstError
+                engine.cleanUp()
+                validateGguf(model)
+                require(sha256(model).equals(MODEL_SHA256, true)) {
+                    "FunctionGemma failed SHA-256 verification during recovery."
+                }
+                prepareModel(model)
+                try {
+                    collectGeneration(prompt, maxTokens)
+                } catch (retryError: Exception) {
+                    throw IOException(
+                        "FunctionGemma failed after one automatic native recovery attempt: ${retryError.message ?: "inference error"}",
+                        retryError
+                    )
+                }
             }
-            output.toString().trim()
         } }
+
+    private suspend fun prepareModel(model: File) {
+        engine.loadModel(model.absolutePath)
+        engine.setSystemPrompt(
+            """You are a model that can do function calling with the following functions.
+You are DEADSHOT's on-device function router. Understand Bengali and English requests.
+For simple conversation, reply briefly in the same language. For local catalogue lookup, use only lookup_local_capabilities.
+Never claim a function or device action has executed. The Android host is the only executor and enforces its approval policy.
+<start_function_declaration>declaration:lookup_local_capabilities{description:<escape>Search the registered DEADSHOT backend capability catalogue. This is a read-only lookup and never executes a skill.<escape>,parameters:{properties:{query:{description:<escape>A short Bengali or English query for a capability to find.<escape>,type:<escape>STRING<escape>}},required:[<escape>query<escape>],type:<escape>OBJECT<escape>}}<end_function_declaration>"""
+        )
+    }
+
+    private suspend fun collectGeneration(prompt: String, maxTokens: Int): String {
+        val output = StringBuilder()
+        withTimeout(GENERATION_TIMEOUT_MS) {
+            engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
+                .collect { output.append(it) }
+        }
+        return output.toString().trim()
+    }
 
     fun modelName(): String = selectedModelDisplayName
 
