@@ -34,9 +34,12 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     private val engineMutex = Mutex()
     @Volatile private var nativeInitialized = false
     @Volatile private var legacyCleanupError: String? = null
-    private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    // Keep readiness probes side-effect free: Chat health checks must not create
+    // the native engine merely by reading isModelLoaded/failureMessage.
+    private val engineDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(app)
     }
+    private val engine: InferenceEngine get() = engineDelegate.value
 
     init {
         // Remove known Qwen text/projector files and retire the old Qwen selection.
@@ -74,10 +77,14 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     }
 
     val state: StateFlow<InferenceEngine.State> get() = engine.state
-    val isModelLoaded: Boolean get() = engine.state.value.isModelLoaded && prefs.getString(KEY_MODEL_ID, null) == MODEL_ID
+    val isModelLoaded: Boolean
+        get() = engineDelegate.isInitialized() &&
+            engine.state.value.isModelLoaded &&
+            prefs.getString(KEY_MODEL_ID, null) == MODEL_ID
     val isFunctionGemmaLoaded: Boolean get() = isModelLoaded
     val failureMessage: String?
-        get() = (engine.state.value as? InferenceEngine.State.Error)?.exception?.let { error ->
+        get() = if (!engineDelegate.isInitialized()) null
+        else (engine.state.value as? InferenceEngine.State.Error)?.exception?.let { error ->
             listOfNotNull(error.message, error.cause?.message)
                 .filter { it.isNotBlank() }
                 .distinct()

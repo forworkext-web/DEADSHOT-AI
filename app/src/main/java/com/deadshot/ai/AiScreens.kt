@@ -150,8 +150,8 @@ fun AssistantChatScreen(
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val functionGemmaRuntime = remember(context) { FunctionGemmaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
-    val functionGemmaEngineState by functionGemmaRuntime.state.collectAsState()
-    val functionGemmaEngineStateName = functionGemmaEngineState::class.simpleName ?: "LOCAL ENGINE"
+    // Readiness polling below is non-initializing; the native engine starts only
+    // from an explicit local-model load or an actual local inference request.
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
