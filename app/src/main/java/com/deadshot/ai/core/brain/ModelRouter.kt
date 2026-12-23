@@ -4,7 +4,10 @@ package com.deadshot.ai.core.brain
  * Privacy-aware routing. Local models can process personal and confidential data.
  * Cloud providers can process public data and only explicitly opted-in personal data.
  */
-class ModelRouter(providers: List<ModelProvider> = emptyList()) {
+class ModelRouter(
+    providers: List<ModelProvider> = emptyList(),
+    private val latencyMillis: (providerId: String) -> Long? = { null }
+) {
     @Volatile
     private var providers: List<ModelProvider> = providers.toList()
 
@@ -17,13 +20,16 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     }
 
     /**
-     * Returns every provider permitted to process this request, in preference order.
-     * Provider order is selected by the runtime: Gemini online first, Qwen3 local fallback.
-     * Fallback never widens the request's data-sensitivity permissions.
+     * Filters by privacy and capability first. If every eligible provider has
+     * a fresh measured latency, the fastest is preferred. Until then, the
+     * runtime's safe default order (local Qwen3 first) is preserved.
+     *
+     * This is a cached preference, not a benchmark on every request. Model
+     * setup changes invalidate the corresponding measurement fingerprint.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
-        return snapshot.filter { provider ->
+        val eligible = snapshot.filter { provider ->
             provider.isReady &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
@@ -33,11 +39,24 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     ProviderMode.AUTO -> request.image == null || provider.isLocal
                 } &&
                 when (request.sensitivity) {
-                DataSensitivity.PUBLIC -> true
-                DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                DataSensitivity.CONFIDENTIAL -> provider.isLocal
-            }
+                    DataSensitivity.PUBLIC -> true
+                    DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                }
         }
+        if (eligible.size < 2) return eligible
+
+        val measurements = eligible.map { provider ->
+            runCatching { latencyMillis(provider.id) }.getOrNull()
+                ?.takeIf { it > 0L }
+        }
+        // Never let a single online probe displace local-first routing before
+        // Qwen3 has produced its own real inference measurement.
+        if (measurements.any { it == null }) return eligible
+
+        return eligible.zip(measurements)
+            .sortedBy { (_, latency) -> latency ?: Long.MAX_VALUE }
+            .map { (provider, _) -> provider }
     }
 
     fun route(request: ModelRequest): ModelRouteResult {
@@ -51,7 +70,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen3 route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "Optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->

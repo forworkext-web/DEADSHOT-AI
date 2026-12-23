@@ -21,6 +21,8 @@ import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.GeminiModelDiscovery
 import com.deadshot.ai.core.providers.Qwen3Provider
 import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3ModelSpec
+import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -89,8 +91,16 @@ class DeadshotRuntime(context: Context) {
     /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
+    private val localProviderPerformance = ProviderPerformanceStore(context.applicationContext)
     private val localModelProvider = KnowledgeAugmentingProvider(
-        Qwen3Provider(localModel), localKnowledge
+        Qwen3Provider(localModel) { latency ->
+            localProviderPerformance.recordFirstSuccessfulMeasurement(
+                providerId = "local-qwen3-1.7b",
+                modelFingerprint = Qwen3ModelSpec.SHA256,
+                measuredLatencyMillis = latency
+            )
+        },
+        localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -103,7 +113,19 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders()),
+        modelRouter = ModelRouter(
+            providers = initialProviders(),
+            latencyMillis = { providerId ->
+                when (providerId) {
+                    "local-qwen3-1.7b" -> localProviderPerformance.latencyMillis(
+                        providerId,
+                        Qwen3ModelSpec.SHA256
+                    )
+                    "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
+                    else -> null
+                }
+            }
+        ),
         professionalSkillProfiles = professionalSkillProfiles
     )
 

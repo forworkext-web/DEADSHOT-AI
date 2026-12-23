@@ -96,6 +96,51 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun routerKeepsLocalFirstUntilEveryEligibleProviderHasARealMeasurement() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(local, cloud)) { providerId ->
+            if (providerId == "cloud") 450L else null
+        }
+
+        val candidates = router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC))
+
+        assertEquals(listOf("local", "cloud"), candidates.map { it.id })
+    }
+
+    @Test
+    fun routerPrefersFastestProviderAfterBothMeasurementsAreCached() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(local, cloud)) { providerId ->
+            when (providerId) {
+                "local" -> 1_800L
+                "cloud" -> 520L
+                else -> null
+            }
+        }
+
+        val candidates = router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC))
+
+        assertEquals(listOf("cloud", "local"), candidates.map { it.id })
+    }
+
+    @Test
+    fun confidentialRequestNeverUsesCachedCloudLatencyToDisplaceLocalProvider() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(cloud, local)) { providerId ->
+            if (providerId == "cloud") 1L else 9_999L
+        }
+
+        val candidates = router.candidates(
+            ModelRequest("private task", DataSensitivity.CONFIDENTIAL)
+        )
+
+        assertEquals(listOf("local"), candidates.map { it.id })
+    }
+
+    @Test
     fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
