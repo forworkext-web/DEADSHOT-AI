@@ -15,6 +15,11 @@ import android.view.accessibility.AccessibilityNodeInfo
  * understanding must be explicit, foreground-visible and owner-requested.
  * Android secure windows and protected surfaces remain inaccessible.
  */
+enum class PilotExecutionResult {
+    EXECUTED, NEEDS_APPROVAL, BLOCKED, NO_ACCESSIBLE_WINDOW,
+    AMBIGUOUS_OR_MISSING_TARGET, TARGET_NOT_ACTIONABLE, ACTION_FAILED
+}
+
 enum class AccessibilityDiagnosticAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
 
 class DeadshotAccessibilityService : AccessibilityService() {
