@@ -1052,7 +1052,7 @@ fun AssistantChatScreen(
                 Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
             if (!connected) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
                         Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
@@ -1886,7 +1886,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     enabled = !connecting && modelId.isNotBlank() && (apiKey.isNotBlank() || hasKey),
                     onClick = {
                         connecting = true
-                        status = "Saving settings and testing the selected Gemini model…"
+                        status = "Testing the selected Gemini model before saving settings…"
                         scope.launch {
                             status = runCatching {
                                 val providerId = runtime.testGeminiConnection(apiKey, modelId)
