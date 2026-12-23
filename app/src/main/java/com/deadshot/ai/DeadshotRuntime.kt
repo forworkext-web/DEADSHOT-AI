@@ -1,6 +1,9 @@
 package com.deadshot.ai
 
 import android.content.Context
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
@@ -160,7 +163,31 @@ class DeadshotRuntime(context: Context) {
     /** Returns models exposed to this specific API key, not merely globally advertised models. */
     suspend fun discoverGeminiModels(apiKeyInput: String): List<GeminiModelOption> {
         val key = apiKeyInput.takeIf { it.isNotBlank() } ?: configuration.readApiKey().orEmpty()
-        return GeminiModelCatalog.mergeSuggestions(GeminiModelCatalog.discover(key))
+        return GeminiModelCatalog.discover(key)
+    }
+
+    /** Tests the proposed key/model without persisting either value first. */
+    suspend fun testGeminiConnection(
+        apiKeyInput: String,
+        modelId: String
+    ): String {
+        val key = apiKeyInput.takeIf { it.isNotBlank() } ?: configuration.readApiKey().orEmpty()
+        require(key.isNotBlank()) { "Enter a Gemini API key before testing the connection." }
+        require(modelId.isNotBlank()) { "Discover and select a Gemini model before testing the connection." }
+        val provider = GeminiInteractionsProvider(
+            apiKey = { key },
+            allowPersonalData = { false },
+            modelId = { modelId }
+        )
+        val response = provider.generate(
+            ModelRequest(
+                prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+        require(response.text.isNotBlank()) { "Gemini returned an empty test response." }
+        return response.providerId
     }
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
