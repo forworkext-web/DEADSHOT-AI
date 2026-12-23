@@ -495,6 +495,65 @@ fun AssistantChatScreen(
                                     }
                                 }
                                 effectiveWorkflowPlan?.let { plan ->
+                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
+                                        // Creator work is persisted before enqueue. WorkManager only
+                                        // receives a non-sensitive project ID; the plan/checkpoint
+                                        // remain encrypted in app-private project history.
+                                        val checkpointJson = WorkflowCheckpointCodec.encode(
+                                            plan,
+                                            resumeCheckpoint?.completedSteps.orEmpty()
+                                        )
+                                        val persisted = runCatchingCancellable {
+                                            withContext(Dispatchers.IO) {
+                                                val current = projectHistory.get(plan.id)
+                                                val base = current ?: CreatorProjectRecord(
+                                                    id = plan.id,
+                                                    title = plan.title,
+                                                    format = creatorFormat,
+                                                    topic = creatorTopic,
+                                                    status = "QUEUED",
+                                                    content = "Background workflow queued. Project data remains encrypted in app-private storage."
+                                                )
+                                                projectHistory.save(
+                                                    base.copy(
+                                                        status = "QUEUED",
+                                                        content = if (resumeCheckpoint != null) {
+                                                            (base.content + "\n\nBackground workflow resumed from its last verified checkpoint.")
+                                                                .takeLast(60_000)
+                                                        } else base.content,
+                                                        workflowStateJson = checkpointJson
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        if (persisted.isFailure) {
+                                            lines += ChatLine(nextId++, false, "BACKGROUND QUEUE BLOCKED · Project checkpoint could not be saved: ${persisted.exceptionOrNull()?.message ?: "local storage error"}. No work was started.")
+                                        } else {
+                                            val requiresNetwork = plan.steps.any {
+                                                it.skillId.contains("research", ignoreCase = true) ||
+                                                    it.skillId.contains("publish", ignoreCase = true) ||
+                                                    it.skillId.contains("upload", ignoreCase = true)
+                                            }
+                                            val enqueued = runCatchingCancellable {
+                                                com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler.enqueue(
+                                                    context = context,
+                                                    projectId = plan.id,
+                                                    requiresNetwork = requiresNetwork
+                                                )
+                                            }
+                                            enqueued.fold(
+                                                onSuccess = { workId ->
+                                                    val queuedText = "BACKGROUND EXECUTION QUEUED · ${plan.title} · Work ID ${workId} · progress and verified checkpoints are saved locally. Android may defer work under battery, Doze, force-stop or OEM restrictions."
+                                                    lines += ChatLine(nextId++, false, queuedText)
+                                                    assistantTextForMemory += "\n$queuedText"
+                                                },
+                                                onFailure = { error ->
+                                                    lines += ChatLine(nextId++, false, "BACKGROUND QUEUE FAILED · ${error.message ?: "WorkManager rejected the request"}. The encrypted project checkpoint is preserved in History.")
+                                                }
+                                            )
+                                        }
+                                    } else {
+
                                     if (fallbackPlan != null) {
                                         lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence. ${fallbackReason ?: "The model plan was incomplete or invalid."}")
                                     }
@@ -616,6 +675,8 @@ fun AssistantChatScreen(
                                         } else {
                                             lines += ChatLine(nextId++, false, "PROJECT SAVE FAILED · ${saved.exceptionOrNull()?.message ?: "Local storage error"}")
                                         }
+                                    }
+                                }
                                     }
                                 }
                                 parsedOutput.warning?.let { warning ->

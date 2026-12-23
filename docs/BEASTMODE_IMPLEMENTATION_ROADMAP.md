@@ -38,5 +38,6 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 ## Status at this commit
 - **In progress:** phase 0 branch isolation; phase 2 active local-provider migration and bounded 4K context.
 - **Existing partial foundations:** encrypted project/history store, skill registry, strict workflow-plan parser, workflow checkpoints, Android screen-capture/accessibility declarations, voice capture/ASR assets, creator timeline/preview/export code, YouTube OAuth/publish job store.
-- **Not yet Ready:** Qwen3 load/inference on Infinix HOT 11S; automatic provider benchmark; WorkManager-backed execution; production photo/video generation; native Tiny-Swara/Mithi TTS; full social-platform coverage; Doze/thermal/permissions validation; stable release signing.
+- **Implemented in this update (CI pending):** Creator workflow queue via unique WorkManager requests; encrypted app-private checkpoint recovery; foreground progress notification; connectivity/battery/storage constraints.
+- **Not yet Ready:** Qwen3 load/inference on Infinix HOT 11S; automatic provider benchmark; full workflow resume/approval UI; production photo/video generation; native Tiny-Swara/Mithi TTS; full social-platform coverage; Doze/thermal/permissions validation; stable release signing.
 - Keep PR draft until CI passes and target-device acceptance is supplied. Do not merge or delete rollback source before acceptance.
