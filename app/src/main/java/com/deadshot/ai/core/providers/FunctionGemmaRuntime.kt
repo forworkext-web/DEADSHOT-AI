@@ -31,6 +31,7 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     }
     private val fileMutex = Mutex()
     private val engineMutex = Mutex()
+    @Volatile private var nativeInitialized = false
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(app)
     }
@@ -147,19 +148,28 @@ class FunctionGemmaRuntime private constructor(context: Context) {
                 "FunctionGemma failed SHA-256 verification. Download it again from Security."
             }
             if (engine.state.value.isModelLoaded) engine.cleanUp()
-            if (engine.state.value is InferenceEngine.State.Error) engine.cleanUp()
             val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
             val required = LocalModelMemoryBudget.requiredRamBytes(model.length())
             require(memory.availMem >= required) {
                 "FunctionGemma needs about ${required / MIB} MB free RAM; Android reports ${memory.availMem / MIB} MB. Close background apps and refresh RAM."
             }
-            val initialized = withTimeout(45_000L) {
+            var initialized = withTimeout(45_000L) {
                 engine.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
             }
             if (initialized is InferenceEngine.State.Error) {
-                throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
+                if (!nativeInitialized) {
+                    throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
+                }
+                // A previous model-load error can be reset safely only after the native backend
+                // has already initialized successfully. An initialization error is never masked.
+                engine.cleanUp()
+                initialized = engine.state.value
             }
+            check(initialized is InferenceEngine.State.Initialized) {
+                "Native inference engine is not initialized; current state is ${initialized::class.simpleName}."
+            }
+            nativeInitialized = true
             engine.loadModel(model.absolutePath)
             engine.setSystemPrompt(
                 "You are DEADSHOT's local FunctionGemma 270M Master Brain. " +
