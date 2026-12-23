@@ -122,10 +122,27 @@ JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
     auto *context = init_context(g_model);
     if (!context) { return 1; }
+
     g_context = context;
     g_batch = common_batch(context);
     g_chat_templates = common_chat_templates_init(g_model, "");
+    if (!g_chat_templates) {
+        LOGe("%s: chat template initialization failed", __func__);
+        llama_free(g_context);
+        g_context = nullptr;
+        g_batch = common_batch();
+        return 2;
+    }
+
     g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+    if (!g_sampler) {
+        LOGe("%s: sampler initialization failed", __func__);
+        g_chat_templates.reset();
+        llama_free(g_context);
+        g_context = nullptr;
+        g_batch = common_batch();
+        return 3;
+    }
     return 0;
 }
 
@@ -272,8 +289,9 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
     system_prompt_position = 0;
     current_position = 0;
 
-    if (clear_kv_cache)
+    if (clear_kv_cache && g_context) {
         llama_memory_clear(llama_get_memory(g_context), false);
+    }
 }
 
 /**
@@ -559,16 +577,27 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    // Reset long-term & short-term states
-    reset_long_term_states();
+    // Reset long-term & short-term states before releasing any backing context.
+    reset_long_term_states(g_context != nullptr);
     reset_short_term_states();
 
-    // Free up resources
-    common_sampler_free(g_sampler);
+    // Error recovery can call unload after a partial model/context preparation.
+    // Release only resources that were successfully created and clear every global
+    // pointer so a subsequent load cannot reuse freed native memory.
+    if (g_sampler) {
+        common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+    }
     g_chat_templates.reset();
     g_batch = common_batch();
-    llama_free(g_context);
-    llama_model_free(g_model);
+    if (g_context) {
+        llama_free(g_context);
+        g_context = nullptr;
+    }
+    if (g_model) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+    }
 }
 
 extern "C"

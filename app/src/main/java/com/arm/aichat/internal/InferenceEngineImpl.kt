@@ -113,6 +113,8 @@ internal class InferenceEngineImpl private constructor(
     override val state: StateFlow<InferenceEngine.State> = _state.asStateFlow()
 
     private var _readyForSystemPrompt = false
+    @Volatile private var _nativeLibraryLoaded = false
+    @Volatile private var _nativeBackendInitialized = false
     @Volatile
     private var _cancelGeneration = false
 
@@ -132,7 +134,9 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.Initializing
                 Log.i(TAG, "Loading native library...")
                 System.loadLibrary("ai-chat")
+                _nativeLibraryLoaded = true
                 init(nativeLibDir)
+                _nativeBackendInitialized = true
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
@@ -309,9 +313,17 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
-                    _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Resetting error states and releasing any partial native model resources...")
+                    if (_nativeLibraryLoaded && _nativeBackendInitialized) {
+                        unload()
+                    }
+                    _readyForSystemPrompt = false
+                    _state.value = if (_nativeBackendInitialized) {
+                        InferenceEngine.State.Initialized
+                    } else {
+                        InferenceEngine.State.Error(state.exception)
+                    }
+                    Log.i(TAG, "Error state cleanup complete.")
                     Unit
                 }
 
@@ -327,10 +339,17 @@ internal class InferenceEngineImpl private constructor(
         _cancelGeneration = true
         runBlocking(llamaDispatcher) {
             _readyForSystemPrompt = false
-            when(_state.value) {
-                is InferenceEngine.State.Uninitialized -> {}
-                is InferenceEngine.State.Initialized -> shutdown()
-                else -> { unload(); shutdown() }
+            if (_nativeLibraryLoaded) {
+                if (_nativeBackendInitialized) {
+                    when (_state.value) {
+                        is InferenceEngine.State.Uninitialized -> Unit
+                        is InferenceEngine.State.Initialized -> Unit
+                        else -> unload()
+                    }
+                    shutdown()
+                }
+                _nativeBackendInitialized = false
+                _nativeLibraryLoaded = false
             }
         }
         llamaScope.cancel()
