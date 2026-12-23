@@ -39,6 +39,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
