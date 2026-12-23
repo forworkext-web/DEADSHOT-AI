@@ -40,7 +40,7 @@ class GeminiModelDiscoveryTest {
 
         val models = GeminiModelDiscovery.parseModelCatalog(catalog)
 
-        assertEquals(listOf("gemini-3.8-flash", "gemini-image-preview"), models.map { it.id })
+        assertEquals(listOf("gemini-3.8-flash"), models.map { it.id })
         assertEquals("Gemini 3.8 Flash", models.first().displayName)
         assertEquals(1048576L, models.first().inputTokenLimit)
         assertTrue(models.first().supportedMethods.contains("generateContent"))
