@@ -1795,7 +1795,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Online chat uses Gemini as the primary conversation model when connected. FunctionGemma is the intended local tool-routing brain; its runtime migration and on-device validation are tracked separately. Both routes will share DEADSHOT's execution and safety layer.", color = AiMuted, fontSize = 12.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+        Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
                     if (hasKey) "GEMINI API KEY SAVED ENCRYPTED" else "NO GEMINI API KEY SAVED",
