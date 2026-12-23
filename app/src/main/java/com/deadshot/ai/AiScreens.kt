@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +67,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
@@ -84,6 +88,8 @@ import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
+import com.deadshot.ai.core.providers.GeminiModelCatalog
+import com.deadshot.ai.core.providers.GeminiModelOption
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
@@ -1776,13 +1782,18 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var models by remember { mutableStateOf(GeminiModelCatalog.suggested) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+    var discoveringModels by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Online chat uses Gemini as the primary conversation model when connected. FunctionGemma remains the local tool-routing brain; both routes share DEADSHOT's execution and safety layer.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1791,7 +1802,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     fontSize = 10.sp
                 )
                 Text(
-                    "Add a Google AI Studio API key to enable optional cloud text assistance. The key is encrypted with Android Keystore and is never embedded in the APK.",
+                    "Add a Google AI Studio API key. It is encrypted with Android Keystore and is never embedded in the APK.",
                     color = AiMuted, fontSize = 12.sp
                 )
                 OutlinedTextField(
@@ -1803,47 +1814,103 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = modelId,
-                    onValueChange = { modelId = it.trim().take(80) },
+                Box {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { modelMenuExpanded = true }
+                    ) {
+                        Text("MODEL  ·  " + (models.firstOrNull { it.id == modelId }?.displayName ?: modelId))
+                    }
+                    DropdownMenu(
+                        expanded = modelMenuExpanded,
+                        onDismissRequest = { modelMenuExpanded = false }
+                    ) {
+                        models.forEach { model ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(model.displayName, fontWeight = FontWeight.SemiBold)
+                                        if (model.description.isNotBlank()) {
+                                            Text(model.description.take(110), color = AiMuted, fontSize = 10.sp)
+                                        }
+                                        Text(model.id, color = AiMuted, fontSize = 9.sp)
+                                    }
+                                },
+                                onClick = {
+                                    modelId = model.id
+                                    modelMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gemini model ID") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
-                )
+                    enabled = !discoveringModels && (apiKey.isNotBlank() || hasKey),
+                    onClick = {
+                        discoveringModels = true
+                        status = "Checking which Gemini models this API key can access…"
+                        scope.launch {
+                            status = runCatching {
+                                val found = runtime.discoverGeminiModels(apiKey)
+                                require(found.isNotEmpty()) { "Google returned no Gemini text-generation models for this API key." }
+                                models = found
+                                if (found.none { it.id == modelId }) modelId = found.first().id
+                                "Found ${found.size} Gemini models available to this API key."
+                            }.getOrElse { it.message ?: "Could not load Gemini models." }
+                            discoveringModels = false
+                        }
+                    }
+                ) {
+                    Text(if (discoveringModels) "CHECKING MODEL ACCESS…" else "REFRESH AVAILABLE MODELS")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowPersonal, onCheckedChange = { allowPersonal = it })
                     Text("Allow personal prompts to be sent to Gemini", color = AiText, fontSize = 12.sp)
                 }
                 Text(
-                    "Cloud is optional and used only when the request is eligible. Confidential requests stay on-device. Personal-data transfer is disabled until you enable it.",
+                    "Confidential requests stay on-device. Personal-data transfer is disabled until you enable it. The selected model is checked with a real API request before connection is reported successful.",
                     color = AiMuted, fontSize = 11.sp
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !connecting,
                     onClick = {
-                        status = runCatching {
-                            runtime.configure(apiKey, modelId, allowPersonal)
-                            hasKey = runtime.configuration.hasApiKey()
-                            apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
-                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        connecting = true
+                        status = "Saving settings and testing the selected Gemini model…"
+                        scope.launch {
+                            status = runCatching {
+                                runtime.configure(apiKey, modelId, allowPersonal)
+                                val test = runtime.brain.generate(
+                                    ModelRequest(
+                                        prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK",
+                                        sensitivity = DataSensitivity.PUBLIC,
+                                        providerMode = ProviderMode.CLOUD_ONLY
+                                    )
+                                ).getOrThrow()
+                                require(test.text.isNotBlank()) { "Gemini returned an empty test response." }
+                                hasKey = runtime.configuration.hasApiKey()
+                                apiKey = ""
+                                "CONNECTED · ${test.providerId} · ${modelId}. Live model test passed."
+                            }.getOrElse { it.message ?: "Gemini connection test failed." }
+                            connecting = false
+                        }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text(if (connecting) "TESTING GEMINI…" else "TEST & CONNECT GEMINI") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini API key removed. Local Qwen remains available."
-                        }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
+                            "Gemini API key removed. Local FunctionGemma remains available."
+                        }.getOrElse { it.message ?: "Could not remove the saved Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
+        Text("Gemini model access, quotas and pricing depend on the connected Google account. The catalogue is discovered from that API key; a model is not considered connected until its live test succeeds.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
