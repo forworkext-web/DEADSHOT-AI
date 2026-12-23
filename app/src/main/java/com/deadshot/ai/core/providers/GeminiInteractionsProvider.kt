@@ -23,9 +23,12 @@ internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.go
 internal fun buildGeminiInteractionsPayload(model: String, prompt: String): JSONObject {
     require(model.isNotBlank()) { "Gemini model ID cannot be blank." }
     require(prompt.isNotBlank()) { "Gemini prompt cannot be blank." }
+    val textContent = JSONObject()
+        .put("type", "text")
+        .put("text", prompt)
     val userInput = JSONObject()
         .put("type", "user_input")
-        .put("content", prompt)
+        .put("content", JSONArray().put(textContent))
     return JSONObject()
         .put("model", model)
         .put("input", JSONArray().put(userInput))
