@@ -135,8 +135,12 @@ internal class InferenceEngineImpl private constructor(
                 val reported = e as? Exception
                     ?: IllegalStateException("Unable to initialize the local llama.cpp native library.", e)
                 _state.value = InferenceEngine.State.Error(reported)
-                Log.e(TAG, "Failed to load native library", e)
-                throw e
+                Log.e(TAG, "Failed to load native library; error is available in the local engine status.", e)
+                // A missing/incompatible .so is a recoverable provider failure, not an app-wide crash.
+                // Only preserve coroutine cancellation and truly fatal VM/thread errors.
+                if (e is CancellationException || e is VirtualMachineError || e is ThreadDeath) {
+                    throw e
+                }
             }
         }
     }
