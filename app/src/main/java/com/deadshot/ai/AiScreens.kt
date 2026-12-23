@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -833,6 +832,16 @@ fun AssistantChatScreen(
         }
     }
 
+    // Auto-load only an already verified local model; never download over mobile data.
+    LaunchedEffect(Unit) {
+        if (functionGemmaRuntime.isFunctionGemmaInstalled && !functionGemmaRuntime.isModelLoaded) {
+            val loadResult = runCatchingCancellable { functionGemmaRuntime.loadSelectedModel() }
+            loadResult.exceptionOrNull()?.let { error ->
+                voiceStatus = "FunctionGemma auto-load failed: ${error.message ?: "local runtime error"}"
+                AudioUiStateStore.error("FunctionGemma could not load. Open Security to retry.")
+            }
+        }
+    }
 
     LaunchedEffect(showMemory) {
         if (showMemory) {
@@ -908,7 +917,17 @@ fun AssistantChatScreen(
                 color = Color(0xFFFFC66D),
                 fontSize = 10.sp
             )
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
+            ) {
+                if (lines.isEmpty()) {
+                    item {
+                        Text("Your conversation will appear here. Type a message to start.", color = AiMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                    }
+                }
                 items(lines, key = { it.id }) { line ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -918,7 +937,7 @@ fun AssistantChatScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontFamily = FontFamily.Default, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
+                            Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
                             if (!line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
@@ -1036,14 +1055,14 @@ fun AssistantChatScreen(
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
                     enabled = connected && !busy,
-                    placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.Default) },
+                    placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
                     maxLines = 4,
-                    textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 16.sp, color = AiText),
+                    textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, color = AiText),
                     visualTransformation = VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
-                        capitalization = KeyboardCapitalization.None,
+                        capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Send
                     ),
                     keyboardActions = KeyboardActions(onSend = { submitPrompt() })
