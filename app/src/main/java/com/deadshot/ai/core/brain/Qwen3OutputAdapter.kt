@@ -8,7 +8,7 @@ import org.json.JSONObject
  */
 object Qwen3OutputAdapter {
     private val toolCall = Regex(
-        """<tool_call>\\s*(\\{.*?})\\s*</tool_call>""",
+        """<tool_call>\s*(\{.*?\})\s*</tool_call>""",
         setOf(RegexOption.DOT_MATCHES_ALL)
     )
 
