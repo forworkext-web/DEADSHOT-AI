@@ -57,7 +57,7 @@ class GeminiInteractionsProvider(
                     } catch (error: Exception) {
                         lastError = error
                         val retryable = error is IOException ||
-                            (error as? GeminiHttpException)?.statusCode in RETRYABLE_HTTP_CODES
+                            (error as? GeminiHttpException)?.statusCode?.let { it in RETRYABLE_HTTP_CODES } == true
                         if (!retryable || attempt == MAX_ATTEMPTS - 1) throw error
                         delay(RETRY_BASE_DELAY_MS * (1L shl attempt))
                     }
