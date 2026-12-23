@@ -1,10 +1,9 @@
 package com.deadshot.ai.core.workflow
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.app.ActivityManager
-import android.content.Context.ACTIVITY_SERVICE
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -17,7 +16,8 @@ data class BackgroundResourceSnapshot(
     val availableMemoryBytes: Long,
     val thermalStatus: Int,
     val batteryPercent: Int?,
-    val isCharging: Boolean
+    val isCharging: Boolean,
+    val systemReportsLowMemory: Boolean = false
 )
 
 enum class BackgroundResourceDecision {
@@ -32,7 +32,8 @@ object BackgroundResourcePolicy {
     const val MIN_BATTERY_PERCENT = 15
 
     fun evaluate(snapshot: BackgroundResourceSnapshot): BackgroundResourceDecision = when {
-        snapshot.availableMemoryBytes < MIN_AVAILABLE_MEMORY_BYTES ->
+        snapshot.systemReportsLowMemory ||
+            snapshot.availableMemoryBytes < MIN_AVAILABLE_MEMORY_BYTES ->
             BackgroundResourceDecision.DEFER_LOW_MEMORY
         snapshot.thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE ->
             BackgroundResourceDecision.DEFER_THERMAL
@@ -48,7 +49,7 @@ class AndroidBackgroundResourceMonitor(context: Context) {
     private val appContext = context.applicationContext
 
     fun snapshot(): BackgroundResourceSnapshot {
-        val activityManager = appContext.getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
         val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -70,7 +71,8 @@ class AndroidBackgroundResourceMonitor(context: Context) {
             availableMemoryBytes = memory.availMem,
             thermalStatus = thermal,
             batteryPercent = percent,
-            isCharging = charging
+            isCharging = charging,
+            systemReportsLowMemory = memory.lowMemory
         )
     }
 
