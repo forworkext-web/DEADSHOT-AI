@@ -29,7 +29,7 @@ class ProfessionalSkillCatalogTest {
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(16, profiles.size)
+        assertEquals(17, profiles.size)
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
