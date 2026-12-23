@@ -179,7 +179,13 @@ internal class InferenceEngineImpl private constructor(
                 }
                 prepare().let { result ->
                     if (result != 0) {
-                        throw IOException("llama.cpp model preparation failed (native code $result).")
+                        val detail = when (result) {
+                            1 -> "Unable to allocate the llama.cpp inference context."
+                            2 -> "The GGUF model's chat template could not be initialized."
+                            3 -> "The model's token sampler could not be initialized."
+                            else -> "Unknown native model preparation failure."
+                        }
+                        throw IOException("$detail (native code $result).")
                     }
                 }
                 Log.i(TAG, "Model loaded!")

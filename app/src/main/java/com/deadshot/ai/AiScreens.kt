@@ -373,7 +373,7 @@ fun AssistantChatScreen(
                             val memoryContext = savedMemoryContext.takeLast(80)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
-                                appendLine("You are DEADSHOT powered by FunctionGemma 270M. Answer briefly in Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
+                                appendLine("You are DEADSHOT's conversation engine, coordinated by the local FunctionGemma Master Brain and registered specialist adapters. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("Only direct function allowed: lookup_local_capabilities(query:string), in native format <start_function_call>call:lookup_local_capabilities{query:\"short query\"}<end_function_call>. Unknown calls are rejected.")
                                 appendLine("REGISTERED SPECIALISTS: " + brain.professionalSkillProfiles.take(8).joinToString { it.id })
