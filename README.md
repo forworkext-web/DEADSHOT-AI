@@ -35,7 +35,14 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
 - Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
 
-## FunctionGemma runtime constraints\n\n- The pinned local model is ggml-org/functiongemma-270m-it-GGUF Q8_0 (291,557,792 bytes); the app verifies GGUF magic, exact file size and SHA-256 before saving it as the only local Master Brain.\n- FunctionGemma is a compact function-calling specialist, not a general-purpose long-form chat model. DEADSHOT supplies the conversation context, registered-skill allowlist, workflow host and response handling around it.\n- FunctionGemma is text-only in this configuration; local image understanding is not claimed.\n- The target Infinix HOT 11S load/inference test is still required; CI success cannot prove physical-device memory or thermal stability.\n\n## Known work still required
+## FunctionGemma runtime constraints
+
+- The pinned local model is ggml-org/functiongemma-270m-it-GGUF Q8_0 (291,557,792 bytes); the app verifies GGUF magic, exact file size and SHA-256 before saving it as the only local Master Brain.
+- FunctionGemma is a compact function-calling specialist, not a general-purpose long-form chat model. DEADSHOT supplies the conversation context, registered-skill allowlist, workflow host and response handling around it.
+- FunctionGemma is text-only in this configuration; local image understanding is not claimed.
+- The target Infinix HOT 11S load/inference test is still required; CI success cannot prove physical-device memory or thermal stability.
+
+## Known work still required
 
 - Complete the current unit-test/APK build and fix every verified compile or test failure.
 - Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
