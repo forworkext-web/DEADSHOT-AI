@@ -73,7 +73,8 @@ jobs:
           # The cryptographically verified legacy archive remains untouched.
           # Remove obsolete Qwen-only scripts from the active CI checkout so they
           # cannot be run as current tests or reintroduce the retired projector.
-          rm -f tools/ci/bundle_qwen_vision_projector.py \
+          rm -f tools/ci/bundle_model_assets.py \
+                tools/ci/bundle_qwen_vision_projector.py \
                 tools/ci/test_bundle_qwen_vision_projector.py \
                 tools/ci/test_qwen_vision_contract.py
 
