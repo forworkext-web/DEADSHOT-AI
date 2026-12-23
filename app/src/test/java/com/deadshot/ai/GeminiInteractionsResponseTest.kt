@@ -3,6 +3,8 @@ package com.deadshot.ai
 import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
 import com.deadshot.ai.core.providers.buildGeminiInteractionsPayload
+import com.deadshot.ai.core.providers.GeminiHttpException
+import com.deadshot.ai.core.providers.withGeminiTransientRetry
 import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
