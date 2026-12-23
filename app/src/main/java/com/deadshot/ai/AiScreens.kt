@@ -533,7 +533,10 @@ fun AssistantChatScreen(
                                         if (persisted.isFailure) {
                                             lines += ChatLine(nextId++, false, "BACKGROUND QUEUE BLOCKED · Project checkpoint could not be saved: ${persisted.exceptionOrNull()?.message ?: "local storage error"}. No work was started.")
                                         } else {
-                                            val requiresNetwork = plan.steps.any {
+                                            val requiresUnmeteredNetwork =
+                                                com.deadshot.ai.core.workflow.BackgroundNetworkPolicy
+                                                    .requiresUnmeteredNetwork(prompt)
+                                            val requiresNetwork = requiresUnmeteredNetwork || plan.steps.any {
                                                 it.skillId.contains("research", ignoreCase = true) ||
                                                     it.skillId.contains("publish", ignoreCase = true) ||
                                                     it.skillId.contains("upload", ignoreCase = true)
@@ -542,7 +545,8 @@ fun AssistantChatScreen(
                                                 com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler.enqueue(
                                                     context = context,
                                                     projectId = plan.id,
-                                                    requiresNetwork = requiresNetwork
+                                                    requiresNetwork = requiresNetwork,
+                                                    requiresUnmeteredNetwork = requiresUnmeteredNetwork
                                                 )
                                             }
                                             enqueued.fold(
