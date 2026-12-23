@@ -1431,6 +1431,36 @@ fun ConversationHistoryScreen(
                                     ) {
                                         TextButton(onClick = { onResumeProject(project.id) }) { Text("RESUME") }
                                     }
+                                    if (project.status in setOf("QUEUED", "RUNNING") &&
+                                        project.deletedAtEpochMs == null && !project.archived
+                                    ) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val cancelled = runCatchingCancellable {
+                                                    com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler.cancel(
+                                                        context.applicationContext,
+                                                        project.id
+                                                    )
+                                                    withContext(Dispatchers.IO) {
+                                                        val current = projectStore.get(project.id)
+                                                            ?: throw IllegalStateException("Project record not found.")
+                                                        projectStore.save(
+                                                            current.copy(
+                                                                status = "CANCELLED",
+                                                                content = (current.content + "\\nBackground work cancelled by owner. The last verified checkpoint is preserved for resume.").takeLast(60_000)
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                status = if (cancelled.isSuccess) {
+                                                    "Background work cancelled. Verified progress remains saved; use RESUME to continue."
+                                                } else {
+                                                    "Could not cancel background work: ${cancelled.exceptionOrNull()?.message ?: "unknown error"}"
+                                                }
+                                                reload()
+                                            }
+                                        }) { Text("CANCEL BACKGROUND") }
+                                    }
                                     if (project.deletedAtEpochMs != null || project.archived) {
                                         TextButton(onClick = {
                                             scope.launch {
