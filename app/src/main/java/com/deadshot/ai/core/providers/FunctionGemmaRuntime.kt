@@ -26,6 +26,7 @@ import java.net.URL
 class FunctionGemmaRuntime private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("deadshot_functiongemma_master", Context.MODE_PRIVATE)
+    private val legacyPrefs = app.getSharedPreferences("deadshot_local_model", Context.MODE_PRIVATE)
     private val dir = File(app.filesDir, "models").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create private model storage.")
     }
@@ -34,6 +35,32 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     @Volatile private var nativeInitialized = false
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(app)
+    }
+
+    init {
+        // Remove known Qwen text/projector files and retire the old Qwen selection.
+        // Migration archives remain untouched; this only clears obsolete app-private artifacts.
+        dir.listFiles()?.filter {
+            it.name.startsWith("qwen3.5-2b", ignoreCase = true) ||
+                it.name.startsWith("mmproj-Qwen3.5-2B", ignoreCase = true)
+        }?.forEach { legacyFile ->
+            if (legacyFile.exists() && !legacyFile.delete()) {
+                throw IOException("Could not remove the obsolete Qwen model artifact: ${legacyFile.name}")
+            }
+        }
+        val oldId = legacyPrefs.getString("selected_model_id", null)
+        val oldPath = legacyPrefs.getString("selected_model_path", null).orEmpty()
+        if (oldId == "qwen35" || oldPath.startsWith("qwen3.5-2b", ignoreCase = true)) {
+            check(
+                legacyPrefs.edit()
+                    .remove("selected_model_path")
+                    .remove("selected_model_id")
+                    .remove("selected_projector_path")
+                    .remove("selected_projector_verified_sha256")
+                    .remove("selected_model_display_name")
+                    .commit()
+            ) { "Could not retire the old Qwen model selection." }
+        }
     }
 
     val state: StateFlow<InferenceEngine.State> get() = engine.state
