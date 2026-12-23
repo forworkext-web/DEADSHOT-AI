@@ -16,7 +16,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 
 ## Implemented source paths (not yet build-verified)
 
-- One Android APK with a central Master Brain and registered specialist skills.
+- One Android APK with FunctionGemma 270M Instruct Q8_0 as the sole local Master Brain and registered specialist skills.
 - Structured, sentence-level timeline projects with procedural motion treatments and hash-verified imported video assets.
 - Owner-review preview and a separate final-export gate with independent MP4 QA.
 - Crossref/Europe PMC research intake that stores exact source excerpts as pending evidence; owner review is required before verification.
@@ -29,13 +29,13 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 ## Intended architecture and owner constraints
 
 - One Android APK with a central Master Brain and expandable specialist skills.
-- Online-first for research and advanced creator workflows; offline-first for local chat, device operations and available local models.
+- FunctionGemma 270M is the sole local model for offline intent routing and bounded conversation; optional Gemini is a separately configured online provider.
 - Sensitive phone actions and external account/publishing actions require explicit owner approval.
 - Creator History supports save, archive, restore, delete, permanent delete and version history.
 - 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
 - Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
 
-## Known work still required
+## FunctionGemma runtime constraints\n\n- The pinned local model is ggml-org/functiongemma-270m-it-GGUF Q8_0 (291,557,792 bytes); the app verifies GGUF magic, exact file size and SHA-256 before saving it as the only local Master Brain.\n- FunctionGemma is a compact function-calling specialist, not a general-purpose long-form chat model. DEADSHOT supplies the conversation context, registered-skill allowlist, workflow host and response handling around it.\n- FunctionGemma is text-only in this configuration; local image understanding is not claimed.\n- The target Infinix HOT 11S load/inference test is still required; CI success cannot prove physical-device memory or thermal stability.\n\n## Known work still required
 
 - Complete the current unit-test/APK build and fix every verified compile or test failure.
 - Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
