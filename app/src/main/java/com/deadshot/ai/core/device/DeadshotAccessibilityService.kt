@@ -48,12 +48,14 @@ class DeadshotAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         if (activeService === this) activeService = null
         serviceConnected = false
+        stopPilotSession()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
         serviceConnected = false
+        stopPilotSession()
         super.onDestroy()
     }
 
@@ -127,6 +129,96 @@ class DeadshotAccessibilityService : AccessibilityService() {
             } else {
                 "OWNER-REQUESTED FOREGROUND SCREEN TEXT (local accessibility data; not a screenshot or OCR):\n" +
                     output.toString().take(MAX_SCREEN_TEXT_CHARS)
+            }
+        }
+
+        /**
+         * Executes one typed Pilot step against the current foreground window.
+         * Selectors are exact and unique; arbitrary coordinates and gestures are rejected.
+         */
+        fun performPilotAction(
+            context: Context,
+            action: PilotAction,
+            ownerApproved: Boolean = false
+        ): PilotExecutionResult {
+            if (!isConnected(context) || !pilotSessionActive) return PilotExecutionResult.BLOCKED
+            val step = pilotSessionSteps.incrementAndGet()
+            if (!PilotActionPolicy.validateSessionStep(step)) {
+                stopPilotSession()
+                return PilotExecutionResult.BLOCKED
+            }
+            if (!pilotSessionActive) return PilotExecutionResult.BLOCKED
+            val service = activeService ?: return PilotExecutionResult.BLOCKED
+            val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                ?: return PilotExecutionResult.NO_ACCESSIBLE_WINDOW
+            try {
+                val check = PilotActionPolicy.check(action, root.packageName?.toString(), ownerApproved)
+                if (!check.allowed) {
+                    return if (check.approvalRequired) PilotExecutionResult.NEEDS_APPROVAL
+                    else PilotExecutionResult.BLOCKED
+                }
+                val selector = action.exactText ?: action.viewId ?: return PilotExecutionResult.BLOCKED
+                val matches = ArrayList<AccessibilityNodeInfo>(2)
+                collectExactMatches(root, selector, action.viewId != null, matches)
+                if (matches.size != 1) {
+                    matches.forEach { runCatching { it.recycle() } }
+                    return PilotExecutionResult.AMBIGUOUS_OR_MISSING_TARGET
+                }
+                val target = matches.single()
+                try {
+                    if (!target.isEnabled || !target.isVisibleToUser) return PilotExecutionResult.TARGET_NOT_ACTIONABLE
+                    return when (action.operation) {
+                        PilotOperation.CLICK -> {
+                            if (!target.isClickable) PilotExecutionResult.TARGET_NOT_ACTIONABLE
+                            else if (runCatching { target.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) PilotExecutionResult.EXECUTED
+                            else PilotExecutionResult.ACTION_FAILED
+                        }
+                        PilotOperation.TYPE_TEXT -> {
+                            if (!target.isEditable || target.isPassword) PilotExecutionResult.TARGET_NOT_ACTIONABLE
+                            else {
+                                val args = android.os.Bundle().apply {
+                                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, action.text)
+                                }
+                                if (runCatching { target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)) PilotExecutionResult.EXECUTED
+                                else PilotExecutionResult.ACTION_FAILED
+                            }
+                        }
+                        PilotOperation.SCROLL_FORWARD, PilotOperation.SCROLL_BACKWARD -> {
+                            if (!target.isScrollable) PilotExecutionResult.TARGET_NOT_ACTIONABLE
+                            else {
+                                val command = if (action.operation == PilotOperation.SCROLL_FORWARD) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                                if (runCatching { target.performAction(command) }.getOrDefault(false)) PilotExecutionResult.EXECUTED
+                                else PilotExecutionResult.ACTION_FAILED
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { target.recycle() }
+                }
+            } finally {
+                runCatching { root.recycle() }
+            }
+        }
+
+        private fun collectExactMatches(
+            node: AccessibilityNodeInfo,
+            selector: String,
+            byViewId: Boolean,
+            matches: MutableList<AccessibilityNodeInfo>
+        ) {
+            if (matches.size > 1) return
+            val actual = if (byViewId) node.viewIdResourceName.orEmpty()
+                else node.text?.toString().orEmpty().ifBlank { node.contentDescription?.toString().orEmpty() }
+            if (actual == selector && node.isVisibleToUser) matches += AccessibilityNodeInfo.obtain(node)
+            for (index in 0 until node.childCount) {
+                if (matches.size > 1) break
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                try {
+                    collectExactMatches(child, selector, byViewId, matches)
+                } finally {
+                    runCatching { child.recycle() }
+                }
             }
         }
 
