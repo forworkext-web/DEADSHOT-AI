@@ -22,6 +22,7 @@ import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.FunctionGemmaLocalProvider
 import com.deadshot.ai.core.providers.SelectedLocalGgufReasoningProvider
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.DocumentaryStoryArchitectSkill
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
