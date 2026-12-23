@@ -1,0 +1,63 @@
+package com.deadshot.ai.core.engines
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EngineRegistryTest {
+    private val descriptor = EngineDescriptor(
+        id = "photo-color-engine", version = "1.0.0", platform = "android", minSdk = 30,
+        supportedAbis = setOf("arm64-v8a"), capabilities = setOf("photo.crop", "photo.color-grade"),
+        sourceUrl = "https://github.com/example/photo-engine", sourceRevision = "abcdef1234567890",
+        licenseSpdx = "Apache-2.0", artifactSha256 = "a".repeat(64),
+        dependencies = setOf("android.graphics")
+    )
+    private fun readyEnvironment() = EngineRuntimeEnvironment(
+        sdkInt = 30, abi = "arm64-v8a", installed = true,
+        installedArtifactSha256 = "a".repeat(64), dependenciesAvailable = setOf("android.graphics"),
+        grantedPermissions = emptySet(), securityReviewPassed = true, signatureVerified = true,
+        healthCheckPassed = true
+    )
+
+    @Test fun candidateIsNotActiveBeforeAllGatesPass() {
+        val registry = VersionedEngineRegistry()
+        registry.registerCandidate(descriptor)
+        assertEquals(null, registry.activeVersion(descriptor.id))
+        val assessment = registry.assess(descriptor.id, readyEnvironment().copy(installed = false))
+        assertEquals(EngineReadiness.PARTIAL, assessment.readiness)
+        assertFalse(assessment.mayActivate)
+    }
+
+    @Test fun verifiedEngineCanBeActivated() {
+        val registry = VersionedEngineRegistry()
+        registry.registerCandidate(descriptor)
+        assertEquals(EngineReadiness.READY, registry.activate(descriptor.id, readyEnvironment()).readiness)
+        assertEquals("1.0.0", registry.activeVersion(descriptor.id))
+    }
+
+    @Test fun copyleftAndArtifactTamperingBlockActivation() {
+        val registry = VersionedEngineRegistry()
+        registry.registerCandidate(descriptor.copy(licenseSpdx = "AGPL-3.0"))
+        assertEquals(EngineReadiness.BLOCKED, registry.assess(descriptor.id, readyEnvironment()).readiness)
+        val second = VersionedEngineRegistry()
+        second.registerCandidate(descriptor)
+        assertEquals(EngineReadiness.BLOCKED, second.assess(
+            descriptor.id, readyEnvironment().copy(installedArtifactSha256 = "b".repeat(64))
+        ).readiness)
+    }
+
+    @Test fun unknownLicenseMissingPermissionAndHealthEvidenceRemainPartial() {
+        val registry = VersionedEngineRegistry()
+        registry.registerCandidate(descriptor.copy(licenseSpdx = "MPL-2.0", permissions = setOf("android.permission.CAMERA")))
+        val result = registry.assess(descriptor.id, readyEnvironment().copy(healthCheckPassed = false))
+        assertEquals(EngineReadiness.PARTIAL, result.readiness)
+        assertEquals(EngineLicenseDisposition.REVIEW_REQUIRED, result.licenseDisposition)
+        assertTrue(result.pendingChecks.size >= 3)
+    }
+
+    @Test fun nonHttpsOrUntrustedSourceIsRejected() {
+        assertTrue(runCatching { descriptor.copy(sourceUrl = "http://github.com/example/repo").validate() }.isFailure)
+        assertTrue(runCatching { descriptor.copy(sourceUrl = "https://example.invalid/repo").validate() }.isFailure)
+    }
+}
