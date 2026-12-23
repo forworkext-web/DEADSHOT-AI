@@ -1792,7 +1792,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Online chat uses Gemini as the primary conversation model when connected. FunctionGemma remains the local tool-routing brain; both routes share DEADSHOT's execution and safety layer.", color = AiMuted, fontSize = 12.sp)
+        Text("Online chat uses Gemini as the primary conversation model when connected. FunctionGemma is the intended local tool-routing brain; its runtime migration and on-device validation are tracked separately. Both routes will share DEADSHOT's execution and safety layer.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1902,7 +1902,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini API key removed. Local FunctionGemma remains available."
+                            "Gemini API key removed. The on-device route remains; FunctionGemma activation is gated on its verified runtime migration."
                         }.getOrElse { it.message ?: "Could not remove the saved Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
