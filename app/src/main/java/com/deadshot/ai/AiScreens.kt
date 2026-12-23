@@ -1794,14 +1794,15 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             discoveringModels = true
                             status = "Saving the key and discovering models enabled for this account…"
                             val result = runCatchingCancellable {
-                                runtime.configure(apiKey, modelId)
+                                val found = runtime.discoverGeminiModels(apiKey)
+                                require(found.isNotEmpty()) { "Google returned no usable Gemini text models for this API key. The key was not saved." }
+                                val selected = found.firstOrNull { it.id == modelId } ?: found.first()
+                                runtime.configure(apiKey, selected.id)
+                                models = found
+                                modelId = selected.id
                                 hasKey = runtime.configuration.hasApiKey()
                                 apiKey = ""
-                                val found = runtime.discoverGeminiModels("")
-                                require(found.isNotEmpty()) { "The key was saved, but Google returned no usable Gemini text models." }
-                                models = found
-                                if (found.none { it.id == modelId }) modelId = found.first().id
-                                "API key saved securely. Selected the strongest discovered candidate: ${modelId}. Run the live connection test below."
+                                "API key saved securely. Selected the strongest available candidate: ${selected.displayName} (${selected.id}). Run the live connection test below."
                             }
                             status = result.fold(
                                 onSuccess = { it },
