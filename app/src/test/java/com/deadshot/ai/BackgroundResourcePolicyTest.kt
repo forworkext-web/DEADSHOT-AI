@@ -13,12 +13,21 @@ class BackgroundResourcePolicyTest {
         memory: Long = 1L shl 30,
         thermal: Int = PowerManager.THERMAL_STATUS_NONE,
         battery: Int? = 80,
-        charging: Boolean = false
-    ) = BackgroundResourceSnapshot(memory, thermal, battery, charging)
+        charging: Boolean = false,
+        systemLowMemory: Boolean = false
+    ) = BackgroundResourceSnapshot(memory, thermal, battery, charging, systemLowMemory)
 
     @Test
     fun allowsWorkWhenResourcesAreHealthy() {
         assertEquals(BackgroundResourceDecision.RUN, BackgroundResourcePolicy.evaluate(snapshot()))
+    }
+
+    @Test
+    fun defersWhenAndroidReportsLowMemoryEvenAboveTheByteFloor() {
+        assertEquals(
+            BackgroundResourceDecision.DEFER_LOW_MEMORY,
+            BackgroundResourcePolicy.evaluate(snapshot(memory = 1L shl 30, systemLowMemory = true))
+        )
     }
 
     @Test
