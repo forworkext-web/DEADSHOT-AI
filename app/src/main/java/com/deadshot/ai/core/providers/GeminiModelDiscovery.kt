@@ -42,7 +42,9 @@ internal object GeminiModelDiscovery {
                 val rawName = item.optString("name").trim()
                 val id = rawName.removePrefix("models/")
                 if (!id.startsWith("gemini-", ignoreCase = true)) continue
-                if (id.contains("embedding", ignoreCase = true)) continue
+                if (listOf("embedding", "tts", "image", "veo", "audio")
+                        .any { id.contains(it, ignoreCase = true) }
+                ) continue
 
                 val methods = item.optJSONArray("supportedGenerationMethods").toStringSet()
                 // Some catalog variants omit the method list. Those entries are
