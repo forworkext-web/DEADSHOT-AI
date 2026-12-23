@@ -107,6 +107,23 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun brainFallsBackToLocalProviderWhenGeminiFailsForPublicData() = runBlocking {
+        val cloud = StubProvider(
+            "cloud", supportsPersonalData = true, failureMessage = "Gemini API error (HTTP 503)"
+        )
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(cloud, local)))
+
+        val response = brain.generate(
+            ModelRequest("public chat request", DataSensitivity.PUBLIC)
+        ).getOrThrow()
+
+        assertEquals("local", response.providerId)
+        assertEquals(1, cloud.generateCalls)
+        assertEquals(1, local.generateCalls)
+    }
+
+    @Test
     fun brainFallsBackToOnlineProviderOnlyAfterLocalFailureForPublicData() = runBlocking {
         val local = StubProvider(
             "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
