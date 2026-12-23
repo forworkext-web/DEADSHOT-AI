@@ -56,29 +56,7 @@ object GeminiModelCatalog {
                     else "Gemini model discovery failed (HTTP $status). Check the API key and Google AI API access."
                 )
             }
-            val array = JSONObject(body).optJSONArray("models")
-                ?: throw IllegalStateException("Gemini returned an invalid model catalogue.")
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val id = item.optString("name").removePrefix("models/").trim()
-                    val methods = item.optJSONArray("supportedGenerationMethods")
-                    val supportsText = methods == null || (0 until methods.length()).any {
-                        methods.optString(it).equals("generateContent", true) ||
-                            methods.optString(it).equals("interactions", true)
-                    }
-                    if (!id.startsWith("gemini-", true) || !supportsText) continue
-                    add(
-                        GeminiModelOption(
-                            id = id,
-                            displayName = item.optString("displayName").ifBlank { id },
-                            description = item.optString("description"),
-                            inputTokenLimit = item.optLong("inputTokenLimit", 0L),
-                            outputTokenLimit = item.optLong("outputTokenLimit", 0L)
-                        )
-                    )
-                }
-            }.distinctBy { it.id }
+            parseGeminiModelsResponse(body)
         } finally {
             connection.disconnect()
         }
@@ -90,4 +68,31 @@ object GeminiModelCatalog {
         val preferred = suggested.mapNotNull { available[it.id] }
         return preferred + discovered.filterNot { model -> preferred.any { it.id == model.id } }
     }
+}
+
+/** Pure parser kept separate so API response handling can be unit-tested without network access. */
+internal fun parseGeminiModelsResponse(body: String): List<GeminiModelOption> {
+    val array = JSONObject(body).optJSONArray("models")
+        ?: throw IllegalStateException("Gemini returned an invalid model catalogue.")
+    return buildList {
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("name").removePrefix("models/").trim()
+            val methods = item.optJSONArray("supportedGenerationMethods")
+            val supportsText = methods == null || (0 until methods.length()).any {
+                methods.optString(it).equals("generateContent", true) ||
+                    methods.optString(it).equals("interactions", true)
+            }
+            if (!id.startsWith("gemini-", true) || !supportsText) continue
+            add(
+                GeminiModelOption(
+                    id = id,
+                    displayName = item.optString("displayName").ifBlank { id },
+                    description = item.optString("description"),
+                    inputTokenLimit = item.optLong("inputTokenLimit", 0L),
+                    outputTokenLimit = item.optLong("outputTokenLimit", 0L)
+                )
+            )
+        }
+    }.distinctBy { it.id }
 }
