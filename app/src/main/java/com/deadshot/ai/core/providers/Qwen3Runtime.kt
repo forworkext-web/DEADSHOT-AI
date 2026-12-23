@@ -22,7 +22,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Sole on-device Qwen3 270M runtime and local Master Brain. */
+/** Sole on-device Qwen3-1.7B runtime and local Master Brain. */
 class Qwen3Runtime private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("deadshot_qwen3_master", Context.MODE_PRIVATE)
@@ -165,7 +165,7 @@ class Qwen3Runtime private constructor(context: Context) {
         withContext(Dispatchers.IO) {
             
             val model = selectedModel ?: throw IllegalStateException(
-                "Download Qwen3 270M before loading the local Master Brain."
+                "Download Qwen3-1.7B before loading the local Master Brain."
             )
             require(selectedModelId == MODEL_ID && model.name == MODEL_FILE && model.length() == EXPECTED_SIZE) {
                 "The selected file is not the pinned Qwen3 model. Download it again from Security."
@@ -260,7 +260,7 @@ For multi-step requests, produce exactly one concise <DEADSHOT_WORKFLOW_PLAN> JS
         if (!prefs.edit()
                 .putString(KEY_MODEL_ID, MODEL_ID)
                 .putString(KEY_MODEL_PATH, file.name)
-                .putString(KEY_MODEL_NAME, "Qwen3 270M Instruct · Q8_0")
+                .putString(KEY_MODEL_NAME, "Qwen3-1.7B Instruct · Q4_K_M")
                 .commit()
         ) throw IOException("Qwen3 is verified, but its Master Brain selection could not be saved.")
     }

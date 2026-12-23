@@ -677,8 +677,6 @@ fun AssistantChatScreen(
                                         }
                                     }
                                 }
-                                    }
-                                }
                                 parsedOutput.warning?.let { warning ->
                                     lines += ChatLine(nextId++, false, "TOOL REQUEST IGNORED: $warning")
                                     assistantTextForMemory += "\nTool request ignored: $warning"

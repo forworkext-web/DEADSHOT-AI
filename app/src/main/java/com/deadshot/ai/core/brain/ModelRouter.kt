@@ -58,14 +58,14 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "The connected online provider is not enabled for personal conversation context."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Qwen3 270M is text-only and cannot process images. Use an explicitly supported image-capable provider."
+                        "Qwen3-1.7B is text-only and cannot process images. Use an explicitly supported image-capable provider."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local Qwen3 is not loaded. Install and load Qwen3 270M in Security."
+                        "Local Qwen3 is not loaded. Install and load Qwen3-1.7B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Qwen3 270M to process this message locally."
+                        "Confidential requests are device-only. Load Qwen3-1.7B to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3 270M or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }

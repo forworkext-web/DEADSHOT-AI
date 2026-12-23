@@ -78,7 +78,7 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3 270M is the only selected on-device Master Brain. */
+    /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
     private val localModelProvider = KnowledgeAugmentingProvider(
