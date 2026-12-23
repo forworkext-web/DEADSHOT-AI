@@ -85,6 +85,17 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun personalChatUsesConfiguredGeminiProviderWhenEnabled() {
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val route = ModelRouter(listOf(cloud, local)).route(
+            ModelRequest("personal conversation", DataSensitivity.PERSONAL)
+        )
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("cloud", (route as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
     fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
