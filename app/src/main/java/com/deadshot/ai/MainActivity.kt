@@ -735,8 +735,8 @@ private fun SecurityScreen(
     // Do not subscribe to localModel.state here: that getter creates the native engine.
     // Security must remain safe to open before the owner explicitly loads the model.
     val localStatus = when {
-        localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA LOADED"
-        localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA INSTALLED · NOT LOADED"
+        localModel.isQwen3Loaded -> "FUNCTIONGEMMA LOADED"
+        localModel.isQwen3Installed -> "FUNCTIONGEMMA INSTALLED · NOT LOADED"
         else -> "LOCAL MODEL NOT INSTALLED"
     }
     val onlineStatus = when {
@@ -749,8 +749,8 @@ private fun SecurityScreen(
     val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA MASTER BRAIN READY · OFFLINE"
-        localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA MODEL VERIFIED · NOT IN RAM"
+        localModel.isQwen3Loaded -> "FUNCTIONGEMMA MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "FUNCTIONGEMMA MODEL VERIFIED · NOT IN RAM"
         localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
         else -> "FUNCTIONGEMMA NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
@@ -797,7 +797,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "FUNCTIONGEMMA 270M MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified FunctionGemma 270M model for offline function routing and local reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3 270M model for offline function routing and local reasoning.",
             onOfflineSettings
         )
 
@@ -925,7 +925,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. FunctionGemma 270M is downloaded on demand and verified before loading.",
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3 270M is downloaded on demand and verified before loading.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1083,7 +1083,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "FunctionGemma 270M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 600 MB free."
+            "Qwen3 270M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 600 MB free."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",

@@ -265,7 +265,7 @@ internal class InferenceEngineImpl private constructor(
         check(_state.value is InferenceEngine.State.ModelReady) {
             "Context estimation requires a loaded model: ${_state.value.javaClass.simpleName}"
         }
-        nativeAvailablePromptTokens(predictLength.coerceIn(1, DEFAULT_PREDICT_LENGTH)).also {
+        nativeAvailablePromptTokens(predictLength.coerceIn(1, InferenceEngine.DEFAULT_PREDICT_LENGTH)).also {
             check(it >= 0) { "The native engine could not calculate remaining context." }
         }
     }
