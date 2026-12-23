@@ -72,8 +72,11 @@ object ProfessionalSkillRuntimeAuditor {
                     SkillRuntimeAuditStatus.UNSUPPORTED_READINESS,"No runtime adapter contract is defined for this profile.")
                 skill==null -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,null,
                     SkillRuntimeAuditStatus.MISSING_ADAPTER,"No executable adapter is registered for this profile.")
-                skill !is RuntimeSkillAdapter || actual!=expected || !skill.isProductionAdapter -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
-                    SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER,"Registered adapter does not attest to the required production implementation contract.")
+                skill !is RuntimeSkillAdapter || actual!=expected ||
+                    (expected != SkillImplementationKind.MODEL_ASSISTED_TEXT && !skill.isProductionAdapter) ->
+                    SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
+                        SkillRuntimeAuditStatus.MISCONFIGURED_ADAPTER,
+                        "Registered adapter does not attest to the required production implementation contract.")
                 profile.readiness==SkillReadiness.MODEL_ASSISTED_TEXT_ONLY -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
                     SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY,"Bounded text/planning artefacts only.")
                 profile.readiness==SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,actual,
