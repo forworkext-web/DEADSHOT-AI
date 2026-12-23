@@ -1503,7 +1503,25 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
                 }
                 if (functionGemmaLoaded) {
-                    Text("FunctionGemma is active as the only local Master Brain. No Qwen model or local-model auto-switch is available.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    Text("FunctionGemma is active as the only local Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                operationMessage = "Running a real on-device FunctionGemma inference check…"
+                                val result = runCatchingCancellable {
+                                    runtime.generate("Reply with one short Bengali sentence and the word READY. Do not call any function.")
+                                }
+                                operationMessage = result.fold(
+                                    onSuccess = { "LOCAL INFERENCE TEST PASSED · " + it.take(180) },
+                                    onFailure = { "LOCAL INFERENCE TEST FAILED · " + (it.message ?: "Unknown inference error") }
+                                )
+                                busy = false
+                            }
+                        }
+                    ) { Text(if (busy) "TEST RUNNING…" else "TEST FUNCTIONGEMMA INFERENCE") }
                 }
             }
         }
