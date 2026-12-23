@@ -163,6 +163,12 @@ class DeadshotRuntime(context: Context) {
         refreshProviders()
     }
 
+    /** Backward-compatible call shape; the owner's new default is automatic personal-chat routing. */
+    @Deprecated("Personal chat routing is automatic when Gemini is connected.")
+    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+        configure(apiKeyInput, modelId)
+    }
+
     fun clearProvider() {
         configuration.clearApiKey()
         configuration.setAllowPersonalData(false)
