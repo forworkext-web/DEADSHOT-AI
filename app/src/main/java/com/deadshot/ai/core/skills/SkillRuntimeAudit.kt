@@ -25,7 +25,7 @@ data class SkillRuntimeAuditReport(val entries: List<SkillRuntimeAuditEntry>, va
             SkillRuntimeAuditStatus.UNEXPECTED_ADAPTER, SkillRuntimeAuditStatus.UNSUPPORTED_READINESS)
     }
     val registeredCount: Int get() = entries.count { it.status in setOf(
-        SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY, SkillRuntimeAuditStatus.REGISTERED_PARTIAL_ENGINE,
+        SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY,
         SkillRuntimeAuditStatus.REGISTERED_UNVERIFIED_ENGINE, SkillRuntimeAuditStatus.DEVICE_VERIFIED
     ) }
     val textOnlyCount: Int get() = entries.count { it.status == SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY }
@@ -70,6 +70,9 @@ object ProfessionalSkillRuntimeAuditor {
                         SkillRuntimeAuditStatus.UNEXPECTED_ADAPTER,"A specified-only or disabled profile has an executable adapter.")
                 expected==null -> SkillRuntimeAuditEntry(profile.id,profile.readiness,null,actual,
                     SkillRuntimeAuditStatus.UNSUPPORTED_READINESS,"No runtime adapter contract is defined for this profile.")
+                skill==null && profile.readiness==SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
+                    SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,null,
+                        SkillRuntimeAuditStatus.REGISTERED_PARTIAL_ENGINE,"The documented partial engine exists, but its remaining production capabilities are not registered.")
                 skill==null -> SkillRuntimeAuditEntry(profile.id,profile.readiness,expected,null,
                     SkillRuntimeAuditStatus.MISSING_ADAPTER,"No executable adapter is registered for this profile.")
                 skill !is RuntimeSkillAdapter || actual!=expected ||
