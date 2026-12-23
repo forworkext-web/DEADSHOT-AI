@@ -1690,6 +1690,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
     var testing by remember { mutableStateOf(false) }
     var models by remember { mutableStateOf(GeminiModelCatalog.suggested) }
+    var modelsVerified by remember { mutableStateOf(false) }
     var modelMenuExpanded by remember { mutableStateOf(false) }
     var discoveringModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1718,7 +1719,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 OutlinedTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it },
+                    onValueChange = { apiKey = it; modelsVerified = false },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(if (hasKey) "Replace Gemini API key (optional)" else "Gemini API key") },
                     visualTransformation = PasswordVisualTransformation(),
@@ -1770,6 +1771,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 require(found.isNotEmpty()) { "Google returned no Gemini text-generation models for this API key." }
                                 models = found
                                 if (found.none { it.id == modelId }) modelId = found.first().id
+                                modelsVerified = true
                                 "Found ${found.size} Gemini models available to this API key."
                             }.fold(
                                 onSuccess = { it },
@@ -1800,6 +1802,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 runtime.configure(apiKey, selected.id)
                                 models = found
                                 modelId = selected.id
+                                modelsVerified = true
                                 hasKey = runtime.configuration.hasApiKey()
                                 apiKey = ""
                                 "API key saved securely. Selected the strongest available candidate: ${selected.displayName} (${selected.id}). Run the live connection test below."
@@ -1815,7 +1818,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 if (hasKey) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !testing,
+                        enabled = !testing && modelsVerified,
                         onClick = {
                             scope.launch {
                                 testing = true
@@ -1828,7 +1831,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 testing = false
                             }
                         }
-                    ) { Text(if (testing) "TESTING GEMINI…" else "TEST GEMINI CONNECTION") }
+                    ) { Text(if (testing) "TESTING GEMINI…" else if (modelsVerified) "TEST GEMINI CONNECTION" else "DISCOVER MODELS BEFORE TESTING") }
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()
