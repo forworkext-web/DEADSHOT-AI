@@ -110,9 +110,9 @@ object GeminiModelCatalog {
     private fun capabilityRank(model: GeminiModelOption): Int {
         val description = "${model.displayName} ${model.description}".lowercase()
         return when {
-            listOf("ultra", "frontier", "reasoning", "thinking", "pro", "advanced").any(description::contains) -> 0
-            listOf("flash", "fast", "balanced").any(description::contains) -> 1
-            listOf("lite", "small", "nano", "efficient").any(description::contains) -> 2
+            Regex("\\b(ultra|frontier|reasoning|thinking|pro|advanced)\\b").containsMatchIn(description) -> 0
+            Regex("\\b(flash|fast|balanced)\\b").containsMatchIn(description) -> 1
+            Regex("\\b(lite|small|nano|efficient)\\b").containsMatchIn(description) -> 2
             else -> 1
         }
     }
