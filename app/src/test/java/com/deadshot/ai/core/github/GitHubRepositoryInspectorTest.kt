@@ -26,7 +26,7 @@ class GitHubRepositoryInspectorTest {
     @Test fun compatibleAndroidRepositoryIsOnlyACandidate() {
         val result = GitHubRepositoryInspector.summarize(metadata(), tree())
         assertEquals(RepositoryRecommendation.ANDROID_CANDIDATE, result.recommendation)
-        assertEquals(1, result.kotlinFileCount)
+        assertEquals(2, result.kotlinFileCount) // Main.kt + build.gradle.kts
         assertEquals(1, result.nativeCppFileCount)
         assertTrue(result.hasAndroidManifest && result.hasGradleBuild && result.hasGradleWrapper)
         assertFalse(result.warnings.isEmpty())
