@@ -1782,7 +1782,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     Text(if (discoveringModels) "CHECKING MODEL ACCESS…" else "REFRESH AVAILABLE MODELS")
                 }
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    "The initial model list is a recommendation only. Save the key or refresh to discover models actually enabled for this account; the strongest discovered option is selected automatically. Credentials and explicit local-only requests remain on this device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )
