@@ -23,7 +23,8 @@ class GeminiConfigurationStore(context: Context) {
                     .commit()
             ) { "Could not save automatic Gemini personal-chat routing." }
         }
-        // Upgrade only installations still using the former app default; preserve custom IDs.
+        // Preserve custom model IDs, but move installations still using an app default
+        // to the strongest current candidate. Account discovery may later select a fallback.
         if (!preferences.getBoolean(KEY_MODEL_DEFAULT_MIGRATED, false)) {
             val currentModel = preferences.getString(KEY_MODEL, null)
             val editor = preferences.edit().putBoolean(KEY_MODEL_DEFAULT_MIGRATED, true)
@@ -31,6 +32,14 @@ class GeminiConfigurationStore(context: Context) {
                 editor.putString(KEY_MODEL, DEFAULT_MODEL)
             }
             check(editor.commit()) { "Could not update the default Gemini model selection." }
+        }
+        if (!preferences.getBoolean(KEY_MODEL_DEFAULT_MIGRATED_V3, false)) {
+            val currentModel = preferences.getString(KEY_MODEL, null)
+            val editor = preferences.edit().putBoolean(KEY_MODEL_DEFAULT_MIGRATED_V3, true)
+            if (currentModel.isNullOrBlank() || currentModel == LEGACY_DEFAULT_MODEL || currentModel == "gemini-3.8-flash") {
+                editor.putString(KEY_MODEL, DEFAULT_MODEL)
+            }
+            check(editor.commit()) { "Could not upgrade the Gemini model recommendation." }
         }
     }
 
@@ -82,9 +91,10 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.8-flash"
+        const val DEFAULT_MODEL = "gemini-4-carbon"
         private const val LEGACY_DEFAULT_MODEL = "gemini-2.5-flash"
         private const val KEY_MODEL_DEFAULT_MIGRATED = "model_default_migrated_v2"
+        private const val KEY_MODEL_DEFAULT_MIGRATED_V3 = "model_default_migrated_v3"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
