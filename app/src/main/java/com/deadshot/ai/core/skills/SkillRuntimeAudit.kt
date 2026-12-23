@@ -2,7 +2,7 @@ package com.deadshot.ai.core.skills
 
 enum class SkillImplementationKind {
     MODEL_ASSISTED_TEXT, OPEN_SCHOLARLY_RESEARCH, OFFLINE_ANDROID_TTS_WAV,
-    NARRATION_PCM_MIX, TIMELINE_MATERIALIZER, H264_AAC_REVIEW_RENDERER, YOUTUBE_ACCOUNT_API
+    NARRATION_PCM_MIX, TIMELINE_MATERIALIZER, H264_AAC_REVIEW_RENDERER, YOUTUBE_ACCOUNT_API, ASSET_PROVENANCE_AUDIT
 }
 interface RuntimeSkillAdapter : DeadshotSkill {
     val implementationKind: SkillImplementationKind
@@ -53,6 +53,7 @@ object ProfessionalSkillRuntimeAuditor {
             "creator_timeline_materializer" -> SkillImplementationKind.TIMELINE_MATERIALIZER
             "professional_video_editor" -> SkillImplementationKind.H264_AAC_REVIEW_RENDERER
             "youtube_account_specialist", "youtube_channel_analyst" -> SkillImplementationKind.YOUTUBE_ACCOUNT_API
+            "copyright_licensing_auditor" -> SkillImplementationKind.ASSET_PROVENANCE_AUDIT
             else -> null
         }
     }
