@@ -16,8 +16,8 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.LocalLlamaProvider
-import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.FunctionGemmaProvider
+import com.deadshot.ai.core.providers.FunctionGemmaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -38,7 +38,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
-/** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+/** Wires local FunctionGemma Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
@@ -71,11 +71,11 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
-    val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
+    /** FunctionGemma 270M is the only selected on-device Master Brain. */
+    val localModel = FunctionGemmaRuntime.getInstance(context.applicationContext)
 
     private val localModelProvider = KnowledgeAugmentingProvider(
-        LocalLlamaProvider(localModel), localKnowledge
+        FunctionGemmaProvider(localModel), localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -174,7 +174,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+        // FunctionGemma 270M via the app's pinned llama.cpp build is the primary local provider.
         add(localModelProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }

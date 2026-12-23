@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.FunctionGemmaOutputAdapter
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
@@ -82,7 +83,7 @@ import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
-import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.FunctionGemmaRuntime
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -133,10 +134,10 @@ fun AssistantChatScreen(
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val functionGemmaRuntime = remember(context) { FunctionGemmaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
-    val qwenEngineState by qwenRuntime.state.collectAsState()
-    val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
+    val functionGemmaEngineState by functionGemmaRuntime.state.collectAsState()
+    val functionGemmaEngineStateName = functionGemmaEngineState::class.simpleName ?: "LOCAL ENGINE"
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
@@ -468,7 +469,7 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
-                            val boundedCurrentPrompt = prompt.take(2_500)
+                            val boundedCurrentPrompt = prompt.take(850)
 
                             val contextualPrompt = buildString {
                                 appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
@@ -478,10 +479,10 @@ fun AssistantChatScreen(
                                 appendLine("Create a dependency-ordered chain. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production and READ_LOCAL_FILE for read-only local lookup. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
                                 appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
                                 appendLine("Do not make independent text-only planning or provisional drafts depend on a blocked live-research or media-render step. Continue safe independent branches, clearly mark all claims needing verification, and use dependencies only when a later step genuinely needs the earlier output.")
-                                appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
+                                appendLine("""For simple conversational questions, answer directly. The only model-callable function is lookup_local_capabilities(query:string), emitted with FunctionGemma native <start_function_call>call:lookup_local_capabilities{query:"short search query"}<end_function_call> syntax. The host allowlists this read-only lookup and rejects all unknown function names.""")
                                 appendLine("Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
                                 appendLine("BACKEND SPECIALIST DIRECTORY:")
-                                brain.professionalSkillProfiles.forEach { profile ->
+                                brain.professionalSkillProfiles.take(6).forEach { profile ->
                                     appendLine("- ${profile.id}: ${profile.displayName}. ${profile.mission.take(100)} Readiness=${profile.readiness}.")
                                 }
                                 val textAdapterIds = brain.skillRegistry.all()
@@ -507,7 +508,7 @@ fun AssistantChatScreen(
                                 append(boundedCurrentPrompt)
                                 if (prompt.length > boundedCurrentPrompt.length) append("\n[Request truncated to fit the on-device context budget.]")
                             // Preserve the current owner request and full skill directory within a bounded prompt.
-                            }.take(7_600)
+                            }.take(1_900)
                             if (resumeCheckpoint != null) {
                                 com.deadshot.ai.core.brain.ModelResponse(
                                     text = "Resuming the saved Creator workflow from its verified checkpoint.",
@@ -521,7 +522,7 @@ fun AssistantChatScreen(
                         result.fold(
                             onSuccess = { response ->
                                 val parsedWorkflow = WorkflowPlanParser.parse(
-                                    response.text,
+                                    FunctionGemmaOutputAdapter.normalize(response.text),
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
@@ -924,10 +925,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
+            "FUNCTIONGEMMA 270M READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "FUNCTIONGEMMA 270M READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+        else -> "FUNCTIONGEMMA 270M NOT LOADED · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1041,14 +1042,14 @@ fun AssistantChatScreen(
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-            if (!qwenRuntime.isModelLoaded) {
-                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+            if (!functionGemmaRuntime.isModelLoaded) {
+                Text("FunctionGemma engine: $functionGemmaEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to download FunctionGemma 270M once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -1239,7 +1240,7 @@ fun AssistantChatScreen(
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "FunctionGemma 270M on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
@@ -1556,7 +1557,7 @@ fun ConversationHistoryScreen(
 @Composable
 fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val runtime = remember(context) { FunctionGemmaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
     val engineState by runtime.state.collectAsState()
@@ -1573,30 +1574,24 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
     var operationMessage by remember { mutableStateOf("") }
-
     val selectedFile = remember(refresh) { runtime.selectedModel }
-    val selectedId = remember(refresh) { runtime.selectedModelId }
-    val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
+    val functionGemmaInstalled = remember(refresh) { runtime.isFunctionGemmaInstalled }
+    val functionGemmaLoaded = runtime.isFunctionGemmaLoaded
+    val modelBytes = if (functionGemmaInstalled) selectedFile?.length() ?: 0L else 0L
+    val requiredRam = if (modelBytes > 0L) LocalModelMemoryBudget.requiredRamBytes(modelBytes) else 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
-    val loaded = runtime.isModelLoaded
-    val qwenLoaded = runtime.isQwen35Loaded
-    val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
-    val qwenRequiredRam = if (qwenBytes > 0L) {
-        LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
-    } else 0L
 
-    fun downloadQwenModel() {
+    fun downloadFunctionGemmaModel() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
+            operationMessage = "Downloading FunctionGemma 270M Q8_0. Interrupted transfers can resume; keep at least 600 MB free."
+            val result = runCatchingCancellable { runtime.downloadFunctionGemmaMasterBrain() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
+                    "FunctionGemma GGUF downloaded and passed SHA-256 verification."
                 },
-                onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
+                onFailure = { it.message ?: "FunctionGemma download failed. Any valid partial data is retained for resume." }
             )
             busy = false
         }
@@ -1606,11 +1601,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             memoryRefresh++
-            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
+            operationMessage = "Checking available RAM and loading the verified FunctionGemma 270M model…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
-                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
-                onFailure = { it.message ?: "The local model could not be loaded." }
+                onSuccess = { "FunctionGemma loaded. The sole local Master Brain is ready." },
+                onFailure = { it.message ?: "FunctionGemma could not be loaded." }
             )
             busy = false
             refresh++
@@ -1625,70 +1620,57 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen3.5-2B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
+                Text("FunctionGemma 270M · sole local Master Brain", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("FUNCTIONGEMMA 270M · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
+                        functionGemmaLoaded -> "FUNCTIONGEMMA READY · OFFLINE"
+                        functionGemmaInstalled -> "FUNCTIONGEMMA VERIFIED · READY TO LOAD"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
-                    color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    color = if (functionGemmaLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
+                    "Official ggml-org FunctionGemma 270M Instruct Q8_0 · 291,557,792 bytes. Download resumes after network interruption and is accepted only after GGUF-header, exact-size and SHA-256 verification.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled || !qwenVisionInstalled) {
+                if (!functionGemmaInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
-                        onClick = { downloadQwenModel() }
-                    ) {
-                        Text(
-                            if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
-                            else "DOWNLOAD QWEN MASTER BRAIN"
-                        )
-                    }
+                        onClick = { downloadFunctionGemmaModel() }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD FUNCTIONGEMMA MASTER BRAIN") }
                 }
-                if (qwenInstalled && selectedId == "qwen35") {
-                    Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
+                if (functionGemmaInstalled) {
+                    Text("Verified model file: ${modelBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
+                if (functionGemmaInstalled && !functionGemmaLoaded) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && availableRamBytes >= qwenRequiredRam,
+                        enabled = !busy && availableRamBytes >= requiredRam,
                         onClick = { loadModel() }
-                    ) { Text("LOAD QWEN MASTER BRAIN") }
-                    if (availableRamBytes < qwenRequiredRam) {
+                    ) { Text("LOAD FUNCTIONGEMMA MASTER BRAIN") }
+                    if (availableRamBytes < requiredRam) {
                         Text(
-                            "Low-memory text profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close apps and refresh.",
+                            "Needs about ${requiredRam / (1024L * 1024L)} MB free RAM; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close background apps and refresh RAM.",
                             color = Color(0xFFFFC66D),
                             fontSize = 10.sp
                         )
                     }
-                    TextButton(onClick = { memoryRefresh++ }, enabled = !busy) {
-                        Text("REFRESH RAM")
-                    }
+                    TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
                 }
-                if (qwenLoaded) {
-                    Text(
-                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
-                        else "Qwen text Master Brain is active; local vision component is not installed.",
-                        color = Color(0xFF8ED6B1), fontSize = 10.sp
-                    )
+                if (functionGemmaLoaded) {
+                    Text("FunctionGemma is active as the only local Master Brain. No Qwen model or local-model auto-switch is available.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                 }
             }
         }
@@ -1750,7 +1732,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         busy = true
                         val result = runCatchingCancellable { runtime.unloadModel() }
                         operationMessage = result.fold(
-                            onSuccess = { "Qwen unloaded from RAM. The verified model file remains in app-private storage." },
+                            onSuccess = { "FunctionGemma unloaded from RAM. The verified model file remains in app-private storage." },
                             onFailure = { it.message ?: "Could not unload the local model." }
                         )
                         busy = false
@@ -1762,7 +1744,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
         Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
-        Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("The APK keeps large GGUF weights out of the installer. FunctionGemma is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
@@ -1782,7 +1764,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Optional Gemini cloud support. Local FunctionGemma 270M remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1826,7 +1808,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.configure(apiKey, modelId, allowPersonal)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
+                            "Gemini connected as optional online provider. FunctionGemma remains the sole local Master Brain."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
                 ) { Text("SAVE AND CONNECT GEMINI") }
@@ -1836,14 +1818,14 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini API key removed. Local Qwen remains available."
+                            "Gemini API key removed. Local FunctionGemma remains available."
                         }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
+        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local FunctionGemma inference.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
