@@ -40,9 +40,15 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
+enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
+
 /** Wires local FunctionGemma Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
+        if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
+        else GeminiConnectionStatus.NOT_CONFIGURED
+    )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
@@ -161,20 +167,38 @@ class DeadshotRuntime(context: Context) {
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
         configuration.setModelId(modelId)
         configuration.setAllowPersonalData(true)
+        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }
 
-    /** Performs a real, minimal cloud-only request; a saved key is not proof of API access. */
+    /** A saved API key is only configuration. This cloud-only request is the live connectivity test. */
     suspend fun testGeminiConnection(): String {
-        check(configuration.hasApiKey()) { "Gemini API key is not configured." }
-        val response = brain.generate(
-            ModelRequest(
-                prompt = "Reply with exactly: DEADSHOT GEMINI READY",
-                sensitivity = DataSensitivity.PUBLIC,
-                providerMode = ProviderMode.CLOUD_ONLY
-            )
-        ).getOrThrow()
-        return response.text
+        check(configuration.hasApiKey()) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.NOT_CONFIGURED
+            "Gemini API key is not configured."
+        }
+        geminiConnectionStatus.value = GeminiConnectionStatus.TESTING
+        return try {
+            val response = brain.generate(
+                ModelRequest(
+                    prompt = "Reply with exactly: DEADSHOT GEMINI READY",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    providerMode = ProviderMode.CLOUD_ONLY
+                )
+            ).getOrThrow()
+            val answer = response.text.trim()
+            check(answer.contains("DEADSHOT GEMINI READY", ignoreCase = true)) {
+                "Gemini returned an unexpected test response. The API responded, but the connection test was not verified."
+            }
+            geminiConnectionStatus.value = GeminiConnectionStatus.VERIFIED
+            answer
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
+            throw cancelled
+        } catch (error: Exception) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.FAILED
+            throw error
+        }
     }
 
     /** Backward-compatible call shape; the owner's new default is automatic personal-chat routing. */
@@ -186,6 +210,7 @@ class DeadshotRuntime(context: Context) {
     fun clearProvider() {
         configuration.clearApiKey()
         configuration.setAllowPersonalData(false)
+        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_CONFIGURED
         refreshProviders()
     }
 

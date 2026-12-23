@@ -731,19 +731,27 @@ private fun SecurityScreen(
     }
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
-    val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "FUNCTIONGEMMA LOCAL + GEMINI ONLINE READY"
-        health.optionalOnlineModelReady -> "GEMINI ONLINE READY"
-        health.localModelReady -> "FUNCTIONGEMMA LOCAL READY · GEMINI NOT CONNECTED"
-        else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
-    }
     val localModel = runtime.localModel
-    val localEngineState by localModel.state.collectAsState()
+    // Do not subscribe to localModel.state here: that getter creates the native engine.
+    // Security must remain safe to open before the owner explicitly loads the model.
+    val localStatus = when {
+        localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA LOADED"
+        localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA INSTALLED · NOT LOADED"
+        else -> "LOCAL MODEL NOT INSTALLED"
+    }
+    val onlineStatus = when {
+        !health.optionalOnlineModelReady -> "GEMINI NOT CONFIGURED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED -> "GEMINI CONNECTION VERIFIED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.FAILED -> "GEMINI KEY SAVED · CONNECTION FAILED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.TESTING -> "GEMINI CONNECTION TESTING"
+        else -> "GEMINI KEY SAVED · TEST REQUIRED"
+    }
+    val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
         localModel.isFunctionGemmaLoaded -> "FUNCTIONGEMMA MASTER BRAIN READY · OFFLINE"
         localModel.isFunctionGemmaInstalled -> "FUNCTIONGEMMA MODEL VERIFIED · NOT IN RAM"
-        localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
+        localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
         else -> "FUNCTIONGEMMA NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 

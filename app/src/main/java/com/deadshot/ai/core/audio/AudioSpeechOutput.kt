@@ -40,7 +40,12 @@ object AudioSpeechOutput {
                             "Android Text-to-Speech initialization failed. Check that a system speech engine is installed."
                         )
                     } else if (!queued.isNullOrBlank()) {
-                        speakNow(engine, queued)
+                        // Post once more: OnInit can be delivered before the constructor's
+                        // return value has been stored in the shared engine field.
+                        mainHandler.post {
+                            val readyEngine = synchronized(lock) { engine }
+                            speakNow(readyEngine, queued)
+                        }
                     }
                 }
                 created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

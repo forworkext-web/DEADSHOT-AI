@@ -1680,6 +1680,22 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    fun runGeminiConnectionTest() {
+        scope.launch {
+            testing = true
+            status = "Testing Gemini with a real cloud-only request. Local FunctionGemma is not used for this test…"
+            try {
+                val result = runCatchingCancellable { runtime.testGeminiConnection() }
+                status = result.fold(
+                    onSuccess = { "GEMINI CONNECTION VERIFIED · " + it.take(180) },
+                    onFailure = { "GEMINI CONNECTION FAILED · " + (it.message ?: "Unknown API or network error") }
+                )
+            } finally {
+                testing = false
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1721,32 +1737,29 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !testing,
                     onClick = {
-                        status = runCatching {
-                            runtime.configure(apiKey, modelId)
-                            hasKey = runtime.configuration.hasApiKey()
-                            apiKey = ""
-                            "API key saved securely. Run the connection test below to verify model access and network connectivity."
-                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        val saved = runCatching { runtime.configure(apiKey, modelId) }
+                        saved.fold(
+                            onSuccess = {
+                                hasKey = runtime.configuration.hasApiKey()
+                                apiKey = ""
+                                status = "API key encrypted on this device. Testing live Gemini access…"
+                                runGeminiConnectionTest()
+                            },
+                            onFailure = {
+                                hasKey = runtime.configuration.hasApiKey()
+                                status = it.message ?: "Could not save Gemini settings."
+                            }
+                        )
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text(if (testing) "TESTING GEMINI…" else "SAVE & TEST GEMINI CONNECTION") }
                 if (hasKey) {
-                    Button(
+                    OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !testing,
-                        onClick = {
-                            scope.launch {
-                                testing = true
-                                status = "Testing the Gemini API with a real cloud-only request…"
-                                val result = runCatchingCancellable { runtime.testGeminiConnection() }
-                                status = result.fold(
-                                    onSuccess = { "GEMINI API TEST PASSED · " + it.take(180) },
-                                    onFailure = { "GEMINI API TEST FAILED · " + (it.message ?: "Unknown API or network error") }
-                                )
-                                testing = false
-                            }
-                        }
-                    ) { Text(if (testing) "TESTING GEMINI…" else "TEST GEMINI CONNECTION") }
+                        onClick = { runGeminiConnectionTest() }
+                    ) { Text(if (testing) "TESTING GEMINI…" else "RETEST GEMINI CONNECTION") }
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()
