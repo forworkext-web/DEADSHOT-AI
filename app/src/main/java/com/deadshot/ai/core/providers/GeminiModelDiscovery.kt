@@ -3,6 +3,7 @@ package com.deadshot.ai.core.providers
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -96,8 +97,10 @@ internal object GeminiModelDiscovery {
 
         repeat(MAX_PAGES) {
             val page = requestPage(apiKey, pageToken)
-            parseModelCatalog(page).forEach { model -> discovered.putIfAbsent(model.id, model) }
-            if (discovered.size >= MAX_MODELS) return@repeat
+            parseModelCatalog(page).forEach { model ->
+                if (!discovered.containsKey(model.id)) discovered[model.id] = model
+            }
+            if (discovered.size >= MAX_MODELS) return discovered.values.take(MAX_MODELS)
             pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
             if (pageToken == null) return discovered.values.toList()
         }
@@ -129,11 +132,19 @@ internal object GeminiModelDiscovery {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val bytes = stream?.use { input ->
-                val result = input.readNBytes(MAX_RESPONSE_BYTES + 1)
-                require(result.size <= MAX_RESPONSE_BYTES) {
-                    "Gemini model catalog response exceeded the mobile safety limit."
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_RESPONSE_BYTES) {
+                        "Gemini model catalog response exceeded the mobile safety limit."
+                    }
+                    output.write(buffer, 0, count)
                 }
-                result
+                output.toByteArray()
             } ?: ByteArray(0)
             val body = String(bytes, StandardCharsets.UTF_8)
             if (status !in 200..299) {
