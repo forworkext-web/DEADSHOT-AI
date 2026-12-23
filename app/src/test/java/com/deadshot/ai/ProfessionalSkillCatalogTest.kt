@@ -43,12 +43,11 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
         assertEquals(8, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
-        assertTrue(profiles.filterNot {
-            it.id in setOf(
-                "research_verification", "voice_director", "creator_timeline_materializer",
-                "professional_video_editor", "sound_designer", "youtube_account_specialist"
-            )
-        }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(3, profiles.count { it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS })
+        assertTrue(profiles.filter {
+            it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        }.all { it.id !in setOf("research_verification", "voice_director", "creator_timeline_materializer",
+            "professional_video_editor", "sound_designer", "youtube_account_specialist") })
     }
 
     @Test
