@@ -18,7 +18,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
 
     /**
      * Returns every provider permitted to process this request, in preference order.
-     * Local is registered first by the runtime and remains the primary provider.
+     * Provider order is selected by the runtime: Gemini online first, FunctionGemma local fallback.
      * Fallback never widens the request's data-sensitivity permissions.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
@@ -55,7 +55,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
-                        "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
+                        "The connected online provider is not enabled for personal conversation context."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
                         "FunctionGemma 270M is text-only and cannot process images. Use an explicitly supported image-capable provider."
