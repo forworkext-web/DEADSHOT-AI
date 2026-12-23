@@ -1440,8 +1440,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val runtime = remember(context) { FunctionGemmaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
-    val engineState by runtime.state.collectAsState()
-    val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
+    // Merely viewing Security must not initialize llama.cpp.
+    val engineStateName = runtime.nativeEngineStateName
     val scope = rememberCoroutineScope()
     var memoryRefresh by remember { mutableStateOf(0) }
     val memorySnapshot = remember(context, memoryRefresh) {

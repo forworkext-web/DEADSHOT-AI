@@ -77,6 +77,13 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     }
 
     val state: StateFlow<InferenceEngine.State> get() = engine.state
+    /** Safe diagnostic snapshot that never instantiates the native engine. */
+    val nativeEngineStateName: String
+        get() = if (engineDelegate.isInitialized()) {
+            engine.state.value::class.simpleName ?: "LOCAL ENGINE"
+        } else {
+            "NOT INITIALIZED"
+        }
     val isModelLoaded: Boolean
         get() = engineDelegate.isInitialized() &&
             engine.state.value.isModelLoaded &&
