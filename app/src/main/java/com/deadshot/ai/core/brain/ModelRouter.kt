@@ -1,7 +1,8 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Privacy-aware routing. Local models can process personal and confidential data.
+ * Privacy-aware routing. Gemini is preferred for eligible online chat, while
+ * FunctionGemma remains the on-device route for offline and confidential work.
  * Cloud providers can process public data and only explicitly opted-in personal data.
  */
 class ModelRouter(providers: List<ModelProvider> = emptyList()) {
@@ -23,20 +24,25 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
-        return snapshot.filter { provider ->
+        val eligible = snapshot.filter { provider ->
             provider.isReady &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
+                    // Images remain local in AUTO mode unless cloud routing is explicit.
                     ProviderMode.AUTO -> request.image == null || provider.isLocal
                 } &&
                 when (request.sensitivity) {
-                DataSensitivity.PUBLIC -> true
-                DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                DataSensitivity.CONFIDENTIAL -> provider.isLocal
-            }
+                    DataSensitivity.PUBLIC -> true
+                    DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                }
+        }
+        return if (request.providerMode == ProviderMode.AUTO && request.image == null) {
+            eligible.sortedBy { it.isLocal }
+        } else {
+            eligible
         }
     }
 
