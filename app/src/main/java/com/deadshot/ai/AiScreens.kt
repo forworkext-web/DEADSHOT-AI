@@ -6,9 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,7 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardActions
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -121,6 +126,16 @@ private data class ChatLine(
     val includeInModelContext: Boolean = true
 )
 
+private fun isCredentialOrLocalOnlyRequest(prompt: String): Boolean {
+    val credentialPattern = Regex(
+        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|otp|access token|refresh token|bearer\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\s*কী)"""
+    )
+    val localOnlyPattern = Regex(
+        """(?i)\b(?:local only|offline only|keep this on (?:this )?device|do not upload|don't upload|on this device only|শুধু লোকাল|ডিভাইসেই রাখো)\b"""
+    )
+    return credentialPattern.containsMatchIn(prompt) || localOnlyPattern.containsMatchIn(prompt)
+}
+
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
@@ -143,21 +158,17 @@ fun AssistantChatScreen(
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
-    var publicPrompt by remember { mutableStateOf(false) }
-    var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
-    var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
+    var historyRestored by remember { mutableStateOf(false) }
     val scope = workflowScope
     val listState = rememberLazyListState()
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
-    var allowSystemSpeechRecognition by remember { mutableStateOf(false) }
-    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var autoSubmitNextVoiceResult by remember { mutableStateOf(false) }
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
@@ -185,169 +196,63 @@ fun AssistantChatScreen(
     fun stopRecognition() {
         offlineRecordingJob?.cancel()
         offlineRecordingJob = null
-        runCatching { speechRecognizer?.cancel() }
-        runCatching { speechRecognizer?.destroy() }
-        speechRecognizer = null
         isListening = false
     }
 
     fun startVoiceInput() {
         if (AudioCaptureController.isActive) {
-            val voicePreferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-            val shouldResumeWakeListener = voicePreferences.getBoolean("always_ready_voice_enabled", false)
-            if (!shouldResumeWakeListener) {
-                voiceStatus = "The shared microphone service is already active. Stop it in Security before manual recording."
+            val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+            if (!preferences.getBoolean("always_ready_voice_enabled", false)) {
+                voiceStatus = "The shared microphone service is already active."
                 return
             }
             restoreAlwaysReadyAfterManual = true
             AudioCaptureController.stop(context)
         }
         stopRecognition()
-        if (!offlineAsr.isInstalled) {
-            isListening = true
-            AudioUiStateStore.listening()
-            voiceStatus = "Preparing bundled Whisper Tiny for offline voice input…"
-            offlineRecordingJob = scope.launch {
-                try {
-                    offlineAsr.installBundledModel()
-                    isListening = false
-                    offlineRecordingJob = null
-                    startVoiceInput()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    voiceStatus = "Could not prepare bundled offline speech recognition: ${error.message ?: "unknown error"}"
-                    AudioUiStateStore.error("Bundled Whisper installation failed.")
-                    isListening = false
-                    offlineRecordingJob = null
+        isListening = true
+        AudioUiStateStore.listening()
+        voiceStatus = if (offlineAsr.isInstalled) "Starting offline Bengali/English recognition…"
+            else "Installing bundled Whisper Tiny for offline voice input…"
+        offlineRecordingJob = scope.launch {
+            try {
+                if (!offlineAsr.isInstalled) offlineAsr.installBundledModel()
+                voiceStatus = "Listening with local Whisper Tiny…"
+                val result = offlineAsr.recordAndTranscribe { message ->
+                    mainHandler.post { voiceStatus = message }
                 }
-            }
-            return
-        }
-        if (offlineAsr.isInstalled) {
-            isListening = true
-            AudioUiStateStore.listening()
-            voiceStatus = "Starting offline Bengali/English recognition…"
-            offlineRecordingJob = scope.launch {
-                try {
-                    val result = offlineAsr.recordAndTranscribe { message ->
-                        mainHandler.post { voiceStatus = message }
+                if (result.text.isNotBlank()) {
+                    draft = result.text
+                    voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
+                    if (autoSubmitNextVoiceResult) {
+                        autoSubmitNextVoiceResult = false
+                        submitRecognizedVoiceDraft = true
                     }
-                    if (result.text.isNotBlank()) {
-                        draft = result.text
-                        voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
-                        if (autoSubmitNextVoiceResult) {
-                            autoSubmitNextVoiceResult = false
-                            submitRecognizedVoiceDraft = true
-                        }
-                        AudioUiStateStore.idle("Voice input captured; awaiting Send.")
-                    } else {
-                        voiceStatus = "Offline recognizer did not detect speech. Try again or type."
-                        AudioUiStateStore.error("Offline recognizer did not detect speech.")
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    voiceStatus = "Offline recognition failed: ${error.message ?: "unknown error"}"
-                    AudioUiStateStore.error("Offline recognition failed.")
-                } finally {
-                    isListening = false
-                    offlineRecordingJob = null
-                    if (restoreAlwaysReadyAfterManual) {
-                        restoreAlwaysReadyAfterManual = false
-                        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-                        if (preferences.getBoolean("always_ready_voice_enabled", false) &&
-                            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            runCatching { AudioCaptureController.start(context) }
-                                .onFailure { voiceStatus = "Could not resume Always-Ready Wake Word: ${it.message ?: "Android rejected the service."}" }
-                        }
+                    AudioUiStateStore.idle("Voice input captured.")
+                } else {
+                    voiceStatus = "Offline recognizer did not detect speech. Try again or type."
+                    AudioUiStateStore.error("Offline recognizer did not detect speech.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                voiceStatus = "Offline Whisper failed: ${error.message ?: "unknown error"}"
+                AudioUiStateStore.error("Offline speech recognition failed.")
+            } finally {
+                isListening = false
+                offlineRecordingJob = null
+                if (restoreAlwaysReadyAfterManual) {
+                    restoreAlwaysReadyAfterManual = false
+                    val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        runCatching { AudioCaptureController.start(context) }
+                            .onFailure { voiceStatus = "Could not resume Always-Ready Wake Word: ${it.message ?: "Android rejected the service."}" }
                     }
                 }
             }
-            return
         }
-        if (!allowSystemSpeechRecognition) {
-            voiceStatus = "Offline Whisper is not installed. Download the offline ASR pack, or explicitly allow Android speech recognition below. The system service may send audio to its provider."
-            AudioUiStateStore.error("Offline speech recognition is not installed or enabled.")
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            voiceStatus = "No offline ASR model or compatible Android speech-recognition service is available."
-            AudioUiStateStore.error("No compatible speech-recognition service is available.")
-            return
-        }
-        val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
-            .getOrElse {
-                voiceStatus = "Could not start voice recognition: ${it.message ?: "service unavailable"}"
-                AudioUiStateStore.error("Could not start speech recognition.")
-                return
-            }
-        speechRecognizer = recognizer
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: android.os.Bundle?) {
-                mainHandler.post {
-                    isListening = true
-                    AudioUiStateStore.listening()
-                    voiceStatus = "Listening… speak now."
-                }
-            }
-            override fun onBeginningOfSpeech() {
-                mainHandler.post { isListening = true }
-            }
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() {
-                mainHandler.post {
-                    AudioUiStateStore.thinking("Transcribing speech…")
-                    voiceStatus = "Processing speech…"
-                }
-            }
-            override fun onError(error: Int) {
-                mainHandler.post {
-                    isListening = false
-                    voiceStatus = "Voice input ended (code $error). You can type instead."
-                    AudioUiStateStore.error("Voice input ended with recognition error $error.")
-                    stopRecognition()
-                }
-            }
-            override fun onResults(results: android.os.Bundle?) {
-                val recognized = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                mainHandler.post {
-                    if (!recognized.isNullOrBlank()) {
-                        draft = recognized
-                        voiceStatus = "Speech converted to text."
-                        if (autoSubmitNextVoiceResult) {
-                            autoSubmitNextVoiceResult = false
-                            submitRecognizedVoiceDraft = true
-                        }
-                        AudioUiStateStore.idle("Voice input captured; awaiting Send.")
-                    } else {
-                        voiceStatus = "No speech was recognized. Try again or type."
-                        AudioUiStateStore.error("No speech was recognized.")
-                    }
-                    stopRecognition()
-                }
-            }
-            override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
-            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            // This is only a preference; a third-party recognizer may ignore it.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to DEADSHOT")
-        }
-        runCatching { recognizer.startListening(intent) }
-            .onFailure {
-                voiceStatus = "Could not start listening: ${it.message ?: "recognition error"}"
-                AudioUiStateStore.error("Could not start speech recognition.")
-                stopRecognition()
-            }
     }
 
     fun speakResponse(text: String) {
@@ -383,16 +288,10 @@ fun AssistantChatScreen(
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
-                    val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
-                        prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    val sensitivity = when {
-                        localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
-                        publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
-                        else -> DataSensitivity.PERSONAL
-                    }
-                    // Keep short-term context for this screen session only. PUBLIC requests never
-                    // inherit earlier turns because prior turns may contain private information.
-                    val recentSessionContext = if (sensitivity != DataSensitivity.PUBLIC) {
+                    val sensitivity = if (isCredentialOrLocalOnlyRequest(prompt)) {
+                        DataSensitivity.CONFIDENTIAL
+                    } else DataSensitivity.PERSONAL
+                    val recentSessionContext = if (sensitivity != DataSensitivity.CONFIDENTIAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
                                 ConversationContextEntry(
@@ -733,21 +632,32 @@ fun AssistantChatScreen(
                                         pendingApprovals.add(approval)
                                     }
                                 }
-                                if (rememberExchange) {
-                                    runCatchingCancellable {
-                                        withContext(Dispatchers.IO) {
-                                            memoryStore.saveBounded(
-                                                text = "User: $prompt\nAssistant: $assistantTextForMemory",
-                                                category = "chat_exchange"
-                                            )
-                                        }
-                                    }.onFailure {
-                                        lines += ChatLine(nextId++, false, "The reply succeeded, but local memory could not be saved: ${it.message ?: "storage error"}")
+                                runCatchingCancellable {
+                                    withContext(Dispatchers.IO) {
+                                        memoryStore.saveBounded(
+                                            text = "User: $prompt\nAssistant: $assistantTextForMemory",
+                                            category = "chat_exchange",
+                                            maxEntries = 120,
+                                            maxEntryCharacters = 8_000
+                                        )
                                     }
+                                }.onFailure {
+                                    lines += ChatLine(nextId++, false, "The reply succeeded, but encrypted chat history could not be saved: ${it.message ?: "storage error"}")
                                 }
                             },
                             onFailure = { error ->
-                                lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                val failureMessage = error.message ?: "Unknown provider error"
+                                lines += ChatLine(nextId++, false, "Request not completed: $failureMessage")
+                                runCatchingCancellable {
+                                    withContext(Dispatchers.IO) {
+                                        memoryStore.saveBounded(
+                                            text = "User: $prompt\nAssistant: Request not completed: $failureMessage",
+                                            category = "chat_exchange",
+                                            maxEntries = 120,
+                                            maxEntryCharacters = 8_000
+                                        )
+                                    }
+                                }
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
@@ -836,16 +746,6 @@ fun AssistantChatScreen(
         }
     }
 
-    LaunchedEffect(autoStartVoice) {
-        if (autoStartVoice) {
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startVoiceInput()
-            } else {
-                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            onAutoStartVoiceConsumed()
-        }
-    }
 
     LaunchedEffect(Unit) {
         AudioUiStateStore.events.collect {
@@ -881,16 +781,14 @@ fun AssistantChatScreen(
     val brainHealth = brain.health()
     val connected = brainHealth.canGenerateModelResponses
 
-    LaunchedEffect(initialPrompt, connected) {
+    LaunchedEffect(initialPrompt, connected, historyRestored) {
+        if (!historyRestored) return@LaunchedEffect
         val projectPrompt = initialPrompt?.trim()
         if (projectPrompt.isNullOrBlank()) {
             // Allow the same saved project to be resumed again after this prompt is consumed.
             autoSubmittedPrompt = null
         } else if (connected && autoSubmittedPrompt != projectPrompt) {
             autoSubmittedPrompt = projectPrompt
-            // Creator Studio sends a public content brief, not personal data.
-            publicPrompt = true
-            localOnlyPrompt = false
             submitPrompt(projectPrompt)
             onInitialPromptConsumed()
         }
@@ -898,16 +796,43 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "FUNCTIONGEMMA 270M READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "FUNCTIONGEMMA 270M READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "FUNCTIONGEMMA 270M NOT LOADED · OPEN SECURITY"
+            "GEMINI ONLINE · FUNCTIONGEMMA LOCAL READY"
+        brainHealth.optionalOnlineModelReady ->
+            "GEMINI ONLINE READY · FUNCTIONGEMMA LOCAL FALLBACK"
+        brainHealth.localModelReady -> "FUNCTIONGEMMA READY · OFFLINE"
+        else -> "NO PROVIDER READY · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
         val last = lines.lastIndex
         if (last >= 0) listState.animateScrollToItem(last)
     }
+    LaunchedEffect(Unit) {
+        try {
+            val saved = withContext(Dispatchers.IO) {
+                memoryStore.list()
+                    .filter { it.category == "chat_exchange" }
+                    .sortedBy { it.createdAtEpochMs }
+                    .takeLast(40)
+            }
+            lines.clear()
+            saved.forEach { entry ->
+                val marker = "\nAssistant: "
+                val separator = entry.text.lastIndexOf(marker)
+                if (separator > 0 && entry.text.startsWith("User: ")) {
+                    val userText = entry.text.substring(6, separator)
+                    val assistantText = entry.text.substring(separator + marker.length)
+                    if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
+                    if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                }
+            }
+        } catch (error: Exception) {
+            voiceStatus = "Chat history could not be restored: ${error.message ?: "encrypted storage error"}"
+        } finally {
+            historyRestored = true
+        }
+    }
+
 
     LaunchedEffect(showMemory) {
         if (showMemory) {
@@ -943,90 +868,46 @@ fun AssistantChatScreen(
 
     if (showMemory) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("LOCAL MEMORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Encrypted on this device · keyword retrieval only", color = AiMuted, fontSize = 10.sp)
-                }
-                TextButton(onClick = { showMemory = false }) { Text("BACK TO CHAT") }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${memoryItems.size} saved entr${if (memoryItems.size == 1) "y" else "ies"}", color = AiMuted, fontSize = 11.sp)
-                TextButton(onClick = { confirmDeleteAll = true }, enabled = memoryItems.isNotEmpty() && !memoryBusy) {
-                    Text("DELETE ALL")
-                }
-            }
-            if (memoryBusy) {
-                Text("Loading local memory…", color = AiMuted, fontSize = 12.sp)
-            } else if (memoryItems.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No saved memories", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("In Assistant Chat, turn on “Remember this exchange” before sending a message. Nothing is stored unless you opt in.", color = AiMuted, fontSize = 12.sp)
-                    }
-                }
-            } else {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(memoryItems, key = { it.id }) { entry ->
-                        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(entry.category.uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            val removed = withContext(Dispatchers.IO) { memoryStore.delete(entry.id) }
-                                            if (removed) memoryItems.removeAll { it.id == entry.id }
-                                        }
-                                    }) { Text("DELETE") }
-                                }
-                                Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 6)
-                                Text("Saved ${entry.createdAtEpochMs}", color = AiMuted, fontSize = 9.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            Text("Saved memories may be used as context only for messages marked personal. Public-only prompts do not retrieve personal memories.", color = AiMuted, fontSize = 10.sp)
-        }
-    } else {
-        Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DeadshotOrb(
-                    state = when {
-                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
-                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
-                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                        else -> "READY"
-                    },
-                    compact = lines.isNotEmpty()
-                )
-                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
-            }
-            Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-            if (!functionGemmaRuntime.isModelLoaded) {
-                Text("FunctionGemma engine: $functionGemmaEngineStateName", color = AiMuted, fontSize = 10.sp)
-            }
-            if (!connected) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download FunctionGemma 270M once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DeadshotOrb(
+                        state = when {
+                            sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                            isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                            isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                            busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                            else -> "READY"
+                        },
+                        compact = true
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("DEADSHOT", color = AiText, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 8.sp, letterSpacing = 1.sp)
                     }
                 }
+                Text(
+                    providerStatus,
+                    color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 8.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
             }
+            if (!functionGemmaRuntime.isModelLoaded && functionGemmaRuntime.failureMessage != null) {
+                Text("LOCAL ENGINE ERROR: ${functionGemmaRuntime.failureMessage}", color = Color(0xFFFFC66D), fontSize = 9.sp, lineHeight = 12.sp)
+            }
+            if (!connected) Text(
+                "No AI provider is ready. Connect Gemini or load FunctionGemma in Security.",
+                color = Color(0xFFFFC66D),
+                fontSize = 10.sp
+            )
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lines, key = { it.id }) { line ->
                     Card(
@@ -1037,7 +918,7 @@ fun AssistantChatScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
+                            Text(line.text, color = AiText, fontFamily = FontFamily.Default, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
                             if (!line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
@@ -1145,34 +1026,27 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
                     enabled = connected && !busy,
-                    placeholder = { Text("Message DEADSHOT…") },
-                    minLines = 2,
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.Default) },
+                    minLines = 1,
+                    maxLines = 4,
+                    textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 16.sp, color = AiText),
+                    visualTransformation = VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        capitalization = KeyboardCapitalization.None,
+                        imeAction = ImeAction.Send
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { submitPrompt() })
                 )
                 OutlinedButton(
                     onClick = {
@@ -1182,42 +1056,20 @@ fun AssistantChatScreen(
                             recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    enabled = !busy && !isListening && !isSpeaking
+                    enabled = !busy && !isListening && !isSpeaking,
+                    modifier = Modifier.height(52.dp)
                 ) { Text("MIC") }
+                Button(
+                    onClick = { submitPrompt() },
+                    enabled = connected && !busy && draft.isNotBlank(),
+                    modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) { Text(if (busy) "WAIT" else "SEND", fontSize = 10.sp) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = allowSystemSpeechRecognition,
-                    onCheckedChange = { allowSystemSpeechRecognition = it },
-                    enabled = !isListening && !busy
-                )
-                Text(
-                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
-                    color = AiMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp
-                )
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
-            Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
-                color = AiMuted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp
-            )
-            Text(
-                "Ready: ${if (brainHealth.localModelReady) "FunctionGemma 270M on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
-                    "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
-                color = AiMuted,
-                fontSize = 10.sp
-            )
+
         }
     }
 }
@@ -1729,6 +1581,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
+        runtime.failureMessage?.let { Text("Native inference diagnostic: $it", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp) }
     }
 }
 
@@ -1736,7 +1589,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
     var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
-    var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
 
@@ -1745,7 +1597,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local FunctionGemma 270M remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Gemini handles online conversation; FunctionGemma handles local function routing and offline fallback.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1774,22 +1626,19 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = allowPersonal, onCheckedChange = { allowPersonal = it })
-                    Text("Allow personal prompts to be sent to Gemini", color = AiText, fontSize = 12.sp)
-                }
                 Text(
-                    "Cloud is optional and used only when the request is eligible. Confidential requests stay on-device. Personal-data transfer is disabled until you enable it.",
-                    color = AiMuted, fontSize = 11.sp
+                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    color = AiMuted,
+                    fontSize = 11.sp
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         status = runCatching {
-                            runtime.configure(apiKey, modelId, allowPersonal)
+                            runtime.configure(apiKey, modelId)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected as optional online provider. FunctionGemma remains the sole local Master Brain."
+                            "Gemini connected. Automatic personal-chat routing is enabled; FunctionGemma remains the local fallback."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
                 ) { Text("SAVE AND CONNECT GEMINI") }
@@ -1799,7 +1648,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini API key removed. Local FunctionGemma remains available."
+                            "Gemini API key removed. FunctionGemma remains available offline."
                         }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
