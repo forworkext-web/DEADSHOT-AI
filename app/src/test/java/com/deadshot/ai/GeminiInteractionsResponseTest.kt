@@ -1,11 +1,20 @@
 package com.deadshot.ai
 
+import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GeminiInteractionsResponseTest {
+    @Test
+    fun usesTheCurrentVersionedInteractionsEndpoint() {
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            GEMINI_INTERACTIONS_ENDPOINT
+        )
+    }
+
 
     @Test
     fun extractsModelOutputFromOfficialStepsTimelineShape() {
