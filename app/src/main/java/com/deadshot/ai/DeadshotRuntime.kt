@@ -31,6 +31,7 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeAccountSpecialistSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.skills.CreatorAssetProvenanceAuditSkill
+import com.deadshot.ai.core.skills.CreatorMediaQualityAuditSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
@@ -210,6 +211,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorAssetProvenanceAuditSkill(CreatorTrustedAssetLibrary(File(context.filesDir, "creator-assets")))
         )
+        skillRegistry.register(CreatorMediaQualityAuditSkill(File(context.filesDir, "creator-projects")))
         // Read-only analytics strategist uses the same scoped live YouTube API gateway.
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAccountReadGateway(youtubeChannelManager)))
         // Real OAuth-backed YouTube account reads plus a separate exact-approval-gated mutation adapter.
