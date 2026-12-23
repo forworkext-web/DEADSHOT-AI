@@ -1514,17 +1514,17 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     var refresh by remember { mutableStateOf(0) }
     var operationMessage by remember { mutableStateOf("") }
     val selectedFile = remember(refresh) { runtime.selectedModel }
-    val functionGemmaInstalled = remember(refresh) { runtime.isQwen3Installed }
-    val functionGemmaLoaded = runtime.isQwen3Loaded
+    val qwen3Installed = remember(refresh) { runtime.isQwen3Installed }
+    val qwen3Loaded = runtime.isQwen3Loaded
     val loaded = runtime.isModelLoaded
-    val modelBytes = if (functionGemmaInstalled) selectedFile?.length() ?: 0L else 0L
+    val modelBytes = if (qwen3Installed) selectedFile?.length() ?: 0L else 0L
     val requiredRam = if (modelBytes > 0L) LocalModelMemoryBudget.requiredRamBytes(modelBytes) else 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
 
     fun downloadQwen3Model() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading Qwen3 1.7B Q8_0. Interrupted transfers can resume; keep at least 600 MB free."
+            operationMessage = "Downloading Qwen3-1.7B Q4_K_M. Interrupted transfers can resume; keep at least 600 MB free."
             val result = runCatchingCancellable { runtime.downloadQwen3MasterBrain() }
             operationMessage = result.fold(
                 onSuccess = {
@@ -1570,38 +1570,38 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text("QWEN3 1.7B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        functionGemmaLoaded -> "QWEN3 READY · OFFLINE"
-                        functionGemmaInstalled -> "QWEN3 VERIFIED · READY TO LOAD"
+                        qwen3Loaded -> "QWEN3 READY · OFFLINE"
+                        qwen3Installed -> "QWEN3 VERIFIED · READY TO LOAD"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
-                    color = if (functionGemmaLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    color = if (qwen3Loaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Official ggml-org Qwen3 1.7B Instruct Q8_0 · 291,557,792 bytes. Download resumes after network interruption and is accepted only after GGUF-header, exact-size and SHA-256 verification.",
+                    "Official ggml-org Qwen3-1.7B Q4_K_M · 1,282,439,264 bytes. Download resumes after network interruption and is accepted only after GGUF-header, exact-size and SHA-256 verification.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!functionGemmaInstalled) {
+                if (!qwen3Installed) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         onClick = { downloadQwen3Model() }
                     ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN3 MASTER BRAIN") }
                 }
-                if (functionGemmaInstalled) {
+                if (qwen3Installed) {
                     Text("Verified model file: ${modelBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (functionGemmaInstalled && !functionGemmaLoaded) {
+                if (qwen3Installed && !qwen3Loaded) {
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         onClick = { downloadQwen3Model() }
                     ) { Text("VERIFY / REPAIR QWEN3 MODEL") }
                 }
-                if (functionGemmaInstalled && !functionGemmaLoaded) {
+                if (qwen3Installed && !qwen3Loaded) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= requiredRam,
@@ -1616,7 +1616,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     }
                     TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
                 }
-                if (functionGemmaLoaded) {
+                if (qwen3Loaded) {
                     Text("Qwen3 is active as the only local Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                     Button(
                         modifier = Modifier.fillMaxWidth(),
