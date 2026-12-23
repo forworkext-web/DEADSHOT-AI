@@ -33,7 +33,7 @@ class ProfessionalSkillRuntimeAuditTest {
         assertEquals(10, report.textOnlyCount)
         assertEquals(10, report.registeredCount)
         assertEquals(6, report.entries.count { it.status == SkillRuntimeAuditStatus.MISSING_ADAPTER })
-        assertEquals(2, report.partialEngineCount)
+        assertEquals(3, report.partialEngineCount)
         assertEquals(0, report.blockedCount)
         assertTrue(report.entries.filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
             .all { it.status == SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY })
