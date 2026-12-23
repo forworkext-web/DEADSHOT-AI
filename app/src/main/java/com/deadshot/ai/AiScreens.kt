@@ -10,6 +10,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -1689,6 +1693,11 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var modelMenuExpanded by remember { mutableStateOf(false) }
     var discoveringModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val modelButtonScale by animateFloatAsState(
+        targetValue = if (modelMenuExpanded) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "gemini-model-picker-press"
+    )
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
@@ -1718,7 +1727,10 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 Box {
                     OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                            scaleX = modelButtonScale
+                            scaleY = modelButtonScale
+                        },
                         onClick = { modelMenuExpanded = true }
                     ) {
                         Text("MODEL  ·  " + (models.firstOrNull { it.id == modelId }?.displayName ?: modelId))
