@@ -106,7 +106,7 @@ Pass criteria: no continuous/background screen collection, no password-field col
 
 Pass criteria: Android platform TTS works as documented. Tiny-Swara/Mithi are BLOCKED until native adapters have been implemented and tested; asset presence alone is not a PASS.
 
-## F. Creator History regression
+## G. Creator History regression
 
 Using a disposable test project:
 1. Save the project.
@@ -120,11 +120,11 @@ Using a disposable test project:
 
 Pass criteria: each action has clear confirmation and the correct persisted state. Never use an important project for the permanent-delete test.
 
-## G. Orb and UI state
+## H. Orb and UI state
 
 Trigger Listening, Thinking, Speaking and Error states. Verify each state has its distinct motion profile and that the Orb does not remain stuck in an incorrect state after cancellation, permission failure or process restart.
 
-## H. Resource and thermal behavior
+## I. Resource and thermal behavior
 
 1. Start with a cool device and record battery/free storage.
 2. Run short chat and voice tests.
