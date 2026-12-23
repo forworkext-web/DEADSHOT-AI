@@ -11,6 +11,14 @@ object FunctionGemmaOutputAdapter {
     )
 
     fun normalize(raw: String): String {
+        if (raw.length > 8_000) return raw
+        val startMarker = "<start_function_call>"
+        val endMarker = "<end_function_call>"
+        val startCount = raw.windowed(startMarker.length).count { it == startMarker }
+        val endCount = raw.windowed(endMarker.length).count { it == endMarker }
+        // This bridge intentionally supports one approved read-only call only.
+        // Multiple or malformed calls are left untouched for the strict parser to reject.
+        if (startCount != 1 || endCount != 1) return raw
         val match = escapeCall.find(raw) ?: quotedCall.find(raw) ?: return raw
         val query = match.groupValues[1]
             .replace("\\n", " ")
