@@ -30,10 +30,10 @@ class ProfessionalSkillRuntimeAuditTest {
         val report = ProfessionalSkillRuntimeAuditor.audit(profiles, registry)
 
         assertFalse("Missing production adapters must make the audit unhealthy: ${report.summary()}", report.isHealthy)
-        assertEquals(11, report.textOnlyCount)
-        assertEquals(11, report.registeredCount)
+        assertEquals(10, report.textOnlyCount)
+        assertEquals(10, report.registeredCount)
         assertEquals(6, report.entries.count { it.status == SkillRuntimeAuditStatus.MISSING_ADAPTER })
-        assertEquals(1, report.partialEngineCount)
+        assertEquals(2, report.partialEngineCount)
         assertEquals(0, report.blockedCount)
         assertTrue(report.entries.filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
             .all { it.status == SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY })
