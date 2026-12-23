@@ -29,6 +29,7 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeAccountSpecialistSkill
+import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
@@ -204,6 +205,8 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request, requireGeneralReasoning = true) }
             )
         )
+        // Read-only analytics strategist uses the same scoped live YouTube API gateway.
+        skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAccountReadGateway(youtubeChannelManager)))
         // Real OAuth-backed YouTube account reads plus a separate exact-approval-gated mutation adapter.
         skillRegistry.register(
             YouTubeAccountSpecialistSkill(
