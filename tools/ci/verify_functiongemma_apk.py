@@ -31,7 +31,10 @@ REQUIRED = [
     "assets/tts/mithi-tiny/decoder.safetensors",
     # AAPT strips a terminal .gz suffix; .gzasset retains the exact compressed payload.
     "assets/tts/mithi-tiny/onnx/decoder.onnx.gzasset",
-    "lib/arm64-v8a/libai-chat.so", "lib/arm64-v8a/libsherpa-onnx-jni.so",
+    "lib/arm64-v8a/libai-chat.so", "lib/arm64-v8a/libggml.so",
+    "lib/arm64-v8a/libggml-base.so", "lib/arm64-v8a/libggml-cpu-android_armv8.0_1.so",
+    "lib/arm64-v8a/libllama.so", "lib/arm64-v8a/libllama-common.so",
+    "lib/arm64-v8a/libsherpa-onnx-jni.so",
     "lib/arm64-v8a/libsherpa-onnx-c-api.so", "lib/arm64-v8a/libonnxruntime.so",
 ]
 
@@ -171,6 +174,28 @@ def main() -> None:
                            if name.startswith("lib/") and len(name.split("/")) > 2}
             if native_abis != {"arm64-v8a"}:
                 fail(f"Unexpected native ABI payloads for the target phone: {sorted(native_abis)}")
+
+            # GGML CPU backends are loaded dynamically by scanning nativeLibraryDir.
+            # They must exist in the APK and use legacy extraction packaging so
+            # Android installs them as real files instead of leaving them only
+            # as uncompressed ZIP entries in the APK.
+            cpu_backends = sorted(
+                name for name in names
+                if name.startswith("lib/arm64-v8a/libggml-cpu-") and name.endswith(".so")
+            )
+            if not cpu_backends:
+                fail("APK has no arm64-v8a dynamic GGML CPU backend plugins.")
+            stored_native = sorted(
+                info.filename for info in archive.infolist()
+                if info.filename.startswith("lib/arm64-v8a/") and info.filename.endswith(".so")
+                and info.compress_type == zipfile.ZIP_STORED
+            )
+            if stored_native:
+                fail(
+                    "Native .so files are stored uncompressed in the APK and may not be extracted "
+                    "for GGML directory scanning. Set packaging.jniLibs.useLegacyPackaging = true. "
+                    "Stored entries: " + ", ".join(stored_native[:8])
+                )
             print(f"APK verification passed: {apk.stat().st_size:,} bytes; "
                   f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
                   f"{offline_audio_bytes:,} verified offline audio bytes; "
