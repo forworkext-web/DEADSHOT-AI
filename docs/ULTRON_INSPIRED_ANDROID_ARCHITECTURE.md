@@ -52,12 +52,14 @@ This is the target organization, not a claim that every package already exists. 
 
 Google positions FunctionGemma as a Gemma 3 270M model specialized for translating natural language into function/API actions. It is an edge action router, not a replacement for a general-purpose chat model. DEADSHOT therefore uses Gemini for online conversation and FunctionGemma for local function routing/offline action intent; free-form offline answers should be treated as limited rather than advertised as Gemini-equivalent.
 
-The pinned GGUF candidate used by the Android migration is:
-- Repository: `bartowski/google_functiongemma-270m-it-GGUF`
-- File: `google_functiongemma-270m-it-Q4_K_M.gguf`
-- Approximate size: 253 MB
-- SHA-256: `321e83ac555d43b7d045f563413acef9e094ba26290360e656e7fd9ae6c6bb94`
-- GGUF architecture: Gemma 3; the model card documents the FunctionGemma turn format and llama.cpp compatibility.
+The pinned GGUF used by the current Android runtime is:
+- Repository: `ggml-org/functiongemma-270m-it-GGUF`
+- File: `functiongemma-270m-it-q8_0.gguf`
+- Size: 291,557,792 bytes (about 292 MB)
+- SHA-256: `83940d4dd9676710856f43523bed096164a595a96f6b34771610a03937de5270`
+- Pinned Hugging Face revision: `431053ca8d1ee5a7150e27ddae4aea27b4a6c797`
+- GGUF architecture: Gemma 3; Q8_0 quantization.
+
 
 Current execution is intentionally constrained: `FunctionGemmaOutputAdapter` normalizes only one approved read-only `lookup_local_capabilities` call, then the strict skill parser validates it. Multiple, oversized, unknown or malformed calls are rejected. This is a safety baseline, not yet ULTRON-style unrestricted multi-tool execution. The next expansion must add typed tool contracts, risk metadata, idempotency, approval gates, and per-tool execution/result verification before exposing more actions.
 
