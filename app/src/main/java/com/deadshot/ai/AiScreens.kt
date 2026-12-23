@@ -1764,7 +1764,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
-    var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
     var testing by remember { mutableStateOf(false) }
@@ -1791,7 +1790,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Gemini handles online conversation; Qwen3 handles local function routing and offline fallback.", color = AiMuted, fontSize = 12.sp)
+        Text("Qwen3-1.7B is the local conversational Master Brain. Add only your Gemini API key; DEADSHOT discovers available models and verifies one automatically.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -1800,7 +1799,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     fontSize = 10.sp
                 )
                 Text(
-                    "Add a Google AI Studio API key to enable optional cloud text assistance. The key is encrypted with Android Keystore and is never embedded in the APK.",
+                    "Add a Google AI Studio API key to enable optional cloud text assistance. DEADSHOT lists the models available to that key, tests a compatible candidate, then caches the verified selection. The key is encrypted with Android Keystore and is never embedded in the APK.",
                     color = AiMuted, fontSize = 12.sp
                 )
                 OutlinedTextField(
@@ -1812,14 +1811,6 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = modelId,
-                    onValueChange = { modelId = it.trim().take(80) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gemini model ID") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
-                )
                 Text(
                     "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
                     color = AiMuted,
@@ -1829,7 +1820,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !testing,
                     onClick = {
-                        val saved = runCatching { runtime.configure(apiKey, modelId) }
+                        val saved = runCatching { runtime.configure(apiKey) }
                         saved.fold(
                             onSuccess = {
                                 hasKey = runtime.configuration.hasApiKey()
