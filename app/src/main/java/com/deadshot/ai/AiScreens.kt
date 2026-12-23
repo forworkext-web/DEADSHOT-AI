@@ -160,7 +160,7 @@ fun AssistantChatScreen(
     var busy by remember { mutableStateOf(false) }
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
-    var showMemory by remember { mutableStateOf(false) }
+    var showMemory by remember { mutableStateOf(true) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -172,6 +172,7 @@ fun AssistantChatScreen(
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var autoSubmitNextVoiceResult by remember { mutableStateOf(false) }
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
+    var speakNextResponse by remember { mutableStateOf(false) }
     var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
@@ -226,6 +227,7 @@ fun AssistantChatScreen(
                     voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     if (autoSubmitNextVoiceResult) {
                         autoSubmitNextVoiceResult = false
+                        speakNextResponse = true
                         submitRecognizedVoiceDraft = true
                     }
                     AudioUiStateStore.idle("Voice input captured.")
@@ -482,6 +484,10 @@ fun AssistantChatScreen(
                                     else "I completed the requested response."
                                 }
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                if (speakNextResponse) {
+                                    speakNextResponse = false
+                                    speakResponse(assistantTextForMemory)
+                                }
                                 if (resumeCheckpoint == null) {
                                     parsedWorkflow.warning?.let { warning ->
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
@@ -651,6 +657,7 @@ fun AssistantChatScreen(
                                 }
                             },
                             onFailure = { error ->
+                                speakNextResponse = false
                                 val failureMessage = error.message ?: "Unknown provider error"
                                 lines += ChatLine(nextId++, false, "Request not completed: $failureMessage")
                                 runCatchingCancellable {
@@ -773,7 +780,6 @@ fun AssistantChatScreen(
                     }
                     is AudioUiEvent.Response -> {
                         lines += ChatLine(nextId++, false, event.text)
-                        if (event.source == "voice") speakResponse(event.text)
                     }
                     is AudioUiEvent.Error -> {
                         lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
@@ -1313,7 +1319,7 @@ fun ConversationHistoryScreen(
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("In Chat, enable “Remember this exchange” before sending a message.", color = AiMuted, fontSize = 12.sp)
+                    Text("Messages sent in Chat are saved locally and encrypted automatically.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else if (showProjects && projects.isEmpty()) {
