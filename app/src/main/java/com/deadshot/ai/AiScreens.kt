@@ -88,7 +88,6 @@ import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
-import com.deadshot.ai.core.providers.GeminiModelCatalog
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
@@ -1781,7 +1780,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
-    var models by remember { mutableStateOf(GeminiModelCatalog.suggested) }
+    var models by remember { mutableStateOf(emptyList<GeminiModelOption>()) }
     var modelMenuExpanded by remember { mutableStateOf(false) }
     var discoveringModels by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
@@ -1818,7 +1817,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { modelMenuExpanded = true }
                     ) {
-                        Text("MODEL  ·  " + (models.firstOrNull { it.id == modelId }?.displayName ?: modelId))
+                        Text("MODEL  ·  " + (models.firstOrNull { it.id == modelId }?.displayName ?: modelId.ifBlank { "SELECT A MODEL" }))
                     }
                     DropdownMenu(
                         expanded = modelMenuExpanded,
@@ -1842,6 +1841,9 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+                if (models.isEmpty()) {
+                    Text("No model list loaded yet. Add your API key, then refresh to retrieve the models this account can access.", color = AiMuted, fontSize = 10.sp)
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -1873,24 +1875,17 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !connecting,
+                    enabled = !connecting && modelId.isNotBlank() && (apiKey.isNotBlank() || hasKey),
                     onClick = {
                         connecting = true
                         status = "Saving settings and testing the selected Gemini model…"
                         scope.launch {
                             status = runCatching {
+                                val providerId = runtime.testGeminiConnection(apiKey, modelId)
                                 runtime.configure(apiKey, modelId, allowPersonal)
-                                val test = runtime.brain.generate(
-                                    ModelRequest(
-                                        prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK",
-                                        sensitivity = DataSensitivity.PUBLIC,
-                                        providerMode = ProviderMode.CLOUD_ONLY
-                                    )
-                                ).getOrThrow()
-                                require(test.text.isNotBlank()) { "Gemini returned an empty test response." }
                                 hasKey = runtime.configuration.hasApiKey()
                                 apiKey = ""
-                                "CONNECTED · ${test.providerId} · ${modelId}. Live model test passed."
+                                "CONNECTED · ${providerId} · ${modelId}. Live model test passed; settings saved."
                             }.getOrElse { it.message ?: "Gemini connection test failed." }
                             connecting = false
                         }
