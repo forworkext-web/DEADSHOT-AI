@@ -30,10 +30,7 @@ class GeminiInteractionsResponseTest {
         assertEquals(1, input.length())
         val userInput = input.getJSONObject(0)
         assertEquals("user_input", userInput.getString("type"))
-        val content = userInput.getJSONArray("content")
-        assertEquals(1, content.length())
-        assertEquals("text", content.getJSONObject(0).getString("type"))
-        assertEquals("Hello DEADSHOT", content.getJSONObject(0).getString("text"))
+        assertEquals("Hello DEADSHOT", userInput.getString("content"))
     }
 
     @Test
