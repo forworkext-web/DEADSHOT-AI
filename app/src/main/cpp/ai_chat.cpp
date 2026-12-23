@@ -80,9 +80,10 @@ extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
     llama_model_params model_params = llama_model_default_params();
-    // Keep model weights file-backed and reclaimable under Android memory pressure.
-    // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
-    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+    // Let llama.cpp select mmap only when the active Android backend supports it.
+    // Forcing MMAP can make an otherwise loadable model fail on devices/backends
+    // with restricted mapping support; AUTO keeps the file-backed fast path where safe.
+    model_params.load_mode = LLAMA_LOAD_MODE_AUTO;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);

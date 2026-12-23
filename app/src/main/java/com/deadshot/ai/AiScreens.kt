@@ -808,11 +808,14 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "GEMINI ONLINE · FUNCTIONGEMMA LOCAL READY"
+            "GEMINI KEY SAVED · FUNCTIONGEMMA LOCAL AVAILABLE"
         brainHealth.optionalOnlineModelReady ->
-            "GEMINI ONLINE · LOCAL FUNCTIONGEMMA NOT LOADED"
-        brainHealth.localModelReady -> "FUNCTIONGEMMA READY · OFFLINE"
-        else -> "NO PROVIDER READY · OPEN SECURITY"
+            "GEMINI KEY SAVED · TEST CONNECTION IN SECURITY"
+        brainHealth.localModelReady && functionGemmaRuntime.isModelLoaded ->
+            "FUNCTIONGEMMA LOADED · OFFLINE"
+        brainHealth.localModelReady ->
+            "FUNCTIONGEMMA INSTALLED · LOADS ON FIRST LOCAL REQUEST"
+        else -> "NO PROVIDER KEY OR LOCAL MODEL · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -845,17 +848,9 @@ fun AssistantChatScreen(
         }
     }
 
-    // Auto-load only an already verified local model; never download over mobile data.
-    LaunchedEffect(Unit) {
-        if (functionGemmaRuntime.isFunctionGemmaInstalled && !functionGemmaRuntime.isModelLoaded) {
-            localBrainLoading = true
-            val loadResult = runCatchingCancellable { functionGemmaRuntime.loadSelectedModel() }
-            localBrainLoading = false
-            loadResult.exceptionOrNull()?.let { error ->
-                voiceStatus = "FunctionGemma auto-load failed: ${error.message ?: "local runtime error"}"
-            }
-        }
-    }
+    // Do not initialize the native LLM as a side effect of opening Chat.
+    // Gemini remains usable immediately; FunctionGemmaProvider loads the verified
+    // local model only when an eligible local request actually needs it.
 
     LaunchedEffect(showMemory) {
         if (showMemory) {
