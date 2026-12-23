@@ -172,10 +172,21 @@ class DeadshotRuntime(context: Context) {
         refreshProviders()
     }
 
-    /** Performs a real, minimal cloud-only request; a saved key is not proof of API access. */
-    suspend fun testGeminiConnection(): String {
-        check(configuration.hasApiKey()) { "Gemini API key is not configured." }
-        val response = brain.generate(
+    /** Tests a proposed key/model before saving them; the probe contains no personal data. */
+    suspend fun testGeminiConnection(
+        apiKeyInput: String,
+        modelIdInput: String
+    ): String {
+        val key = apiKeyInput.takeIf { it.isNotBlank() } ?: configuration.readApiKey().orEmpty()
+        require(key.isNotBlank()) { "Gemini API key is not configured." }
+        val model = modelIdInput.trim()
+        require(GeminiInteractionsProvider.MODEL_ID.matches(model)) { "Select a valid discovered Gemini model." }
+        val candidate = GeminiInteractionsProvider(
+            apiKey = { key },
+            allowPersonalData = { false },
+            modelId = { model }
+        )
+        val response = candidate.generate(
             ModelRequest(
                 prompt = "Reply with exactly: DEADSHOT GEMINI READY",
                 sensitivity = DataSensitivity.PUBLIC,
@@ -184,6 +195,9 @@ class DeadshotRuntime(context: Context) {
         ).getOrThrow()
         return response.text
     }
+
+    suspend fun testGeminiConnection(): String =
+        testGeminiConnection("", configuration.modelId())
 
     /** Backward-compatible call shape; the owner's new default is automatic personal-chat routing. */
     @Deprecated("Personal chat routing is automatic when Gemini is connected.")
