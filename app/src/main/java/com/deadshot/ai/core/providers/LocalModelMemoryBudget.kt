@@ -1,6 +1,6 @@
 package com.deadshot.ai.core.providers
 
-/** Conservative RAM estimate for the mmap-backed FunctionGemma 270M Q8_0 profile. */
+/** Conservative RAM estimate for the mmap-backed Qwen3 270M Q8_0 profile. */
 internal object LocalModelMemoryBudget {
     private const val MIB = 1024L * 1024L
     private const val MINIMUM_AVAILABLE_RAM_BYTES = 512L * MIB

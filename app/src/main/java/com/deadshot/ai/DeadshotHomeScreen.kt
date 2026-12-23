@@ -220,9 +220,9 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
-        health.localModelReady -> "FUNCTIONGEMMA · READY"
-        runtime.localModel.selectedModel != null -> "FUNCTIONGEMMA · TAP TO LOAD"
-        else -> "FUNCTIONGEMMA · DOWNLOAD REQUIRED"
+        health.localModelReady -> "QWEN3 · READY"
+        runtime.localModel.selectedModel != null -> "QWEN3 · TAP TO LOAD"
+        else -> "QWEN3 · DOWNLOAD REQUIRED"
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {

@@ -16,7 +16,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 
 ## Implemented source paths (not yet build-verified)
 
-- One Android APK with FunctionGemma 270M Instruct Q8_0 as the sole local Master Brain and registered specialist skills.
+- One Android APK with Qwen3-1.7B 1.7B Instruct Q8_0 as the sole local Master Brain and registered specialist skills.
 - Structured, sentence-level timeline projects with procedural motion treatments and hash-verified imported video assets.
 - Owner-review preview and a separate final-export gate with independent MP4 QA.
 - Crossref/Europe PMC research intake that stores exact source excerpts as pending evidence; owner review is required before verification.
@@ -29,18 +29,19 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 ## Intended architecture and owner constraints
 
 - One Android APK with a central Master Brain and expandable specialist skills.
-- FunctionGemma 270M is the sole local model for offline intent routing and bounded conversation; optional Gemini is a separately configured online provider.
+- Qwen3-1.7B 1.7B is the sole local model for offline intent routing and bounded conversation; optional Gemini is a separately configured online provider.
 - Sensitive phone actions and external account/publishing actions require explicit owner approval.
 - Creator History supports save, archive, restore, delete, permanent delete and version history.
 - 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
 - Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
 
-## FunctionGemma runtime constraints
+## Qwen3-1.7B runtime constraints
 
-- The pinned local model is ggml-org/functiongemma-270m-it-GGUF Q8_0 (291,557,792 bytes); the app verifies GGUF magic, exact file size and SHA-256 before saving it as the only local Master Brain.
-- FunctionGemma is a compact function-calling specialist, not a general-purpose long-form chat model. DEADSHOT supplies the conversation context, registered-skill allowlist, workflow host and response handling around it.
-- FunctionGemma is text-only in this configuration; local image understanding is not claimed.
-- The target Infinix HOT 11S load/inference test is still required; CI success cannot prove physical-device memory or thermal stability.
+- The active local model is `ggml-org/Qwen3-1.7B-GGUF` Q4_K_M (`1,282,439,264` bytes), downloaded on demand and verified against a pinned SHA-256.
+- The mobile runtime initially uses a bounded 4,096-token context and 512-token output budget. The model's advertised maximum context is not a promise that the target phone can safely allocate the full amount.
+- Qwen3 is text-only in this local configuration. Image understanding and generative image work require a separately verified image-capable engine/provider.
+- The target Infinix HOT 11S load/inference, Bengali/English quality, sustained RAM and thermal tests remain mandatory. CI success cannot prove physical-device stability.
+- Previous FunctionGemma source is retained only as an audit/rollback artifact and is not wired as an active provider.
 
 ## Known work still required
 

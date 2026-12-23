@@ -32,7 +32,8 @@ constexpr int   N_THREADS_MIN           = 2;
 constexpr int   N_THREADS_MAX           = 4;
 constexpr int   N_THREADS_HEADROOM      = 2;
 
-constexpr int   DEFAULT_CONTEXT_SIZE    = 1024;
+// Qwen3-1.7B mobile profile: 4K context is a bounded starting point; device testing may tune it.
+constexpr int   DEFAULT_CONTEXT_SIZE    = 4096;
 constexpr int   OVERFLOW_HEADROOM       = 4;
 constexpr int   BATCH_SIZE              = 32;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;

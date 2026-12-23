@@ -18,7 +18,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
 
     /**
      * Returns every provider permitted to process this request, in preference order.
-     * Provider order is selected by the runtime: Gemini online first, FunctionGemma local fallback.
+     * Provider order is selected by the runtime: Gemini online first, Qwen3 local fallback.
      * Fallback never widens the request's data-sensitivity permissions.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
@@ -48,7 +48,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only FunctionGemma route."
+                        "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen3 route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
@@ -58,14 +58,14 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "The connected online provider is not enabled for personal conversation context."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "FunctionGemma 270M is text-only and cannot process images. Use an explicitly supported image-capable provider."
+                        "Qwen3 270M is text-only and cannot process images. Use an explicitly supported image-capable provider."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local FunctionGemma is not loaded. Install and load FunctionGemma 270M in Security."
+                        "Local Qwen3 is not loaded. Install and load Qwen3 270M in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load FunctionGemma 270M to process this message locally."
+                        "Confidential requests are device-only. Load Qwen3 270M to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load FunctionGemma 270M or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load Qwen3 270M or configure optional Gemini cloud support."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }

@@ -18,8 +18,8 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.FunctionGemmaProvider
-import com.deadshot.ai.core.providers.FunctionGemmaRuntime
+import com.deadshot.ai.core.providers.Qwen3Provider
+import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -42,7 +42,7 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
-/** Wires local FunctionGemma Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+/** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
@@ -78,11 +78,11 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** FunctionGemma 270M is the only selected on-device Master Brain. */
-    val localModel = FunctionGemmaRuntime.getInstance(context.applicationContext)
+    /** Qwen3 270M is the only selected on-device Master Brain. */
+    val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
     private val localModelProvider = KnowledgeAugmentingProvider(
-        FunctionGemmaProvider(localModel), localKnowledge
+        Qwen3Provider(localModel), localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -219,7 +219,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Gemini handles online conversation when connected; FunctionGemma stays local/offline.
+        // Gemini handles online conversation when connected; Qwen3 stays local/offline.
         if (configuration.hasApiKey()) add(geminiProvider)
         add(localModelProvider)
     }
