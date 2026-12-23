@@ -7,6 +7,7 @@
 #include <exception>
 #include <string>
 #include <unistd.h>
+#include <mutex>
 #include <sampling.h>
 
 #include "logging.h"
@@ -42,11 +43,27 @@ static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
 
+// Keep the most recent GGML warning/error so the Android UI can show the real
+// loader failure instead of only the generic JNI return code.
+static std::mutex g_native_diagnostic_mutex;
+static std::string g_native_diagnostic;
+
+static void deadshot_llama_log_callback(enum ggml_log_level level, const char * text, void * user) {
+    if ((level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR) && text != nullptr) {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        g_native_diagnostic.append(text);
+        if (g_native_diagnostic.size() > 4096) {
+            g_native_diagnostic.erase(0, g_native_diagnostic.size() - 4096);
+        }
+    }
+    aichat_android_log_callback(level, text, user);
+}
+
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
     // Set llama log handler to Android
-    llama_log_set(aichat_android_log_callback, nullptr);
+    llama_log_set(deadshot_llama_log_callback, nullptr);
 
     // Loading all CPU backend variants
     const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
@@ -71,13 +88,29 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        g_native_diagnostic.clear();
+    }
     auto *model = llama_model_load_from_file(model_path, model_params);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
+        LOGe("%s: llama_model_load_from_file returned null; inspect lastNativeError().", __func__);
         return 1;
     }
     g_model = model;
     return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_lastNativeError(JNIEnv *env, jobject /*unused*/) {
+    std::string snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        snapshot = g_native_diagnostic;
+    }
+    return env->NewStringUTF(snapshot.c_str());
 }
 
 static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT_CONTEXT_SIZE) {
