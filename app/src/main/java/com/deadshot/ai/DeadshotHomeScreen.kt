@@ -220,8 +220,9 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
-        health.localModelReady -> "QWEN3 · READY"
-        runtime.localModel.selectedModel != null -> "QWEN3 · TAP TO LOAD"
+        runtime.localModel.isModelLoaded -> "QWEN3 · LOADED"
+        runtime.localModel.isQwen3Installed -> "QWEN3 · INSTALLED"
+        runtime.localModel.selectedModel != null -> "QWEN3 · VERIFY MODEL"
         else -> "QWEN3 · DOWNLOAD REQUIRED"
     }
 
