@@ -63,13 +63,13 @@ class CreatorAssetProvenanceAuditSkill(
             .put("unreviewed_rights_count", unreviewed)
             .put("rejected_rights_count", rejected)
             .put("owner_recorded_commercial_clearance_count", clearedWithReference)
-            .put("release_blocked", integrityFailures > 0 || unreviewed > 0 || rejected > 0)
+            .put("release_blocked", true)
             .put("blockers", blockers)
             .put("assets", entries)
             .put("limitations", JSONArray(listOf(
                 "SHA-256 proves byte integrity, not copyright ownership.",
                 "A licence reference is owner-recorded metadata and is not independently checked against the issuer.",
-                "Commercial-use decisions require human review of the actual licence terms, territory, duration, attribution and modification rights."
+                "Commercial-use decisions require independent human review of the actual licence terms, territory, duration, attribution and modification rights; this adapter cannot clear that gate."
             )))
         Result.success("[ASSET PROVENANCE & INTEGRITY AUDIT]\n" + report.toString())
     } catch (cancelled: CancellationException) {
