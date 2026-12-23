@@ -1788,15 +1788,29 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !discoveringModels,
                     onClick = {
-                        status = runCatching {
-                            runtime.configure(apiKey, modelId)
-                            hasKey = runtime.configuration.hasApiKey()
-                            apiKey = ""
-                            "API key saved securely. Run the connection test below to verify model access and network connectivity."
-                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        scope.launch {
+                            discoveringModels = true
+                            status = "Saving the key and discovering models enabled for this account…"
+                            val result = runCatchingCancellable {
+                                runtime.configure(apiKey, modelId)
+                                hasKey = runtime.configuration.hasApiKey()
+                                apiKey = ""
+                                val found = runtime.discoverGeminiModels("")
+                                require(found.isNotEmpty()) { "The key was saved, but Google returned no usable Gemini text models." }
+                                models = found
+                                if (found.none { it.id == modelId }) modelId = found.first().id
+                                "API key saved securely. Selected the strongest discovered candidate: ${modelId}. Run the live connection test below."
+                            }
+                            status = result.fold(
+                                onSuccess = { it },
+                                onFailure = { "Gemini key was saved if validation succeeded, but model discovery/test setup failed: " + (it.message ?: "Unknown error") }
+                            )
+                            discoveringModels = false
+                        }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text(if (discoveringModels) "DISCOVERING GEMINI MODELS…" else "SAVE KEY & FIND BEST MODEL") }
                 if (hasKey) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
