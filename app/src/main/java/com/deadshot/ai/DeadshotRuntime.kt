@@ -18,6 +18,8 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
+import com.deadshot.ai.core.providers.GeminiModelCatalog
+import com.deadshot.ai.core.providers.GeminiModelOption
 import com.deadshot.ai.core.providers.FunctionGemmaProvider
 import com.deadshot.ai.core.providers.FunctionGemmaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -154,6 +156,12 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
+    }
+
+    /** Lists models available to the supplied or already-saved API key. */
+    suspend fun discoverGeminiModels(apiKeyInput: String): List<GeminiModelOption> {
+        val key = apiKeyInput.takeIf { it.isNotBlank() } ?: configuration.readApiKey().orEmpty()
+        return GeminiModelCatalog.mergeSuggestions(GeminiModelCatalog.discover(key))
     }
 
     fun configure(apiKeyInput: String, modelId: String) {
