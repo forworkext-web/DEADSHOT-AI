@@ -131,12 +131,7 @@ class CreatorWorkflowWorker(
                 NotificationChannel(CHANNEL_ID, "DEADSHOT background work", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(applicationContext, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(applicationContext)
-        }
+        val notification = Notification.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("DEADSHOT AI · Background workflow")
             .setContentText(message)

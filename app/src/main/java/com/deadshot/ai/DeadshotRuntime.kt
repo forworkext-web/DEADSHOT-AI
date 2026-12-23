@@ -219,8 +219,8 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Gemini handles online conversation when connected; Qwen3 stays local/offline.
-        if (configuration.hasApiKey()) add(geminiProvider)
+        // Prefer the local Master Brain. Gemini is the online fallback until a verified cached capability benchmark selects otherwise.
         add(localModelProvider)
+        if (configuration.hasApiKey()) add(geminiProvider)
     }
 }

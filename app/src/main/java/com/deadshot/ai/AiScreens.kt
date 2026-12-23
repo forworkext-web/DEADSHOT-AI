@@ -375,19 +375,19 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
-                            val boundedCurrentPrompt = prompt.take(360)
-                            val recentContext = recentSessionContext.takeLast(70)
-                            val memoryContext = savedMemoryContext.takeLast(60)
+                            val boundedCurrentPrompt = prompt.take(8_000)
+                            val recentContext = recentSessionContext.takeLast(3_000)
+                            val memoryContext = savedMemoryContext.takeLast(1_600)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
                                 appendLine("You are DEADSHOT's conversation engine, coordinated by the local Qwen3 Master Brain and registered specialist adapters. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("Only direct function allowed: lookup_local_capabilities(query:string), in native format <start_function_call>call:lookup_local_capabilities{query:\"short query\"}<end_function_call>. Unknown calls are rejected.")
-                                appendLine("REGISTERED SPECIALISTS: " + brain.professionalSkillProfiles.take(8).joinToString { it.id })
+                                appendLine("REGISTERED SPECIALISTS: " + brain.professionalSkillProfiles.joinToString { it.id })
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
-                            }.take(850)
+                            }.take(12_000)
                             if (resumeCheckpoint != null) {
                                 com.deadshot.ai.core.brain.ModelResponse(
                                     text = "Resuming the saved Creator workflow from its verified checkpoint.",
