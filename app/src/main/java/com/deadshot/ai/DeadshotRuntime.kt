@@ -30,12 +30,14 @@ import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeAccountSpecialistSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
+import com.deadshot.ai.core.skills.CreatorAssetProvenanceAuditSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
@@ -204,6 +206,9 @@ class DeadshotRuntime(context: Context) {
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 generate = { request -> brain.generate(request, requireGeneralReasoning = true) }
             )
+        )
+        skillRegistry.register(
+            CreatorAssetProvenanceAuditSkill(CreatorTrustedAssetLibrary(File(context.filesDir, "creator-assets")))
         )
         // Read-only analytics strategist uses the same scoped live YouTube API gateway.
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAccountReadGateway(youtubeChannelManager)))
