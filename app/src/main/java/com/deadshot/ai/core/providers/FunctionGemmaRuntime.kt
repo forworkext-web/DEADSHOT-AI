@@ -322,7 +322,7 @@ Never claim a function or device action has executed. The Android host is the on
         private const val EXPECTED_SIZE = 291_557_792L
         private const val MINIMUM_FREE_BYTES = 600L * 1024L * 1024L
         private const val COPY_BUFFER_BYTES = 128 * 1024
-        private const val MAX_PROMPT_CHARS = 1_900
+        private const val MAX_PROMPT_CHARS = 1_100
         private const val DEFAULT_OUTPUT_TOKENS = 128
         private const val GENERATION_TIMEOUT_MS = 90_000L
         private const val MIB = 1024L * 1024L
