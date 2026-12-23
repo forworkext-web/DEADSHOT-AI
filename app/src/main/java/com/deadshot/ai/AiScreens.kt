@@ -13,6 +13,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -993,7 +995,7 @@ fun AssistantChatScreen(
             if (memoryBusy) {
                 Text("Loading local memory…", color = AiMuted, fontSize = 12.sp)
             } else if (memoryItems.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No saved memories", color = AiText, fontWeight = FontWeight.SemiBold)
                         Text("In Assistant Chat, turn on “Remember this exchange” before sending a message. Nothing is stored unless you opt in.", color = AiMuted, fontSize = 12.sp)
@@ -1833,6 +1835,9 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                             Text(model.description.take(110), color = AiMuted, fontSize = 10.sp)
                                         }
                                         Text(model.id, color = AiMuted, fontSize = 9.sp)
+                                        if (model.id == modelId) {
+                                            Text("✓ SELECTED", color = Color(0xFF8ED6B1), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 },
                                 onClick = {
@@ -1845,6 +1850,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 }
                 if (models.isEmpty()) {
                     Text("No model list loaded yet. Add your API key, then refresh to retrieve the models this account can access.", color = AiMuted, fontSize = 10.sp)
+                } else {
+                    Text("Higher-capability labels are prioritized using model metadata, not a guaranteed benchmark. Every listed model comes from this API key's catalogue.", color = AiMuted, fontSize = 10.sp)
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -1902,7 +1909,9 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         }.getOrElse { it.message ?: "Could not remove the saved Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
-                if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
+                AnimatedVisibility(visible = status.isNotBlank()) {
+                    Text(status, color = AiText, fontSize = 12.sp)
+                }
             }
         }
         Text("Gemini model access, quotas and pricing depend on the connected Google account. The catalogue is discovered from that API key; a model is not considered connected until its live test succeeds.", color = AiMuted, fontSize = 11.sp)
