@@ -33,7 +33,7 @@ object PilotActionPolicy {
     private val blockedPackageFragments = setOf(
         "bank", "wallet", "paytm", "phonepe", "gpay", "authenticator",
         "password", "bitwarden", "1password", "keepass", "spay", "bkash", "nagad",
-        "rocket", "upay", "mfs", "financial", "money", "cash", "credit", "debit"
+        "rocket", "upay", "paisa", "mfs", "financial", "money", "cash", "credit", "debit"
     )
     private val riskyControlWords = setOf(
         "send", "submit", "post", "publish", "share", "delete", "remove",
