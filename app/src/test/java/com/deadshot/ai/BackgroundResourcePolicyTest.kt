@@ -3,6 +3,7 @@ package com.deadshot.ai
 import android.os.PowerManager
 import com.deadshot.ai.core.workflow.BackgroundResourceDecision
 import com.deadshot.ai.core.workflow.BackgroundResourcePolicy
+import com.deadshot.ai.core.workflow.BackgroundNetworkPolicy
 import com.deadshot.ai.core.workflow.BackgroundResourceSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -68,4 +69,17 @@ class BackgroundResourcePolicyTest {
     fun unknownBatteryLevelDoesNotBlockWork() {
         assertEquals(BackgroundResourceDecision.RUN, BackgroundResourcePolicy.evaluate(snapshot(battery = null)))
     }
+    @Test
+    fun recognizesExplicitWifiOnlyInstructions() {
+        assertEquals(true, BackgroundNetworkPolicy.requiresUnmeteredNetwork("Run the research on Wi-Fi only."))
+        assertEquals(true, BackgroundNetworkPolicy.requiresUnmeteredNetwork("Only on wifi, please."))
+        assertEquals(true, BackgroundNetworkPolicy.requiresUnmeteredNetwork("Use an unmetered connection."))
+    }
+
+    @Test
+    fun doesNotForceWifiForOrdinaryNetworkInstructions() {
+        assertEquals(false, BackgroundNetworkPolicy.requiresUnmeteredNetwork("Research this topic online."))
+        assertEquals(false, BackgroundNetworkPolicy.requiresUnmeteredNetwork("Use Wi-Fi when it is available."))
+    }
+
 }
