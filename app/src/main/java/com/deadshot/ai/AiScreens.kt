@@ -88,6 +88,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
+import com.deadshot.ai.core.providers.GeminiModelOption
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
