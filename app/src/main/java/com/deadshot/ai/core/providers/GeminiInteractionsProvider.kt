@@ -6,9 +6,11 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -31,75 +33,105 @@ class GeminiInteractionsProvider(
         get() = allowPersonalData()
 
     override val isReady: Boolean
-        get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
+        get() = runCatching {
+            !apiKey().isNullOrBlank() && MODEL_ID.matches(modelId().trim())
+        }.getOrDefault(false)
 
-    override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
-        val result = runCatching {
-            require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
-                "Confidential data is never sent to an online provider."
-            }
-            require(request.sensitivity != DataSensitivity.PERSONAL || allowPersonalData()) {
-                "Personal chat routing is enabled for the connected Gemini account; credential-like requests remain local."
-            }
-            val secret = apiKey()?.trim().orEmpty()
-            require(secret.isNotEmpty()) { "Gemini API key is not configured." }
-            val model = modelId().trim()
-            require(MODEL_ID.matches(model)) { "Gemini model ID is invalid." }
-            require(request.prompt.isNotBlank()) { "Prompt cannot be blank." }
-            require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
-
-            val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                doOutput = true
-                useCaches = false
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("x-goog-api-key", secret)
-            }
-
-            try {
-                val payload = JSONObject()
-                    .put("model", model)
-                    .put("input", request.prompt)
-                    .put("store", false)
-                connection.outputStream.use { stream ->
-                    stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
-                    stream.flush()
+    override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+        return try {
+            val answer = withContext(Dispatchers.IO) {
+                require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
+                    "Confidential data is never sent to an online provider."
                 }
-
-                val status = connection.responseCode
-                val responseText = if (status in 200..299) {
-                    connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                } else {
-                    val body = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
-                    val message = runCatching {
-                        JSONObject(body).optJSONObject("error")?.optString("message")
-                    }.getOrNull().orEmpty()
-                    throw IllegalStateException(
-                        if (message.isNotBlank()) "Gemini API error (HTTP $status): ${message.take(500)}"
-                        else "Gemini API request failed with HTTP $status. Check model access, free-tier quota and network."
-                    )
+                require(request.sensitivity != DataSensitivity.PERSONAL || allowPersonalData()) {
+                    "Personal-data transfer to Gemini is disabled."
                 }
+                val secret = apiKey()?.trim().orEmpty()
+                require(secret.isNotEmpty()) { "Gemini API key is not configured." }
+                val model = modelId().trim()
+                require(MODEL_ID.matches(model)) { "Gemini model ID is invalid." }
+                require(request.prompt.isNotBlank()) { "Prompt cannot be blank." }
+                require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
-                val answer = extractGeminiOutputText(JSONObject(responseText))
-                require(answer.isNotBlank()) { "Gemini returned no text output." }
-                ModelResponse(answer, id)
-            } finally {
-                connection.disconnect()
+                var lastError: Exception? = null
+                for (attempt in 0 until MAX_ATTEMPTS) {
+                    try {
+                        return@withContext performRequest(secret, model, request.prompt)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        lastError = error
+                        val retryable = when (error) {
+                            is GeminiHttpException -> error.statusCode in RETRYABLE_HTTP_CODES
+                            is IOException -> true
+                            else -> false
+                        }
+                        if (!retryable || attempt == MAX_ATTEMPTS - 1) throw error
+                        delay(RETRY_BASE_DELAY_MS * (1L shl attempt))
+                    }
+                }
+                throw lastError ?: IllegalStateException("Gemini request failed without a response.")
             }
+            require(answer.isNotBlank()) { "Gemini returned no text output." }
+            Result.success(ModelResponse(answer, id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
-        result.exceptionOrNull()?.let { error ->
-            if (error is CancellationException) throw error
-        }
-        result
     }
+
+    private fun performRequest(secret: String, model: String, prompt: String): String {
+        val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            doOutput = true
+            useCaches = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-goog-api-key", secret)
+        }
+        try {
+            val payload = JSONObject()
+                .put("model", model)
+                .put("input", prompt)
+                .put("store", false)
+            connection.outputStream.use { stream ->
+                stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
+                stream.flush()
+            }
+            val status = connection.responseCode
+            val responseText = if (status in 200..299) {
+                connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            } else {
+                val body = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val message = runCatching {
+                    JSONObject(body).optJSONObject("error")?.optString("message")
+                }.getOrNull().orEmpty()
+                throw GeminiHttpException(
+                    status,
+                    if (message.isNotBlank()) "Gemini API error (HTTP $status): ${message.take(500)}"
+                    else "Gemini API request failed with HTTP $status. Check model access, quota and network."
+                )
+            }
+            val answer = extractGeminiOutputText(JSONObject(responseText))
+            require(answer.isNotBlank()) { "Gemini returned no text output." }
+            return answer
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class GeminiHttpException(val statusCode: Int, message: String) : IOException(message)
 
     companion object {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_PROMPT_CHARS = 60_000
+        private const val MAX_ATTEMPTS = 3
+        private const val RETRY_BASE_DELAY_MS = 700L
+        private val RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
         val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9.-]{1,79}$")
     }
 }
