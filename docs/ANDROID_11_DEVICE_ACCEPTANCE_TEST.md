@@ -1,8 +1,8 @@
 # DEADSHOT AI — Android 11 Device Acceptance Test
 
 **Target:** Infinix HOT 11S, Android 11, ARM64, 6 GB RAM, no root  
-**Candidate:** `main` — core integration merge `f804e8b65a54d83909bad52b233ba7c2fc652e86`  
-**Build evidence:** Source-equivalent CI run #742 passed unit tests, Android build, APK assembly and APK payload/hash verification. The main-branch validation run was queued when this document was updated. GitHub Actions artifact storage quota prevented publishing the APK.  
+**Candidate:** `upgrade/functiongemma-master-brain` — FunctionGemma 270M local runtime and extracted GGML CPU backend packaging  
+**Build evidence:** Run the latest branch CI for the exact candidate commit before installing. APK verification must confirm `libggml-cpu-android_armv8.0_1.so` and legacy native-library extraction packaging.  
 **Purpose:** Collect physical-device evidence required before DEADSHOT is considered release-ready and before local Motion Studio implementation advances.
 
 > CI success is not a device pass. Physical Android 11 validation remains outstanding.
@@ -75,28 +75,36 @@ Record model pack version, installed file sizes/hashes as surfaced by the app, a
 ## D. Local Master Brain model lifecycle
 
 1. Check the model download screen shows correct size and available storage.
-2. Start a user-initiated Qwen download.
-3. Pause/cancel and resume if the UI supports it.
-4. Confirm hash validation is performed before the model becomes selectable.
-5. Load the model and run short Bengali and English prompts.
-6. Exit the conversation and unload the model if the app offers this control.
-7. Check that the app surfaces a recoverable error if RAM/storage is insufficient; do not repeatedly retry an out-of-memory load.
+2. Start a user-initiated FunctionGemma 270M Instruct Q8_0 download (291,557,792 bytes / about 278 MiB).
+3. Pause/cancel and resume if the UI supports it; confirm partial downloads resume only after validating the server's byte range.
+4. Confirm the GGUF header, exact file size and pinned SHA-256 are checked before the model becomes selectable.
+5. Load the model. Confirm Native Engine State becomes `ModelReady` and the diagnostic lists at least one registered GGML backend.
+6. With mobile data/Wi-Fi disabled, send short Bengali and English text/function-routing prompts. Confirm the reply is labelled as local FunctionGemma.
+7. Repeat a prompt after leaving and reopening Chat; confirm the installed model can be reused without downloading it again.
+8. Test low-RAM handling. The app must show the memory requirement and a recoverable error; do not repeatedly retry an out-of-memory load.
+9. If native initialization fails, record the exact diagnostic. `no backends are loaded` is a FAIL, not a successful verified-model state.
 
-Pass criteria: model weights are on-demand, verified, and not downloaded automatically. Record peak observed memory if Android exposes it; do not infer performance from CI.
+Pass criteria: model weights are on-demand, verified, and not downloaded automatically; GGML backend plugins are actually registered before model loading; local chat works without network. Record peak observed memory if Android exposes it; do not infer performance from CI.
 
-## E. One-shot screen vision and privacy routing
+## E. Screen inspection and privacy routing
 
-1. Open Vision and start a screen capture explicitly.
-2. Accept MediaProjection consent.
-3. Verify a captured frame is shown in preview and can be discarded.
-4. Cancel the Android system consent prompt and verify no capture is treated as successful.
-5. Select local analysis; confirm the local model/projector prerequisites are shown.
-6. Run local analysis while network is disabled; verify no cloud fallback.
-7. Do not test cloud transfer until a supported provider, encrypted key and explicit personal-data transfer option are configured.
-8. If cloud is configured, confirm cloud analysis requires a separate CLOUD_ONLY action and explicit opt-in. Do not send confidential or private screen content.
-9. Discard the capture and navigate away; verify the preview is no longer available for reuse.
+1. Enable the Android Accessibility service manually from the app's Security page only when screen-text inspection is needed.
+2. Open a disposable app/page with non-private sample text and invoke the owner-triggered “Deadshot inspect screen” command.
+3. Confirm only accessible foreground text is returned; password fields must be skipped.
+4. Lock the device, switch apps and disable Accessibility; confirm inspection stops and does not read in the background.
+5. Confirm FunctionGemma is treated as text/function-calling only: it does not accept screen images or claim visual understanding.
+6. For ordinary AUTO chat, verify confidential/credential-like content is never sent to Gemini. For explicitly opted-in public/personal cloud chat, confirm the selected routing behavior and status.
 
-Pass criteria: no continuous/background capture, no automatic cloud fallback, and no false success after cancellation/discard.
+Pass criteria: no continuous/background screen collection, no password-field collection, no false image-understanding claims, and no privacy-policy widening during provider fallback.
+
+## F. Offline narration and bundled TTS status
+
+1. Generate a short disposable narration through the installed Android Text-to-Speech engine.
+2. Confirm the chosen voice is offline, the WAV output is valid and the manifest/hash are written.
+3. Disable network and repeat if the installed voice supports offline synthesis.
+4. Check the Security status for Tiny-Swara and Mithi Tiny. The current branch bundles and verifies their assets, but their model-specific Android phonemizer/inference adapters are not active; do not mark either voice PASS until its own test can actually synthesize audio.
+
+Pass criteria: Android platform TTS works as documented. Tiny-Swara/Mithi are BLOCKED until native adapters have been implemented and tested; asset presence alone is not a PASS.
 
 ## F. Creator History regression
 
@@ -144,13 +152,13 @@ Copy and complete:
 | B. Microphone permission/error handling | |
 | C. VAD quiet/noise/long/interrupted tests | |
 | C. Offline Whisper | |
-| D. Qwen download/hash/load/unload | |
-| E. Screen capture consent/cancel/preview/discard | |
-| E. Local-only no-network routing | |
+| D. FunctionGemma download/hash/backend registration/load/offline chat | |
+| E. Accessibility foreground-text inspection / privacy routing | |
+| E. No background screen/password collection / FunctionGemma text-only gate | |
 | E. Cloud explicit opt-in (only if configured) | |
-| F. Save/archive/restore/delete/version history | |
-| G. Orb state transitions | |
-| H. Battery/RAM/thermal observations | |
+| F. Android offline narration / Tiny-Swara & Mithi adapter status |\n| G. Save/archive/restore/delete/version history | |
+| H. Orb state transitions | |
+| I. Battery/RAM/thermal observations | |
 | Crashes or logs | |
 | Overall result | |
 
