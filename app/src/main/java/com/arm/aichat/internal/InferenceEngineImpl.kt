@@ -3,7 +3,6 @@ package com.arm.aichat.internal
 import android.content.Context
 import android.util.Log
 import com.arm.aichat.InferenceEngine
-import com.arm.aichat.UnsupportedArchitectureException
 import com.arm.aichat.internal.InferenceEngineImpl.Companion.getInstance
 import dalvik.annotation.optimization.FastNative
 import kotlinx.coroutines.CancellationException
@@ -167,12 +166,17 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                load(pathToModel).let { result ->
+                    if (result != 0) {
+                        throw IllegalStateException(
+                            "llama.cpp model load failed (native code $result). Check GGUF architecture/quantization, available RAM and native logcat details."
+                        )
+                    }
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                prepare().let { result ->
+                    if (result != 0) {
+                        throw IOException("llama.cpp model preparation failed (native code $result).")
+                    }
                 }
                 Log.i(TAG, "Model loaded!")
                 _readyForSystemPrompt = true
