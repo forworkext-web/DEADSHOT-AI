@@ -69,7 +69,7 @@ object PilotActionPolicy {
                 ActionKind.SEND_MESSAGE // Typing into another app can create external effects.
             }
             PilotOperation.CLICK -> {
-                val label = action.exactText.orEmpty().lowercase()
+                val label = (action.exactText.orEmpty() + " " + action.viewId.orEmpty()).lowercase().replace(Regex("[_./-]+"), " ")
                 if (riskyControlWords.any { it in label }) ActionKind.SEND_MESSAGE else ActionKind.NAVIGATE_UI
             }
             PilotOperation.SCROLL_FORWARD, PilotOperation.SCROLL_BACKWARD -> ActionKind.SCROLL_OR_SEARCH
