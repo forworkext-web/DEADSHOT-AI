@@ -387,7 +387,7 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor", "youtube_account_specialist" ->
+            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor", "youtube_account_specialist", "youtube_channel_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
