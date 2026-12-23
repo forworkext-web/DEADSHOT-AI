@@ -63,3 +63,12 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - `docs/`: audits, architecture decisions and implementation notes.
 
 **Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+
+
+## Autonomous Engine Forge / Photo Engine foundation
+
+The draft feature branch adds a read-only public GitHub repository inspector, a fail-closed versioned engine candidate registry, and local photo operations (crop, rotate, brightness, contrast, saturation and bounded resize). It also routes model requests using cached real Qwen response latency and Gemini live-probe latency; measurements older than 30 minutes are ignored.
+
+These modules are integrated into the Android runtime composition root, but some workflow/UI surfaces are still pending. GitHub repository results are candidates only: no repository code is automatically downloaded, executed or inserted into the APK. Photo processing is conventional image processing, not generative editing. Neither module is marked target-device verified.
+
+See [AUTONOMOUS_ENGINE_FORGE_STATUS.md](docs/AUTONOMOUS_ENGINE_FORGE_STATUS.md).
