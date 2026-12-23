@@ -32,11 +32,11 @@ class CreatorWorkflowWorker(
             ?: return Result.failure(Data.Builder().putString("reason", "Missing project ID").build())
         if (!projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) return Result.failure()
 
-        val protector = AndroidKeystoreCreatorProjectDataProtector()
         val history = CreatorProjectHistoryStore(
             File(applicationContext.filesDir, "creator-history"),
-            protector
+            AndroidKeystoreCreatorProjectDataProtector()
         )
+        val resourceMonitor = AndroidBackgroundResourceMonitor(applicationContext)
         return try {
             setForeground(foregroundInfo("Preparing workflow…", 0, true))
             val project = withContext(Dispatchers.IO) {
@@ -52,11 +52,30 @@ class CreatorWorkflowWorker(
             var completed = checkpoint.completedSteps.toMutableList()
             val total = checkpoint.plan.steps.size.coerceAtLeast(1)
 
+            deferAndRetryWhenResourcesAreInsufficient(
+                monitor = resourceMonitor,
+                history = history,
+                projectId = projectId,
+                plan = checkpoint.plan,
+                completed = completed
+            )
+
             val result = runtime.brain.workflowOrchestrator.execute(
                 plan = checkpoint.plan,
                 sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL,
                 resumeResults = completed
             ) { step ->
+                // Check before a step starts, not after it succeeds: a result that
+                // has already been produced must be checkpointed before any pause.
+                if (step.status == WorkflowStepStatus.RUNNING) {
+                    deferAndRetryWhenResourcesAreInsufficient(
+                        monitor = resourceMonitor,
+                        history = history,
+                        projectId = projectId,
+                        plan = checkpoint.plan,
+                        completed = completed
+                    )
+                }
                 val label = step.status.name.replace('_', ' ')
                 setForeground(foregroundInfo("${step.stepId}: $label", completed.size * 100 / total, true))
                 if (step.status != WorkflowStepStatus.RUNNING) {
@@ -94,13 +113,12 @@ class CreatorWorkflowWorker(
             }
 
             val summary = result.summary()
-            val finalStatus = result.status.name
             withContext(Dispatchers.IO) {
                 val current = history.get(projectId)
                     ?: throw IOException("Creator project disappeared before final status was saved.")
                 history.save(
                     current.copy(
-                        status = finalStatus,
+                        status = result.status.name,
                         content = (current.content + "\n\n" + summary).takeLast(60_000),
                         workflowStateJson = WorkflowCheckpointCodec.encode(checkpoint.plan, completed)
                     )
@@ -116,12 +134,41 @@ class CreatorWorkflowWorker(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (deferred: ResourceDeferredException) {
+            Result.retry()
         } catch (error: IOException) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
             else Result.failure(Data.Builder().putString("reason", error.message?.take(400)).build())
         } catch (error: Exception) {
             Result.failure(Data.Builder().putString("reason", error.message?.take(400) ?: error::class.simpleName).build())
         }
+    }
+
+    private suspend fun deferAndRetryWhenResourcesAreInsufficient(
+        monitor: AndroidBackgroundResourceMonitor,
+        history: CreatorProjectHistoryStore,
+        projectId: String,
+        plan: WorkflowPlan,
+        completed: List<WorkflowStepResult>
+    ) {
+        val decision = monitor.decision()
+        if (decision == BackgroundResourceDecision.RUN) return
+        val checkpointJson = WorkflowCheckpointCodec.encode(plan, completed)
+        withContext(Dispatchers.IO) {
+            val current = history.get(projectId)
+                ?: throw IOException("Creator project disappeared while pausing for device resources.")
+            history.save(
+                current.copy(
+                    status = "PAUSED_RESOURCE_${decision.name}",
+                    content = (
+                        current.content +
+                            "\nBackground work paused: ${decision.name}. The saved checkpoint will resume when conditions improve."
+                        ).takeLast(60_000),
+                    workflowStateJson = checkpointJson
+                )
+            )
+        }
+        throw ResourceDeferredException(decision)
     }
 
     private fun foregroundInfo(message: String, progress: Int, ongoing: Boolean): ForegroundInfo {
@@ -156,3 +203,6 @@ class CreatorWorkflowWorker(
         fun input(projectId: String): Data = Data.Builder().putString(KEY_PROJECT_ID, projectId).build()
     }
 }
+
+private class ResourceDeferredException(val decision: BackgroundResourceDecision) :
+    Exception("Background workflow deferred: ${decision.name}")
