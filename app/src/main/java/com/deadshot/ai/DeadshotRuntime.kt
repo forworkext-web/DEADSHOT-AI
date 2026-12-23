@@ -18,6 +18,7 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
+import com.deadshot.ai.core.providers.GeminiModelDiscovery
 import com.deadshot.ai.core.providers.Qwen3Provider
 import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -38,12 +39,18 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
+    private companion object {
+        const val MAX_MODEL_PROBES = 3
+    }
+
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
@@ -162,43 +169,106 @@ class DeadshotRuntime(context: Context) {
         )
     }
 
-    fun configure(apiKeyInput: String, modelId: String) {
+    /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
+    fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        configuration.setModelId(modelId)
         configuration.setAllowPersonalData(true)
         geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }
 
-    /** A saved API key is only configuration. This cloud-only request is the live connectivity test. */
+    /**
+     * Discover model IDs for this key, then verify candidates with a real
+     * stateless Interactions API request. The successful selection is cached;
+     * ordinary chat turns never repeat discovery or benchmarking.
+     */
     suspend fun testGeminiConnection(): String {
-        check(configuration.hasApiKey()) {
+        val secret = configuration.readApiKey()?.trim().orEmpty()
+        check(secret.isNotEmpty()) {
             geminiConnectionStatus.value = GeminiConnectionStatus.NOT_CONFIGURED
             "Gemini API key is not configured."
         }
         geminiConnectionStatus.value = GeminiConnectionStatus.TESTING
         return try {
-            val response = brain.generate(
-                ModelRequest(
-                    prompt = "Reply with exactly: DEADSHOT GEMINI READY",
-                    sensitivity = DataSensitivity.PUBLIC,
-                    providerMode = ProviderMode.CLOUD_ONLY
-                )
-            ).getOrThrow()
-            val answer = response.text.trim()
-            check(answer.contains("DEADSHOT GEMINI READY", ignoreCase = true)) {
-                "Gemini returned an unexpected test response. The API responded, but the connection test was not verified."
+            val catalog = withContext(Dispatchers.IO) {
+                GeminiModelDiscovery.discover(secret)
             }
-            geminiConnectionStatus.value = GeminiConnectionStatus.VERIFIED
-            answer
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            val candidates = GeminiModelDiscovery.rankedCandidateIds(catalog).take(MAX_MODEL_PROBES)
+            check(candidates.isNotEmpty()) {
+                "Google returned no compatible Gemini text-generation models for this API key."
+            }
+
+            var lastFailure: Exception? = null
+            for (candidate in candidates) {
+                val probeProvider = GeminiInteractionsProvider(
+                    apiKey = { secret },
+                    allowPersonalData = { true },
+                    modelId = { candidate }
+                )
+                val startedAt = System.currentTimeMillis()
+                try {
+                    val response = probeProvider.generate(
+                        ModelRequest(
+                            prompt = "Reply with exactly: DEADSHOT GEMINI READY",
+                            sensitivity = DataSensitivity.PUBLIC,
+                            providerMode = ProviderMode.CLOUD_ONLY
+                        )
+                    ).getOrThrow()
+                    val answer = response.text.trim()
+                    check(answer.contains("DEADSHOT GEMINI READY", ignoreCase = true)) {
+                        "Gemini model $candidate responded, but the connection probe could not be verified."
+                    }
+                    val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                    configuration.recordVerifiedModel(candidate, elapsed)
+                    refreshProviders()
+                    geminiConnectionStatus.value = GeminiConnectionStatus.VERIFIED
+                    return "GEMINI VERIFIED · Auto-selected $candidate · probe ${elapsed} ms"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    lastFailure = error
+                    if (findGeminiHttpStatus(error) in setOf(401, 403, 429)) break
+                }
+            }
+
+            geminiConnectionStatus.value = GeminiConnectionStatus.FAILED
+            throw IllegalStateException(
+                "The key could list Gemini models, but no candidate passed the live Interactions API test. " +
+                    "Check API access, model availability and quota. " +
+                    (lastFailure?.message ?: "No usable model was found."),
+                lastFailure
+            )
+        } catch (cancelled: CancellationException) {
             geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
             throw cancelled
         } catch (error: Exception) {
             geminiConnectionStatus.value = GeminiConnectionStatus.FAILED
+            refreshProviders()
             throw error
         }
+    }
+
+    private fun findGeminiHttpStatus(error: Throwable): Int? {
+        var current: Throwable? = error
+        repeat(8) {
+            val apiError = current as? com.deadshot.ai.core.providers.GeminiHttpException
+            if (apiError != null) return apiError.statusCode
+            current = current?.cause
+        }
+        return null
+    }
+
+    /** Compatibility for older UI callers; normal setup no longer asks for a model ID. */
+    @Deprecated("Model selection is automatic after API-key discovery.")
+    fun configure(apiKeyInput: String, modelId: String) {
+        configure(apiKeyInput)
+        if (modelId.isNotBlank()) configuration.setModelId(modelId)
+    }
+
+    @Deprecated("Personal chat routing is automatic when Gemini is connected.")
+    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+        configure(apiKeyInput, modelId)
     }
 
     /** Backward-compatible call shape; the owner's new default is automatic personal-chat routing. */
@@ -219,8 +289,8 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Prefer the local Master Brain. Gemini is the online fallback until a verified cached capability benchmark selects otherwise.
+        // A cloud provider enters normal routing only after its key and model pass a live probe.
         add(localModelProvider)
-        if (configuration.hasApiKey()) add(geminiProvider)
+        if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
     }
 }
