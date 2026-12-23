@@ -87,7 +87,7 @@ class ModelRouterIntegrationTest {
     @Test
     fun brainPrefersGeminiForEligibleOnlineChatWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
-        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val cloud = StubProvider("cloud", supportsPersonalData = false, failureMessage = "Gemini request failed")
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
 
         val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
@@ -98,7 +98,7 @@ class ModelRouterIntegrationTest {
     @Test
     fun brainFallsBackToLocalProviderWhenGeminiFailsForPublicData() = runBlocking {
         val local = StubProvider(
-            "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
+            "local", supportsPersonalData = true, isLocal = true
         )
         val cloud = StubProvider("cloud", supportsPersonalData = false)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
