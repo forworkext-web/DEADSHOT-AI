@@ -90,6 +90,9 @@ object GeminiModelCatalog {
             page++
         } while (pageToken != null && page < MAX_PAGES)
 
+        check(pageToken == null) {
+            "Gemini returned more model pages than this mobile client safely loads. Narrow the catalogue or retry later."
+        }
         prioritizeDiscovered(discovered.values.toList())
     }
 
