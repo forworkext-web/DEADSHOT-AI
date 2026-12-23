@@ -18,8 +18,9 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
 
     /**
      * Returns every provider permitted to process this request, in preference order.
-     * Local is registered first by the runtime and remains the primary provider.
-     * Fallback never widens the request's data-sensitivity permissions.
+     * Eligible online AUTO chat prefers a connected cloud provider; local-only
+     * and confidential requests stay on-device. Fallback never widens the
+     * request's data-sensitivity permissions.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
