@@ -53,7 +53,14 @@ android {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
     }
-    packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") } }
+    packaging {
+        // llama.cpp loads GGML CPU backends as dynamic plugins by scanning
+        // ApplicationInfo.nativeLibraryDir. Modern APK packaging otherwise
+        // leaves these .so files unextracted inside the APK ZIP, so the native
+        // directory scan finds zero backends on Android 11+.
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") }
+    }
 }
 tasks.withType<Test>().configureEach {
     testLogging {
