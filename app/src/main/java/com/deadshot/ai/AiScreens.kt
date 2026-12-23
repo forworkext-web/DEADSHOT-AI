@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
-import com.deadshot.ai.core.brain.FunctionGemmaOutputAdapter
+import com.deadshot.ai.core.brain.Qwen3OutputAdapter
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
@@ -401,7 +401,7 @@ fun AssistantChatScreen(
                         result.fold(
                             onSuccess = { response ->
                                 val parsedWorkflow = WorkflowPlanParser.parse(
-                                    FunctionGemmaOutputAdapter.normalize(response.text),
+                                    Qwen3OutputAdapter.normalize(response.text),
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
