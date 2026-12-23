@@ -96,9 +96,20 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
+    fun brainPrefersGeminiForEligibleOnlineChatWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+
+        val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
+
+        assertEquals("cloud", response.providerId)
+    }
+
+    @Test
+    fun brainFallsBackToFunctionGemmaWhenGeminiFailsForPublicData() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = false, failureMessage = "Gemini request failed")
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
 
         val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
@@ -107,16 +118,18 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun brainFallsBackToOnlineProviderOnlyAfterLocalFailureForPublicData() = runBlocking {
-        val local = StubProvider(
-            "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
+    fun explicitLocalOnlyRequestNeverSelectsGemini() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val route = ModelRouter(listOf(cloud, local)).route(
+            ModelRequest(
+                "offline request",
+                DataSensitivity.PUBLIC,
+                providerMode = com.deadshot.ai.core.brain.ProviderMode.LOCAL_ONLY
+            )
         )
-        val cloud = StubProvider("cloud", supportsPersonalData = false)
-        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
-
-        val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
-
-        assertEquals("cloud", response.providerId)
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("local", (route as ModelRouteResult.Available).provider.id)
     }
 
     @Test
