@@ -65,7 +65,7 @@ class CreatorAssetProvenanceAuditSkillTest {
             val report = JSONObject(output.substringAfter("\n"))
             assertEquals(1, report.getInt("owner_recorded_commercial_clearance_count"))
             assertTrue(report.getJSONArray("limitations").length() >= 3)
-            assertFalse(report.getBoolean("release_blocked"))
+            assertTrue(report.getBoolean("release_blocked"))
         } finally {
             root.deleteRecursively()
         }
