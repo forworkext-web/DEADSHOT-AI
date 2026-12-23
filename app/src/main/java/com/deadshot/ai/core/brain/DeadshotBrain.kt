@@ -33,7 +33,7 @@ class DeadshotBrain(
 
     /**
      * Tries eligible providers in preference order. Fallback may use only providers already
-     * permitted by the request's sensitivity policy.
+     * permitted by the request's data-sensitivity policy.
      */
     suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         val candidates = modelRouter.candidates(request)
@@ -45,6 +45,7 @@ class DeadshotBrain(
         }
 
         var lastFailure: Exception? = null
+        val failures = mutableListOf<String>()
         for (provider in candidates) {
             try {
                 val response = provider.generate(request).getOrThrow()
@@ -57,10 +58,11 @@ class DeadshotBrain(
                 throw cancelled
             } catch (error: Exception) {
                 lastFailure = error
+                failures += "${provider.id}: ${error.message ?: error::class.simpleName ?: "unknown error"}"
             }
         }
         return Result.failure(IllegalStateException(
-            "All eligible AI providers failed: ${candidates.joinToString { it.id }}.",
+            "All eligible AI providers failed. ${failures.joinToString(" | ")}",
             lastFailure
         ))
     }
