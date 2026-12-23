@@ -2,11 +2,32 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.providers.GeminiModelCatalog
 import com.deadshot.ai.core.providers.GeminiModelOption
+import com.deadshot.ai.core.providers.parseGeminiModelsResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GeminiModelCatalogTest {
+
+    @Test
+    fun parserKeepsGeminiTextModelsAndFiltersEmbeddings() {
+        val body = """{"models":[
+            {"name":"models/gemini-4-carbon","displayName":"Gemini 4 Carbon","description":"Reasoning","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1048576,"outputTokenLimit":32768},
+            {"name":"models/text-embedding-004","displayName":"Embedding","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/gemini-custom","displayName":"Custom Gemini"}
+        ]}"""
+
+        val parsed = parseGeminiModelsResponse(body)
+
+        assertEquals(listOf("gemini-4-carbon", "gemini-custom"), parsed.map { it.id })
+        assertEquals(1_048_576L, parsed.first().inputTokenLimit)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun parserRejectsResponseWithoutModelsArray() {
+        parseGeminiModelsResponse("""{"unexpected":[]}""")
+    }
+
     @Test
     fun mergeSuggestionsOnlyReturnsModelsActuallyDiscoveredForTheAccount() {
         val discovered = listOf(
