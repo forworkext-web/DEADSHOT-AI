@@ -33,6 +33,7 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     private val fileMutex = Mutex()
     private val engineMutex = Mutex()
     @Volatile private var nativeInitialized = false
+    @Volatile private var legacyCleanupError: String? = null
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(app)
     }
@@ -45,21 +46,30 @@ class FunctionGemmaRuntime private constructor(context: Context) {
                 it.name.startsWith("mmproj-Qwen3.5-2B", ignoreCase = true)
         }?.forEach { legacyFile ->
             if (legacyFile.exists() && !legacyFile.delete()) {
-                throw IOException("Could not remove the obsolete Qwen model artifact: ${legacyFile.name}")
+                legacyCleanupError = "Could not remove the obsolete Qwen model artifact: ${legacyFile.name}"
             }
         }
         val oldId = legacyPrefs.getString("selected_model_id", null)
         val oldPath = legacyPrefs.getString("selected_model_path", null).orEmpty()
-        if (oldId == "qwen35" || oldPath.startsWith("qwen3.5-2b", ignoreCase = true)) {
-            check(
-                legacyPrefs.edit()
-                    .remove("selected_model_path")
-                    .remove("selected_model_id")
-                    .remove("selected_projector_path")
-                    .remove("selected_projector_verified_sha256")
-                    .remove("selected_model_display_name")
-                    .commit()
-            ) { "Could not retire the old Qwen model selection." }
+        val oldName = legacyPrefs.getString("selected_model_display_name", null).orEmpty()
+        val isOldQwenSelection = oldId == "qwen35" ||
+            oldPath.startsWith("qwen3.5-2b", ignoreCase = true) ||
+            oldName.contains("qwen", ignoreCase = true)
+        if (isOldQwenSelection) {
+            if (oldName.contains("qwen", ignoreCase = true) && oldPath.isNotBlank()) {
+                val legacySelectedFile = File(dir, oldPath)
+                if (legacySelectedFile.exists() && !legacySelectedFile.delete()) {
+                    legacyCleanupError = "Could not remove the selected legacy Qwen model file."
+                }
+            }
+            val cleared = legacyPrefs.edit()
+                .remove("selected_model_path")
+                .remove("selected_model_id")
+                .remove("selected_projector_path")
+                .remove("selected_projector_verified_sha256")
+                .remove("selected_model_display_name")
+                .commit()
+            if (!cleared) legacyCleanupError = "Could not retire the old Qwen model selection."
         }
     }
 
@@ -79,6 +89,7 @@ class FunctionGemmaRuntime private constructor(context: Context) {
     /** Resumable bounded download; only the pinned SHA-256 release is accepted. */
     suspend fun downloadFunctionGemmaMasterBrain(): File =
         fileMutex.withLock { withContext(Dispatchers.IO) {
+            legacyCleanupError?.let { throw IOException(it) }
             val destination = File(dir, MODEL_FILE)
             if (destination.isFile && destination.length() == EXPECTED_SIZE &&
                 sha256(destination).equals(MODEL_SHA256, true)
@@ -164,6 +175,7 @@ class FunctionGemmaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() = fileMutex.withLock { engineMutex.withLock {
         withContext(Dispatchers.IO) {
+            legacyCleanupError?.let { throw IOException(it) }
             val model = selectedModel ?: throw IllegalStateException(
                 "Download FunctionGemma 270M before loading the local Master Brain."
             )
