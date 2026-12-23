@@ -102,8 +102,11 @@ class GeminiConfigurationStore(context: Context) {
 
     fun modelVerifiedAtEpochMs(): Long = preferences.getLong(KEY_MODEL_VERIFIED_AT, 0L)
 
-    fun lastModelProbeLatencyMillis(): Long? =
-        if (modelVerifiedAtEpochMs() > 0L) preferences.getLong(KEY_MODEL_PROBE_LATENCY_MS, 0L) else null
+    fun lastModelProbeLatencyMillis(nowEpochMs: Long = System.currentTimeMillis()): Long? {
+        val verifiedAt = modelVerifiedAtEpochMs()
+        if (verifiedAt <= 0L || nowEpochMs - verifiedAt !in 0L..BENCHMARK_TTL_MS) return null
+        return preferences.getLong(KEY_MODEL_PROBE_LATENCY_MS, 0L).takeIf { it > 0L }
+    }
 
     fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
 
@@ -123,6 +126,7 @@ class GeminiConfigurationStore(context: Context) {
         private const val KEY_MODEL_PROBE_LATENCY_MS = "model_probe_latency_ms"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
         private const val KEY_PERSONAL_POLICY_MIGRATED = "personal_data_policy_v2"
+        private const val BENCHMARK_TTL_MS = 30L * 60L * 1000L
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
     }
 }

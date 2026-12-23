@@ -43,6 +43,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.engines.VersionedEngineRegistry
+import com.deadshot.ai.core.github.GitHubRepositoryInspector
+import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -68,6 +71,11 @@ class DeadshotRuntime(context: Context) {
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
+    // These local-first services are available to future Chat/Studio tool surfaces.
+    val engineRegistry = VersionedEngineRegistry()
+    val githubRepositoryInspector = GitHubRepositoryInspector()
+    val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
+
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
     /**
@@ -89,8 +97,9 @@ class DeadshotRuntime(context: Context) {
     /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
+    private val qwenLocalProvider = Qwen3Provider(localModel)
     private val localModelProvider = KnowledgeAugmentingProvider(
-        Qwen3Provider(localModel), localKnowledge
+        qwenLocalProvider, localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -103,7 +112,13 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders()),
+        modelRouter = ModelRouter(initialProviders()) { providerId ->
+            when (providerId) {
+                qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
+                "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
+                else -> null
+            }
+        },
         professionalSkillProfiles = professionalSkillProfiles
     )
 

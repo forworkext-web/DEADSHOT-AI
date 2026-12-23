@@ -8,6 +8,16 @@ import kotlinx.coroutines.CancellationException
 /** Qwen3-1.7B is DEADSHOT's only active local conversational Master Brain. */
 class Qwen3Provider(private val runtime: Qwen3Runtime) : ModelProvider {
     override val id: String = "local-qwen3-1.7b"
+
+    @Volatile private var lastSuccessfulResponseLatencyMs: Long? = null
+    @Volatile private var lastSuccessfulResponseAtMs: Long = 0L
+
+    /** Cached real inference latency. A stale measurement never influences routing. */
+    fun cachedResponseLatencyMillis(nowEpochMs: Long = System.currentTimeMillis()): Long? {
+        val measuredAt = lastSuccessfulResponseAtMs
+        if (measuredAt <= 0L || nowEpochMs - measuredAt !in 0L..BENCHMARK_TTL_MS) return null
+        return lastSuccessfulResponseLatencyMs
+    }
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
@@ -25,12 +35,20 @@ class Qwen3Provider(private val runtime: Qwen3Runtime) : ModelProvider {
         check(runtime.isQwen3Loaded) {
             runtime.failureMessage ?: "Qwen3-1.7B native model load did not reach the ready state."
         }
+        val startedAt = System.nanoTime()
         val answer = runtime.generate(request.prompt)
+        val elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
         require(answer.isNotBlank()) { "Qwen3-1.7B returned an empty response." }
+        lastSuccessfulResponseLatencyMs = elapsedMs
+        lastSuccessfulResponseAtMs = System.currentTimeMillis()
         Result.success(ModelResponse(answer, id))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    private companion object {
+        const val BENCHMARK_TTL_MS = 30L * 60L * 1000L
     }
 }
