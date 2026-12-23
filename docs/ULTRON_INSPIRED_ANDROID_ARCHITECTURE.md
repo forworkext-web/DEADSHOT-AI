@@ -48,6 +48,19 @@ This is the target organization, not a claim that every package already exists. 
 5. Credentials, confidential data and explicit local-only requests stay on-device. External publishing and consequential device/account actions require owner approval.
 6. The online provider may not widen the request's data-sensitivity permissions. FunctionGemma remains the offline fallback.
 
+## FunctionGemma runtime boundary and verified model asset
+
+Google positions FunctionGemma as a Gemma 3 270M model specialized for translating natural language into function/API actions. It is an edge action router, not a replacement for a general-purpose chat model. DEADSHOT therefore uses Gemini for online conversation and FunctionGemma for local function routing/offline action intent; free-form offline answers should be treated as limited rather than advertised as Gemini-equivalent.
+
+The pinned GGUF candidate used by the Android migration is:
+- Repository: `bartowski/google_functiongemma-270m-it-GGUF`
+- File: `google_functiongemma-270m-it-Q4_K_M.gguf`
+- Approximate size: 253 MB
+- SHA-256: `321e83ac555d43b7d045f563413acef9e094ba26290360e656e7fd9ae6c6bb94`
+- GGUF architecture: Gemma 3; the model card documents the FunctionGemma turn format and llama.cpp compatibility.
+
+Current execution is intentionally constrained: `FunctionGemmaOutputAdapter` normalizes only one approved read-only `lookup_local_capabilities` call, then the strict skill parser validates it. Multiple, oversized, unknown or malformed calls are rejected. This is a safety baseline, not yet ULTRON-style unrestricted multi-tool execution. The next expansion must add typed tool contracts, risk metadata, idempotency, approval gates, and per-tool execution/result verification before exposing more actions.
+
 ## Gemini model selection and connection
 
 - Query the Gemini models catalogue with the saved or newly entered API key.
