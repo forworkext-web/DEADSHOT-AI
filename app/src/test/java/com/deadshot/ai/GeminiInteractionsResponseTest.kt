@@ -1,6 +1,6 @@
 package com.deadshot.ai
 
-import com.deadshot.ai.core.providers.GeminiInteractionsProvider.GEMINI_INTERACTIONS_ENDPOINT
+import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
