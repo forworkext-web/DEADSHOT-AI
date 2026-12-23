@@ -86,7 +86,7 @@ class Qwen3Runtime private constructor(context: Context) {
                 return@withContext destination
             }
             require(StatFs(dir.absolutePath).availableBytes >= EXPECTED_SIZE + MINIMUM_FREE_BYTES) {
-                "Not enough storage for Qwen3. Keep at least 600 MB free, then retry."
+                "Not enough storage for Qwen3. Keep at least about 1.9 GB free, then retry."
             }
             val partial = File(dir, "$MODEL_FILE.part")
             if (partial.length() > EXPECTED_SIZE) partial.delete()

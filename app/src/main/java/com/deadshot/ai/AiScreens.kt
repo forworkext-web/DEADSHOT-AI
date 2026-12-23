@@ -1525,7 +1525,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun downloadQwen3Model() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading Qwen3-1.7B Q4_K_M. Interrupted transfers can resume; keep at least 600 MB free."
+            operationMessage = "Downloading Qwen3-1.7B Q4_K_M. Interrupted transfers can resume; keep at least about 1.9 GB free."
             val result = runCatchingCancellable { runtime.downloadQwen3MasterBrain() }
             operationMessage = result.fold(
                 onSuccess = {
