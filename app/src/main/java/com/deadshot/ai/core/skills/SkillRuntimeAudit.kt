@@ -52,7 +52,7 @@ object ProfessionalSkillRuntimeAuditor {
             "sound_designer" -> SkillImplementationKind.NARRATION_PCM_MIX
             "creator_timeline_materializer" -> SkillImplementationKind.TIMELINE_MATERIALIZER
             "professional_video_editor" -> SkillImplementationKind.H264_AAC_REVIEW_RENDERER
-            "youtube_account_specialist" -> SkillImplementationKind.YOUTUBE_ACCOUNT_API
+            "youtube_account_specialist", "youtube_channel_analyst" -> SkillImplementationKind.YOUTUBE_ACCOUNT_API
             else -> null
         }
     }
