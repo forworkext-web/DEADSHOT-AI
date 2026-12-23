@@ -373,11 +373,22 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ci/verify_functiongemma_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt | sort | tail -n1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt is required to verify the repair APK application ID."
+            exit 1
+          fi
+          PACKAGE_ID="$("$AAPT" dump badging "${{ steps.apk.outputs.apk_path }}" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          if [ "$PACKAGE_ID" != "com.deadshot.ai.repair" ]; then
+            echo "::error::Expected side-by-side repair package com.deadshot.ai.repair, got '$PACKAGE_ID'."
+            exit 1
+          fi
+          echo "Verified side-by-side repair package ID: $PACKAGE_ID"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug-apk
+          name: deadshot-ai-repair-debug-apk
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14

@@ -9,7 +9,21 @@ android {
     namespace = "com.deadshot.ai"
     compileSdk = 36
     ndkVersion = "29.0.13113456"
+    buildTypes {
+        getByName("debug") {
+            // Each hosted runner creates a fresh debug certificate. Use a repair
+            // package ID so this APK can be installed beside the owner's existing app
+            // without forcing an uninstall or destroying its encrypted local data.
+            applicationIdSuffix = ".repair"
+            versionNameSuffix = "-repair"
+            manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI Repair"
+        }
+        getByName("release") {
+            manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI"
+        }
+    }
     defaultConfig {
+        manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI"
         applicationId = "com.deadshot.ai"
         minSdk = 30
         targetSdk = 36

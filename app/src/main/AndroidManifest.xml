@@ -17,14 +17,14 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="DEADSHOT AI">
+        android:label="${deadshotAppLabel}">
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
         <activity
             android:name="com.deadshot.ai.MainActivity"
             android:exported="true"
-            android:label="DEADSHOT AI"
+            android:label="${deadshotAppLabel}"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
