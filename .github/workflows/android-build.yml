@@ -45,7 +45,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Push and pull_request events on the same branch share one slot.
+  group: deadshot-android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
