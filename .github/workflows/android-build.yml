@@ -66,6 +66,17 @@ jobs:
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
 
+      - name: Retire legacy Qwen vision CI scripts from active workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The cryptographically verified legacy archive remains untouched.
+          # Remove obsolete Qwen-only scripts from the active CI checkout so they
+          # cannot be run as current tests or reintroduce the retired projector.
+          rm -f tools/ci/bundle_qwen_vision_projector.py \
+                tools/ci/test_bundle_qwen_vision_projector.py \
+                tools/ci/test_qwen_vision_contract.py
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -359,7 +370,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          python3 tools/ci/verify_functiongemma_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
