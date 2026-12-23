@@ -22,6 +22,18 @@ class FunctionGemmaOutputAdapterTest {
     }
 
     @Test
+    fun leavesMultipleFunctionCallsUntouchedForFailClosedHandling() {
+        val raw = """<start_function_call>call:lookup_local_capabilities{query:<escape>safe query<escape>}<end_function_call><start_function_call>call:delete_files{path:<escape>/<escape>}<end_function_call>"""
+        assertTrue(FunctionGemmaOutputAdapter.normalize(raw) == raw)
+    }
+
+    @Test
+    fun leavesOversizedFunctionOutputUntouched() {
+        val raw = """<start_function_call>call:lookup_local_capabilities{query:<escape>${"x".repeat(8_001)}<escape>}<end_function_call>"""
+        assertTrue(FunctionGemmaOutputAdapter.normalize(raw) == raw)
+    }
+
+    @Test
     fun leavesUnknownFunctionsUntouchedForFailClosedHandling() {
         val raw = """<start_function_call>call:delete_files{path:"/"}<end_function_call>"""
         assertTrue(FunctionGemmaOutputAdapter.normalize(raw) == raw)
