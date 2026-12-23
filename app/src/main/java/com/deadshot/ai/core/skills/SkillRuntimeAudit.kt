@@ -25,8 +25,8 @@ data class SkillRuntimeAuditReport(val entries: List<SkillRuntimeAuditEntry>, va
             SkillRuntimeAuditStatus.UNEXPECTED_ADAPTER, SkillRuntimeAuditStatus.UNSUPPORTED_READINESS)
     }
     val registeredCount: Int get() = entries.count { it.status in setOf(
-        SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY,
-        SkillRuntimeAuditStatus.REGISTERED_UNVERIFIED_ENGINE, SkillRuntimeAuditStatus.DEVICE_VERIFIED
+        SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY, SkillRuntimeAuditStatus.REGISTERED_UNVERIFIED_ENGINE,
+        SkillRuntimeAuditStatus.DEVICE_VERIFIED
     ) }
     val textOnlyCount: Int get() = entries.count { it.status == SkillRuntimeAuditStatus.REGISTERED_TEXT_ONLY }
     val partialEngineCount: Int get() = entries.count { it.status == SkillRuntimeAuditStatus.REGISTERED_PARTIAL_ENGINE }
