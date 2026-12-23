@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,6 +91,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.FunctionGemmaRuntime
+import com.deadshot.ai.core.providers.GeminiModelCatalog
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -1681,6 +1685,9 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
     var testing by remember { mutableStateOf(false) }
+    var models by remember { mutableStateOf(GeminiModelCatalog.suggested) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+    var discoveringModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -1709,14 +1716,59 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = modelId,
-                    onValueChange = { modelId = it.trim().take(80) },
+                Box {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { modelMenuExpanded = true }
+                    ) {
+                        Text("MODEL  ·  " + (models.firstOrNull { it.id == modelId }?.displayName ?: modelId))
+                    }
+                    DropdownMenu(
+                        expanded = modelMenuExpanded,
+                        onDismissRequest = { modelMenuExpanded = false }
+                    ) {
+                        models.forEach { model ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(model.displayName, fontWeight = FontWeight.SemiBold)
+                                        if (model.description.isNotBlank()) {
+                                            Text(model.description.take(110), color = AiMuted, fontSize = 10.sp)
+                                        }
+                                        Text(model.id, color = AiMuted, fontSize = 9.sp)
+                                    }
+                                },
+                                onClick = {
+                                    modelId = model.id
+                                    modelMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gemini model ID") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
-                )
+                    enabled = !discoveringModels && (apiKey.isNotBlank() || hasKey),
+                    onClick = {
+                        discoveringModels = true
+                        status = "Checking models available to this API key…"
+                        scope.launch {
+                            status = runCatchingCancellable {
+                                val found = runtime.discoverGeminiModels(apiKey)
+                                require(found.isNotEmpty()) { "Google returned no Gemini text-generation models for this API key." }
+                                models = found
+                                if (found.none { it.id == modelId }) modelId = found.first().id
+                                "Found ${found.size} Gemini models available to this API key."
+                            }.fold(
+                                onSuccess = { it },
+                                onFailure = { it.message ?: "Could not load Gemini models." }
+                            )
+                            discoveringModels = false
+                        }
+                    }
+                ) {
+                    Text(if (discoveringModels) "CHECKING MODEL ACCESS…" else "REFRESH AVAILABLE MODELS")
+                }
                 Text(
                     "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
                     color = AiMuted,
