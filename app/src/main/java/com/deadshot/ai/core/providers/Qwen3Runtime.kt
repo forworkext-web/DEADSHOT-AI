@@ -202,18 +202,60 @@ class Qwen3Runtime private constructor(context: Context) {
             }
             if (initialized is InferenceEngine.State.Error) {
                 if (!nativeInitialized) {
-                    throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
+                    // A failed GGML backend scan used to leave this process permanently in
+                    // Error state. Retry the same native runtime once before asking the user
+                    // to restart the app; no alternate model or backend is selected.
+                    try {
+                        engine.retryInitialization()
+                    } catch (retryError: Exception) {
+                        throw IllegalStateException(
+                            "Native llama.cpp initialization failed; the automatic backend retry also failed: " +
+                                (retryError.message ?: "unknown native error"),
+                            retryError
+                        )
+                    }
+                } else {
+                    // A previous model/context load can leave partial native allocations.
+                    // cleanUp() releases those allocations and restores Initialized.
+                    engine.cleanUp()
                 }
-                // A previous model-load error can be reset safely only after the native backend
-                // has already initialized successfully. An initialization error is never masked.
-                engine.cleanUp()
                 initialized = engine.state.value
             }
             check(initialized is InferenceEngine.State.Initialized) {
                 "Native inference engine is not initialized; current state is ${initialized::class.simpleName}."
             }
             nativeInitialized = true
-            prepareModel(model)
+
+            try {
+                prepareModel(model)
+            } catch (firstLoadError: Exception) {
+                if (firstLoadError is kotlinx.coroutines.CancellationException) throw firstLoadError
+                if (engine.state.value !is InferenceEngine.State.Error) throw firstLoadError
+
+                // Retry once from the same verified model after releasing any partial
+                // model/context allocations. Re-check RAM before doing another native load.
+                engine.cleanUp()
+                validateGguf(model)
+                require(sha256(model).equals(MODEL_SHA256, true)) {
+                    "Qwen3 failed SHA-256 verification during automatic load recovery."
+                }
+                val retryMemory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                require(retryMemory.availMem >= required) {
+                    "Qwen3 load failed once and cleanup did not free enough RAM for a safe retry. " +
+                        "Android reports " + (retryMemory.availMem / MIB) + " MB available; about " +
+                        (required / MIB) + " MB is required. Close background apps and retry."
+                }
+                try {
+                    prepareModel(model)
+                } catch (retryError: Exception) {
+                    if (retryError is kotlinx.coroutines.CancellationException) throw retryError
+                    throw IOException(
+                        "Qwen3 failed after one automatic cleanup and reload attempt: " +
+                            (retryError.message ?: "native model load error"),
+                        retryError
+                    )
+                }
+            }
         }
     } }
 
