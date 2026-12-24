@@ -62,6 +62,7 @@ import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
+import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 
@@ -80,7 +81,7 @@ class DeadshotRuntime(context: Context) {
         else GeminiConnectionStatus.NOT_CONFIGURED
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
+    val youtubeChannelManager: CreatorYouTubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         File(context.filesDir, "creator-projects"),
         AndroidKeystoreCreatorProjectDataProtector()
@@ -158,6 +159,14 @@ class DeadshotRuntime(context: Context) {
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         skillRegistry.register(IntelligentDataAnalystSkill())
+        skillRegistry.register(
+            CreatorYouTubePublishSkill(
+                profile = professionalSkillProfiles.first { it.id == "youtube_private_upload_executor" },
+                publisher = youtubeChannelManager,
+                jobs = youtubePublishJobStore,
+                projectsRootDirectory = File(context.filesDir, "creator-projects")
+            )
+        )
         skillRegistry.register(
             EngineForgeDependencyAuditSkill(
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
