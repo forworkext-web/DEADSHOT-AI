@@ -174,4 +174,31 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(first.metadataSha256, second.approval!!.metadataSha256)
     }
 
+    @Test fun visibilityChangeCanBeReapprovedAfterTransientApiFailure() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        store.markUploadedPrivate("youtube-job-001", "youtube-video-123")
+
+        val first = store.approveVisibilityChange(
+            "youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC)
+        )
+        assertEquals(CreatorYouTubeJobState.APPROVED, first.state)
+        assertEquals(CreatorYouTubeVisibility.PUBLIC, first.visibility)
+
+        // Simulate a failed network response before markPublished(): the video
+        // remains private until the owner explicitly confirms a fresh attempt.
+        val retry = store.approveVisibilityChange(
+            "youtube-job-001", approval(CreatorYouTubeVisibility.UNLISTED)
+        )
+        assertEquals(CreatorYouTubeJobState.APPROVED, retry.state)
+        assertEquals(CreatorYouTubeVisibility.UNLISTED, retry.visibility)
+        assertEquals("youtube-video-123", retry.youtubeVideoId)
+
+        val published = store.markPublished("youtube-job-001")
+        assertEquals(CreatorYouTubeJobState.PUBLISHED, published.state)
+        assertEquals(CreatorYouTubeVisibility.UNLISTED, published.visibility)
+    }
+
 }
