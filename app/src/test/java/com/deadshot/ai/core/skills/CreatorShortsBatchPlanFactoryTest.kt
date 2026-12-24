@@ -8,8 +8,9 @@ class CreatorShortsBatchPlanFactoryTest {
 
     @Test
     fun buildsExactlyThreeDistinctSequentialShortsPlans() {
+        val topic = "How deep ocean ecosystems survive without sunlight"
         val plans = CreatorShortsBatchPlanFactory.build(
-            topic = "How deep ocean ecosystems survive without sunlight",
+            topic = topic,
             batchId = "cosmic_batch_2026"
         )
 
@@ -22,6 +23,12 @@ class CreatorShortsBatchPlanFactoryTest {
                 listOf("script", "storyboard", "motion", "voiceover", "sound", "timeline", "video", "metadata"),
                 short.plan.steps.map { it.id }
             )
+            val script = short.plan.steps.single { it.id == "script" }.instruction
+            assertTrue(script.contains("<<<DEADSHOT_NARRATION_START>>>"))
+            assertTrue(script.contains("<<<DEADSHOT_NARRATION_END>>>"))
+            val metadata = short.plan.steps.single { it.id == "metadata" }.instruction
+            assertTrue(metadata.contains("OWNER-SELECTED TOPIC: $topic"))
+            assertTrue(metadata.contains("three distinct"))
             val timeline = short.plan.steps.single { it.id == "timeline" }
             assertTrue(timeline.instruction.contains("CANVAS_PROFILE: VERTICAL_1080X1920"))
             assertEquals("the_cosmic_lens", Regex("CHANNEL_ID: ([A-Za-z0-9._-]+)")
