@@ -41,7 +41,6 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - The mobile runtime initially uses a bounded 4,096-token context and 512-token output budget. The model's advertised maximum context is not a promise that the target phone can safely allocate the full amount.
 - Qwen3 is text-only in this local configuration. Image understanding and generative image work require a separately verified image-capable engine/provider.
 - The target Infinix HOT 11S load/inference, Bengali/English quality, sustained RAM and thermal tests remain mandatory. CI success cannot prove physical-device stability.
-- Previous FunctionGemma source is retained only as an audit/rollback artifact and is not wired as an active provider.
 
 ## Known work still required
 

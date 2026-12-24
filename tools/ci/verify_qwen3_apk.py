@@ -79,7 +79,7 @@ def main() -> None:
                      "; packaged Mithi ONNX paths: " + (", ".join(nearby) or "(none)"))
             gguf = sorted(name for name in names if name.lower().endswith(".gguf"))
             if gguf:
-                fail("No GGUF model weights may be embedded in the APK; FunctionGemma is downloaded on demand after owner action: " + ", ".join(gguf[:8]))
+                fail("No GGUF model weights may be embedded in the APK; Qwen3-1.7B weights are downloaded on demand and must not be embedded: " + ", ".join(gguf[:8]))
             wake_keywords = archive.read("assets/audio/deadshot-keywords.txt").decode("utf-8")
             wake_manifest = json.loads(archive.read("assets/audio/deadshot-keywords-manifest.json"))
             expected_archive_sha256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
