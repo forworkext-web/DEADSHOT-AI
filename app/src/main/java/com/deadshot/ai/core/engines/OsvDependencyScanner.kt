@@ -70,9 +70,12 @@ class OsvDependencyScanner(
             "Provide between 1 and $MAX_DEPENDENCIES pinned Maven dependencies."
         }
         val unique = dependencies.distinctBy { "${it.group}:${it.artifact}:${it.version}" }
-        val results = transport.query(unique)
-        require(results.size == unique.size) {
-            "OSV batch response count did not match the submitted dependency inventory."
+        val results = unique.chunked(MAX_QUERY_BATCH_SIZE).flatMap { batch ->
+            transport.query(batch).also { batchResults ->
+                require(batchResults.size == batch.size) {
+                    "OSV batch response count did not match the submitted dependency inventory."
+                }
+            }
         }
         val findings = unique.mapIndexed { index, dependency ->
             OsvDependencyFinding(
@@ -84,7 +87,8 @@ class OsvDependencyScanner(
     }
 
     companion object {
-        const val MAX_DEPENDENCIES = 100
+        const val MAX_DEPENDENCIES = 500
+        const val MAX_QUERY_BATCH_SIZE = 100
     }
 }
 
@@ -92,7 +96,7 @@ private class HttpOsvQueryBatchTransport : OsvQueryBatchTransport {
     override suspend fun query(
         dependencies: List<EngineMavenDependency>
     ): List<List<OsvVulnerabilityId>> = withContext(Dispatchers.IO) {
-        require(dependencies.isNotEmpty() && dependencies.size <= OsvDependencyScanner.MAX_DEPENDENCIES)
+        require(dependencies.isNotEmpty() && dependencies.size <= OsvDependencyScanner.MAX_QUERY_BATCH_SIZE)
         withTimeout(25_000L) {
             val queries = JSONArray()
             dependencies.forEach { dependency ->
