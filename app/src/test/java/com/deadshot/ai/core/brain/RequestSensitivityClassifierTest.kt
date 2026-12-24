@@ -40,6 +40,11 @@ class RequestSensitivityClassifierTest {
         )
     }
 
+    @Test fun screenOcrPromptIsClassifiedAsConfidentialAndDeviceOnly() {
+        val prompt = "LOCAL ONLY — DO NOT UPLOAD OR SEND TO CLOUD. Keep this owner-approved screen OCR on this device only."
+        assertEquals(DataSensitivity.CONFIDENTIAL, RequestSensitivityClassifier.classify(prompt))
+    }
+
     @Test fun embeddedEmailPhoneAndStreetAddressNeverBecomePublicResearch() {
         assertEquals(
             DataSensitivity.CONFIDENTIAL,
