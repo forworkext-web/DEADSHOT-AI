@@ -20,6 +20,40 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.SELF_EVOLUTION])
     }
 
+    @Test fun liveScreenMultimodalProviderIsAdvertisedOnlyWhenAnAdapterIsWired() {
+        val analyzer = object : MultimodalAnalyzer {
+            override val remoteOnly = true
+            override suspend fun analyze(references: List<String>, prompt: String) =
+                MultimodalAnalysis("screen summary", mapOf("provider" to "test"))
+        }
+        val hub = SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer)
+        assertEquals(SuperpowerReadiness.AVAILABLE, hub.readiness()[SuperpowerId.MULTIMODAL])
+    }
+
+    @Test fun privateMultimodalRequestIsBlockedWithoutHostCloudTransferConsent() = runBlocking {
+        var invoked = false
+        val analyzer = object : MultimodalAnalyzer {
+            override val remoteOnly = true
+            override suspend fun analyze(references: List<String>, prompt: String): MultimodalAnalysis {
+                invoked = true
+                return MultimodalAnalysis("should not execute", emptyMap())
+            }
+        }
+        val hub = SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer)
+        val receipt = hub.execute(
+            SuperpowerId.MULTIMODAL,
+            SuperpowerContext(cloudDataTransferAllowed = false),
+            SuperpowerRequest(
+                requestId = "live-screen-test",
+                text = "Describe current screen",
+                mediaReferences = listOf("deadshot://live-screen"),
+                privateDataIncluded = true
+            )
+        )
+        assertEquals(SuperpowerStatus.BLOCKED, receipt.status)
+        assertFalse(invoked)
+    }
+
     @Test fun intentPredictionSuggestsButNeverExecutes() = runBlocking {
         val result = IntentPredictionEngine().execute(SuperpowerContext(), SuperpowerRequest("intent-0001", text = "Research sources and competitor topics"))
         assertEquals(SuperpowerStatus.COMPLETED, result.status)
