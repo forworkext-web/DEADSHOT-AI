@@ -155,8 +155,12 @@ class AndroidCreatorMp4Muxer {
 
 /** Converts MediaExtractor sample flags to the MediaCodec.BufferInfo flag domain. */
 internal fun extractorSampleFlagsToMuxerFlags(sampleFlags: Int): Int {
-    require(sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0) {
+    require((sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) == 0) {
         "Encrypted MP4 samples cannot be copied by the current clear-track muxer."
+    }
+    val knownMask = MediaExtractor.SAMPLE_FLAG_SYNC or MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME
+    require((sampleFlags and knownMask.inv()) == 0) {
+        "Unsupported MediaExtractor sample flags: 0x${sampleFlags.toString(16)}"
     }
     var muxerFlags = 0
     if (sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
