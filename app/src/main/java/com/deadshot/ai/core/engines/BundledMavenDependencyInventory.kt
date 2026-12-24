@@ -17,7 +17,8 @@ class BundledMavenDependencyInventory(
     companion object {
         private const val MAX_BYTES = 256 * 1024
         private const val MAX_DEPENDENCIES = 500
-        private const val EXPECTED_CONFIGURATION = "debugRuntimeClasspath"
+        private const val EXPECTED_CONFIGURATION =
+            "debugRuntimeClasspath+releaseRuntimeClasspath"
 
         fun parse(input: InputStream): List<EngineMavenDependency> {
             val output = ByteArrayOutputStream()
