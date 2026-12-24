@@ -74,12 +74,18 @@ val generateEngineForgeDependencyInventory by tasks.registering {
     val output = engineForgeInventoryFile
     outputs.file(output)
     doLast {
-        val resolved = configurations.getByName("debugRuntimeClasspath")
-            .incoming.resolutionResult.allComponents
-        val coordinates = resolved.mapNotNull { component ->
-            val module = component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
-                ?: return@mapNotNull null
-            Triple(module.group, module.module, module.version)
+        val runtimeConfigurationNames = listOf(
+            "debugRuntimeClasspath",
+            "releaseRuntimeClasspath"
+        )
+        val coordinates = runtimeConfigurationNames.flatMap { configurationName ->
+            configurations.getByName(configurationName)
+                .incoming.resolutionResult.allComponents
+                .mapNotNull { component ->
+                    val module = component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                        ?: return@mapNotNull null
+                    Triple(module.group, module.module, module.version)
+                }
         }.distinct().sortedWith(
             compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third })
         )
@@ -92,7 +98,7 @@ val generateEngineForgeDependencyInventory by tasks.registering {
         val inventory = """{
   "schemaVersion": 1,
   "source": "Gradle resolved Android runtime dependency graph",
-  "configuration": "debugRuntimeClasspath",
+  "configuration": "debugRuntimeClasspath+releaseRuntimeClasspath",
   "dependencyCount": ${coordinates.size},
   "dependencies": [
 $dependenciesJson
