@@ -38,6 +38,7 @@ class PrivateDirectoryEngineForgeInstallAdapterTest {
         val active = File(temporary.root, "private-engines/active/sample_engine.version")
         assertTrue(versioned.isFile)
         assertTrue(active.readText() == "1.0.0")
+        adapter.complete(staged)
     }
 
     @Test fun rollbackRestoresPreviousActiveVersion() = runBlocking {
@@ -47,6 +48,7 @@ class PrivateDirectoryEngineForgeInstallAdapterTest {
         val first = File(temporary.root, "first.bin").apply { writeBytes(firstBytes) }
         val firstStage = adapter.stage(descriptor(firstBytes), first)
         adapter.promote(firstStage)
+        adapter.complete(firstStage)
 
         val nextBytes = "next".toByteArray()
         val next = File(temporary.root, "next.bin").apply { writeBytes(nextBytes) }
