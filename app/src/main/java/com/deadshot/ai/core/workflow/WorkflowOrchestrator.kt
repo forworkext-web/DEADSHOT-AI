@@ -2,6 +2,7 @@ package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.PublicOnlySkillPolicy
 import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
@@ -161,7 +162,7 @@ class WorkflowOrchestrator(
 
             // Public repository and scholarly metadata adapters must never receive
             // personal or confidential workflow instructions, including via a model plan.
-            if (step.skillId in PUBLIC_ONLY_SKILL_IDS && sensitivity != DataSensitivity.PUBLIC) {
+            if (!PublicOnlySkillPolicy.allows(step.skillId, sensitivity)) {
                 val blocked = WorkflowStepResult(
                     step.id,
                     step.skillId,
@@ -329,7 +330,6 @@ class WorkflowOrchestrator(
     }
 
     private companion object {
-        val PUBLIC_ONLY_SKILL_IDS = setOf("github_repository_intelligence", "research_verification")
         const val MAX_STEPS = 20
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
