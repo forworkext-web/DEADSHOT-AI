@@ -34,7 +34,13 @@ def canonical_payload(d: dict) -> bytes:
     return "".join(f"{k}={utf16_length(v)}:{v}\n" for k,v in fields).encode("utf-8")
 
 def openssl(args: list[str]) -> bytes:
-    p = subprocess.run(["openssl", *args], capture_output=True)
+    # Do not forward the release private-key environment variables to child processes.
+    clean_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LC_ALL": os.environ.get("LC_ALL", "C.UTF-8"),
+    }
+    p = subprocess.run(["openssl", *args], capture_output=True, env=clean_env)
     if p.returncode: raise RuntimeError("OpenSSL failed: " + p.stderr.decode("utf-8","replace")[-3000:])
     return p.stdout
 
