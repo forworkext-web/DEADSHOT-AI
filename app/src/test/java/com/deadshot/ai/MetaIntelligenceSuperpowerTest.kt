@@ -13,7 +13,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(15, readiness.size)
         assertEquals(SuperpowerReadiness.AVAILABLE, readiness[SuperpowerId.INTENT_PREDICTION])
         assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.AGENT_SWARM])
-        assertEquals(SuperpowerReadiness.AVAILABLE, readiness[SuperpowerId.UNIVERSAL_LANGUAGE])
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.UNIVERSAL_LANGUAGE])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.PROJECT_MEMORY])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.MISSION_EXECUTOR])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.TRUTH_AUDITOR])
@@ -70,7 +70,7 @@ class MetaIntelligenceSuperpowerTest {
             SimulatedStep("research"), SimulatedStep("upload", listOf("research"), risk = SuperpowerActionRisk.EXTERNAL_WRITE)
         ))
         assertEquals(SuperpowerStatus.NEEDS_APPROVAL, engine.execute(SuperpowerContext(), request).status)
-        assertEquals(SuperpowerStatus.COMPLETED, engine.execute(SuperpowerContext(approvedActionIds = setOf("upload")), request).status)
+        assertEquals(SuperpowerStatus.COMPLETED, engine.execute(SuperpowerContext(ownerApproved = true, approvedActionIds = setOf("upload")), request).status)
     }
 
     @Test fun cyberGuardianBlocksArbitraryCodeAndPrivateTransferWithoutConsent() = runBlocking {
