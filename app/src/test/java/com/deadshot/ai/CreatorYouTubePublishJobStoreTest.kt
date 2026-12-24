@@ -64,15 +64,25 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(2, store.get("youtube-job-001")!!.attempts)
     }
 
-    @Test fun changedVideoCreatesUnapprovedDraft() {
+    @Test fun changedVideoRequiresASeparateUnapprovedJobId() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
-        store.saveDraft(job()); store.approve("youtube-job-001", approval())
-        val changed = job().copy(videoSha256 = "c".repeat(64))
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+
+        // A started/approved job is immutable. A changed binary receives a new
+        // job identity so the old owner's approval can never be rebound to it.
+        val changed = job().copy(
+            id = "youtube-job-002",
+            videoSha256 = "c".repeat(64)
+        )
         val draft = store.saveDraft(changed)
+
+        assertEquals("youtube-job-002", draft.id)
         assertEquals(CreatorYouTubeJobState.DRAFT, draft.state)
         assertNull(draft.approval)
-        try { store.beginUpload("youtube-job-001"); fail("Old approval must not be reusable.") }
-        catch (_: IllegalArgumentException) { }
+        assertEquals(CreatorYouTubeJobState.APPROVED, store.get("youtube-job-001")!!.state)
+        assertEquals("a".repeat(64), store.get("youtube-job-001")!!.videoSha256)
+        assertNull(store.get("youtube-job-002")!!.approval)
     }
 
 

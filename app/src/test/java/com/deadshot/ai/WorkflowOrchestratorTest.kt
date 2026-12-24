@@ -271,7 +271,20 @@ class WorkflowOrchestratorTest {
         val registry = SkillRegistry().apply {
             register(testSkill("first") { invoked = true; Result.success("must not execute") })
         }
-        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val knownButUnregisteredProfile = com.deadshot.ai.core.skills.ProfessionalSkillProfile(
+            id = "known-but-unregistered",
+            displayName = "Known specialist without an adapter",
+            mission = "Regression fixture for missing adapter preflight.",
+            requiredEngines = emptyList(),
+            expectedOutputs = emptyList(),
+            qualityGates = emptyList(),
+            readiness = com.deadshot.ai.core.skills.SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+        )
+        val runner = WorkflowOrchestrator(
+            TaskOrchestrator(registry),
+            registry,
+            listOf(knownButUnregisteredProfile)
+        )
         val cyclic = runner.simulate(
             WorkflowPlan("simulate-cycle-01", "Cycle", listOf(
                 WorkflowStepSpec("one", "first", "First", listOf("two")),
@@ -284,12 +297,12 @@ class WorkflowOrchestratorTest {
 
         val missing = runner.simulate(
             WorkflowPlan("simulate-missing-01", "Missing adapter", listOf(
-                WorkflowStepSpec("research", "not-registered", "Research")
+                WorkflowStepSpec("research", "known-but-unregistered", "Research")
             ))
         )
         assertTrue(missing.validPlan)
         assertTrue(!missing.canStart)
-        assertTrue(missing.blockers.any { it.contains("not registered") })
+        assertTrue(missing.blockers.any { it.contains("no executable adapter is registered") })
         assertTrue(!invoked)
     }
 

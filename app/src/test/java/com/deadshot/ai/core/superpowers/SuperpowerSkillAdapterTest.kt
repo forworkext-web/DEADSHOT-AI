@@ -32,6 +32,7 @@ class SuperpowerSkillAdapterTest {
                 id = "qwen-tool-superpower-001",
                 instruction = """{"text":"Research sources for a documentary topic"}""",
                 skillId = skill.id,
+                actionKind = com.deadshot.ai.core.domain.ActionKind.CREATE_LOCAL_DRAFT,
                 sensitivity = DataSensitivity.PUBLIC
             )
         ).getOrThrow()
