@@ -96,7 +96,7 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun routerKeepsLocalFirstUntilEveryEligibleProviderHasARealMeasurement() {
+    fun routerKeepsLocalFirstUntilEveryEligibleProviderHasAMeasurement() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val router = ModelRouter(listOf(local, cloud)) { providerId ->
@@ -109,7 +109,7 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun routerPrefersFastestProviderAfterBothMeasurementsAreCached() {
+    fun routerPrefersFastestProviderAfterMeasurementsAreCached() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val router = ModelRouter(listOf(local, cloud)) { providerId ->
@@ -126,16 +126,14 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun confidentialRequestNeverUsesCachedCloudLatencyToDisplaceLocalProvider() {
+    fun confidentialRequestsNeverUseCloudLatencyToDisplaceLocalProvider() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val router = ModelRouter(listOf(cloud, local)) { providerId ->
             if (providerId == "cloud") 1L else 9_999L
         }
 
-        val candidates = router.candidates(
-            ModelRequest("private task", DataSensitivity.CONFIDENTIAL)
-        )
+        val candidates = router.candidates(ModelRequest("private task", DataSensitivity.CONFIDENTIAL))
 
         assertEquals(listOf("local"), candidates.map { it.id })
     }
