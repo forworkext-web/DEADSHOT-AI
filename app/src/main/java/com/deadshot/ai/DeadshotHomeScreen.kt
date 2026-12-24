@@ -188,9 +188,11 @@ fun DeadshotHomeScreen(
     var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
     LaunchedEffect(runtime) {
+        // Tool inventory and provider readiness change infrequently. Avoid a
+        // one-second recomposition/poll loop on the 6 GB target device.
         while (true) {
             health = runtime.brain.health()
-            delay(1_000L)
+            delay(5_000L)
         }
     }
 
