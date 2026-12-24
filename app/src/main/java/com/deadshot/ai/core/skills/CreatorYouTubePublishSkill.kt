@@ -1,0 +1,70 @@
+package com.deadshot.ai.core.skills
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import java.io.File
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Qwen-callable executor for an already owner-approved YouTube job.
+ * Uploads/resumes the exact private MP4 only; visibility changes and community
+ * mutations remain separate approval-bound operations.
+ */
+class CreatorYouTubePublishSkill(
+    private val profile: ProfessionalSkillProfile,
+    private val publisher: CreatorYouTubeApiClient,
+    private val jobs: CreatorYouTubePublishJobStore,
+    private val projectsRootDirectory: File
+) : DeadshotSkill {
+    override val id: String = profile.id
+    override val displayName: String = profile.displayName
+
+    override suspend fun execute(task: BrainTask): Result<String> = try {
+        require(task.skillId == id) { "Task skill ID does not match the YouTube private-upload executor." }
+        require(task.instruction.length <= MAX_INPUT_CHARS) { "YouTube upload instruction is too large." }
+        val jobId = JOB_ID.find(task.instruction)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("Provide JOB_ID: followed by an existing approved Creator YouTube job ID.")
+        val job = jobs.get(jobId) ?: throw IllegalArgumentException("YouTube publish job was not found.")
+        require(job.state in setOf(
+            CreatorYouTubeJobState.APPROVED,
+            CreatorYouTubeJobState.UPLOAD_PENDING,
+            CreatorYouTubeJobState.UPLOADED_PRIVATE
+        )) { "Only an approved, pending or already-uploaded private job can be executed." }
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "This tool only stages PRIVATE uploads. Public/unlisted visibility needs its own owner approval."
+        }
+        require(job.approval != null) { "A stored owner approval is required before upload." }
+
+        val projectRoot = File(projectsRootDirectory, job.projectId).canonicalFile
+        val video = File(job.videoPath).canonicalFile
+        require(video.toPath().startsWith(projectRoot.toPath()) && video.isFile) {
+            "Approved MP4 must exist inside this project's private storage."
+        }
+
+        val result = publisher.uploadVideoResumable(jobId, jobs)
+        Result.success(
+            buildString {
+                appendLine("[YOUTUBE PRIVATE UPLOAD]")
+                appendLine("Job: $jobId")
+                appendLine("Project: ${job.projectId}")
+                appendLine("YouTube video ID: ${result.videoId}")
+                appendLine("Title: ${result.title}")
+                appendLine("Visibility: PRIVATE")
+                appendLine("The video is uploaded privately. No public/unlisted transition, scheduling, comment reply or moderation action was performed.")
+                append("To publish or schedule it, the owner must review the exact video and approve a separate visibility/schedule action.")
+            }
+        )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private companion object {
+        const val MAX_INPUT_CHARS = 1_000
+        val JOB_ID = Regex("(?im)^JOB_ID:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
+    }
+}
