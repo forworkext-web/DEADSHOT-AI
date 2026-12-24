@@ -38,6 +38,7 @@ import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
 import com.deadshot.ai.core.skills.CreatorQualityControllerSkill
 import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
+import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -149,6 +150,7 @@ class DeadshotRuntime(context: Context) {
 
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
+        skillRegistry.register(IntelligentDataAnalystSkill())
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
