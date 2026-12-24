@@ -62,6 +62,22 @@ class PrivateDirectoryEngineForgeInstallAdapterTest {
         assertTrue(File(root, "versions/sample_engine/1.0.0.payload").isFile)
     }
 
+
+    @Test fun rollbackOfFirstInstallRemovesPointerAndPromotedPayload() = runBlocking {
+        val root = File(temporary.root, "private-engines")
+        val adapter = PrivateDirectoryEngineForgeInstallAdapter(root)
+        val bytes = "first install candidate".toByteArray()
+        val source = File(temporary.root, "candidate.bin").apply { writeBytes(bytes) }
+        val staged = adapter.stage(descriptor(bytes), source)
+        adapter.promote(staged)
+        assertTrue(File(root, "active/sample_engine.version").isFile)
+        assertTrue(File(root, "versions/sample_engine/1.0.0.payload").isFile)
+
+        adapter.rollback(staged)
+        assertFalse(File(root, "active/sample_engine.version").exists())
+        assertFalse(File(root, "versions/sample_engine/1.0.0.payload").exists())
+    }
+
     @Test fun rejectsDigestMismatchAndNeverOverwritesImmutableVersion() = runBlocking {
         val bytes = "original".toByteArray()
         val source = File(temporary.root, "candidate.bin").apply { writeText("tampered") }

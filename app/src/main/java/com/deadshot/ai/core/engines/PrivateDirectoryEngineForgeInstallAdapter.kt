@@ -135,6 +135,9 @@ class PrivateDirectoryEngineForgeInstallAdapter(
                 }
             }
         }
+        if (tx.promoted && tx.versionFile.exists() && !tx.versionFile.delete()) {
+            throw IllegalStateException("Could not remove failed Engine version during rollback.")
+        }
         tx.stagedFile.delete()
         tx.stagedFile.parentFile?.delete()
         synchronized(lock) { transactions.remove(staged.opaqueId) }
@@ -142,12 +145,16 @@ class PrivateDirectoryEngineForgeInstallAdapter(
     }
 
     override suspend fun complete(staged: EngineForgeStagedInstall) {
-        synchronized(lock) {
-            val tx = transactions.remove(staged.opaqueId)
-                ?: throw IllegalArgumentException("Unknown or expired Engine Forge transaction.")
-            check(tx.promoted) { "Cannot complete an Engine Forge transaction before promotion." }
-        }
+        val tx = transaction(staged)
+        check(tx.promoted) { "Cannot complete an Engine Forge transaction before promotion." }
+        // Keep the transaction available for rollback until cleanup has succeeded.
         txCleanup(staged)
+        synchronized(lock) {
+            check(transactions[staged.opaqueId] === tx) {
+                "Engine Forge transaction changed while it was being completed."
+            }
+            transactions.remove(staged.opaqueId)
+        }
     }
 
     private fun txCleanup(staged: EngineForgeStagedInstall) {

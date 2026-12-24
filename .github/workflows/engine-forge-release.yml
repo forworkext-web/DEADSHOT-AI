@@ -1,0 +1,86 @@
+name: DEADSHOT AI - Engine Forge Production Signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Immutable branch, tag or commit to sign from
+        required: true
+        type: string
+      descriptor_path:
+        description: Repository-relative path to the engine descriptor JSON
+        required: true
+        type: string
+      artifact_path:
+        description: Repository-relative path to the built engine artifact
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadshot-engine-forge-release-\${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Verify artifact and create production signature envelope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout immutable source reference
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Validate descriptor and artifact paths
+        id: paths
+        shell: bash
+        env:
+          DESCRIPTOR_INPUT: \${{ inputs.descriptor_path }}
+          ARTIFACT_INPUT: \${{ inputs.artifact_path }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          root = Path.cwd().resolve()
+          output = Path(os.environ["GITHUB_OUTPUT"])
+          resolved = {}
+          for key in ("DESCRIPTOR_INPUT", "ARTIFACT_INPUT"):
+              raw = os.environ[key]
+              if not raw or not re.fullmatch(r"[A-Za-z0-9._/-]{1,240}", raw):
+                  raise SystemExit(f"Unsafe {key}: use a repository-relative path without whitespace or control characters")
+              path = (root / raw).resolve(strict=True)
+              if not path.is_relative_to(root) or not path.is_file() or path.is_symlink():
+                  raise SystemExit(f"Unsafe {key}: expected a regular file inside the checkout")
+              resolved[key] = str(path)
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write("descriptor=" + resolved["DESCRIPTOR_INPUT"] + "\n")
+              stream.write("artifact=" + resolved["ARTIFACT_INPUT"] + "\n")
+          PY
+
+      - name: Sign and self-verify the immutable descriptor
+        shell: bash
+        env:
+          DEADSHOT_ENGINE_SIGNING_KEY_ID: \${{ secrets.DEADSHOT_ENGINE_SIGNING_KEY_ID }}
+          DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64: \${{ secrets.DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64 }}
+          DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64: \${{ secrets.DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64 }}
+        run: |
+          set -euo pipefail
+          python3 tools/engine_forge/release_sign.py \
+            --descriptor "\${{ steps.paths.outputs.descriptor }}" \
+            --artifact "\${{ steps.paths.outputs.artifact }}" \
+            --output "$RUNNER_TEMP/engine-signature-envelope.json" \
+            --evidence "$RUNNER_TEMP/engine-signing-evidence.json"
+
+      - name: Upload signature envelope and public verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: deadshot-engine-forge-signature-\${{ github.run_id }}
+          retention-days: 30
+          path: |
+            \${{ runner.temp }}/engine-signature-envelope.json
+            \${{ runner.temp }}/engine-signing-evidence.json
