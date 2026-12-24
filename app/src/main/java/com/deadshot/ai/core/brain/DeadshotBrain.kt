@@ -90,7 +90,17 @@ class DeadshotBrain(
      * Tries eligible providers in preference order. Fallback may use only providers already
      * permitted by the request's data-sensitivity policy.
      */
-    suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+    suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+        generateInternal(request, allowToolCalls = true)
+
+    /** Specialist adapters call this path to avoid recursive tool dispatch. */
+    suspend fun generateTextOnly(request: ModelRequest): Result<ModelResponse> =
+        generateInternal(request, allowToolCalls = false)
+
+    private suspend fun generateInternal(
+        request: ModelRequest,
+        allowToolCalls: Boolean
+    ): Result<ModelResponse> {
         val candidates = modelRouter.candidates(request)
         if (candidates.isEmpty()) {
             val unavailable = modelRouter.route(request) as? ModelRouteResult.Unavailable
@@ -110,7 +120,7 @@ class DeadshotBrain(
                 }
                 // Only the local Qwen Master Brain may request skill execution.
                 // Cloud model output is never interpreted as a host command.
-                if (provider.id == "local-qwen3-1.7b") {
+                if (allowToolCalls && provider.id == "local-qwen3-1.7b") {
                     val toolCall = Qwen3OutputAdapter.parseSkillToolCall(response.text)
                     if (toolCall != null) {
                         val toolResult = executeSkillToolCall(
