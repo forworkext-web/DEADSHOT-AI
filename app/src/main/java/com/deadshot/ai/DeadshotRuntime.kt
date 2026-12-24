@@ -34,6 +34,7 @@ import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailSkill
+import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
 import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -151,7 +152,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -207,6 +208,7 @@ class DeadshotRuntime(context: Context) {
             AndroidKeystoreCreatorProjectDataProtector()
         )
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory))
+        skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
         skillRegistry.register(
             OpenScholarlyResearchSkill(
