@@ -90,6 +90,8 @@ import com.deadshot.ai.core.superpowers.ScientificResearchProvider
 import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
+import com.deadshot.ai.core.superpowers.LiveScreenShareGeminiAnalyzer
+import com.deadshot.ai.core.device.LiveScreenShareSession
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -333,6 +335,12 @@ class DeadshotRuntime(context: Context) {
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
+            multimodalAnalyzer = LiveScreenShareGeminiAnalyzer(
+                latestFrame = { LiveScreenShareSession.latestFrameCopy() },
+                isSharing = { LiveScreenShareSession.state.value.active },
+                cloudConsent = { LiveScreenShareSession.isCloudVisionConsentGranted },
+                generate = { request -> brain.generateTextOnly(request) }
+            ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)
             },
@@ -381,11 +389,19 @@ class DeadshotRuntime(context: Context) {
                 }
             }
         )
-        val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext) {
-            // Until the owner selects a project explicitly, allow memory scope only when
-            // exactly one active non-archived/non-deleted project exists.
-            creatorProjectHistoryStore.list().singleOrNull()?.id
-        }
+        val superpowerContextFactory = AndroidSuperpowerContextFactory(
+            context = context.applicationContext,
+            currentProjectId = {
+                // Until the owner selects a project explicitly, allow memory scope only when
+                // exactly one active non-archived/non-deleted project exists.
+                creatorProjectHistoryStore.list().singleOrNull()?.id
+            },
+            cloudDataTransferAllowed = { request ->
+                request.mediaReferences == listOf(LiveScreenShareGeminiAnalyzer.LIVE_SCREEN_REFERENCE) &&
+                    request.privateDataIncluded &&
+                    LiveScreenShareSession.isCloudVisionConsentGranted
+            }
+        )
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
                 SuperpowerSkillAdapter(engineId, superpowerHub) { request ->
