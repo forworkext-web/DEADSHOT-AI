@@ -21,8 +21,8 @@ class ModelRouter(
 
     /**
      * Returns every provider permitted to process this request, in preference order.
-     * Provider order is selected by the runtime: Gemini online first, Qwen3 local fallback.
-     * Fallback never widens the request's data-sensitivity permissions.
+     * Runtime order is Qwen3 local first until eligible providers have fresh,
+     * successful measurements. Cloud access never widens data-sensitivity permissions.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
