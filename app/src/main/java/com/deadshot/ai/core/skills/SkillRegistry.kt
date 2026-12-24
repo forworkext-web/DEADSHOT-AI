@@ -14,6 +14,11 @@ interface DescribedDeadshotSkill : DeadshotSkill {
     val description: String
 }
 
+/** Optional live execution-readiness signal for tools backed by dynamic engine registries. */
+interface ReadinessAwareDeadshotSkill : DeadshotSkill {
+    val executionReadiness: String
+}
+
 class SkillRegistry {
     private val skills = LinkedHashMap<String, DeadshotSkill>()
 
