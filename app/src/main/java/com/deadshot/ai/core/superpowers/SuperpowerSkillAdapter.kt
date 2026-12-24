@@ -362,6 +362,12 @@ class AndroidSuperpowerContextFactory(
     private val currentProjectId: () -> String? = { null },
     private val cloudDataTransferAllowed: (SuperpowerRequest) -> Boolean = { false }
 ) {
+    /** Preserve the original two-argument/trailing-lambda constructor contract. */
+    constructor(
+        context: android.content.Context,
+        currentProjectId: () -> String?
+    ) : this(context, currentProjectId, { false })
+
     fun create(request: SuperpowerRequest): SuperpowerContext {
         val app = context.applicationContext
         val activityManager = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
