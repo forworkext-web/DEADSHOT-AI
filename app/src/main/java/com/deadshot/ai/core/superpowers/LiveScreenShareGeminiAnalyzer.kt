@@ -17,7 +17,8 @@ class LiveScreenShareGeminiAnalyzer(
     private val latestFrame: () -> ByteArray?,
     private val isSharing: () -> Boolean,
     private val cloudConsent: () -> Boolean,
-    private val generate: suspend (ModelRequest) -> Result<ModelResponse>
+    private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
+    private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() }
 ) : MultimodalAnalyzer {
     override val remoteOnly: Boolean = true
 
@@ -31,6 +32,12 @@ class LiveScreenShareGeminiAnalyzer(
         check(isSharing()) { "The Android screen-sharing session is not active." }
         check(cloudConsent()) { "The owner has not enabled Gemini visual understanding for this screen-sharing session." }
 
+        val frameTimestamp = frameCapturedAtEpochMillis()
+            ?: throw IllegalStateException("The live screen has not produced a frame yet. Wait for the first frame and retry.")
+        val frameAgeMillis = System.currentTimeMillis() - frameTimestamp
+        check(frameAgeMillis in 0..MAX_FRAME_AGE_MILLIS) {
+            "The latest screen frame is stale. Wait for a fresh frame before visual analysis."
+        }
         val frame = latestFrame()
             ?: throw IllegalStateException("No live screen frame is available yet. Wait for the first frame and retry.")
         try {
@@ -73,5 +80,6 @@ class LiveScreenShareGeminiAnalyzer(
         const val LIVE_SCREEN_REFERENCE = "deadshot://live-screen"
         const val GEMINI_PROVIDER_ID = "google-gemini-interactions"
         private const val MAX_PROMPT_CHARS = 2_000
+        private const val MAX_FRAME_AGE_MILLIS = 8_000L
     }
 }
