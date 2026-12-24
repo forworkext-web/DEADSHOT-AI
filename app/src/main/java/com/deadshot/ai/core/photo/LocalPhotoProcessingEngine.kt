@@ -370,7 +370,7 @@ class LocalPhotoProcessingEngine(context: Context) {
 
     /** Run the pinned 4x neural upscaler on demand; no model loads when Photo Studio opens. */
     suspend fun restoreNeuralX4(source: Uri): PhotoEditReceipt =
-        neuralRestoration.restoreX4(source, maxInputLongEdge = 512)
+        neuralRestoration.restoreX4(source)
 
     /** Export a verified app-private edit into the user's Gallery using scoped MediaStore. */
     suspend fun exportToGallery(receipt: PhotoEditReceipt): Uri = withContext(Dispatchers.IO) {
