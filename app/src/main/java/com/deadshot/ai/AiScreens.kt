@@ -71,7 +71,6 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
-import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -165,12 +164,12 @@ fun AssistantChatScreen(
     val scope = workflowScope
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
-    LaunchedEffect(liveScreenShareState.active) {
-        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
-    }
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
     var allowGeminiScreenFrames by remember { mutableStateOf(false) }
+    LaunchedEffect(liveScreenShareState.active) {
+        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
+    }
     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
@@ -414,18 +413,18 @@ fun AssistantChatScreen(
                         )
                         return
                     }
-                    val cloudScreenFrame = if (
+                    val screenCloudVisionEnabled =
                         screenShareActiveForTurn &&
-                        allowGeminiScreenFrames &&
-                        requestSensitivity != DataSensitivity.CONFIDENTIAL &&
-                        !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    ) {
-                        LiveScreenShareSession.latestFrameCopy()
-                    } else null
-                    val requestProviderMode = when {
-                        cloudScreenFrame != null -> ProviderMode.CLOUD_ONLY
-                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
-                        else -> ProviderMode.AUTO
+                            allowGeminiScreenFrames &&
+                            LiveScreenShareSession.isCloudVisionConsentGranted &&
+                            requestSensitivity != DataSensitivity.CONFIDENTIAL &&
+                            !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
+                    // Qwen remains the Master Brain. Only its exact, host-allowlisted
+                    // Multimodal Superpower invocation may send a current frame to Gemini.
+                    val requestProviderMode = if (screenShareActiveForTurn) {
+                        ProviderMode.LOCAL_ONLY
+                    } else {
+                        ProviderMode.AUTO
                     }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
@@ -472,10 +471,10 @@ fun AssistantChatScreen(
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
                                 }
-                                if (cloudScreenFrame != null) {
-                                    appendLine("An owner-consented current JPEG screen frame is attached for Gemini visual analysis. Do not assume anything that is not visible in this frame.")
+                                if (screenCloudVisionEnabled) {
+                                    appendLine("""The owner explicitly enabled Gemini visual understanding for this active screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking consent. Do not send any other file, URI or private data.""")
                                 } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active, but image frames are local-only. Use only the supplied OCR text for screen-specific statements.")
+                                    appendLine("Live screen sharing is active, but visual cloud consent is OFF. Qwen3 is text-only; use only local OCR text for screen-specific answers and explain when a visual detail cannot be seen. Never request remote vision.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
@@ -489,15 +488,11 @@ fun AssistantChatScreen(
                                     ModelRequest(
                                         prompt = contextualPrompt,
                                         sensitivity = requestSensitivity,
-                                        image = cloudScreenFrame?.let { ModelImage("image/jpeg", it) },
                                         providerMode = requestProviderMode
                                     )
                                 ).getOrThrow()
                             }
                             }
-                        } finally {
-                            cloudScreenFrame?.fill(0)
-                        }
 
                         result.fold(
                             onSuccess = { response ->
@@ -1154,12 +1149,15 @@ fun AssistantChatScreen(
                         Checkbox(
                             checked = allowGeminiScreenFrames,
                             enabled = liveScreenShareState.active,
-                            onCheckedChange = { allowGeminiScreenFrames = it }
+                            onCheckedChange = {
+                                allowGeminiScreenFrames = it
+                                LiveScreenShareSession.setCloudVisionConsent(it)
+                            }
                         )
                         Column(Modifier.weight(1f)) {
                             Text("Allow Gemini visual understanding", color = AiText, fontSize = 10.sp)
                             Text(
-                                "Off by default. When enabled, one latest JPEG frame is sent only when you send a chat message. Requires Gemini and personal-data access to be enabled.",
+                                "Off by default. When enabled, Qwen may call the Multimodal Superpower to send one current frame to Gemini for that specific visual question. No continuous cloud video upload. Requires Gemini and personal-data access.",
                                 color = AiMuted,
                                 fontSize = 8.sp,
                                 lineHeight = 12.sp
