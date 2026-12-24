@@ -359,7 +359,8 @@ internal object SuperpowerRequestJsonParser {
 /** Collects trusted Android device/network telemetry for resource-aware Superpowers. */
 class AndroidSuperpowerContextFactory(
     private val context: android.content.Context,
-    private val currentProjectId: () -> String? = { null }
+    private val currentProjectId: () -> String? = { null },
+    private val cloudDataTransferAllowed: (SuperpowerRequest) -> Boolean = { false }
 ) {
     fun create(request: SuperpowerRequest): SuperpowerContext {
         val app = context.applicationContext
@@ -410,7 +411,7 @@ class AndroidSuperpowerContextFactory(
             approvedActionIds = emptySet(),
             grantedCapabilities = emptySet(),
             networkValidated = validatedNetwork,
-            cloudDataTransferAllowed = false,
+            cloudDataTransferAllowed = runCatching { cloudDataTransferAllowed(request) }.getOrDefault(false),
             maxParallelAgents = 3,
             resources = resources
         )
