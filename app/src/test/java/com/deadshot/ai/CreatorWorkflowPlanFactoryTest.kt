@@ -38,6 +38,19 @@ class CreatorWorkflowPlanFactoryTest {
 
 
     @Test
+    fun threeShortsFormatUsesOnlyTheBatchEngine() {
+        val plan = CreatorWorkflowPlanFactory.create(
+            "creator-batch01", "Three YouTube Shorts", "Deep ocean ecosystems"
+        )
+        assertEquals(1, plan.steps.size)
+        assertEquals("creator_shorts_batch", plan.steps.single().skillId)
+        assertTrue(plan.steps.single().instruction.contains("TOPIC: Deep ocean ecosystems"))
+        assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds(
+            "Three YouTube Shorts", plan
+        ).isEmpty())
+    }
+
+    @Test
     fun creatorResearchStepUsesAuthoritativeOwnerSelectedTopic() {
         val plan = WorkflowPlan(
             id = "creator-test01",
