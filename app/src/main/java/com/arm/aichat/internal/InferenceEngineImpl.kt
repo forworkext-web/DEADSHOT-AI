@@ -166,7 +166,7 @@ internal class InferenceEngineImpl private constructor(
      * failed before llama_backend_init(), re-running the bounded backend scan is
      * safe and lets the provider recover without restarting the app.
      */
-    override suspend fun retryInitialization() = withContext(llamaDispatcher) {
+    override suspend fun retryInitialization(): Unit = withContext(llamaDispatcher) {
         val previous = _state.value
         check(previous is InferenceEngine.State.Error) {
             "Native initialization retry is only valid from Error state."
