@@ -8,6 +8,7 @@
 #include <string>
 #include <unistd.h>
 #include <mutex>
+#include <utility>
 #include <sampling.h>
 
 #include "logging.h"
@@ -35,6 +36,8 @@ constexpr int   N_THREADS_HEADROOM      = 2;
 // Qwen3-1.7B mobile profile: 4K context is a bounded starting point; device testing may tune it.
 constexpr int   DEFAULT_CONTEXT_SIZE    = 4096;
 constexpr int   OVERFLOW_HEADROOM       = 4;
+// Updated only when a complete model context, chat template and sampler are ready.
+static int g_active_context_size = DEFAULT_CONTEXT_SIZE;
 constexpr int   BATCH_SIZE              = 32;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;
 
@@ -197,30 +200,54 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
-    auto *context = init_context(g_model);
-    if (!context) { return 1; }
-
-    g_context = context;
-    g_batch = common_batch(context);
-    g_chat_templates = common_chat_templates_init(g_model, "");
-    if (!g_chat_templates) {
-        LOGe("%s: chat template initialization failed", __func__);
-        llama_free(g_context);
-        g_context = nullptr;
-        g_batch = common_batch();
-        return 2;
+    if (g_model == nullptr) {
+        append_native_diagnostic("Model preparation was requested before a GGUF model was loaded.");
+        return 1;
     }
 
-    g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
-    if (!g_sampler) {
-        LOGe("%s: sampler initialization failed", __func__);
-        g_chat_templates.reset();
-        llama_free(g_context);
-        g_context = nullptr;
-        g_batch = common_batch();
-        return 3;
+    // Keep 4K as the preferred Qwen3 context. If Android cannot allocate it,
+    // retry progressively smaller contexts rather than repeating the same request.
+    // The model, quantization, backend and CPU execution policy never change.
+    const int context_candidates[] = { DEFAULT_CONTEXT_SIZE, 3072, 2048 };
+    for (const int context_size : context_candidates) {
+        LOGi("Preparing Qwen3 inference context with %d tokens.", context_size);
+        auto *context = init_context(g_model, context_size);
+        if (context == nullptr) {
+            LOGw("Could not allocate a %d-token Qwen3 context; trying the next smaller profile.",
+                 context_size);
+            continue;
+        }
+
+        auto chat_templates = common_chat_templates_init(g_model, "");
+        if (!chat_templates) {
+            LOGe("Chat template initialization failed for the loaded Qwen3 model.");
+            llama_free(context);
+            return 2;
+        }
+
+        auto *sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+        if (sampler == nullptr) {
+            LOGw("Sampler initialization failed with a %d-token context; releasing it and trying a smaller profile.",
+                 context_size);
+            chat_templates.reset();
+            llama_free(context);
+            continue;
+        }
+
+        g_context = context;
+        g_batch = common_batch(context);
+        g_chat_templates = std::move(chat_templates);
+        g_sampler = sampler;
+        g_active_context_size = context_size;
+        LOGi("Qwen3 is ready with an active context of %d tokens.", g_active_context_size);
+        return 0;
     }
-    return 0;
+
+    append_native_diagnostic(
+        "Qwen3 model weights loaded, but Android could not allocate a usable inference context "
+        "at 4096, 3072 or 2048 tokens. Close background apps and retry."
+    );
+    return 1;
 }
 
 static std::string get_backend() {
@@ -438,7 +465,7 @@ static int decode_tokens_in_batches(
         LOGv("%s: Preparing a batch size of %d starting at: %d", __func__, cur_batch_size, i);
 
         // Shift context if current batch cannot fit into the context
-        if (start_pos + i + cur_batch_size >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+        if (start_pos + i + cur_batch_size >= g_active_context_size - OVERFLOW_HEADROOM) {
             LOGw("%s: Current batch won't fit into context! Shifting...", __func__);
             shift_context();
         }
@@ -492,7 +519,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
     }
 
     // Handle context overflow
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    const int max_batch_size = g_active_context_size - OVERFLOW_HEADROOM;
     if ((int) system_tokens.size() > max_batch_size) {
         LOGe("%s: System prompt too long for context! %d tokens, max: %d",
              __func__, (int) system_tokens.size(), max_batch_size);
@@ -516,7 +543,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_nativeAvailablePromptTokens(
         JNIEnv * /*env*/, jobject /*unused*/, jint n_predict
 ) {
     if (g_context == nullptr || g_model == nullptr) return -1;
-    const int remaining = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM -
+    const int remaining = g_active_context_size - OVERFLOW_HEADROOM -
                           (int) current_position - (int) n_predict;
     return std::max(0, remaining);
 }
@@ -585,7 +612,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
     // Reserve room for the system prompt, this user message, and the requested
     // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int remaining_context = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position - n_predict;
+    const int remaining_context = g_active_context_size - OVERFLOW_HEADROOM - current_position - n_predict;
     if (remaining_context <= 0 || user_prompt_size > remaining_context) {
         LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
              __func__, user_prompt_size, remaining_context, n_predict);
@@ -645,7 +672,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
         jobject /*unused*/
 ) {
     // Infinite text generation via context shifting
-    if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+    if (current_position >= g_active_context_size - OVERFLOW_HEADROOM) {
         LOGw("%s: Context full! Shifting...", __func__);
         shift_context();
     }
@@ -722,6 +749,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
         llama_model_free(g_model);
         g_model = nullptr;
     }
+    g_active_context_size = DEFAULT_CONTEXT_SIZE;
 }
 
 extern "C"
