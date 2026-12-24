@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -274,6 +275,8 @@ class OfflineAsrRuntime(context: Context) {
     }
 
     /** Records one utterance, ending after a silence tail or 15 seconds. */
+    // The function checks RECORD_AUDIO immediately before touching AudioRecord and handles revocation.
+    @SuppressLint("MissingPermission")
     suspend fun recordAndTranscribe(onStatus: (String) -> Unit = {}): OfflineTranscription =
         modelAccessMutex.withLock { withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
