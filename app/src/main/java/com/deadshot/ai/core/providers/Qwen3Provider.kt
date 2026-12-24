@@ -6,7 +6,10 @@ import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
 
 /** Qwen3-1.7B is DEADSHOT's only active local conversational Master Brain. */
-class Qwen3Provider(private val runtime: Qwen3Runtime) : ModelProvider {
+class Qwen3Provider(
+    private val runtime: Qwen3Runtime,
+    private val onInferenceMeasured: (latencyMillis: Long) -> Unit = {}
+) : ModelProvider {
     override val id: String = "local-qwen3-1.7b"
 
     @Volatile private var lastSuccessfulResponseLatencyMs: Long? = null
@@ -41,6 +44,9 @@ class Qwen3Provider(private val runtime: Qwen3Runtime) : ModelProvider {
         require(answer.isNotBlank()) { "Qwen3-1.7B returned an empty response." }
         lastSuccessfulResponseLatencyMs = elapsedMs
         lastSuccessfulResponseAtMs = System.currentTimeMillis()
+        // Cache writes are best-effort; a preference failure must not turn a
+        // successful local inference into a failed user request.
+        runCatching { onInferenceMeasured(elapsedMs) }
         Result.success(ModelResponse(answer, id))
     } catch (cancelled: CancellationException) {
         throw cancelled
