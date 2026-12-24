@@ -82,6 +82,8 @@ import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
 import com.deadshot.ai.core.superpowers.SuperpowerId
 import com.deadshot.ai.core.superpowers.SuperpowerSkillAdapter
+import com.deadshot.ai.core.superpowers.ScientificResearchProvider
+import com.deadshot.ai.core.superpowers.ResearchFinding
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -131,6 +133,7 @@ class DeadshotRuntime(context: Context) {
     )
     val githubRepositoryInspector = GitHubRepositoryInspector()
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
+    private val scholarlyResearchRepository = OpenScholarlyResearchRepository()
 
     /** The 15 Meta-Intelligence engines are exposed through Qwen's host-allowlisted skill registry. */
     lateinit var superpowerHub: SuperpowerEngineHub
@@ -287,7 +290,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             OpenScholarlyResearchSkill(
                 profile = researchProfile,
-                repository = OpenScholarlyResearchRepository(),
+                repository = scholarlyResearchRepository,
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 generate = { request -> brain.generateTextOnly(request) }
             )
@@ -319,7 +322,24 @@ class DeadshotRuntime(context: Context) {
         )
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
-            workflowOrchestrator = brain.workflowOrchestrator
+            workflowOrchestrator = brain.workflowOrchestrator,
+            scientificProvider = object : ScientificResearchProvider {
+                override val remoteOnly: Boolean = true
+
+                override suspend fun search(query: String): List<ResearchFinding> {
+                    val report = scholarlyResearchRepository.search(query)
+                    return report.sources.mapNotNull { source ->
+                        val reference = source.url.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+                        val identity = source.doi.ifBlank { source.title }.take(500)
+                        ResearchFinding(
+                            sourceId = "${source.provider}:$identity",
+                            reference = reference,
+                            excerpt = source.abstractText.ifBlank { source.title }.take(3_000),
+                            publishedAt = source.year.takeIf { it.isNotBlank() }
+                        )
+                    }
+                }
+            }
         )
         val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext)
         SuperpowerId.entries.forEach { engineId ->
