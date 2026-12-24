@@ -44,8 +44,8 @@ class Qwen3Runtime private constructor(context: Context) {
         skillToolCatalogPrompt = if (safe.isEmpty()) {
             "No specialist tools are currently registered."
         } else {
-            safe.joinToString("\\n") { (id, description) ->
-                "- $id: ${description.replace(Regex("\\\\s+"), " ").take(240)}"
+            safe.joinToString("\n") { (id, description) ->
+                "- $id: ${description.replace(Regex("\\s+"), " ").take(240)}"
             }
         }
     }
