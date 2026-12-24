@@ -66,6 +66,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.engines.VersionedEngineRegistry
 import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
@@ -82,6 +83,7 @@ import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
 import com.deadshot.ai.core.superpowers.SuperpowerId
 import com.deadshot.ai.core.superpowers.SuperpowerSkillAdapter
+import com.deadshot.ai.core.superpowers.QwenLocalSpecialistAgent
 import com.deadshot.ai.core.superpowers.ScientificResearchProvider
 import com.deadshot.ai.core.superpowers.ResearchFinding
 
@@ -133,6 +135,7 @@ class DeadshotRuntime(context: Context) {
     )
     val githubRepositoryInspector = GitHubRepositoryInspector()
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
+    private val qwenSpecialistInferenceMutex = Mutex()
     private val scholarlyResearchRepository = OpenScholarlyResearchRepository()
 
     /** The 15 Meta-Intelligence engines are exposed through Qwen's host-allowlisted skill registry. */
@@ -340,6 +343,26 @@ class DeadshotRuntime(context: Context) {
                     }
                 }
             }
+            agents = listOf(
+                QwenLocalSpecialistAgent(
+                    agentId = "evidence_research",
+                    roleInstruction = "Evaluate evidence quality, missing citations, contradictions and which claims are only provisional. Never invent a source.",
+                    inferenceMutex = qwenSpecialistInferenceMutex,
+                    generate = { request -> brain.generateTextOnly(request) }
+                ),
+                QwenLocalSpecialistAgent(
+                    agentId = "narrative_continuity",
+                    roleInstruction = "Review chronology, causal logic, audience clarity, narrative continuity and unsupported transitions.",
+                    inferenceMutex = qwenSpecialistInferenceMutex,
+                    generate = { request -> brain.generateTextOnly(request) }
+                ),
+                QwenLocalSpecialistAgent(
+                    agentId = "production_risk",
+                    roleInstruction = "Review production dependencies, device/resource risks, asset-rights gaps, approval gates and failure recovery.",
+                    inferenceMutex = qwenSpecialistInferenceMutex,
+                    generate = { request -> brain.generateTextOnly(request) }
+                )
+            ),
         )
         val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext) {
             // Until the owner selects a project explicitly, allow memory scope only when
