@@ -230,6 +230,20 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generateTextOnly(request) }
             )
         )
+        // Fail fast instead of silently exposing an incomplete specialist inventory to Qwen.
+        val expectedProfileIds = professionalSkillProfiles.map { it.id }.toSet()
+        val registeredProfileIds = skillRegistry.all().map { it.id }.toSet()
+        val missingProfileIds = expectedProfileIds - registeredProfileIds
+        check(missingProfileIds.isEmpty()) {
+            "DEADSHOT startup blocked: specialist profiles have no registered backend adapter: " +
+                missingProfileIds.sorted().joinToString()
+        }
+        val missingTextAdapterIds = modelAssistedTextSkillIds - registeredProfileIds
+        check(missingTextAdapterIds.isEmpty()) {
+            "DEADSHOT startup blocked: model-assisted specialist adapters are missing: " +
+                missingTextAdapterIds.sorted().joinToString()
+        }
+
         // Publish only live, host-registered specialist tools to Qwen before its next model load.
         localModel.configureSkillTools(
             brain.availableCallableTools().map { tool ->
