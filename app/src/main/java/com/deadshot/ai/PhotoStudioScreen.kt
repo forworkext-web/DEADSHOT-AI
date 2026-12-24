@@ -100,8 +100,32 @@ fun PhotoStudioScreen(engine: LocalPhotoProcessingEngine, onBack: () -> Unit) {
                 OutlinedButton(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                     Text("CHOOSE PHOTO")
                 }
+                OutlinedButton(
+                    onClick = {
+                        val selected = source ?: return@OutlinedButton
+                        busy = true
+                        galleryUri = null
+                        status = "Preparing on-demand subject segmentation… first use may download the Google Play services model."
+                        scope.launch {
+                            try {
+                                val receipt = engine.extractSubject(selected, maxLongEdge = 2560)
+                                status = "Transparent subject PNG verified (${receipt.width}×${receipt.height}). Saving to Gallery…"
+                                galleryUri = engine.exportToGallery(receipt)
+                                status = "Subject cut-out saved to Pictures/DEADSHOT AI. SHA-256: ${receipt.sha256}"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                status = "Subject segmentation failed or its on-demand model is unavailable: ${error.message ?: "unknown error"}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = source != null && !busy
+                ) { Text("CUT OUT SUBJECT · TRANSPARENT PNG") }
                 Text(
-                    "Local crop, rotate and color correction are supported. Generative fill, object removal and neural restoration need separate verified models.",
+                    "Local crop/rotate/color and on-demand foreground segmentation are supported. Generative object removal and neural restoration still require separate verified models.",
                     color = PhotoMuted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
