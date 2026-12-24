@@ -4,13 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class RealEsrganTilePlannerTest {
+class EdsrTilePlannerTest {
     @Test
     fun tilesCoverEverySourcePixelExactlyOnce() {
         listOf(1 to 1, 63 to 87, 128 to 128, 241 to 173, 513 to 769, 768 to 768)
             .forEach { (width, height) ->
                 val coverage = IntArray(width * height)
-                RealEsrganTilePlanner.plan(width, height).forEach { tile ->
+                EdsrTilePlanner.plan(width, height).forEach { tile ->
                     val left = tile.left + tile.cropLeft
                     val top = tile.top + tile.cropTop
                     val right = minOf(width, tile.left + 128 - tile.cropRight)
@@ -25,12 +25,12 @@ class RealEsrganTilePlannerTest {
 
     @Test
     fun tileOutputScaleIsFourAndRegionsRemainValid() {
-        val tiles = RealEsrganTilePlanner.plan(1024, 900)
+        val tiles = EdsrTilePlanner.plan(1024, 900)
         assertTrue(tiles.isNotEmpty())
         assertTrue(tiles.all {
             it.cropLeft >= 0 && it.cropTop >= 0 && it.cropRight >= 0 && it.cropBottom >= 0 &&
                 it.cropLeft + it.cropRight < 128 && it.cropTop + it.cropBottom < 128
         })
-        assertEquals(4, RealEsrganTilePlanner.SCALE)
+        assertEquals(4, EdsrTilePlanner.SCALE)
     }
 }
