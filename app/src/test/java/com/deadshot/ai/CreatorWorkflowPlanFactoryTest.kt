@@ -44,7 +44,9 @@ class CreatorWorkflowPlanFactoryTest {
         )
         assertEquals(1, plan.steps.size)
         assertEquals("creator_shorts_batch", plan.steps.single().skillId)
-        assertTrue(plan.steps.single().instruction.contains("TOPIC: Deep ocean ecosystems"))
+        val batchInstruction = plan.steps.single().instruction
+        assertEquals("TOPIC: Deep ocean ecosystems", batchInstruction.lineSequence().first())
+        assertTrue(batchInstruction.lineSequence().drop(1).first().startsWith("Execute the exact-three Shorts batch engine"))
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds(
             "Three YouTube Shorts", plan
         ).isEmpty())
