@@ -29,7 +29,7 @@ class ProfessionalSkillCatalogTest {
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(17, profiles.size)
+        assertEquals(18, profiles.size)
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
@@ -39,6 +39,7 @@ class ProfessionalSkillCatalogTest {
         val archivist = profiles.single { it.id == "project_memory_archivist" }
         val deviceOperator = profiles.single { it.id == "android_device_operator" }
         val qualityController = profiles.single { it.id == "documentary_quality_controller" }
+        val dataAnalyst = profiles.single { it.id == "intelligent_data_analyst" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
@@ -48,15 +49,24 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
         assertEquals(7, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
                 "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
-                "documentary_quality_controller"
+                "documentary_quality_controller", "intelligent_data_analyst"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+    }
+
+    @Test
+    fun dataAnalystProfileRequiresRealParserAndStatisticalEvidence() {
+        val analyst = ProfessionalSkillCatalog.find("intelligent_data_analyst")!!
+        assertTrue(analyst.requiredEngines.containsAll(listOf("bounded_csv_parser", "descriptive_statistics", "iqr_outlier_screen")))
+        assertTrue(analyst.qualityGates.any { it.id == "privacy" })
+        assertTrue(analyst.qualityGates.any { it.id == "statistical_correctness" })
     }
 
     @Test
