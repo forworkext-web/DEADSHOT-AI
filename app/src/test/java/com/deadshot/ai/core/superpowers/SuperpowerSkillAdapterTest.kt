@@ -82,6 +82,32 @@ class SuperpowerSkillAdapterTest {
     }
 
     @Test
+    fun adapterUsesHostConnectorClassificationForApproval() {
+        val readOnly = object : WorkflowToolConnector {
+            override val id = "adapter_read"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun requiresOwnerApproval(action: String) = action != "list"
+            override suspend fun execute(action: String, payload: String) = WorkflowToolResult("ok")
+        }
+        val hub = SuperpowerEngineHub.standard(connectors = listOf(readOnly))
+        val skill = adapter(SuperpowerId.WORKFLOW_BRIDGE, hub)
+        val readTask = BrainTask(
+            id = "adapter-read-001",
+            instruction = """{"connector_id":"adapter_read","connector_action":"list","connector_payload":"{}"}""",
+            skillId = skill.id,
+            sensitivity = DataSensitivity.PUBLIC
+        )
+        val writeTask = readTask.copy(
+            id = "adapter-write-001",
+            instruction = """{"connector_id":"adapter_read","connector_action":"update","connector_payload":"{}"}"""
+        )
+        assertEquals(false, skill.requiresOwnerApproval(readTask))
+        assertEquals(true, skill.requiresOwnerApproval(writeTask))
+    }
+
+    @Test
     fun workflowBridgeAllowsHostClassifiedReadOnlyConnectorWithoutApproval() = runBlocking {
         val connector = object : WorkflowToolConnector {
             override val id = "local_readonly"
