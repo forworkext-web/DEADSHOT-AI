@@ -1,10 +1,18 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import kotlinx.coroutines.CancellationException
+
+data class BrainCallableTool(
+    val skillId: String,
+    val name: String,
+    val description: String,
+    val readiness: String
+)
 
 /** Shared composition root for chat, skills and task orchestration. */
 class DeadshotBrain(
@@ -13,6 +21,53 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
     val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
+
+    /** Live tool inventory; unregistered catalogue entries are never advertised. */
+    fun availableCallableTools(): List<BrainCallableTool> {
+        val profiles = professionalSkillProfiles.associateBy { it.id }
+        return skillRegistry.all().map { skill ->
+            val profile = profiles[skill.id]
+            BrainCallableTool(
+                skillId = skill.id,
+                name = skill.displayName,
+                description = (profile?.mission ?: "Registered local DEADSHOT skill.")
+                    .replace(Regex("\\s+"), " ").take(240),
+                readiness = profile?.readiness?.name ?: "REGISTERED"
+            )
+        }
+    }
+
+    /** Qwen can invoke only registered local-draft tools; it cannot grant itself approval. */
+    suspend fun executeSkillToolCall(
+        skillId: String,
+        instruction: String,
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    ): BrainTaskResult {
+        val taskId = "qwen-tool-${System.nanoTime()}"
+        if (skillRegistry.find(skillId) == null) {
+            return BrainTaskResult(taskId, TaskStatus.BLOCKED, "The requested skill is not registered.")
+        }
+        if (instruction.isBlank() || instruction.length > 12_000) {
+            return BrainTaskResult(taskId, TaskStatus.BLOCKED, "Tool instruction is empty or exceeds the safe size limit.")
+        }
+        // These integrations contact public external endpoints; personal content is not sent.
+        if (skillId in setOf("github_repository_intelligence", "research_verification") &&
+            sensitivity != DataSensitivity.PUBLIC
+        ) {
+            return BrainTaskResult(taskId, TaskStatus.BLOCKED, "This skill contacts a public external service and can only receive PUBLIC task data.")
+        }
+        return taskOrchestrator.execute(
+            BrainTask(
+                id = taskId,
+                instruction = instruction,
+                skillId = skillId,
+                actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+                requiresApproval = false,
+                sensitivity = sensitivity
+            ),
+            ownerApproved = false
+        )
+    }
     /** Plans and sequences registered backend skills; missing adapters fail closed. */
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator = taskOrchestrator,
@@ -52,6 +107,24 @@ class DeadshotBrain(
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
                 require(response.providerId == provider.id) {
                     "The model provider returned an unexpected provider identity."
+                }
+                // Only the local Qwen Master Brain may request skill execution.
+                // Cloud model output is never interpreted as a host command.
+                if (provider.id == "local-qwen3-1.7b") {
+                    val toolCall = Qwen3OutputAdapter.parseSkillToolCall(response.text)
+                    if (toolCall != null) {
+                        val toolResult = executeSkillToolCall(
+                            skillId = toolCall.skillId,
+                            instruction = toolCall.instruction,
+                            sensitivity = request.sensitivity
+                        )
+                        return Result.success(
+                            ModelResponse(
+                                "DEADSHOT TOOL RESULT · ${toolResult.status.name}\n${toolResult.message}",
+                                provider.id
+                            )
+                        )
+                    }
                 }
                 return Result.success(response)
             } catch (cancelled: CancellationException) {
