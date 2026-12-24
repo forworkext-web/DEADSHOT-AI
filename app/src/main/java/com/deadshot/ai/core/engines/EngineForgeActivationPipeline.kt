@@ -20,8 +20,7 @@ object EngineForgeSignaturePayload {
         descriptor.validate()
         return buildString {
             fun field(name: String, value: String) {
-                append(name).append('=').append(value.length).append(':').append(value).append('
-')
+                append(name).append('=').append(value.length).append(':').append(value).append(10.toChar())
             }
             field("engine_id", descriptor.id)
             field("version", descriptor.version)
