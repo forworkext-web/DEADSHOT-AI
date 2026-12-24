@@ -30,6 +30,7 @@ class PhotoRestorationBundleTests(unittest.TestCase):
             manifest = output.with_name("model-manifest.json").read_text(encoding="utf-8")
             self.assertIn(digest, manifest)
             self.assertIn("4x neural super-resolution", manifest)
+            self.assertIn("Apache-2.0", manifest)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ The manual Coding Engineer sandbox workflow is designed for an ephemeral GitHub-
 
 ## Photo Studio neural restoration
 
-Photo Studio includes a user-triggered Real-ESRGAN General x4v3 super-resolution path, pinned to one model revision and SHA-256. CI bundles the model; the app verifies it again when copying to app-private storage; LiteRT CPU compiles it only on demand. Input is capped at 512px on the long edge, model input uses overlapping 128px tiles, and output is capped at 4,194,304 pixels. This is neural super-resolution/denoise, not generative fill or guaranteed reconstruction of hidden detail.
+Photo Studio includes a user-triggered EDSR x4 (Apache-2.0) super-resolution path, pinned to one model revision and SHA-256. CI bundles the model; the app verifies it again when copying to app-private storage; LiteRT CPU compiles it only on demand. Input is capped at 512px on the long edge, model input uses overlapping 128px tiles, and output is capped at 4,194,304 pixels. This is neural super-resolution/denoise, not generative fill or guaranteed reconstruction of hidden detail.
 
 ## Voice Intelligence
 
@@ -23,3 +23,8 @@ Tiny-Swara and Mithi Tiny assets remain pinned, packaged and integrity-checked, 
 ## Acceptance boundary
 
 Hosted JVM tests and APK builds do not prove performance on the Infinix HOT 11S / Android 11. Google Play services LiteRT availability, neural image quality, RAM/thermal behaviour, Tiny-Swara/Mithi audio output, trusted release-key configuration and device rollout require physical-device acceptance. Keep PR #20 in draft until all gates have reproducible evidence.
+
+
+## Model license and target-device limits
+
+The previous Qualcomm binary was replaced with the Apache-2.0 `litert-community/EDSR-x4-LiteRT` model. The model file is pinned to revision `553600dfb6945c8ca2ef108eaf3b802788c64ee4` and SHA-256 `77fdb8655436844e94187ce6675f5c8c73ed5bf3080327d8ebe96e15da829bde`. Its tensor contract is NCHW float32 RGB input `[1,3,128,128]` and output `[1,3,512,512]`. On-device inference is deliberately limited to a 192px input long edge and a single CPU worker until the Infinix HOT 11S performance/thermal profile is measured. This is super-resolution, not generative fill.

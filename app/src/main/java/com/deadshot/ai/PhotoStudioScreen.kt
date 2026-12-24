@@ -155,13 +155,13 @@ fun PhotoStudioScreen(engine: LocalPhotoProcessingEngine, onBack: () -> Unit) {
                         val selected = source ?: return@OutlinedButton
                         busy = true
                         galleryUri = null
-                        status = "Loading the verified Real-ESRGAN x4 model on CPU…"
+                        status = "Loading the verified Apache-2.0 EDSR x4 model on CPU…"
                         scope.launch {
                             try {
                                 val receipt = engine.restoreNeuralX4(selected)
                                 status = "Neural 4x result verified (${receipt.width}×${receipt.height}). Saving to Gallery…"
                                 galleryUri = engine.exportToGallery(receipt)
-                                status = "Real-ESRGAN x4 result saved. SHA-256: ${receipt.sha256}"
+                                status = "EDSR x4 result saved. SHA-256: ${receipt.sha256}"
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {

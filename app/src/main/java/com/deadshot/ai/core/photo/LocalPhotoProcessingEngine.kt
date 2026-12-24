@@ -73,7 +73,7 @@ data class PhotoEditReceipt(
 class LocalPhotoProcessingEngine(context: Context) {
     private val appContext = context.applicationContext
     private val outputRoot = File(appContext.filesDir, "photo-edits")
-    private val neuralRestoration = RealEsrganPhotoRestorationEngine(appContext)
+    private val neuralRestoration = EdsrPhotoRestorationEngine(appContext)
 
     suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt = withContext(Dispatchers.IO) {
         require(source.scheme == "content" || source.scheme == "file") {
