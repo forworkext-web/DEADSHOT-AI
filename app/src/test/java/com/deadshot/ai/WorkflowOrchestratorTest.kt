@@ -251,4 +251,58 @@ class WorkflowOrchestratorTest {
         override val displayName: String = id
         override suspend fun execute(task: BrainTask): Result<String> = action(task)
     }
+
+    @Test
+    fun publicResearchStepInPersonalCreatorWorkflowIsClassifiedFromItsExactPublicInstruction() = runBlocking {
+        val observed = mutableMapOf<String, com.deadshot.ai.core.brain.DataSensitivity>()
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { task ->
+                observed[task.skillId] = task.sensitivity
+                Result.success("public source metadata only")
+            })
+            register(testSkill("documentary_scriptwriter") { task ->
+                observed[task.skillId] = task.sensitivity
+                Result.success("local personal project draft")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("personal-workflow-01", "Private project with public research", listOf(
+                WorkflowStepSpec(
+                    "research", "research_verification",
+                    "Research the public topic: history of the Sundarbans."
+                ),
+                WorkflowStepSpec(
+                    "script", "documentary_scriptwriter",
+                    "Write the next local project draft.", listOf("research")
+                )
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS, result.status)
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PUBLIC, observed["research_verification"])
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PERSONAL, observed["documentary_scriptwriter"])
+    }
+
+    @Test
+    fun publicResearchStepContainingPersonalIdentifiersRemainsBlocked() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { invoked = true; Result.success("must not run") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("personal-workflow-02", "Private research", listOf(
+                WorkflowStepSpec(
+                    "research", "research_verification",
+                    "Research the public topic using my personal phone number 01712345678."
+                )
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
+    }
 }
