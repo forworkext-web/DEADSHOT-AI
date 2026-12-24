@@ -21,8 +21,10 @@ class BrainSkillToolDispatchTest {
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter())
         val tools = brain.availableCallableTools()
+        val healthTools = brain.health().callableTools
 
         assertEquals(listOf("test_echo_skill"), tools.map { it.skillId })
+        assertEquals(listOf("test_echo_skill"), healthTools.map { it.skillId })
         val result = brain.executeSkillToolCall("test_echo_skill", "draft a test")
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertEquals("echo:draft a test", result.message)
