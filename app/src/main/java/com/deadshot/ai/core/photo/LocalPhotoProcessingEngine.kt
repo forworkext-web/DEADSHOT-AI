@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.photo
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +10,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -159,6 +162,58 @@ class LocalPhotoProcessingEngine(context: Context) {
             }
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+
+    /** Export a verified app-private edit into the user's Gallery using scoped MediaStore. */
+    suspend fun exportToGallery(receipt: PhotoEditReceipt): Uri = withContext(Dispatchers.IO) {
+        val source = receipt.outputFile.canonicalFile
+        require(source.parentFile == outputRoot.canonicalFile) {
+            "Gallery export accepts only files created by this photo engine."
+        }
+        require(source.isFile && source.length() == receipt.sizeBytes && source.length() > 0L) {
+            "Edited image is missing or its size changed."
+        }
+        require(sha256(source).equals(receipt.sha256, ignoreCase = true)) {
+            "Edited image SHA-256 changed; refusing Gallery export."
+        }
+        val png = receipt.format == PhotoOutputFormat.PNG
+        val extension = if (png) "png" else "jpg"
+        val mimeType = if (png) "image/png" else "image/jpeg"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "DEADSHOT-${System.currentTimeMillis()}.$extension")
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/DEADSHOT AI")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = appContext.contentResolver
+        val galleryUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Android could not create the Gallery item.")
+        try {
+            resolver.openOutputStream(galleryUri, "w")?.use { output ->
+                source.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                }
+            } ?: throw IOException("Android could not open the Gallery output stream.")
+            val published = resolver.update(
+                galleryUri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null
+            )
+            if (published != 1) throw IOException("Android could not publish the completed Gallery item.")
+            galleryUri
+        } catch (error: Exception) {
+            runCatching { resolver.delete(galleryUri, null, null) }
+            throw error
         }
     }
 
