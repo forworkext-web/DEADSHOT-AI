@@ -119,7 +119,7 @@ $dependenciesJson
         file.writeText(inventory, Charsets.UTF_8)
     }
 }
-android.sourceSets.getByName("main").assets.srcDir(engineForgeAssetRoot)
+android.sourceSets.getByName("main").assets.srcDir(engineForgeAssetRoot.get().asFile)
 tasks.named("preBuild").configure {
     dependsOn(generateEngineForgeDependencyInventory)
 }
