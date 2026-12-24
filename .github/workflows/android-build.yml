@@ -375,7 +375,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/verify_functiongemma_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          python3 tools/ci/verify_qwen3_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
           AAPT="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt | sort | tail -n1)"
           if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
             echo "::error::aapt is required to verify the repair APK application ID."
