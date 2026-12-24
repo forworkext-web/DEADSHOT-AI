@@ -26,16 +26,25 @@ class GitHubRepositoryInspectorTest {
     @Test fun compatibleAndroidRepositoryIsOnlyACandidate() {
         val result = GitHubRepositoryInspector.summarize(metadata(), tree())
         assertEquals(RepositoryRecommendation.ANDROID_CANDIDATE, result.recommendation)
-        assertEquals(2, result.kotlinFileCount) // Main.kt + build.gradle.kts
+        assertEquals(1, result.kotlinFileCount)
         assertEquals(1, result.nativeCppFileCount)
         assertTrue(result.hasAndroidManifest && result.hasGradleBuild && result.hasGradleWrapper)
         assertFalse(result.warnings.isEmpty())
     }
 
-    @Test fun copyleftRepositoryIsRejected() {
+    @Test fun copyleftRepositoryRequiresLegalReviewAndIsNotAutoApproved() {
         val result = GitHubRepositoryInspector.summarize(metadata("GPL-3.0"), tree())
-        assertEquals(RepositoryLicenseDisposition.PROHIBITED, result.licenseDisposition)
-        assertEquals(RepositoryRecommendation.REJECT, result.recommendation)
+        assertEquals(RepositoryLicenseDisposition.REVIEW_REQUIRED, result.licenseDisposition)
+        assertEquals(RepositoryRecommendation.REVIEW_REQUIRED, result.recommendation)
+        assertTrue(result.warnings.any { it.contains("Copyleft license") })
+    }
+
+    @Test fun commercialAndUnknownLicensesRequireReview() {
+        for (license in listOf("AGPL-3.0-only", "BUSL-1.1", "LicenseRef-Commercial")) {
+            val result = GitHubRepositoryInspector.summarize(metadata(license), tree())
+            assertEquals(RepositoryLicenseDisposition.REVIEW_REQUIRED, result.licenseDisposition)
+            assertEquals(RepositoryRecommendation.REVIEW_REQUIRED, result.recommendation)
+        }
     }
 
     @Test fun missingLicenseRequiresReview() {
