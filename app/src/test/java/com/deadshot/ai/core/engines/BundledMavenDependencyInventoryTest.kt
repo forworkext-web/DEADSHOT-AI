@@ -10,7 +10,7 @@ class BundledMavenDependencyInventoryTest {
         val json = """{
             "schemaVersion":1,
             "source":"Gradle resolved Android runtime dependency graph",
-            "configuration":"debugRuntimeClasspath",
+            "configuration":"debugRuntimeClasspath+releaseRuntimeClasspath",
             "dependencyCount":2,
             "dependencies":[
                 {"group":"androidx.core","artifact":"core-ktx","version":"1.15.0"},
@@ -33,11 +33,11 @@ class BundledMavenDependencyInventoryTest {
         val validPrefix = """{
             "schemaVersion":1,
             "source":"Gradle resolved Android runtime dependency graph",
-            "configuration":"debugRuntimeClasspath",
+            "configuration":"debugRuntimeClasspath+releaseRuntimeClasspath",
             "dependencyCount":1,
             "dependencies":[{"group":"androidx.core","artifact":"core-ktx","version":"1.15.0"}]
         }"""
-        assertTrue(parseFails(validPrefix.replace("debugRuntimeClasspath", "compileClasspath")))
+        assertTrue(parseFails(validPrefix.replace("debugRuntimeClasspath+releaseRuntimeClasspath", "compileClasspath")))
         assertTrue(parseFails(validPrefix.replace("Gradle resolved Android runtime dependency graph", "model generated")))
         assertTrue(parseFails(validPrefix.replace("\"dependencyCount\":1", "\"dependencyCount\":2")))
         assertTrue(parseFails(validPrefix.replace("\"schemaVersion\":1", "\"schemaVersion\":2")))
@@ -47,7 +47,7 @@ class BundledMavenDependencyInventoryTest {
         val duplicate = """{
             "schemaVersion":1,
             "source":"Gradle resolved Android runtime dependency graph",
-            "configuration":"debugRuntimeClasspath",
+            "configuration":"debugRuntimeClasspath+releaseRuntimeClasspath",
             "dependencyCount":2,
             "dependencies":[
                 {"group":"org.example","artifact":"sample","version":"1.0"},
