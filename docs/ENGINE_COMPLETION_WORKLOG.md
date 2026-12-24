@@ -5,7 +5,7 @@ This document separates implemented code from remaining production and device ac
 ## Architecture guardrails
 - Qwen3-1.7B Q4_K_M is the sole active local Master Brain. Gemini remains optional cloud-only.
 - No FunctionGemma provider/runtime or second local conversational model is included.
-- Main remains the release baseline; this work is staged in Draft PR #20.
+- Main remains the release baseline; this work is staged in Draft PR #28 (`work/deadshot-unified-final-2026-12-24`).
 - External account writes require fresh owner approval. The new YouTube uploader stages PRIVATE uploads only.
 - Target acceptance remains Infinix HOT 11S / Android 11, without root.
 
@@ -56,10 +56,10 @@ This document separates implemented code from remaining production and device ac
 - NOT COMPLETE: general durable workflow resume/cancel UI, idempotent retries for every skill, process-death tests across all stages and HOT 11S Doze/lifecycle acceptance remain outstanding.
 
 ## Validation status
-- Android GitHub Actions must pass on the exact current PR #20 head before code is treated as compile/test validated.
+- Android GitHub Actions must pass on the exact current PR #28 head before code is treated as compile/test validated. The first inspected PR #28 build failed during Gradle configuration because `assets.srcDir` received a Gradle Provider; this was corrected on the integration branch by passing the resolved directory File and retaining the explicit `preBuild` dependency. A fresh exact-head CI pass is still required.
 - JVM tests cover source intake, OSV coordinate parsing/result mapping, soundtrack rights/hash/path validation, mask alpha, bounded inpainting, YouTube Range offsets, encrypted resumable-job recovery and community request parsing.
 - Hosted CI does not prove model execution on Android, real OAuth account acceptance, target-device codec behaviour, segmentation model availability, thermal/battery limits or release signing/install-over-existing.
-- Do not merge PR #20 until exact-head CI is green and required owner/device acceptance is recorded.
+- Do not merge PR #28 until exact-head CI is green and required owner/device acceptance is recorded.
 
 ## Status vocabulary
 - Implemented / CI-pending: code and tests exist but exact-head CI has not passed.
