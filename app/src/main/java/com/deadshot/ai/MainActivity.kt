@@ -909,7 +909,7 @@ private fun SecurityScreen(
                                 }
                             }
                         },
-                        enabled = youtubeProjectId.isNotBlank() && runtime.youtubeOAuthSession.connectedState.value,
+                        enabled = youtubeProjectId.isNotBlank(),
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                     ) { Text("CREATE QA-BOUND DRAFT") }
@@ -983,7 +983,7 @@ private fun SecurityScreen(
                                                 youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
                                             }
                                         },
-                                        enabled = approvalValid && runtime.youtubeOAuthSession.connectedState.value,
+                                        enabled = approvalValid,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                                     ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
@@ -998,7 +998,7 @@ private fun SecurityScreen(
                                                 youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
                                             }
                                         },
-                                        enabled = runtime.youtubeOAuthSession.connectedState.value,
+                                        enabled = true,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                                     ) { Text("START PRIVATE UPLOAD") }
