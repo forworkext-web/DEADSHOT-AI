@@ -48,6 +48,21 @@ class OsvDependencyScannerTest {
         assertEquals(1234L, report.queriedAtEpochMillis)
     }
 
+    @Test fun scanSplitsLargeInventoriesIntoBatchesOfAtMostOneHundred() = runBlocking {
+        val sizes = mutableListOf<Int>()
+        val dependencies = List(205) { index ->
+            EngineMavenDependency.parse("org.example:artifact$index:1.0.0")
+        }
+        val scanner = OsvDependencyScanner(OsvQueryBatchTransport { batch ->
+            sizes += batch.size
+            List(batch.size) { emptyList() }
+        })
+        val report = scanner.scan(dependencies)
+        assertEquals(listOf(100, 100, 5), sizes)
+        assertEquals(205, report.scannedCount)
+        assertEquals(205, report.findings.size)
+    }
+
     @Test fun rejectsEmptyOversizedAndMismatchedBatchResults() = runBlocking {
         val scanner = OsvDependencyScanner(transport = OsvQueryBatchTransport { emptyList() })
         val dependency = EngineMavenDependency.parse("org.example:alpha:1.0.0")
