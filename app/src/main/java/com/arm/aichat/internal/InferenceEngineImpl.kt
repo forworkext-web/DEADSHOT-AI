@@ -197,6 +197,7 @@ internal class InferenceEngineImpl private constructor(
             _nativeBackendInitialized = true
             _state.value = InferenceEngine.State.Initialized
             Log.i(TAG, "GGML backend recovered and initialized.")
+            Unit
         } catch (error: Throwable) {
             val reported = error as? Exception
                 ?: IllegalStateException("Unable to reinitialize the local llama.cpp backend.", error)
