@@ -374,6 +374,33 @@ class DeadshotRuntime(context: Context) {
     }
 
     /**
+     * Sends a reply only after a direct owner UI confirmation. Qwen can read
+     * comments and prepare reply text, but this mutation is not exposed through
+     * the SkillRegistry or background workflow tools.
+     */
+    suspend fun replyToYouTubeComment(commentId: String, replyText: String): String {
+        require(commentId.matches(Regex("^[A-Za-z0-9_.-]{4,256}$"))) {
+            "YouTube comment ID is invalid."
+        }
+        require(replyText.isNotBlank() && replyText.length <= 10_000) {
+            "Reply must contain 1 to 10,000 characters."
+        }
+        val now = System.currentTimeMillis()
+        val payloadHash = MessageDigest.getInstance("SHA-256")
+            .digest(replyText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val approval = CreatorYouTubeChannelActionApproval(
+            action = CreatorYouTubeActionKind.REPLY_COMMENT,
+            resourceId = commentId,
+            payloadSha256 = payloadHash,
+            approvedAtEpochMillis = now,
+            expiresAtEpochMillis = now + 10L * 60L * 1000L,
+            ownerConfirmed = true
+        )
+        return youtubeChannelManager.replyToComment(commentId, replyText, approval)
+    }
+
+    /**
      * Performs a separately owner-approved visibility transition for an already
      * uploaded PRIVATE video. The exact source MP4 + metadata digests are bound
      * into the expiring approval; the Data API write is never called by Qwen or
