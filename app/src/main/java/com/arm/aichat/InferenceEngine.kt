@@ -13,6 +13,9 @@ interface InferenceEngine {
      */
     val state: StateFlow<State>
 
+    /** Retry native backend initialization after a recoverable initialization error. */
+    suspend fun retryInitialization()
+
     /**
      * Load a model from the given path.
      *
