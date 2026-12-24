@@ -45,6 +45,7 @@ import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
@@ -52,7 +53,13 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubeAnalyticsReadGateway
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.sha256
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,6 +100,15 @@ class DeadshotRuntime(context: Context) {
     /** Shared encrypted project/checkpoint store for background work and the owner dashboard. */
     val creatorProjectHistoryStore = CreatorProjectHistoryStore(
         File(context.filesDir, "creator-history"),
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
+    val creatorProjectsRootDirectory = File(context.filesDir, "creator-projects")
+    val creatorTimelineProjectStore = CreatorTimelineProjectStore(
+        File(context.filesDir, "creator-media"),
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
+    val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+        creatorProjectsRootDirectory,
         AndroidKeystoreCreatorProjectDataProtector()
     )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
@@ -209,10 +225,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
-        val timelineStore = CreatorTimelineProjectStore(
-            File(context.filesDir, "creator-media"),
-            AndroidKeystoreCreatorProjectDataProtector()
-        )
+        val timelineStore = creatorTimelineProjectStore
         skillRegistry.register(
             CreatorTimelineMaterializerSkill(
                 profile = timelineProfile,
@@ -222,10 +235,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
-        val previewArtifactStore = CreatorPreviewArtifactStore(
-            File(context.filesDir, "creator-projects"),
-            AndroidKeystoreCreatorProjectDataProtector()
-        )
+        val previewArtifactStore = creatorPreviewArtifactStore
         skillRegistry.register(
             CreatorVideoEditorSkill(
                 profile = editorProfile,
@@ -286,6 +296,69 @@ class DeadshotRuntime(context: Context) {
             brain.availableCallableTools().map { tool ->
                 tool.skillId to "${tool.name}: ${tool.description} [${tool.readiness}]"
             }
+        )
+    }
+
+
+    /**
+     * Creates a PRIVATE YouTube draft only from an immutable final-export
+     * artifact that already has an authenticated persisted QA receipt.
+     * Research claims remain pending unless the evidence ledger independently
+     * marks them verified; this draft factory receives no invented sources.
+     */
+    fun createYouTubePrivateUploadDraft(projectId: String): CreatorYouTubePublishJob {
+        require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Creator project ID is invalid." }
+        creatorProjectHistoryStore.get(projectId)
+            ?: throw IllegalArgumentException("Creator project history record was not found.")
+        val timeline = creatorTimelineProjectStore.load(projectId)
+            ?: throw IllegalStateException("An editable saved Creator timeline is required.")
+        val finalArtifact = creatorPreviewArtifactStore.listFinalExports(projectId).firstOrNull()
+            ?: throw IllegalStateException("No owner-approved final MP4 with a persisted QA receipt exists for this project.")
+        val qa = CreatorIndependentMediaQa().inspectStandalone(finalArtifact.file)
+        require(qa.passed && qa.issues.isEmpty() &&
+            qa.sha256.equals(finalArtifact.sha256, ignoreCase = true)) {
+            "The final MP4 no longer passes independent media QA; no YouTube draft was created."
+        }
+        val metadata = CreatorYouTubeMetadataDraftFactory.create(
+            project = timeline,
+            evidence = emptyList(),
+            language = "en",
+            categoryId = "27",
+            madeForKids = false
+        )
+        require(metadata.validate().isEmpty()) {
+            "Generated YouTube metadata draft is invalid: ${metadata.validate().joinToString()}"
+        }
+        val job = CreatorYouTubePublishJob(
+            id = "yt_" + UUID.randomUUID().toString().replace("-", ""),
+            projectId = projectId,
+            videoPath = finalArtifact.file.canonicalPath,
+            videoSha256 = qa.sha256,
+            metadata = metadata,
+            metadataSha256 = metadata.sha256(),
+            visibility = CreatorYouTubeVisibility.PRIVATE
+        )
+        return youtubePublishJobStore.saveDraft(job)
+    }
+
+    /** Explicit UI click creates an expiring approval for this exact private MP4 and metadata snapshot. */
+    fun approveYouTubePrivateUpload(jobId: String): CreatorYouTubePublishJob {
+        val job = youtubePublishJobStore.get(jobId)
+            ?: throw IllegalArgumentException("YouTube upload job was not found.")
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "This approval helper only approves PRIVATE staging uploads."
+        }
+        val now = System.currentTimeMillis()
+        return youtubePublishJobStore.approve(
+            jobId,
+            CreatorYouTubePublishApproval(
+                videoSha256 = job.videoSha256,
+                metadataSha256 = job.metadataSha256,
+                visibility = CreatorYouTubeVisibility.PRIVATE,
+                approvedAtEpochMillis = now,
+                ownerConfirmed = true,
+                expiresAtEpochMillis = now + 10L * 60L * 1000L
+            )
         )
     }
 
