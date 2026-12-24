@@ -44,6 +44,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(job.metadata.validate().isEmpty()) { job.metadata.validate().joinToString(" ") }
         val existing = get(job.id)
         if (existing != null && existing.state in setOf(
+                CreatorYouTubeJobState.APPROVED,
                 CreatorYouTubeJobState.UPLOAD_PENDING,
                 CreatorYouTubeJobState.UPLOADED_PRIVATE,
                 CreatorYouTubeJobState.PUBLISHED,
@@ -63,6 +64,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.DRAFT ||
+            job.state == CreatorYouTubeJobState.APPROVED ||
             job.state == CreatorYouTubeJobState.FAILED ||
             (job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.youtubeVideoId == null)) {
             "Only a draft, failed job or pending private upload can receive upload approval; use a separate visibility approval after upload."
