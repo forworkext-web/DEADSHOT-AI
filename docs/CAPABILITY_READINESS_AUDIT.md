@@ -43,6 +43,14 @@ Implemented: editable timeline materialization, procedural Canvas motion, import
 
 Boundaries: rendering is an owner-review preview, not an autonomous generative-video system. Advanced character/3D animation, motion capture, fully data-driven map/chart rendering and final production render optimization are incomplete. Structured chart/map clips must not be presented as real data graphics until their data exists.
 
+## Live Screen Sharing and Multimodal Vision
+
+Implemented on the integration branch: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
+
+The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved `deadshot://live-screen` reference, checks the active share and exact per-session cloud-consent flag, then sends one current frame to the optional Gemini Interactions provider using a stateless `store=false` request. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
+
+Still requires exact-head CI, Gemini personal-data setting, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
+
 ## Voice Intelligence
 
 Implemented: offline wake-word/ASR asset installation paths and Android platform TextToSpeech WAV generation.
@@ -71,6 +79,8 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 - The debug APK CI build is not a signed release and does not substitute for the device test.
 
 ## Evidence-oriented source map
+
+- Live screen sharing: core/device/LiveScreenShareService.kt, core/device/LocalScreenOcrEngine.kt, core/superpowers/LiveScreenShareGeminiAnalyzer.kt, core/superpowers/SuperpowerSkillAdapter.kt, core/providers/GeminiInteractionsProvider.kt.
 
 - Runtime composition and Qwen tool wiring: app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt, core/brain/DeadshotBrain.kt, core/skills/SkillRegistry.kt.
 - Action safety: core/domain/ActionRisk.kt, core/brain/PublicOnlySkillPolicy.kt.
