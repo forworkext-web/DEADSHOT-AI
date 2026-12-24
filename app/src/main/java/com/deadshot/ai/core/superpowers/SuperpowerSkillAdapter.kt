@@ -322,7 +322,7 @@ class AndroidSuperpowerContextFactory(private val context: android.content.Conte
 
         val connectivity = app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         val activeNetwork = connectivity?.activeNetwork
-        val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+        val capabilities = activeNetwork?.let { connectivity?.getNetworkCapabilities(it) }
         val validatedNetwork = capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
         val resources = if (activityManager != null) {
