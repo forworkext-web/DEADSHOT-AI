@@ -33,6 +33,8 @@ import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
+import com.deadshot.ai.core.skills.CreatorThumbnailSkill
+import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -147,7 +149,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -187,6 +189,15 @@ class DeadshotRuntime(context: Context) {
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 timelineStore = timelineStore,
                 previewArtifactStore = previewArtifactStore
+            )
+        )
+        val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
+        skillRegistry.register(
+            CreatorThumbnailSkill(
+                profile = thumbnailProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                engine = LocalThumbnailDesignEngine(File(context.filesDir, "creator-projects")),
+                generate = { request -> brain.generateTextOnly(request) }
             )
         )
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
