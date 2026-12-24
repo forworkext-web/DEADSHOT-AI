@@ -243,6 +243,56 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
+    @Test
+    fun simulationValidatesPlanWithoutExecutingSkillsAndReportsApprovalGates() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publish") { invoked = true; Result.success("must not execute") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan(
+            "simulate-approval-01",
+            "Simulation must be side-effect free",
+            listOf(WorkflowStepSpec("publish-step", "publish", "Publish", actionKind = ActionKind.PUBLISH_CONTENT))
+        )
+
+        val simulation = runner.simulate(plan, sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC)
+
+        assertTrue(simulation.validPlan)
+        assertTrue(simulation.canStart)
+        assertEquals(listOf("publish-step"), simulation.approvalRequiredStepIds)
+        assertTrue(simulation.summary().contains("Simulation only"))
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun simulationBlocksCyclesAndMissingAdaptersBeforeExecution() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { invoked = true; Result.success("must not execute") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val cyclic = runner.simulate(
+            WorkflowPlan("simulate-cycle-01", "Cycle", listOf(
+                WorkflowStepSpec("one", "first", "First", listOf("two")),
+                WorkflowStepSpec("two", "first", "Second", listOf("one"))
+            ))
+        )
+        assertTrue(!cyclic.validPlan)
+        assertTrue(!cyclic.canStart)
+        assertTrue(cyclic.blockers.any { it.contains("cycle") })
+
+        val missing = runner.simulate(
+            WorkflowPlan("simulate-missing-01", "Missing adapter", listOf(
+                WorkflowStepSpec("research", "not-registered", "Research")
+            ))
+        )
+        assertTrue(missing.validPlan)
+        assertTrue(!missing.canStart)
+        assertTrue(missing.blockers.any { it.contains("not registered") })
+        assertTrue(!invoked)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
