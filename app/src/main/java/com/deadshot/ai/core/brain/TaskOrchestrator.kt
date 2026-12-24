@@ -1,7 +1,9 @@
 package com.deadshot.ai.core.brain
 
+import com.deadshot.ai.core.domain.ActionRisk
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CancellationException
 
@@ -34,11 +36,15 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 "The skill's host approval policy could not be evaluated safely: ${error.message ?: "invalid task"}"
             )
         }
-        val approvalRequired = task.requiresApproval ||
-            ActionRiskPolicy.decision(task.actionKind).required ||
-            skillApprovalRequired
+        val riskDecision = ActionRiskPolicy.decision(task.actionKind)
+        val approvalRequired = task.requiresApproval || riskDecision.required || skillApprovalRequired
         if (approvalRequired && !ownerApproved) {
-            return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
+            val reason = when {
+                riskDecision.required -> riskDecision.reason
+                task.requiresApproval -> "The host marked this exact task for owner review."
+                else -> "The selected skill's host policy requires approval for this specific operation."
+            }
+            return approvalNeeded(task, skill, riskDecision.risk, reason)
         }
 
         return try {
@@ -54,15 +60,47 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
                 onFailure = { error ->
                     val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-                    BrainTaskResult(task.id, status, error.message ?: "Skill execution failed.")
+                    if (status == TaskStatus.NEEDS_APPROVAL) {
+                        approvalNeeded(task, skill, riskDecision.risk, error.message ?: "Further owner approval is required.")
+                    } else {
+                        BrainTaskResult(task.id, status, error.message ?: "Skill execution failed.")
+                    }
                 }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-            BrainTaskResult(task.id, status, error.message ?: "Unexpected skill error.")
+            if (status == TaskStatus.NEEDS_APPROVAL) {
+                approvalNeeded(task, skill, riskDecision.risk, error.message ?: "Further owner approval is required.")
+            } else {
+                BrainTaskResult(task.id, status, error.message ?: "Unexpected skill error.")
+            }
         }
+    }
+
+    private fun approvalNeeded(
+        task: BrainTask,
+        skill: DeadshotSkill,
+        policyRisk: ActionRisk,
+        reason: String
+    ): BrainTaskResult {
+        val displayRisk = if (policyRisk == ActionRisk.ROUTINE_REVERSIBLE) ActionRisk.UNKNOWN else policyRisk
+        return BrainTaskResult(
+            taskId = task.id,
+            status = TaskStatus.NEEDS_APPROVAL,
+            message = reason,
+            pendingApproval = PendingSkillApproval(
+                id = task.id,
+                skillId = task.skillId,
+                skillName = skill.displayName,
+                instruction = task.instruction,
+                actionKind = task.actionKind,
+                risk = displayRisk,
+                reason = reason,
+                sensitivity = task.sensitivity
+            )
+        )
     }
 
     private companion object {

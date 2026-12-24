@@ -17,7 +17,8 @@ data class BrainTask(
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    val pendingApproval: PendingSkillApproval? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
@@ -48,7 +49,9 @@ data class PendingSkillApproval(
     val instruction: String,
     val actionKind: ActionKind,
     val risk: ActionRisk,
-    val reason: String
+    val reason: String,
+    /** Original data classification is retained through the UI approval handoff. */
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
 )
 
 data class ModelResponse(

@@ -706,6 +706,9 @@ fun AssistantChatScreen(
                                 }
                                 parsedOutput.task?.let { task ->
                                     val toolResult = brain.taskOrchestrator.execute(task, ownerApproved = false)
+                                    toolResult.pendingApproval?.let { approval ->
+                                        if (pendingApprovals.none { it.id == approval.id }) pendingApprovals.add(approval)
+                                    }
                                     val toolMessage = when (toolResult.status) {
                                         com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
                                             "LOCAL SKILL RESULT · ${toolResult.message}"
@@ -1106,6 +1109,11 @@ fun AssistantChatScreen(
                             Text(approval.instruction, color = AiText, fontSize = 11.sp, lineHeight = 15.sp)
                             Text(approval.reason, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
                             Text(
+                                "Data sensitivity: ${approval.sensitivity.name}",
+                                color = if (approval.sensitivity == DataSensitivity.CONFIDENTIAL) Color(0xFFFFA4B0) else AiMuted,
+                                fontSize = 9.sp
+                            )
+                            Text(
                                 "Nothing has run yet. Approving allows only this exact registered skill request.",
                                 color = Color(0xFFFFD58A),
                                 fontSize = 9.sp,
@@ -1129,7 +1137,8 @@ fun AssistantChatScreen(
                                                     instruction = approval.instruction,
                                                     skillId = approval.skillId,
                                                     actionKind = approval.actionKind,
-                                                    requiresApproval = true
+                                                    requiresApproval = true,
+                                                    sensitivity = approval.sensitivity
                                                 )
                                                 val execution = try {
                                                     Result.success(brain.taskOrchestrator.execute(task, ownerApproved = true))
@@ -1140,6 +1149,18 @@ fun AssistantChatScreen(
                                                 }
                                                 val outcome = execution.fold(
                                                     onSuccess = { result ->
+                                                        if (result.status == com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL) {
+                                                            // Replace the old card only when the host supplied a new exact
+                                                            // pending request. Never drop an approval gate silently.
+                                                            result.pendingApproval?.let { replacement ->
+                                                                pendingApprovals.removeAll { it.id == approval.id }
+                                                                if (pendingApprovals.none { it.id == replacement.id }) {
+                                                                    pendingApprovals.add(replacement)
+                                                                }
+                                                            }
+                                                        } else {
+                                                            pendingApprovals.removeAll { it.id == approval.id }
+                                                        }
                                                         when (result.status) {
                                                             com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
                                                                 "Task completed: ${result.message}"
@@ -1154,7 +1175,6 @@ fun AssistantChatScreen(
                                                     },
                                                     onFailure = { "Task execution error: ${it.message ?: "unknown error"}" }
                                                 )
-                                                pendingApprovals.removeAll { it.id == approval.id }
                                                 lines += ChatLine(nextId++, false, outcome)
                                             } finally {
                                                 busy = false

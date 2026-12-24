@@ -106,6 +106,7 @@ class SuperpowerSkillAdapterTest {
                 id = "qwen-provider-unavailable-001",
                 instruction = """{"text":"Review the research plan"}""",
                 skillId = skill.id,
+                actionKind = com.deadshot.ai.core.domain.ActionKind.CREATE_LOCAL_DRAFT,
                 sensitivity = DataSensitivity.PUBLIC
             )
         )

@@ -77,9 +77,15 @@ class TaskOrchestratorTest {
                     executeWithOwnerApproval(task, false)
             })
         }
-        val task = BrainTask("task-approval-aware", "Perform a sensitive operation", "host-approved-skill", ActionKind.CREATE_LOCAL_DRAFT)
+        val task = BrainTask(
+            "task-approval-aware", "Perform a sensitive operation", "host-approved-skill",
+            ActionKind.CREATE_LOCAL_DRAFT, sensitivity = com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL
+        )
         val pending = TaskOrchestrator(registry).execute(task)
         assertEquals(TaskStatus.NEEDS_APPROVAL, pending.status)
+        assertEquals("host-approved-skill", pending.pendingApproval?.skillId)
+        assertEquals(task.instruction, pending.pendingApproval?.instruction)
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL, pending.pendingApproval?.sensitivity)
         assertFalse(executed)
 
         val approved = TaskOrchestrator(registry).execute(task, ownerApproved = true)

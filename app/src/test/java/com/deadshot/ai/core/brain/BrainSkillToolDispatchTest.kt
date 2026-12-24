@@ -117,6 +117,52 @@ class BrainSkillToolDispatchTest {
         assertEquals(ProviderMode.LOCAL_ONLY, provider.requests[1].providerMode)
     }
 
+    @Test fun qwenSkillToolCallReturnsActionableOwnerApprovalWithoutExecutingTheSkill() = runBlocking {
+        var executed = false
+        var approvedAtExecution = false
+        val skill = object : com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill {
+            override val id = "approval_required_local_skill"
+            override val displayName = "Approval Required Local Skill"
+            override val actionKind = ActionKind.CREATE_LOCAL_DRAFT
+            override fun requiresOwnerApproval(task: BrainTask) = true
+            override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
+                executed = true
+                approvedAtExecution = ownerApproved
+                return Result.success("approved exact request")
+            }
+            override suspend fun execute(task: BrainTask): Result<String> =
+                executeWithOwnerApproval(task, false)
+        }
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"approval_required_local_skill","instruction":"Delete the archived project copy"}}</tool_call>"""
+        val provider = ScriptedLocalProvider(listOf(call, "This action is waiting for the owner's approval."))
+        val registry = SkillRegistry().apply { register(skill) }
+        val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(provider)))
+
+        val response = brain.generate(
+            ModelRequest("Delete the archived project copy", sensitivity = DataSensitivity.CONFIDENTIAL)
+        ).getOrThrow()
+
+        assertFalse(executed)
+        assertEquals(1, response.pendingApprovals.size)
+        val approval = response.pendingApprovals.single()
+        assertEquals(skill.id, approval.skillId)
+        assertEquals("Delete the archived project copy", approval.instruction)
+        assertEquals(DataSensitivity.CONFIDENTIAL, approval.sensitivity)
+
+        val approvedTask = BrainTask(
+            id = approval.id,
+            instruction = approval.instruction,
+            skillId = approval.skillId,
+            actionKind = approval.actionKind,
+            requiresApproval = true,
+            sensitivity = approval.sensitivity
+        )
+        val result = brain.taskOrchestrator.execute(approvedTask, ownerApproved = true)
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertTrue(executed)
+        assertTrue(approvedAtExecution)
+    }
+
     @Test fun qwenCanChainRegisteredToolsButNeverExecutesBeyondTheThreeCallBudget() = runBlocking {
         val first = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"first"}}</tool_call>"""
         val second = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_second_skill","instruction":"second"}}</tool_call>"""

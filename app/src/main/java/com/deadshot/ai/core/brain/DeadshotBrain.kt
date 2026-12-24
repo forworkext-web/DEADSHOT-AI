@@ -134,6 +134,7 @@ class DeadshotBrain(
                 // Cloud model output is never interpreted as a host command.
                 if (allowToolCalls && provider.id == LOCAL_MASTER_BRAIN_PROVIDER_ID) {
                     val completedTools = mutableListOf<ToolExecutionSummary>()
+                    val pendingApprovals = response.pendingApprovals.toMutableList()
                     var toolResponse = response
                     var executedCount = 0
 
@@ -149,6 +150,9 @@ class DeadshotBrain(
                             status = toolResult.status,
                             message = toolResult.message
                         )
+                        toolResult.pendingApproval?.let { pending ->
+                            if (pendingApprovals.none { it.id == pending.id }) pendingApprovals += pending
+                        }
                         executedCount++
 
                         // Keep synthesis on the same local provider. Tool outputs can be
@@ -175,7 +179,11 @@ class DeadshotBrain(
                             throw cancelled
                         } catch (error: Exception) {
                             return Result.success(
-                                ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
+                                ModelResponse(
+                                    deterministicToolFallback(completedTools, error.message),
+                                    provider.id,
+                                    pendingApprovals.distinctBy { it.id }
+                                )
                             )
                         }
                     }
@@ -200,22 +208,33 @@ class DeadshotBrain(
                                 throw cancelled
                             } catch (error: Exception) {
                                 return Result.success(
-                                    ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
+                                    ModelResponse(
+                                    deterministicToolFallback(completedTools, error.message),
+                                    provider.id,
+                                    pendingApprovals.distinctBy { it.id }
+                                )
                                 )
                             }
                         }
                         if (Qwen3OutputAdapter.parseSkillToolCall(toolResponse.text) != null) {
                             return Result.success(
                                 ModelResponse(
-                                    deterministicToolFallback(
+                                    text = deterministicToolFallback(
                                         completedTools,
                                         "The per-request tool-call limit was reached."
                                     ),
-                                    provider.id
+                                    providerId = provider.id,
+                                    pendingApprovals = (pendingApprovals + toolResponse.pendingApprovals).distinctBy { it.id }
                                 )
                             )
                         }
-                        return Result.success(toolResponse)
+                        return Result.success(
+                            ModelResponse(
+                                text = toolResponse.text,
+                                providerId = provider.id,
+                                pendingApprovals = (pendingApprovals + toolResponse.pendingApprovals).distinctBy { it.id }
+                            )
+                        )
                     }
                 }
                 return Result.success(response)
