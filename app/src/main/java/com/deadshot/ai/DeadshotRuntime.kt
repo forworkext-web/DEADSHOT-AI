@@ -208,7 +208,7 @@ class DeadshotRuntime(context: Context) {
             File(context.filesDir, "creator-history"),
             AndroidKeystoreCreatorProjectDataProtector()
         )
-        skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory))
+        skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, File(context.filesDir, "creator-projects")))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
         skillRegistry.register(
             CreatorQualityControllerSkill(
