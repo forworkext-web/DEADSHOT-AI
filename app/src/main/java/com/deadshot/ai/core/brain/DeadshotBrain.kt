@@ -50,6 +50,15 @@ class DeadshotBrain(
         if (instruction.isBlank() || instruction.length > 12_000) {
             return BrainTaskResult(taskId, TaskStatus.BLOCKED, "Tool instruction is empty or exceeds the safe size limit.")
         }
+        val profile = professionalSkillProfiles.firstOrNull { it.id == skillId }
+        if (profile?.readiness == com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY ||
+            profile?.readiness == com.deadshot.ai.core.skills.SkillReadiness.DISABLED
+        ) {
+            return BrainTaskResult(
+                taskId, TaskStatus.BLOCKED,
+                "This specialist is not enabled for execution. Its current readiness is ${profile.readiness.name}."
+            )
+        }
         // These integrations contact public external endpoints; personal content is not sent.
         if (skillId in setOf("github_repository_intelligence", "research_verification") &&
             sensitivity != DataSensitivity.PUBLIC
