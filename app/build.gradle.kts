@@ -62,6 +62,53 @@ android {
         resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") }
     }
 }
+
+// Resolve the real Android runtime dependency graph once at build time and embed
+// its immutable coordinates for Engine Forge. Runtime audits must never depend on
+// Qwen inventing or manually remembering Maven dependencies.
+val engineForgeAssetRoot = layout.buildDirectory.dir("generated/deadshot-assets")
+val engineForgeInventoryFile = engineForgeAssetRoot.map {
+    it.file("engine-forge/maven-dependencies.json")
+}
+val generateEngineForgeDependencyInventory by tasks.registering {
+    val output = engineForgeInventoryFile
+    outputs.file(output)
+    doLast {
+        val resolved = configurations.getByName("debugRuntimeClasspath")
+            .incoming.resolutionResult.allComponents
+        val coordinates = resolved.mapNotNull { component ->
+            val module = component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                ?: return@mapNotNull null
+            Triple(module.group, module.module, module.version)
+        }.distinct().sortedWith(
+            compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third })
+        )
+        require(coordinates.isNotEmpty()) {
+            "Engine Forge cannot package an empty resolved Android runtime dependency inventory."
+        }
+        val dependenciesJson = coordinates.joinToString(",\\n") { (group, artifact, version) ->
+            """    {"group":"$group","artifact":"$artifact","version":"$version"}"""
+        }
+        val inventory = """{
+  "schemaVersion": 1,
+  "source": "Gradle resolved Android runtime dependency graph",
+  "configuration": "debugRuntimeClasspath",
+  "dependencyCount": ${coordinates.size},
+  "dependencies": [
+$dependenciesJson
+  ]
+}
+"""
+        val file = output.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(inventory, Charsets.UTF_8)
+    }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(engineForgeAssetRoot)
+tasks.named("preBuild").configure {
+    dependsOn(generateEngineForgeDependencyInventory)
+}
 tasks.withType<Test>().configureEach {
     testLogging {
         events("failed")
