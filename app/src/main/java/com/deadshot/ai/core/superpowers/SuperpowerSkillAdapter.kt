@@ -20,12 +20,13 @@ class SuperpowerSkillAdapter(
     private val engineId: SuperpowerId,
     private val hub: SuperpowerEngineHub,
     private val contextFor: (SuperpowerRequest) -> SuperpowerContext
-) : DescribedDeadshotSkill {
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill {
     override val id: String = "superpower_${engineId.key}"
     override val displayName: String = engineId.key.split("_").joinToString(" ") {
         it.replaceFirstChar { character -> character.uppercase() }
     }
     override val actionKind: ActionKind = ActionKind.CREATE_LOCAL_DRAFT
+    override val executionReadiness: String get() = hub.readiness().getValue(engineId).name
     override val description: String =
         "Run the ${engineId.key} Superpower. Supply a JSON object with only task data fields: text, project_id, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Host approval and permissions cannot be supplied."
 
