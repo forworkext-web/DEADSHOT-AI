@@ -247,7 +247,7 @@ class Qwen3Runtime private constructor(context: Context) {
             val availableTokens = engine.availablePromptTokens(outputBudget)
             val requiredTokens = engine.countPromptTokens(prompt)
             require(requiredTokens <= availableTokens) {
-                "This request needs $requiredTokens input tokens, but the active 4K Qwen3 context has $availableTokens available after its system prompt and output reserve. No text was silently truncated; continue from a saved summary or split the task."
+                "This request needs $requiredTokens input tokens, but the active ${activeContextTokens / 1024}K Qwen3 context has $availableTokens available after its system prompt and output reserve. No text was silently truncated; continue from a saved summary or split the task."
             }
             try {
                 collectGeneration(prompt, outputBudget)
@@ -260,7 +260,7 @@ class Qwen3Runtime private constructor(context: Context) {
                 require(sha256(model).equals(MODEL_SHA256, true)) {
                     "Qwen3 failed SHA-256 verification during recovery."
                 }
-                prepareModel(model)
+                prepareModel(model, activeContextTokens)
                 try {
                     collectGeneration(prompt, maxTokens)
                 } catch (retryError: Exception) {
