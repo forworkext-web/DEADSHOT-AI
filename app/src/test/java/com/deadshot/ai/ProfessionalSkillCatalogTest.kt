@@ -36,6 +36,7 @@ class ProfessionalSkillCatalogTest {
         val editor = profiles.single { it.id == "professional_video_editor" }
         val sound = profiles.single { it.id == "sound_designer" }
         val shortsBatch = profiles.single { it.id == "creator_shorts_batch" }
+        val workflowOrchestrator = profiles.single { it.id == "workflow_orchestrator" }
         val thumbnails = profiles.single { it.id == "thumbnail_metadata_strategist" }
         val archivist = profiles.single { it.id == "project_memory_archivist" }
         val deviceOperator = profiles.single { it.id == "android_device_operator" }
@@ -47,18 +48,19 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, workflowOrchestrator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, thumbnails.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
-        assertEquals(7, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(6, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
                 "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
-                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch"
+                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
