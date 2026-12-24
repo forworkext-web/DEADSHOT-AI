@@ -46,7 +46,7 @@
             android:foregroundServiceType="microphone" />
 
         <service
-            android:name="com.deadshot.ai.core.device.OneShotScreenCaptureService"
+            android:name="com.deadshot.ai.core.device.LiveScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
