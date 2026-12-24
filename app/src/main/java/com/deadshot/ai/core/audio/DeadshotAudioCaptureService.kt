@@ -153,6 +153,12 @@ class DeadshotAudioCaptureService : Service() {
             failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
             return
         }
+        // Re-check immediately before touching AudioRecord: Android may revoke
+        // microphone permission after the service start command was accepted.
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission was revoked before audio capture could start.")
+            return
+        }
         val audioRecord = try {
             AudioRecord(
                 MediaRecorder.AudioSource.MIC,
