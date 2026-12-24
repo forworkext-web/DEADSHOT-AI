@@ -299,7 +299,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "youtube_channel_analyst", "YouTube Channel & Analytics Strategist",
-            "Read owner channel only. JSON: {"operation":"channel_report","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}. Needs channel, analytics and video read scopes. Read-only; no competitor data or writes.",
+            "Read owner channel only. JSON: {\"operation\":\"channel_report\",\"start_date\":\"YYYY-MM-DD\",\"end_date\":\"YYYY-MM-DD\"}. Needs channel, analytics and video read scopes. Read-only; no competitor data or writes.",
             listOf("youtube_data_api_read_gateway", "youtube_analytics_api_v2", "owner_oauth_read_scopes", "bounded_metric_validation"),
             listOf("connected-channel report", "dated metric baseline", "recent-video sample", "experiment hypotheses"),
             listOf(
