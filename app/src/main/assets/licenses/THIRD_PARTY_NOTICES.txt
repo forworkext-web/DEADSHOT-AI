@@ -1,0 +1,20 @@
+DEADSHOT AI — THIRD-PARTY NOTICES
+
+Tesseract4Android 4.9.0
+- Project: https://github.com/adaptech-cz/Tesseract4Android
+- License: Apache License 2.0
+- Runtime use: on-device Bengali/English OCR for explicitly owner-approved, one-shot screen captures.
+- License text: TESSERACT4ANDROID-APACHE-2.0-LICENSE.txt
+
+Tesseract OCR engine and Leptonica
+- Tesseract is distributed under Apache License 2.0.
+- Leptonica is distributed under the BSD 2-Clause License.
+- See upstream project notices and the dependency's embedded metadata for attribution details.
+
+Bengali and English OCR traineddata
+- Source mirror: https://huggingface.co/pisar/tessdata_fast
+- Languages: ben, eng
+- The files are SHA-256 pinned by tools/ci/bundle_screen_ocr_assets.py and bundled separately from the Tesseract4Android library.
+- Preserve the upstream Apache-2.0 attribution with the model artifacts.
+
+The application does not upload screen captures. The OCR feature requires an explicit Android MediaProjection consent and sends only extracted text to local Qwen when the user separately asks it to explain the OCR result.
