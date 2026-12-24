@@ -117,6 +117,9 @@ class PrivateDirectoryEngineForgeInstallAdapter(
 
     override suspend fun rollback(staged: EngineForgeStagedInstall) = withContext(Dispatchers.IO) {
         val tx = synchronized(lock) { transactions[staged.opaqueId] } ?: return@withContext
+        if (!tx.promoted && tx.versionFile.exists()) {
+            tx.versionFile.delete()
+        }
         if (tx.promoted) {
             if (tx.previousPointer == null) {
                 if (tx.pointerFile.exists() && !tx.pointerFile.delete()) {
@@ -135,6 +138,21 @@ class PrivateDirectoryEngineForgeInstallAdapter(
         tx.stagedFile.delete()
         tx.stagedFile.parentFile?.delete()
         synchronized(lock) { transactions.remove(staged.opaqueId) }
+    }
+
+    override suspend fun complete(staged: EngineForgeStagedInstall) {
+        synchronized(lock) {
+            val tx = transactions.remove(staged.opaqueId)
+                ?: throw IllegalArgumentException("Unknown or expired Engine Forge transaction.")
+            check(tx.promoted) { "Cannot complete an Engine Forge transaction before promotion." }
+        }
+        txCleanup(staged)
+    }
+
+    private fun txCleanup(staged: EngineForgeStagedInstall) {
+        // The staged file was atomically moved during promotion; remove only its empty transaction folder.
+        val directory = File(root, "staging/${staged.opaqueId}").canonicalFile
+        if (directory.toPath().startsWith(root.toPath())) directory.delete()
     }
 
     private fun transaction(staged: EngineForgeStagedInstall): Transaction =
