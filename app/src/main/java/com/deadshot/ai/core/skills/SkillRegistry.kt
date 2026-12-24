@@ -1,10 +1,12 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
 
 interface DeadshotSkill {
     val id: String
     val displayName: String
+    val actionKind: ActionKind get() = ActionKind.CREATE_LOCAL_DRAFT
     suspend fun execute(task: BrainTask): Result<String>
 }
 
