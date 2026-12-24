@@ -86,3 +86,12 @@ Until these gates pass, the honest status is **implementation in progress**, not
 - A regression test covers registered tool dispatch, unknown IDs, PUBLIC-only connectors and bounded input. Qwen parser tests cover strict single-call parsing and rejection of extra arguments/multiple calls.
 - The current host registry has 17 specialist profiles (plus the local knowledge lookup skill), not 42 independently verified production Superpower engines. Tool-call readiness means callable registered adapters; it does not upgrade a text/planning adapter into a production media, coding, analytics or publishing engine.
 - CI run #391 is the current integration validation for this merged head; do not treat earlier successful PR #16/#17 CI as proof for this new commit. HOT 11S physical-device acceptance remains a separate release gate.
+
+
+### Final tool-registry hardening — 2026-12-24
+- The 17 runtime specialist profiles break down as: 5 `INTEGRATED_NOT_DEVICE_VERIFIED`, 1 `ENGINE_INTEGRATION_IN_PROGRESS`, and 11 `MODEL_ASSISTED_TEXT_ONLY`. The local knowledge lookup skill is an additional registered host tool, giving 18 current callable registry entries.
+- `Brain.health()` now returns the live callable tool inventory, ID, description and readiness. The inventory comes from registered adapters, not a static blueprint list.
+- `SPECIFIED_ONLY` and `DISABLED` profiles fail closed even if a skill ID is registered accidentally. Model-assisted text adapters remain callable as text/planning functions, but are not represented as production media or device engines.
+- The Chat prompt now passes only the live registry's actual IDs. For local Qwen, direct `execute_skill` calls use the host bridge. Cloud-provider planning uses the validated workflow-plan protocol; cloud output is never interpreted as a direct host command.
+- Direct tool receipts are displayed as terminal results and are not re-parsed as new workflow plans or nested tool calls.
+- Active app/test/CI patch review found no remaining references to the retired local-model name. The original source backup remains preserved as an immutable historical snapshot per the backup-preservation requirement.
