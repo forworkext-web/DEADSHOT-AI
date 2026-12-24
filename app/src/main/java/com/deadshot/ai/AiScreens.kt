@@ -433,8 +433,7 @@ fun AssistantChatScreen(
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
-                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = try {
-                            runCatchingCancellable {
+                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
                                     ?: throw IllegalStateException("Saved Creator project was not found.")
