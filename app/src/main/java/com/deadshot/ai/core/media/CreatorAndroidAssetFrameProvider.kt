@@ -35,7 +35,7 @@ class CreatorAndroidAssetFrameProvider(
                     cachedVideoFrame
                 } else {
                     clearCachedFrame()
-                    decodeBoundedImage(file)?.also {
+                    decodeBoundedImage(file).also {
                         cachedVideoId = asset.id
                         cachedFrameIndex = -1L
                         cachedVideoFrame = it
@@ -84,7 +84,7 @@ class CreatorAndroidAssetFrameProvider(
         }
     }
 
-    private fun decodeBoundedImage(file: File): Bitmap? {
+    private fun decodeBoundedImage(file: File): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Imported image is corrupt or has invalid dimensions." }
@@ -92,7 +92,9 @@ class CreatorAndroidAssetFrameProvider(
             inSampleSize = CreatorFrameMath.bitmapInSampleSize(bounds.outWidth, bounds.outHeight, MAX_SOURCE_DIMENSION)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeFile(file.absolutePath, options)
+        return requireNotNull(BitmapFactory.decodeFile(file.absolutePath, options)) {
+            "Imported image could not be decoded."
+        }
     }
 
     private fun clearCachedFrame() {

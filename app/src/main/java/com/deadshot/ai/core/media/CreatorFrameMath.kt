@@ -17,7 +17,8 @@ object CreatorFrameMath {
             "Source and maximum bitmap dimensions must be positive."
         }
         var sample = 1
-        while (sourceWidth / sample > maxDimension || sourceHeight / sample > maxDimension) {
+        while (sourceWidth.toLong() > maxDimension.toLong() * sample ||
+            sourceHeight.toLong() > maxDimension.toLong() * sample) {
             require(sample <= Int.MAX_VALUE / 2) { "Bitmap sample size overflow." }
             sample *= 2
         }

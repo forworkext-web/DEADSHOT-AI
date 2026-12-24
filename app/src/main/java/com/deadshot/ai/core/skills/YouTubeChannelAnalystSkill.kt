@@ -70,6 +70,17 @@ class YouTubeChannelAnalystSkill(
         val engagementRate = if (viewSum > 0L) engagementSum.toDouble() / viewSum * 100.0 else null
         val netSubscribers = Math.subtractExact(metrics.subscribersGained, metrics.subscribersLost)
 
+        val topVideos = JSONArray()
+        page.items.sortedByDescending { it.viewCount ?: -1L }.take(10).forEach { video ->
+            topVideos.put(JSONObject()
+                .put("video_id", video.videoId)
+                .put("title", video.title)
+                .put("published_at", video.publishedAt ?: JSONObject.NULL)
+                .put("views", video.viewCount ?: JSONObject.NULL)
+                .put("likes", video.likeCount ?: JSONObject.NULL)
+                .put("comments", video.commentCount ?: JSONObject.NULL))
+        }
+
         val report = JSONObject()
             .put("report_type", "youtube_connected_owner_channel_analytics")
             .put("schema_version", 1)
@@ -90,6 +101,7 @@ class YouTubeChannelAnalystSkill(
                 .put("subscribers_lost", metrics.subscribersLost)
                 .put("net_subscribers", netSubscribers)
                 .put("fetched_at_epoch_ms", metrics.fetchedAtEpochMillis))
+            .put("top_videos", topVideos)
             .put("recent_video_sample", JSONObject()
                 .put("sample_size", page.items.size)
                 .put("api_total_results", page.totalResults ?: JSONObject.NULL)
@@ -118,7 +130,7 @@ class YouTubeChannelAnalystSkill(
         }
         require(metrics.estimatedMinutesWatched.isFinite() && metrics.estimatedMinutesWatched >= 0.0 &&
             metrics.averageViewDurationSeconds.isFinite() && metrics.averageViewDurationSeconds >= 0.0 &&
-            metrics.averageViewPercentage.isFinite() && metrics.averageViewPercentage in 0.0..100.0) {
+            metrics.averageViewPercentage.isFinite() && metrics.averageViewPercentage >= 0.0) {
             "YouTube returned an invalid analytics value."
         }
     }

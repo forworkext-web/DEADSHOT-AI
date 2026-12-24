@@ -48,6 +48,7 @@ class CreatorFrameMathTest {
     fun bitmapSamplingBoundsLargeImagesAndVideoFrames() {
         assertEquals(1, CreatorFrameMath.bitmapInSampleSize(1_920, 1_080, 1_920))
         assertEquals(2, CreatorFrameMath.bitmapInSampleSize(3_840, 2_160, 1_920))
+        assertEquals(4, CreatorFrameMath.bitmapInSampleSize(3_841, 2_160, 1_920))
         assertEquals(4, CreatorFrameMath.bitmapInSampleSize(7_680, 4_320, 1_920))
         assertEquals(8, CreatorFrameMath.bitmapInSampleSize(15_360, 8_640, 1_920))
     }
