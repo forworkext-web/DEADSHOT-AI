@@ -59,7 +59,7 @@ class BundledMavenDependencyInventoryTest {
             .replace("\"dependencyCount\":2", "\"dependencyCount\":1")
             .replace(",\n                {\"group\":\"org.example\",\"artifact\":\"sample\",\"version\":\"1.0\"}", "")
             .replace("\"version\":\"1.0\"", "\"version\":\"1.+\"")
-        assertFalse(parseFails(duplicate).not())
+        assertTrue(parseFails(duplicate))
         assertTrue(parseFails(dynamic))
     }
 
