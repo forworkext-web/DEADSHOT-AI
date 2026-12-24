@@ -81,7 +81,9 @@ data class SuperpowerRequest(
     val connectorPayload: String = "", val connectorMutatesExternalState: Boolean = false,
     val privateDataIncluded: Boolean = false, val dataTransferRequested: Boolean = false,
     val destructiveActionRequested: Boolean = false, val arbitraryCodeExecutionRequested: Boolean = false,
-    val codeProposal: CodeChangeProposal? = null
+    val codeProposal: CodeChangeProposal? = null,
+    /** Supplied by the host task wrapper; never parsed from model JSON. */
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
 )
 
 interface SuperpowerEngine {
@@ -184,8 +186,10 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
         }
         val missing = steps.flatMap { it.requiredCapabilities }.toSet() - context.grantedCapabilities
         if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Missing required capabilities: ${missing.sorted().joinToString()}.", mapOf("missing_capabilities" to missing.sorted().joinToString(",")))
-        val approvalIds = steps.filter { it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE) }
-            .map { it.id }.filterNot { it in context.approvedActionIds }
+        val approvalIds = steps
+            .filter { it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE) }
+            .map { it.id }
+            .filterNot { context.ownerApproved && it in context.approvedActionIds }
         val memoryMb = steps.sumOf { it.estimatedMemoryMb.coerceAtLeast(0) }
         val storageMb = steps.sumOf { it.estimatedStorageMb.coerceAtLeast(0L) }
         val resources = context.resources
@@ -230,7 +234,10 @@ class ProjectMemoryEngine(private val store: ProjectMemoryStore?) : SuperpowerEn
     override val readiness = if (store == null) SuperpowerReadiness.NEEDS_SETUP else SuperpowerReadiness.AVAILABLE
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val backend = store ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Encrypted project memory store is not configured.")
-        val projectId = context.projectId ?: request.projectId ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Project ID is required to isolate memory.")
+        val projectId = context.projectId ?: request.projectId ?: return SuperpowerReceipt(
+            request.requestId, id, SuperpowerStatus.NEEDS_SETUP,
+            "A host-selected active Creator project is required. Model-supplied project IDs are not accepted."
+        )
         return when (request.memoryOperation) {
             MemoryOperation.SAVE -> {
                 if (request.memoryText.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Memory text is empty.")
@@ -263,8 +270,12 @@ class CyberGuardianEngine : SuperpowerEngine {
         val approvals = mutableListOf<String>()
         if (request.arbitraryCodeExecutionRequested) blocks += "Arbitrary code execution is not supported."
         if (request.dataTransferRequested && request.privateDataIncluded && !context.cloudDataTransferAllowed) blocks += "Private data transfer is not authorized."
-        if (request.destructiveActionRequested && request.requestId !in context.approvedActionIds) approvals += "Destructive action requires exact owner approval."
-        if (request.connectorMutatesExternalState && request.requestId !in context.approvedActionIds) approvals += "External mutation requires exact owner approval."
+        if (request.destructiveActionRequested &&
+            (!context.ownerApproved || request.requestId !in context.approvedActionIds)
+        ) approvals += "Destructive action requires exact owner approval."
+        if (request.connectorMutatesExternalState &&
+            (!context.ownerApproved || request.requestId !in context.approvedActionIds)
+        ) approvals += "External mutation requires exact owner approval."
         val status = when { blocks.isNotEmpty() -> SuperpowerStatus.BLOCKED; approvals.isNotEmpty() -> SuperpowerStatus.NEEDS_APPROVAL; else -> SuperpowerStatus.COMPLETED }
         return SuperpowerReceipt(request.requestId, id, status, (blocks + approvals).ifEmpty { listOf("Request passed policy checks.") }.joinToString(" "),
             mapOf("blocked" to blocks.size.toString(), "approval_gates" to approvals.size.toString()))
@@ -459,7 +470,7 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
         val plan = request.workflowPlan ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A validated workflow plan is required.")
         val simulation = runner.simulate(plan)
         if (!simulation.validPlan || !simulation.canStart) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, simulation.summary())
-        val result = runner.execute(plan, ownerApprovedStepIds = context.approvedActionIds, sensitivity = DataSensitivity.PERSONAL)
+        val result = runner.execute(plan, ownerApprovedStepIds = context.approvedActionIds, sensitivity = request.sensitivity)
         val status = when (result.status) {
             WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> SuperpowerStatus.COMPLETED
             WorkflowStatus.PAUSED_FOR_APPROVAL -> SuperpowerStatus.NEEDS_APPROVAL

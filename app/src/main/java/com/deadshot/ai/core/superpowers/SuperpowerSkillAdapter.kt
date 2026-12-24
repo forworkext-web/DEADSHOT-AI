@@ -2,7 +2,11 @@ package com.deadshot.ai.core.superpowers
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.SkillExecutionStatusException
+import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.workflow.WorkflowPlan
@@ -20,7 +24,7 @@ class SuperpowerSkillAdapter(
     private val engineId: SuperpowerId,
     private val hub: SuperpowerEngineHub,
     private val contextFor: (SuperpowerRequest) -> SuperpowerContext
-) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill {
     override val id: String = "superpower_${engineId.key}"
     override val displayName: String = engineId.key.split("_").joinToString(" ") {
         it.replaceFirstChar { character -> character.uppercase() }
@@ -28,30 +32,84 @@ class SuperpowerSkillAdapter(
     override val actionKind: ActionKind = ActionKind.CREATE_LOCAL_DRAFT
     override val executionReadiness: String get() = hub.readiness().getValue(engineId).name
     override val description: String =
-        "Run the ${engineId.key} Superpower. Supply a JSON object with only task data fields: text, project_id, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Host approval and permissions cannot be supplied."
+        "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-transfer consent are host-controlled."
 
-    override suspend fun execute(task: BrainTask): Result<String> {
-        return try {
-            require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
-            val request = SuperpowerRequestJsonParser.parse(
-                raw = task.instruction,
-                requestId = task.id,
-                sensitivity = task.sensitivity
+    override fun requiresOwnerApproval(task: BrainTask): Boolean {
+        require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
+        val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+        return when (engineId) {
+            SuperpowerId.DIGITAL_TWIN -> request.proposedSteps.any {
+                it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE)
+            }
+            SuperpowerId.PROJECT_MEMORY -> request.memoryOperation == MemoryOperation.DELETE
+            SuperpowerId.WORKFLOW_BRIDGE -> request.connectorId.isNotBlank() || request.connectorAction.isNotBlank()
+            SuperpowerId.MISSION_EXECUTOR -> request.workflowPlan?.steps?.any {
+                ActionRiskPolicy.decision(it.actionKind).required
+            } == true
+            SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
+            else -> false
+        }
+    }
+
+    override suspend fun execute(task: BrainTask): Result<String> =
+        executeWithOwnerApproval(task, ownerApproved = false)
+
+    override suspend fun executeWithOwnerApproval(
+        task: BrainTask,
+        ownerApproved: Boolean
+    ): Result<String> = try {
+        require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
+        val request = SuperpowerRequestJsonParser.parse(
+            raw = task.instruction,
+            requestId = task.id,
+            sensitivity = task.sensitivity
+        )
+        val baseContext = contextFor(request)
+        val context = baseContext.copy(
+            ownerApproved = ownerApproved,
+            approvedActionIds = if (ownerApproved) approvedActionIdsFor(request) else emptySet()
+        )
+        val receipt = hub.execute(engineId, context, request)
+        val rendered = buildString {
+            appendLine("[SUPERPOWER EXECUTION RECEIPT]")
+            appendLine("Engine: ${receipt.superpowerId.key}")
+            appendLine("Status: ${receipt.status.name}")
+            appendLine("Request: ${receipt.requestId}")
+            appendLine(receipt.summary)
+            receipt.output.toSortedMap().forEach { (key, value) -> appendLine("$key: $value") }
+            receipt.warnings.forEach { appendLine("WARNING: $it") }
+        }.trim()
+        when (receipt.status) {
+            SuperpowerStatus.COMPLETED -> Result.success(rendered)
+            SuperpowerStatus.NEEDS_APPROVAL -> Result.failure(
+                SkillExecutionStatusException(TaskStatus.NEEDS_APPROVAL, rendered)
             )
-            val receipt = hub.execute(engineId, contextFor(request), request)
-            Result.success(buildString {
-                appendLine("[SUPERPOWER EXECUTION RECEIPT]")
-                appendLine("Engine: ${receipt.superpowerId.key}")
-                appendLine("Status: ${receipt.status.name}")
-                appendLine("Request: ${receipt.requestId}")
-                appendLine(receipt.summary)
-                receipt.output.toSortedMap().forEach { (key, value) -> appendLine("$key: $value") }
-                receipt.warnings.forEach { appendLine("WARNING: $it") }
-            }.trim())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(error)
+            SuperpowerStatus.BLOCKED, SuperpowerStatus.NEEDS_SETUP, SuperpowerStatus.NEEDS_PROVIDER ->
+                Result.failure(SkillExecutionStatusException(TaskStatus.BLOCKED, rendered))
+            SuperpowerStatus.FAILED ->
+                Result.failure(SkillExecutionStatusException(TaskStatus.FAILED, rendered))
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private fun approvedActionIdsFor(request: SuperpowerRequest): Set<String> = buildSet {
+        when (engineId) {
+            SuperpowerId.DIGITAL_TWIN -> request.proposedSteps
+                .filter { it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE) }
+                .forEach { add(it.id) }
+            SuperpowerId.PROJECT_MEMORY ->
+                if (request.memoryOperation == MemoryOperation.DELETE) add(request.requestId)
+            SuperpowerId.WORKFLOW_BRIDGE ->
+                if (request.connectorId.isNotBlank() || request.connectorAction.isNotBlank()) add(request.requestId)
+            SuperpowerId.MISSION_EXECUTOR -> request.workflowPlan?.steps
+                ?.filter { ActionRiskPolicy.decision(it.actionKind).required }
+                ?.forEach { add(it.id) }
+            SuperpowerId.SELF_EVOLUTION ->
+                if (request.codeProposal != null) add(request.requestId)
+            else -> Unit
         }
     }
 }
@@ -61,7 +119,7 @@ internal object SuperpowerRequestJsonParser {
     private const val MAX_FIELD_CHARS = 8_000
 
     private val topLevelKeys = setOf(
-        "text", "project_id", "proposed_steps", "workflow_plan", "claim_id", "evidence",
+        "text", "proposed_steps", "workflow_plan", "claim_id", "evidence",
         "decision_options", "failure", "memory_operation", "memory_text", "memory_query",
         "memory_tags", "memory_limit", "memory_offset", "media_references", "source_language",
         "target_language", "research_query", "connector_id", "connector_action", "connector_payload",
@@ -81,7 +139,6 @@ internal object SuperpowerRequestJsonParser {
         return SuperpowerRequest(
             requestId = requestId,
             text = string(json, "text"),
-            projectId = nullableString(json, "project_id", 64),
             proposedSteps = parseSimulatedSteps(array(json, "proposed_steps", 500)),
             workflowPlan = parseWorkflowPlan(objectValue(json, "workflow_plan")),
             claimId = nullableString(json, "claim_id", 96),
@@ -109,7 +166,8 @@ internal object SuperpowerRequestJsonParser {
             dataTransferRequested = false,
             destructiveActionRequested = false,
             arbitraryCodeExecutionRequested = false,
-            codeProposal = parseCodeProposal(objectValue(json, "code_proposal"))
+            codeProposal = parseCodeProposal(objectValue(json, "code_proposal")),
+            sensitivity = sensitivity
         )
     }
 
@@ -298,7 +356,10 @@ internal object SuperpowerRequestJsonParser {
 }
 
 /** Collects trusted Android device/network telemetry for resource-aware Superpowers. */
-class AndroidSuperpowerContextFactory(private val context: android.content.Context) {
+class AndroidSuperpowerContextFactory(
+    private val context: android.content.Context,
+    private val currentProjectId: () -> String? = { null }
+) {
     fun create(request: SuperpowerRequest): SuperpowerContext {
         val app = context.applicationContext
         val activityManager = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -339,8 +400,11 @@ class AndroidSuperpowerContextFactory(private val context: android.content.Conte
             )
         } else null
 
+        val hostProjectId = runCatching { currentProjectId() }.getOrNull()
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
+
         return SuperpowerContext(
-            projectId = request.projectId,
+            projectId = hostProjectId,
             ownerApproved = false,
             approvedActionIds = emptySet(),
             grantedCapabilities = emptySet(),

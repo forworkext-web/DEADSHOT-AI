@@ -14,6 +14,12 @@ interface DescribedDeadshotSkill : DeadshotSkill {
     val description: String
 }
 
+/** Lets the host enforce skill-specific approval without accepting approval from model input. */
+interface ApprovalAwareDeadshotSkill : DeadshotSkill {
+    fun requiresOwnerApproval(task: BrainTask): Boolean
+    suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String>
+}
+
 /** Optional live execution-readiness signal for tools backed by dynamic engine registries. */
 interface ReadinessAwareDeadshotSkill : DeadshotSkill {
     val executionReadiness: String

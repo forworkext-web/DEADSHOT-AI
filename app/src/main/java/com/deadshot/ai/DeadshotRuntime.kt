@@ -341,7 +341,11 @@ class DeadshotRuntime(context: Context) {
                 }
             }
         )
-        val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext)
+        val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext) {
+            // Until the owner selects a project explicitly, allow memory scope only when
+            // exactly one active non-archived/non-deleted project exists.
+            creatorProjectHistoryStore.list().singleOrNull()?.id
+        }
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
                 SuperpowerSkillAdapter(engineId, superpowerHub) { request ->
