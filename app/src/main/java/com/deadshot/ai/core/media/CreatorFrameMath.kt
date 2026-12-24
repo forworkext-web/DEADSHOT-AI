@@ -11,6 +11,19 @@ data class CreatorVisualFrameState(
 )
 
 object CreatorFrameMath {
+    /** Bound the memory cost of source bitmaps before rendering timeline frames. */
+    fun bitmapInSampleSize(sourceWidth: Int, sourceHeight: Int, maxDimension: Int): Int {
+        require(sourceWidth > 0 && sourceHeight > 0 && maxDimension > 0) {
+            "Source and maximum bitmap dimensions must be positive."
+        }
+        var sample = 1
+        while (sourceWidth / sample > maxDimension || sourceHeight / sample > maxDimension) {
+            require(sample <= Int.MAX_VALUE / 2) { "Bitmap sample size overflow." }
+            sample *= 2
+        }
+        return sample
+    }
+
     fun progressAt(frame: Long, startFrame: Long, durationFrames: Long): Float {
         if (startFrame < 0L || durationFrames <= 0L || frame <= startFrame) return 0f
         val elapsed = frame - startFrame

@@ -299,15 +299,16 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "youtube_channel_analyst", "YouTube Channel & Analytics Strategist",
-            "Use channel and competitor evidence to improve topics, retention and packaging.",
-            listOf("youtube_analytics_connector", "competitor_monitor", "topic_scorer", "experiment_tracker"),
-            listOf("topic scorecard", "competitor report", "analytics insights", "test backlog"),
+            "Read the connected owner's YouTube channel and Analytics API data, calculate bounded channel baselines, and create testable packaging hypotheses. Competitor data is not fetched by this adapter.",
+            listOf("youtube_data_api_read_gateway", "youtube_analytics_api_v2", "owner_oauth_read_scopes", "bounded_metric_validation"),
+            listOf("connected-channel report", "dated metric baseline", "recent-video sample", "experiment hypotheses"),
             listOf(
-                g("data_provenance", "Metrics include source, period and denominator."),
-                g("fair_comparison", "Comparisons account for format and channel scale."),
-                g("testable_hypothesis", "Each recommendation has a measurable hypothesis."),
-                g("no_fabrication", "Unavailable analytics are never invented."),
-                g("learning_loop", "Experiment results inform later decisions.")
+                g("data_provenance", "Every metric includes the connected account source, date period and denominator."),
+                g("scope_boundary", "Only channel, analytics and video read scopes are required; this specialist exposes no write operations."),
+                g("owner_identity", "The channel identity comes from the authenticated owner's OAuth session."),
+                g("testable_hypothesis", "Recommendations contain measurable hypotheses, not promised results."),
+                g("no_fabrication", "Competitor, unavailable or unreturned analytics are never invented."),
+                g("learning_loop", "Experiment results inform later decisions only when real outcome data is supplied.")
             )
         ),
         ProfessionalSkillProfile(
@@ -403,7 +404,7 @@ object ProfessionalSkillCatalog {
             "github_repository_intelligence",
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "sound_designer", "creator_shorts_batch", "workflow_orchestrator" ->
+            "sound_designer", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)

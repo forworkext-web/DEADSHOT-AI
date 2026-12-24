@@ -45,6 +45,24 @@ class CreatorFrameMathTest {
     }
 
     @Test
+    fun bitmapSamplingBoundsLargeImagesAndVideoFrames() {
+        assertEquals(1, CreatorFrameMath.bitmapInSampleSize(1_920, 1_080, 1_920))
+        assertEquals(2, CreatorFrameMath.bitmapInSampleSize(3_840, 2_160, 1_920))
+        assertEquals(4, CreatorFrameMath.bitmapInSampleSize(7_680, 4_320, 1_920))
+        assertEquals(8, CreatorFrameMath.bitmapInSampleSize(15_360, 8_640, 1_920))
+    }
+
+    @Test
+    fun bitmapSamplingRejectsInvalidDimensions() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            CreatorFrameMath.bitmapInSampleSize(0, 1_080, 1_920)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            CreatorFrameMath.bitmapInSampleSize(1_920, 1_080, 0)
+        }
+    }
+
+    @Test
     fun progressUsesHalfOpenClipBoundaries() {
         assertEquals(0f, CreatorFrameMath.progressAt(10, 10, 50), 0.0001f)
         assertEquals(0.5f, CreatorFrameMath.progressAt(35, 10, 50), 0.0001f)

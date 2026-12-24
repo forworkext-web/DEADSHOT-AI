@@ -42,6 +42,7 @@ import com.deadshot.ai.core.skills.CreatorQualityControllerSkill
 import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
+import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -49,6 +50,7 @@ import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
+import com.deadshot.ai.core.workflow.CreatorYouTubeAnalyticsReadGateway
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -163,7 +165,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -237,6 +239,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator))
         val workflowProfile = professionalSkillProfiles.first { it.id == "workflow_orchestrator" }
         skillRegistry.register(WorkflowOrchestratorSkill(workflowProfile, brain.workflowOrchestrator))
+        skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAnalyticsReadGateway(youtubeChannelManager)))
         // Fail fast instead of silently exposing an incomplete specialist inventory to Qwen.
         val expectedProfileIds = professionalSkillProfiles.map { it.id }.toSet()
         val registeredProfileIds = skillRegistry.all().map { it.id }.toSet()
