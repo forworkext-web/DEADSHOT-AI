@@ -35,7 +35,7 @@ class ProjectMemoryArchivistSkillTest {
                     content = "Saved script and research summary."
                 )
             )
-            val skill = ProjectMemoryArchivistSkill(store)
+            val skill = ProjectMemoryArchivistSkill(store, File(root, "creator-projects"))
 
             val listed = skill.execute(
                 BrainTask("list", "ACTION: LIST\nQUERY: Sundarbans", skill.id, ActionKind.READ_LOCAL_FILE)
@@ -122,6 +122,46 @@ class ProjectMemoryArchivistSkillTest {
             assertTrue(result.isFailure)
             assertFalse(store.get("project-archive-03")?.deletedAtEpochMs != null)
             assertEquals("Keep this record.", store.get("project-archive-03")?.content)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun createsPersistentProjectManifestFromEncryptedHistoryAndVersions() = runBlocking {
+        val root = Files.createTempDirectory("deadshot-archivist-manifest").toFile()
+        try {
+            val protector = TestProtector()
+            val history = CreatorProjectHistoryStore(File(root, "creator-history"), protector)
+            val first = CreatorProjectRecord(
+                id = "project-manifest-01",
+                title = "Manifest Documentary",
+                format = "YouTube Documentary",
+                topic = "Versioned manifest topic",
+                status = "DRAFT",
+                content = "Manifest content v1"
+            )
+            history.save(first)
+            history.save(first.copy(content = "Manifest content v2"))
+            val projectsRoot = File(root, "creator-projects")
+            val skill = ProjectMemoryArchivistSkill(history, projectsRoot)
+
+            val result = skill.execute(
+                BrainTask(
+                    "manifest",
+                    "WORKFLOW: project-manifest-01\nACTION: MANIFEST",
+                    skill.id,
+                    ActionKind.CREATE_LOCAL_DRAFT
+                )
+            ).getOrThrow()
+
+            val manifest = File(projectsRoot, "project-manifest-01/generated/delivery/Project-Memory-Manifest.txt")
+            assertTrue(manifest.isFile)
+            assertTrue(result.contains("REAL PROJECT MEMORY MANIFEST GENERATED"))
+            assertTrue(result.contains("SHA-256"))
+            assertTrue(manifest.readText().contains("VERSION_COUNT: 1"))
+            assertTrue(manifest.readText().contains("CONTENT_SHA256:"))
+            assertTrue(manifest.readText().contains("This manifest indexes encrypted text history only"))
         } finally {
             root.deleteRecursively()
         }
