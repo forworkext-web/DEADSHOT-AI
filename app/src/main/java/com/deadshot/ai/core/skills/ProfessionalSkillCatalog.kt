@@ -338,6 +338,21 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "creator_shorts_batch", "Cosmic Lens Three-Short Production Batch",
+            "Execute exactly three distinct vertical Shorts workflows sequentially using the real narration, PCM mix, editable timeline and H.264/AAC review-preview adapters. Keep research, rights, final export and publication gates explicit.",
+            listOf("documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography", "voice_director", "sound_designer", "creator_timeline_materializer", "professional_video_editor", "thumbnail_metadata_strategist"),
+            listOf("exactly three distinct Shorts projects", "three offline narration masters", "three editable vertical timelines", "three owner-review MP4 previews", "three metadata drafts"),
+            listOf(
+                g("exact_count", "The batch contains exactly three independently identified Shorts."),
+                g("distinct_angles", "Each Short has a distinct editorial angle and non-duplicated script."),
+                g("vertical_format", "Each editable timeline uses a 1080x1920 vertical canvas."),
+                g("audio_integrity", "Every narration and narration master is generated and hash-verified."),
+                g("preview_integrity", "Every review MP4 is reopened and has an independent media receipt."),
+                g("evidence_and_rights", "Claims remain pending and external assets remain blocked until evidence and rights are reviewed."),
+                g("approval_boundary", "No final export or upload occurs without explicit owner approval.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "android_device_operator", "Android Device Operator",
             "Perform permitted no-root device actions with visible state and owner control.",
             listOf("android_accessibility_adapter", "media_projection_adapter", "permission_state_reader", "device_action_audit"),
@@ -374,7 +389,7 @@ object ProfessionalSkillCatalog {
             "github_repository_intelligence",
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "sound_designer" ->
+            "sound_designer", "creator_shorts_batch" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
