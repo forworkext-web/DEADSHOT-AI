@@ -32,6 +32,7 @@ import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -148,7 +149,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generate(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "creator_shorts_batch")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -199,6 +200,8 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
+        val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
+        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator))
     }
 
     /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
