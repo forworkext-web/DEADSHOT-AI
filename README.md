@@ -16,7 +16,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 
 ## Implemented source paths (not yet build-verified)
 
-- One Android APK with Qwen3-1.7B 1.7B Instruct Q8_0 as the sole local Master Brain and registered specialist skills.
+- One Android APK candidate with Qwen3-1.7B Q4_K_M as the sole local conversational Master Brain. The model is downloaded on demand and integrity-checked; physical-device acceptance remains pending.
 - Structured, sentence-level timeline projects with procedural motion treatments and hash-verified imported video assets.
 - Owner-review preview and a separate final-export gate with independent MP4 QA.
 - Crossref/Europe PMC research intake that stores exact source excerpts as pending evidence; owner review is required before verification.
@@ -45,13 +45,18 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 
 ## Known work still required
 
-- Complete the current unit-test/APK build and fix every verified compile or test failure.
-- Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
-- Build three independent Shorts projects and connect them to the documentary delivery package.
-- Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
-- Complete YouTube metadata/publishing workflows with explicit owner approval and verify OAuth scopes.
-- Rework primary navigation to Chat, History, Studio and Security.
-- Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
+- Run the complete CI workflow against the latest integration commit. Earlier PR/branch runs do not verify this branch.
+- Complete the autonomous repository-to-engine pipeline: authenticated/public source intake, source and dependency audit, isolated build/test, artifact signing/attestation, safe install and runtime health checks.
+- Build the repository-aware coding agent and isolated inspect/edit/build/test/repair workflow.
+- Implement real production adapters for the specialist profiles still marked model-assisted text/planning only; 17 catalog profiles are not proof of 42 executable Superpowers.
+- Complete advanced photo editing (segmentation, inpainting, restoration, layers and batch operations) using verified local or explicitly authorized online models.
+- Complete soundtrack production (licensed music/ambience/SFX, provenance, multitrack mix, loudness/true-peak QA).
+- Build three independently rendered Shorts, validated thumbnail variants, final metadata/references TXT and the exact delivery package.
+- Complete YouTube owner/account acceptance and resumable upload recovery; integrate other social platforms only through supported OAuth APIs and owner-approved scopes.
+- Add native Tiny-Swara and Mithi Tiny inference adapters; bundled model weights alone are not active TTS engines.
+- Complete full chat UX acceptance, workflow approval/resume UI, and the requested Chat/History/Studio/Security navigation.
+- Validate Qwen load/inference, Bengali/English quality, wake word, Whisper, TTS, photo, MediaCodec, Accessibility, permissions, RAM, thermal and battery behavior on the target Android 11 phone.
+- Produce a stable production-signed APK and verify install-over-existing migration using the exact signing identity.
 
 ## Repository structure
 
