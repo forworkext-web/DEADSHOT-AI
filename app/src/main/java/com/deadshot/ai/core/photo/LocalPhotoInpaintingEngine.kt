@@ -65,7 +65,7 @@ object LocalPhotoInpaintingEngine {
 
         // Seed only the one-pixel perimeter. Each masked pixel is enqueued once.
         for (index in 0 until count) {
-            if (state[index] != 0) continue
+            if (state[index].toInt() != 0) continue
             var touchesKnown = false
             forEachNeighbour(index) { neighbour, _ ->
                 if (state[neighbour].toInt() == 2) touchesKnown = true
