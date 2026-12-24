@@ -95,3 +95,10 @@ Until these gates pass, the honest status is **implementation in progress**, not
 - The Chat prompt now passes only the live registry's actual IDs. For local Qwen, direct `execute_skill` calls use the host bridge. Cloud-provider planning uses the validated workflow-plan protocol; cloud output is never interpreted as a direct host command.
 - Direct tool receipts are displayed as terminal results and are not re-parsed as new workflow plans or nested tool calls.
 - Active app/test/CI patch review found no remaining references to the retired local-model name. The original source backup remains preserved as an immutable historical snapshot per the backup-preservation requirement.
+
+
+### Public-research routing update
+- Chat classifies a request as PUBLIC only when it explicitly asks for public research/lookup and contains no first-person/personal-context marker.
+- Credentials or explicit local-only requests are CONFIDENTIAL; all other prompts remain PERSONAL by default.
+- Public requests do not receive recent chat context or retrieved personal memory. The direct research and GitHub audit tools also independently require PUBLIC sensitivity.
+- Regression tests cover public lookup, personal-context blocking, credential/local-only confidentiality and the default PERSONAL classification.
