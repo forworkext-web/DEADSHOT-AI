@@ -1115,7 +1115,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "All 15 specialist roles stay behind the Master Brain. Research can fetch public scholarly metadata from Crossref and Europe PMC; the remaining production roles still need their real media, analytics and account engines."
+            "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
         )
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
