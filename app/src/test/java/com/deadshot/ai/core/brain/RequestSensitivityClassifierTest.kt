@@ -13,6 +13,15 @@ class RequestSensitivityClassifierTest {
         )
     }
 
+    @Test fun ownerSelectedCreatorStudioTopicUsesPublicOnlyResearchWithoutPrivateContext() {
+        assertEquals(
+            DataSensitivity.PUBLIC,
+            RequestSensitivityClassifier.classify(
+                "START AUTONOMOUS CONTENT WORKFLOW\\nOwner-selected topic: The history of Mars"
+            )
+        )
+    }
+
     @Test fun personalContextKeepsResearchOutOfPublicConnectors() {
         assertEquals(
             DataSensitivity.PERSONAL,
