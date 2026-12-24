@@ -127,7 +127,23 @@ class Qwen3Runtime private constructor(context: Context) {
                     "Qwen3 download server returned HTTP $code."
                 }
                 val append = offset > 0L && code == HttpURLConnection.HTTP_PARTIAL
-                if (offset > 0L && !append) partial.delete()
+                if (offset > 0L && !append) {
+                    // A server that ignores Range forces a complete restart. Check the
+                    // capacity available AFTER truncating the retained partial file first.
+                    val fullDownloadRequiredSpace = Qwen3DownloadStorageBudget.requiredFreeBytes(
+                        modelBytes = EXPECTED_SIZE,
+                        alreadyDownloadedBytes = 0L,
+                        safetyHeadroomBytes = MINIMUM_FREE_BYTES
+                    )
+                    val availableAfterTruncatingPartial =
+                        Qwen3DownloadStorageBudget.availableBytesAfterDiscardingPartial(
+                            availableBytes = StatFs(dir.absolutePath).availableBytes,
+                            partialBytes = offset
+                        )
+                    require(availableAfterTruncatingPartial >= fullDownloadRequiredSpace) {
+                        "The download server ignored the resume range. A full Qwen3 restart needs about 1.9 GB free including safety headroom; the existing partial download was retained."
+                    }
+                }
                 val start = if (append) offset else 0L
                 if (append) {
                     val range = connection.getHeaderField("Content-Range").orEmpty()

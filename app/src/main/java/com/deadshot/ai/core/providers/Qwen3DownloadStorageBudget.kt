@@ -14,4 +14,11 @@ internal object Qwen3DownloadStorageBudget {
         require(safetyHeadroomBytes >= 0L) { "Storage headroom cannot be negative." }
         return Math.addExact(modelBytes - alreadyDownloadedBytes, safetyHeadroomBytes)
     }
+
+    /** Simulates the free-space increase after a partial file is truncated for a full restart. */
+    fun availableBytesAfterDiscardingPartial(availableBytes: Long, partialBytes: Long): Long {
+        require(availableBytes >= 0L) { "Available storage cannot be negative." }
+        require(partialBytes >= 0L) { "Partial download size cannot be negative." }
+        return Math.addExact(availableBytes, partialBytes)
+    }
 }
