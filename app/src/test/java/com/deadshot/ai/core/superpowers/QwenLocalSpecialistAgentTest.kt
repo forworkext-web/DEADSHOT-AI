@@ -32,6 +32,7 @@ class QwenLocalSpecialistAgentTest {
                 requestId = "swarm-local-0001",
                 text = "Review this private project research.",
                 privateDataIncluded = true,
+                sensitivity = DataSensitivity.CONFIDENTIAL,
                 evidence = listOf(
                     ClaimEvidence("claim-1", "source-1", "https://example.org/source-1", true, 0.9, "Exact excerpt"),
                     ClaimEvidence("claim-1", "source-2", "http://example.org/insecure", true, 0.7, "Untrusted")
@@ -39,7 +40,7 @@ class QwenLocalSpecialistAgentTest {
             )
         )
         assertEquals(ProviderMode.LOCAL_ONLY, captured?.providerMode)
-        assertEquals(DataSensitivity.PERSONAL, captured?.sensitivity)
+        assertEquals(DataSensitivity.CONFIDENTIAL, captured?.sensitivity)
         assertEquals("evidence_research", result.agentId)
         assertEquals("Two source gaps require review.", result.finding)
         assertEquals(listOf("https://example.org/source-1"), result.evidenceReferences)

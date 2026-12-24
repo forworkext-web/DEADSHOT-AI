@@ -29,11 +29,7 @@ class QwenLocalSpecialistAgent(
 
     override suspend fun review(request: SuperpowerRequest): SpecialistFinding =
         inferenceMutex.withLock {
-            val sensitivity = if (request.privateDataIncluded) {
-                DataSensitivity.PERSONAL
-            } else {
-                DataSensitivity.PUBLIC
-            }
+            val sensitivity = request.sensitivity
             val prompt = buildString {
                 appendLine("DEADSHOT LOCAL SPECIALIST REVIEW")
                 appendLine("Specialist: $agentId")

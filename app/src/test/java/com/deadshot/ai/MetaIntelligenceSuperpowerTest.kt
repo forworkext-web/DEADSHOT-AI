@@ -35,7 +35,14 @@ class MetaIntelligenceSuperpowerTest {
             SimulatedStep("research"), SimulatedStep("upload", listOf("research"), risk = SuperpowerActionRisk.EXTERNAL_WRITE)
         ))
         assertEquals(SuperpowerStatus.NEEDS_APPROVAL, engine.execute(SuperpowerContext(), request).status)
-        assertEquals(SuperpowerStatus.COMPLETED, engine.execute(SuperpowerContext(approvedActionIds = setOf("upload")), request).status)
+        assertEquals(
+            SuperpowerStatus.NEEDS_APPROVAL,
+            engine.execute(SuperpowerContext(approvedActionIds = setOf("upload")), request).status
+        )
+        assertEquals(
+            SuperpowerStatus.COMPLETED,
+            engine.execute(SuperpowerContext(ownerApproved = true, approvedActionIds = setOf("upload")), request).status
+        )
     }
 
     @Test fun cyberGuardianBlocksArbitraryCodeAndPrivateTransferWithoutConsent() = runBlocking {
@@ -282,6 +289,54 @@ class MetaIntelligenceSuperpowerTest {
         )
         assertEquals(SuperpowerStatus.COMPLETED, result.status)
         assertTrue(result.output["ranking"].orEmpty().startsWith("option-A:"))
+    }
+
+    @Test fun longTermMissionExecutorPreservesConfidentialSensitivity() = runBlocking {
+        var receivedSensitivity: com.deadshot.ai.core.brain.DataSensitivity? = null
+        val registry = com.deadshot.ai.core.skills.SkillRegistry()
+        registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "confidential-mission-skill"
+            override val displayName = "Confidential Mission Skill"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> {
+                receivedSensitivity = task.sensitivity
+                return Result.success("processed locally")
+            }
+        })
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val plan = com.deadshot.ai.core.workflow.WorkflowPlan(
+            "mission-confidential-01", "Confidential workflow",
+            listOf(com.deadshot.ai.core.workflow.WorkflowStepSpec(
+                id = "local-stage", skillId = "confidential-mission-skill",
+                instruction = "Process confidential data locally."
+            ))
+        )
+        val result = LongTermMissionExecutorEngine(workflow).execute(
+            SuperpowerContext(),
+            SuperpowerRequest(
+                "mission-confidential-request", workflowPlan = plan,
+                sensitivity = com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL
+            )
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL, receivedSensitivity)
+    }
+
+    @Test fun cyberGuardianRequiresTheHostApprovalSignalAndRequestBoundId() = runBlocking {
+        val engine = CyberGuardianEngine()
+        val request = SuperpowerRequest("cyber-approval-01", destructiveActionRequested = true)
+        assertEquals(
+            SuperpowerStatus.NEEDS_APPROVAL,
+            engine.execute(SuperpowerContext(approvedActionIds = setOf(request.requestId)), request).status
+        )
+        assertEquals(
+            SuperpowerStatus.COMPLETED,
+            engine.execute(
+                SuperpowerContext(ownerApproved = true, approvedActionIds = setOf(request.requestId)),
+                request
+            ).status
+        )
     }
 
     @Test fun longTermMissionExecutorRunsTheExistingValidatedWorkflowEngine() = runBlocking {
