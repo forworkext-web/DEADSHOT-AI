@@ -212,7 +212,6 @@ class LocalThumbnailDesignEngine(private val projectsRootDirectory: File) {
             color = accent
             textSize = 25f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            letterSpacing = 2.0f
         }
         canvas.drawText("DEADSHOT DOCUMENTARY", 74f, 78f, labelPaint)
 
@@ -346,7 +345,7 @@ class CreatorThumbnailSkill(
             appendLine()
             appendLine("HASHTAGS")
             val tags = copy.optJSONArray("hashtags") ?: JSONArray()
-            appendLine((0 until tags.length()).mapNotNull { tags.optString(it).takeIf(String::isNotBlank) }
+            appendLine((0 until tags.length()).mapNotNull { tags.optString(it).takeIf { value -> value.isNotBlank() } }
                 .distinct().take(20).joinToString(" "))
             appendLine()
             appendLine("THUMBNAIL FILES")
@@ -356,8 +355,23 @@ class CreatorThumbnailSkill(
             appendLine("Thumbnails are local typographic/procedural graphics, not generative photographs. No CTR or competitor validation is claimed.")
         }
         val metadataFile = File(projectsRootDirectory, "$projectId/generated/delivery/Creator-Metadata.txt")
-        metadataFile.parentFile?.mkdirs()
-        metadataFile.writeText(metadata, Charsets.UTF_8)
+        val metadataParent = metadataFile.parentFile
+        if (metadataParent == null) throw IllegalStateException("Metadata output directory is unavailable.")
+        if (!metadataParent.exists() && !metadataParent.mkdirs()) {
+            throw IllegalStateException("Could not create the Creator delivery metadata directory.")
+        }
+        val metadataTemp = File.createTempFile(".creator-metadata-", ".part", metadataParent)
+        try {
+            metadataTemp.writeText(metadata, Charsets.UTF_8)
+            if (metadataFile.exists() && !metadataFile.delete()) {
+                throw IllegalStateException("Could not replace the previous Creator metadata file.")
+            }
+            if (!metadataTemp.renameTo(metadataFile)) {
+                throw IllegalStateException("Could not commit the Creator metadata file.")
+            }
+        } finally {
+            metadataTemp.delete()
+        }
 
         Result.success(buildString {
             appendLine("[REAL LOCAL THUMBNAIL PNGS GENERATED]")
