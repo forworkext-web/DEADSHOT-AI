@@ -100,6 +100,13 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
         require(engines.size == SuperpowerId.entries.size) { "All 15 superpower engines must be registered." }
     }
     fun readiness(): Map<SuperpowerId, SuperpowerReadiness> = SuperpowerId.entries.associateWith { enginesById.getValue(it).readiness }
+
+    /** Host-side approval classification for an exact connector action; missing connectors fail closed. */
+    fun requiresOwnerApproval(id: SuperpowerId, request: SuperpowerRequest): Boolean =
+        if (id == SuperpowerId.WORKFLOW_BRIDGE) {
+            (enginesById[id] as? UniversalWorkflowBridgeEngine)
+                ?.requiresOwnerApproval(request.connectorId, request.connectorAction) ?: true
+        } else true
     suspend fun execute(id: SuperpowerId, context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         if (!request.requestId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request ID is invalid.")
         if (request.text.length > MAX_INPUT_CHARS || request.connectorPayload.length > MAX_INPUT_CHARS ||
@@ -395,6 +402,9 @@ interface WorkflowToolConnector {
 }
 class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolConnector>) : SuperpowerEngine {
     override val id = SuperpowerId.WORKFLOW_BRIDGE
+    fun requiresOwnerApproval(connectorId: String, action: String): Boolean =
+        connectors.firstOrNull { it.id == connectorId && it.isConnected }
+            ?.requiresOwnerApproval(action) ?: true
     override val readiness = if (connectors.any { it.isConnected }) SuperpowerReadiness.AVAILABLE else SuperpowerReadiness.NEEDS_SETUP
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val connector = connectors.firstOrNull { it.id == request.connectorId && it.isConnected }
