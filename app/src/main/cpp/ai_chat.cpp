@@ -65,6 +65,20 @@ static void deadshot_llama_log_callback(enum ggml_log_level level, const char * 
     aichat_android_log_callback(level, text, user);
 }
 
+/** Release resources created by prepare(), preserving the loaded model for a retry. */
+static void clear_partial_prepare_resources() {
+    if (g_sampler) {
+        common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+    }
+    g_chat_templates.reset();
+    g_batch = common_batch();
+    if (g_context) {
+        llama_free(g_context);
+        g_context = nullptr;
+    }
+}
+
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
@@ -129,21 +143,44 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     model_params.load_mode = LLAMA_LOAD_MODE_AUTO;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
 
-    const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
-    LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
-
     {
         std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
         g_native_diagnostic.clear();
     }
-    auto *model = llama_model_load_from_file(model_path, model_params);
-    env->ReleaseStringUTFChars(jmodel_path, model_path);
-    if (!model) {
-        LOGe("%s: llama_model_load_from_file returned null; inspect lastNativeError().", __func__);
-        return 1;
+    if (jmodel_path == nullptr) {
+        append_native_diagnostic("Qwen3 model load rejected: model path was null.");
+        return 4;
     }
-    g_model = model;
-    return 0;
+    if (g_model != nullptr) {
+        append_native_diagnostic("Qwen3 model load rejected: a model is already resident; unload before loading another model.");
+        return 5;
+    }
+
+    const auto *model_path_chars = env->GetStringUTFChars(jmodel_path, nullptr);
+    if (model_path_chars == nullptr) {
+        append_native_diagnostic("Qwen3 model load rejected: JNI could not read the model path.");
+        return 6;
+    }
+    const std::string model_path(model_path_chars);
+    env->ReleaseStringUTFChars(jmodel_path, model_path_chars);
+    LOGd("%s: Loading model from: \n%s\n", __func__, model_path.c_str());
+
+    try {
+        auto *model = llama_model_load_from_file(model_path.c_str(), model_params);
+        if (!model) {
+            append_native_diagnostic("llama_model_load_from_file returned null. Check available memory, GGUF compatibility, arm64 CPU backend loading and model file integrity.");
+            LOGe("%s: llama_model_load_from_file returned null; inspect lastNativeError().", __func__);
+            return 1;
+        }
+        g_model = model;
+        return 0;
+    } catch (const std::exception &error) {
+        append_native_diagnostic(std::string("C++ exception while loading Qwen3: ") + error.what());
+        return 2;
+    } catch (...) {
+        append_native_diagnostic("Unknown C++ exception while loading Qwen3.");
+        return 3;
+    }
 }
 
 extern "C"
@@ -197,30 +234,49 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
-    auto *context = init_context(g_model);
-    if (!context) { return 1; }
+    try {
+        if (g_model == nullptr) {
+            append_native_diagnostic("Model preparation rejected because no GGUF model is resident.");
+            return 4;
+        }
+        if (g_context != nullptr || g_sampler != nullptr || g_chat_templates) {
+            append_native_diagnostic("Model preparation rejected because partial inference resources are still resident.");
+            return 5;
+        }
 
-    g_context = context;
-    g_batch = common_batch(context);
-    g_chat_templates = common_chat_templates_init(g_model, "");
-    if (!g_chat_templates) {
-        LOGe("%s: chat template initialization failed", __func__);
-        llama_free(g_context);
-        g_context = nullptr;
-        g_batch = common_batch();
-        return 2;
-    }
+        auto *context = init_context(g_model);
+        if (!context) {
+            append_native_diagnostic("llama_init_from_model could not allocate the inference context; available RAM may be insufficient.");
+            return 1;
+        }
 
-    g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
-    if (!g_sampler) {
-        LOGe("%s: sampler initialization failed", __func__);
-        g_chat_templates.reset();
-        llama_free(g_context);
-        g_context = nullptr;
-        g_batch = common_batch();
-        return 3;
+        g_context = context;
+        g_batch = common_batch(context);
+        g_chat_templates = common_chat_templates_init(g_model, "");
+        if (!g_chat_templates) {
+            append_native_diagnostic("The loaded GGUF model did not provide a usable chat template.");
+            LOGe("%s: chat template initialization failed", __func__);
+            clear_partial_prepare_resources();
+            return 2;
+        }
+
+        g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+        if (!g_sampler) {
+            append_native_diagnostic("llama.cpp could not initialize the token sampler.");
+            LOGe("%s: sampler initialization failed", __func__);
+            clear_partial_prepare_resources();
+            return 3;
+        }
+        return 0;
+    } catch (const std::exception &error) {
+        append_native_diagnostic(std::string("C++ exception while preparing Qwen3 inference context: ") + error.what());
+        clear_partial_prepare_resources();
+        return 6;
+    } catch (...) {
+        append_native_diagnostic("Unknown C++ exception while preparing Qwen3 inference context.");
+        clear_partial_prepare_resources();
+        return 7;
     }
-    return 0;
 }
 
 static std::string get_backend() {
@@ -708,16 +764,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
     // Error recovery can call unload after a partial model/context preparation.
     // Release only resources that were successfully created and clear every global
     // pointer so a subsequent load cannot reuse freed native memory.
-    if (g_sampler) {
-        common_sampler_free(g_sampler);
-        g_sampler = nullptr;
-    }
-    g_chat_templates.reset();
-    g_batch = common_batch();
-    if (g_context) {
-        llama_free(g_context);
-        g_context = nullptr;
-    }
+    clear_partial_prepare_resources();
     if (g_model) {
         llama_model_free(g_model);
         g_model = nullptr;
