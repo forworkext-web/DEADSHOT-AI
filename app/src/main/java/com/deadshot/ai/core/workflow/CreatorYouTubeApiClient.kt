@@ -574,9 +574,11 @@ class CreatorYouTubeApiClient(
     }
 
     private suspend fun auth(scope: String): String {
-        check(session.isConnected()) { "Connect your Google/YouTube account first." }
+        val token = session.accessToken()?.takeIf { it.isNotBlank() }
+            ?: error("OAuth access token unavailable; reconnect your Google/YouTube account.")
+        check(session.isConnected()) { "Google/YouTube authorization is not connected; reopen Security and reconnect." }
         check(scope in session.grantedScopes()) { "Missing OAuth scope: $scope. Reconnect and grant this permission." }
-        return session.accessToken()?.takeIf { it.isNotBlank() } ?: error("OAuth access token unavailable; reconnect.")
+        return token
     }
     private fun approve(a: CreatorYouTubeChannelActionApproval, action: CreatorYouTubeActionKind, id: String, hash: String) {
         check(a.matches(action, id, hash, now())) { "Fresh owner approval for this exact YouTube action is required." }
