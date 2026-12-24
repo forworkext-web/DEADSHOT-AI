@@ -345,7 +345,7 @@ class LiveScreenShareService : Service() {
         stopSelf()
     }
 
-    private fun stopSession(message: String) {
+    private fun stopSession(message: String = "Screen sharing stopped.") {
         if (sessionFinished && resourcesReleased) return
         sessionFinished = true
         releaseResources()
