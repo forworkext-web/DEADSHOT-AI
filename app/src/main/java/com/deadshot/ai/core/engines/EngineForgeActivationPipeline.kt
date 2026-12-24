@@ -72,6 +72,8 @@ interface EngineForgeInstallAdapter {
     suspend fun healthCheck(staged: EngineForgeStagedInstall, descriptor: EngineDescriptor): Boolean
     suspend fun promote(staged: EngineForgeStagedInstall)
     suspend fun rollback(staged: EngineForgeStagedInstall)
+    /** Releases transaction bookkeeping only after registry activation commits. */
+    suspend fun complete(staged: EngineForgeStagedInstall) {}
 }
 
 data class EngineForgeActivationResult(
@@ -159,6 +161,7 @@ class EngineForgeActivationPipeline(
 
             installer.promote(staged)
             val activated = registry.activate(descriptor.id, environment, descriptor.version)
+            installer.complete(staged)
             return EngineForgeActivationResult(
                 engineId = descriptor.id,
                 version = descriptor.version,
