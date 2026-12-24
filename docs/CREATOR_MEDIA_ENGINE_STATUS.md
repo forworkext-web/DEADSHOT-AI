@@ -1,6 +1,6 @@
 # Creator Media Engine — implementation status
 
-Reviewed: 2026-12-20
+Reviewed: 2026-12-24
 
 This status describes the implementation present in the Creator Media Engine feature branch. It does not imply that the latest branch has passed CI or that hardware behavior has been verified on the target handset.
 
@@ -14,12 +14,15 @@ This status describes the implementation present in the Creator Media Engine fea
 - `CreatorTimelinePreviewScreen`: persisted project preview, playback/review, approval and final export surface. Preview approval is tied to the rendered preview and timeline hashes.
 - `CreatorPcmWavReader` and `CreatorPcmAudioMixer`: streaming PCM WAV decode, sample-rate conversion, mono/stereo mapping, gain, offsets, fades and narration-aware music ducking.
 - `CreatorSoundDesignerSkill`: real local 48 kHz stereo narration-master WAV generation from the verified narration manifest. It does not claim a complete soundtrack when no licensed music, ambience or SFX stems are supplied.
+- `CreatorThumbnailSkill` / `LocalThumbnailDesignEngine`: generates exactly three real 1280×720 PNG thumbnail files with three distinct Android Canvas layouts, an atomic per-project manifest, file sizes and SHA-256 hashes. Qwen drafts bounded title/description/hashtags and three headlines; invalid model copy falls back to deterministic topic copy. This is a local typographic/procedural-graphics engine, not generative photography, image restoration or CTR optimization.
 - `CreatorResearchEvidenceLedger` and `CreatorResearchEvidenceScreen`: durable per-project claim/source records with an owner-facing review screen. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
 - `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
 - Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
 - Added a PCM mixer cancellation regression test on 2026-12-20: cancellation during chunked WAV mixing must not publish a partial destination and must remove temporary `.part` output. The test is committed but has not been executed because GitHub Actions minutes are exhausted.
 
 ## Remaining integration work
+
+- **Documentary public-research routing:** workflow steps now classify the fully assembled instruction per public-source step. A public owner-selected topic can use Crossref/Europe PMC in a PERSONAL project, while personal identifiers, credentials or private dependency context still block external retrieval. This is covered by workflow regression tests.
 
 1. **Asset-library hardening and QA:** the private asset registry, SHA-256/provenance checks, owner-recorded licence status, still-image decoding and on-demand video-frame provider are implemented and wired into preview/export. Validate large-file imports, corrupt media, decoder lifecycle, seek accuracy and sustained performance on the target phone.
 2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
