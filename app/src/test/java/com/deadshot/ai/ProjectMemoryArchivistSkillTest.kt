@@ -72,13 +72,10 @@ class ProjectMemoryArchivistSkillTest {
             val versionReport = skill.execute(
                 BrainTask("versions", "ACTION: VERSIONS\nPROJECT_ID: project-archive-02", skill.id, ActionKind.READ_LOCAL_FILE)
             ).getOrThrow()
-            val versionId = versionReport.lineSequence().first().let { firstLine ->
-                versionReport.lineSequence().firstOrNull { it.contains(" | ") }?.substringBefore(" | ")
-            }
             val actualVersionId = store.versionHistory("project-archive-02").first().id
 
             assertTrue(versionReport.contains("PROJECT VERSION HISTORY"))
-            assertTrue(versionId == null || actualVersionId.isNotBlank())
+            assertTrue(versionReport.contains(actualVersionId))
 
             val restored = skill.execute(
                 BrainTask(
