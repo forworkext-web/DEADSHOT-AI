@@ -63,25 +63,104 @@ data class EngineAssessment(
 }
 
 /** Candidate registration is separate from activation; every runtime gate is fail-closed. */
-class VersionedEngineRegistry {
-    private val descriptors = linkedMapOf<String, EngineDescriptor>()
+class VersionedEngineRegistry(
+    private val persistence: EngineRegistryPersistence? = null
+) {
+    // Every reviewed version is retained. Activation is a separate pointer so a
+    // failed upgrade never overwrites the last known-good engine version.
+    private val descriptors = linkedMapOf<String, LinkedHashMap<String, EngineDescriptor>>()
     private val activeVersions = linkedMapOf<String, String>()
+    @Volatile private var restoreWarning: String? = null
+
+    init {
+        val stored = runCatching { persistence?.load() }.getOrElse {
+            restoreWarning = "Saved engine registry could not be read: ${it.message ?: "invalid data"}"
+            null
+        }
+        if (stored != null) {
+            runCatching { restoreSnapshot(stored) }.onFailure { error ->
+                descriptors.clear()
+                activeVersions.clear()
+                restoreWarning = "Saved engine registry failed validation: ${error.message ?: "invalid data"}"
+            }
+        }
+    }
+
+    fun persistenceWarning(): String? = restoreWarning
+
+    private fun restoreSnapshot(snapshot: EngineRegistrySnapshot) {
+        require(snapshot.candidates.size <= MAX_CANDIDATES) { "Saved engine registry has too many candidates." }
+        snapshot.candidates.forEach { descriptor ->
+            descriptor.validate()
+            val versions = descriptors.getOrPut(descriptor.id) { linkedMapOf() }
+            require(descriptor.version !in versions) { "Saved engine registry has duplicate versions." }
+            versions[descriptor.version] = descriptor
+        }
+        snapshot.activeVersions.forEach { (engineId, version) ->
+            require(descriptors[engineId]?.containsKey(version) == true) {
+                "Saved active engine version does not exist in the candidate registry."
+            }
+            activeVersions[engineId] = version
+        }
+    }
+
+    private fun persistSnapshot() {
+        persistence?.save(
+            EngineRegistrySnapshot(
+                candidates = descriptors.values.flatMap { it.values },
+                activeVersions = activeVersions.toMap()
+            )
+        )
+        restoreWarning = null
+    }
+
+    private companion object {
+        const val MAX_CANDIDATES = 128
+    }
 
     @Synchronized
     fun registerCandidate(descriptor: EngineDescriptor) {
         descriptor.validate()
-        require(descriptors[descriptor.id] == null) { "Engine ID already exists; use a reviewed version migration." }
-        descriptors[descriptor.id] = descriptor
+        val versions = descriptors.getOrPut(descriptor.id) { linkedMapOf() }
+        require(descriptor.version !in versions) {
+            "Engine version already exists; candidate versions must be immutable."
+        }
+        versions[descriptor.version] = descriptor
+        try {
+            require(all().size <= MAX_CANDIDATES) { "Engine registry candidate count exceeds its limit." }
+            persistSnapshot()
+        } catch (error: Exception) {
+            versions.remove(descriptor.version)
+            if (versions.isEmpty()) descriptors.remove(descriptor.id)
+            throw error
+        }
     }
 
-    @Synchronized fun get(engineId: String): EngineDescriptor? = descriptors[engineId]
-    @Synchronized fun all(): List<EngineDescriptor> = descriptors.values.toList()
+    /** Returns the newest staged candidate, whether or not it is active yet. */
+    @Synchronized
+    fun get(engineId: String): EngineDescriptor? = descriptors[engineId]?.values?.lastOrNull()
+
+    @Synchronized
+    fun get(engineId: String, version: String): EngineDescriptor? = descriptors[engineId]?.get(version)
+
+    /** Returns only the version that has passed every activation gate. */
+    @Synchronized
+    fun getActive(engineId: String): EngineDescriptor? =
+        activeVersions[engineId]?.let { version -> descriptors[engineId]?.get(version) }
+
+    @Synchronized fun all(): List<EngineDescriptor> = descriptors.values.flatMap { it.values }
+    @Synchronized fun versions(engineId: String): List<String> = descriptors[engineId]?.keys?.toList().orEmpty()
     @Synchronized fun activeVersion(engineId: String): String? = activeVersions[engineId]
 
-    fun assess(engineId: String, environment: EngineRuntimeEnvironment): EngineAssessment {
-        val descriptor = get(engineId) ?: return EngineAssessment(
-            engineId, "", EngineReadiness.BLOCKED, EngineLicenseDisposition.REVIEW_REQUIRED,
-            listOf("Engine is not registered."), emptyList()
+    fun assess(
+        engineId: String,
+        environment: EngineRuntimeEnvironment,
+        version: String? = null
+    ): EngineAssessment {
+        val descriptor = if (version == null) get(engineId) else get(engineId, version)
+        descriptor ?: return EngineAssessment(
+            engineId, version.orEmpty(), EngineReadiness.BLOCKED, EngineLicenseDisposition.REVIEW_REQUIRED,
+            listOf(if (version == null) "Engine is not registered." else "Engine version is not registered."), emptyList()
         )
         val license = licenseDisposition(descriptor.licenseSpdx)
         val blockers = mutableListOf<String>()
@@ -114,22 +193,41 @@ class VersionedEngineRegistry {
     }
 
     @Synchronized
-    fun activate(engineId: String, environment: EngineRuntimeEnvironment): EngineAssessment {
-        val assessment = assess(engineId, environment)
+    fun activate(
+        engineId: String,
+        environment: EngineRuntimeEnvironment,
+        version: String? = null
+    ): EngineAssessment {
+        val assessment = assess(engineId, environment, version)
         require(assessment.mayActivate) {
             "Engine cannot activate: ${(assessment.blockers + assessment.pendingChecks).joinToString(" ")}"
         }
-        activeVersions[engineId] = assessment.version
+        val previous = activeVersions.put(engineId, assessment.version)
+        try {
+            persistSnapshot()
+        } catch (error: Exception) {
+            if (previous == null) activeVersions.remove(engineId) else activeVersions[engineId] = previous
+            throw error
+        }
         return assessment
     }
 
-    @Synchronized fun deactivate(engineId: String) { activeVersions.remove(engineId) }
+    @Synchronized
+    fun deactivate(engineId: String) {
+        val previous = activeVersions.remove(engineId) ?: return
+        try {
+            persistSnapshot()
+        } catch (error: Exception) {
+            activeVersions[engineId] = previous
+            throw error
+        }
+    }
 
     private fun licenseDisposition(spdx: String): EngineLicenseDisposition {
+        // Copyleft, source-available, commercial and unknown licenses are not
+        // automatically rejected. They require explicit legal/owner review before
+        // activation; only the narrow permissive allowlist is auto-approved.
         val value = spdx.trim()
-        if (value.startsWith("GPL-", true) || value.startsWith("AGPL-", true) ||
-            value.equals("SSPL-1.0", true) || value.equals("BUSL-1.1", true)
-        ) return EngineLicenseDisposition.PROHIBITED
         return when (value.uppercase()) {
             "MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC", "0BSD" ->
                 EngineLicenseDisposition.ALLOWLISTED
