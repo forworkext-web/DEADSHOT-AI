@@ -81,7 +81,7 @@ def bundle(app_module: Path) -> Path:
         "runtime_mode": "ON_DEMAND_LOCAL_OCR_ONLY",
         "source_notice": "SHA-256-pinned Apache-2.0 tessdata_fast model files; preserve attribution.",
     }
-    (parent / "model-manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    (parent / "model-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return parent
 
 
