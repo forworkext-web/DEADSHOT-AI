@@ -30,6 +30,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
@@ -744,6 +745,20 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val localModel = runtime.localModel
+    val integratedProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ||
+            it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE
+    }
+    val inProgressProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+    }
+    val textOnlyProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+    }
+    val engineCandidates = runtime.engineRegistry.all()
+    val activeEngineCount = engineCandidates.count {
+        runtime.engineRegistry.getActive(it.id) != null
+    }
     // Do not subscribe to localModel.state here: that getter creates the native engine.
     // Security must remain safe to open before the owner explicitly loads the model.
     val localStatus = when {
@@ -846,6 +861,37 @@ private fun SecurityScreen(
             if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3-1.7B Q4_K_M model for offline Bengali/English chat and task planning.",
             onOfflineSettings
         )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("CAPABILITY REALITY CHECK", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${runtime.professionalSkillProfiles.size} specialist profiles · ${integratedProfileCount} integrated (not device-verified) · ${inProgressProfileCount} in progress · ${textOnlyProfileCount} text/planning only",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+                Text(
+                    "Engine Registry: ${engineCandidates.size} staged candidates · ${activeEngineCount} active",
+                    color = if (activeEngineCount > 0) Color(0xFF75D49B) else Muted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                runtime.engineRegistry.persistenceWarning()?.let { warning ->
+                    Text("REGISTRY WARNING: $warning", color = Color(0xFFFF8999), fontSize = 9.sp)
+                }
+                Text(
+                    "A profile or candidate is not reported as ready until a real adapter, independent health evidence and required device acceptance exist.",
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
 
         OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
 
