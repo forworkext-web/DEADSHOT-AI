@@ -3,7 +3,7 @@
 A phase is not Ready merely because a screen, catalog entry, prompt, or plan exists. Ready requires an executable adapter, tests, independent output verification, and required owner/device acceptance.
 
 ## Architecture decisions
-- One active local LLM: integrity-pinned Qwen3-1.7B Q4_K_M. The native llama.cpp singleton remains the only local LLM runtime. FunctionGemma source is retained for rollback/audit only and is not wired as the active provider.
+- One active local LLM: integrity-pinned Qwen3-1.7B Q4_K_M. The native llama.cpp singleton remains the only local LLM runtime.
 - The mobile context starts at 4,096 tokens. A larger upstream context does not guarantee safe allocation on a 6 GB phone. Long conversations require local summaries, retrieval, and workflow handoff.
 - Private data and media remain in app-private storage. API keys use Android Keystore-backed storage. No private project/media upload to cloud drives, GitHub, or build artifacts.
 - Online providers remain optional, user-keyed and privacy-gated. Provider/model selection and any benchmark must be cached, never repeated for every prompt.
