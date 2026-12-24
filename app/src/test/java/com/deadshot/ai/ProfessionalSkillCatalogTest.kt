@@ -37,6 +37,7 @@ class ProfessionalSkillCatalogTest {
         val sound = profiles.single { it.id == "sound_designer" }
         val thumbnails = profiles.single { it.id == "thumbnail_metadata_strategist" }
         val archivist = profiles.single { it.id == "project_memory_archivist" }
+        val deviceOperator = profiles.single { it.id == "android_device_operator" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
@@ -44,12 +45,13 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, thumbnails.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
-        assertEquals(9, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
+        assertEquals(8, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
-                "thumbnail_metadata_strategist", "project_memory_archivist"
+                "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
