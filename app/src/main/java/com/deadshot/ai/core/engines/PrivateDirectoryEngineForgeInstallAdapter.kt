@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.engines
 
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -107,7 +108,11 @@ class PrivateDirectoryEngineForgeInstallAdapter(
         atomicMove(tx.stagedFile, tx.versionFile, replace = false)
         val pointerTemp = File.createTempFile(".${tx.pointerFile.name}.", ".part", tx.pointerFile.parentFile)
         try {
-            pointerTemp.writeText(tx.descriptor.version, Charsets.UTF_8)
+            FileOutputStream(pointerTemp).use { output ->
+                output.write(tx.descriptor.version.toByteArray(Charsets.UTF_8))
+                output.flush()
+                output.fd.sync()
+            }
             atomicMove(pointerTemp, tx.pointerFile, replace = true)
             synchronized(lock) { tx.promoted = true }
         } finally {
@@ -128,7 +133,11 @@ class PrivateDirectoryEngineForgeInstallAdapter(
             } else {
                 val restore = File.createTempFile(".${tx.pointerFile.name}.", ".rollback", tx.pointerFile.parentFile)
                 try {
-                    restore.writeBytes(tx.previousPointer)
+                    FileOutputStream(restore).use { output ->
+                        output.write(tx.previousPointer)
+                        output.flush()
+                        output.fd.sync()
+                    }
                     atomicMove(restore, tx.pointerFile, replace = true)
                 } finally {
                     restore.delete()

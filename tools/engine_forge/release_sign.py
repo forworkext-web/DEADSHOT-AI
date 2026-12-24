@@ -14,6 +14,8 @@ def canonical_payload(d: dict) -> bytes:
     if missing: raise ValueError("descriptor missing: " + ", ".join(missing))
     if not isinstance(d["minSdk"], int) or isinstance(d["minSdk"], bool):
         raise ValueError("minSdk must be an integer")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", str(d["sourceRevision"])):
+        raise ValueError("sourceRevision must be a full immutable 40-character Git commit SHA")
     fields = [
         ("engine_id", str(d["id"])), ("version", str(d["version"])),
         ("platform", str(d["platform"])), ("min_sdk", str(d["minSdk"])),
