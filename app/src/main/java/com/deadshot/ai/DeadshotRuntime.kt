@@ -198,6 +198,12 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
+        // Publish only live, host-registered specialist tools to Qwen before its next model load.
+        localModel.configureSkillTools(
+            brain.availableCallableTools().map { tool ->
+                tool.skillId to "${tool.name}: ${tool.description} [${tool.readiness}]"
+            }
+        )
     }
 
     /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
