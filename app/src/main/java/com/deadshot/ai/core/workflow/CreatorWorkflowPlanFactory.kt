@@ -154,7 +154,7 @@ object CreatorWorkflowPlanFactory {
 
     private fun documentarySteps(topic: String) = listOf(
         step("research", "research_verification", topic,
-            "Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
+            "Research public sources for the owner-selected topic. Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
         step("story", "documentary_story_architect", topic,
             "Design a compelling evidence-faithful long-form documentary story arc, hook, chapter map and retention payoffs.", listOf("research")),
         step("script", "documentary_scriptwriter", topic,
