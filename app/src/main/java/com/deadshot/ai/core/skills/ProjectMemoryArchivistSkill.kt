@@ -4,6 +4,9 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /**
  * Real encrypted project-history adapter.
@@ -14,7 +17,8 @@ import kotlinx.coroutines.CancellationException
  * to perform destructive project mutations.
  */
 class ProjectMemoryArchivistSkill(
-    private val history: CreatorProjectHistoryStore
+    private val history: CreatorProjectHistoryStore,
+    private val projectsRootDirectory: File
 ) : DeadshotSkill {
     override val id: String = "project_memory_archivist"
     override val displayName: String = "Project Memory & Version Archivist"
@@ -29,6 +33,7 @@ class ProjectMemoryArchivistSkill(
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
             ?: "LIST"
         val projectId = PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
+            ?: WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
         val includeArchived = INCLUDE_ARCHIVED.find(task.instruction)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
         val includeDeleted = INCLUDE_DELETED.find(task.instruction)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
 
@@ -89,6 +94,59 @@ class ProjectMemoryArchivistSkill(
                     }
                 }
             }
+            "MANIFEST" -> {
+                val id = requireNotNull(projectId) { "PROJECT_ID or WORKFLOW is required for ACTION: MANIFEST." }
+                val project = history.get(id) ?: throw IllegalArgumentException("Project not found or unreadable.")
+                val versions = history.versionHistory(id)
+                val contentDigest = sha256(project.content.toByteArray(Charsets.UTF_8))
+                val manifest = buildString {
+                    appendLine("DEADSHOT CREATOR PROJECT MEMORY MANIFEST")
+                    appendLine("SCHEMA: 1")
+                    appendLine("PROJECT_ID: \${project.id}")
+                    appendLine("TITLE: \${project.title}")
+                    appendLine("FORMAT: \${project.format}")
+                    appendLine("TOPIC: \${project.topic}")
+                    appendLine("STATUS: \${project.status}")
+                    appendLine("ARCHIVED: \${project.archived}")
+                    appendLine("SOFT_DELETED: \${project.deletedAtEpochMs != null}")
+                    appendLine("CREATED_AT_EPOCH_MS: \${project.createdAtEpochMs}")
+                    appendLine("UPDATED_AT_EPOCH_MS: \${project.updatedAtEpochMs}")
+                    appendLine("CONTENT_CHARACTERS: \${project.content.length}")
+                    appendLine("CONTENT_SHA256: $contentDigest")
+                    appendLine("WORKFLOW_CHECKPOINT_PRESENT: \${!project.workflowStateJson.isNullOrBlank()}")
+                    appendLine("VERSION_COUNT: \${versions.size}")
+                    versions.forEach { version ->
+                        appendLine("VERSION: \${version.id} | \${version.createdAtEpochMs} | \${version.snapshot.status}")
+                    }
+                    appendLine()
+                    appendLine("This manifest indexes encrypted text history only. It does not claim media files are present or archived.")
+                }
+                val projectDirectory = File(projectsRootDirectory, id).canonicalFile
+                require(projectDirectory.parentFile == projectsRootDirectory.canonicalFile) {
+                    "Project manifest path escapes private storage."
+                }
+                val delivery = File(projectDirectory, "generated/delivery")
+                if (!delivery.exists() && !delivery.mkdirs()) {
+                    throw IllegalStateException("Could not create the project manifest output directory.")
+                }
+                val destination = File(delivery, "Project-Memory-Manifest.txt")
+                val temporary = File.createTempFile(".project-manifest-", ".part", delivery)
+                try {
+                    FileOutputStream(temporary).use { output ->
+                        output.write(manifest.toByteArray(Charsets.UTF_8))
+                        output.fd.sync()
+                    }
+                    if (destination.exists() && !destination.delete()) {
+                        throw IllegalStateException("Could not replace the previous project manifest.")
+                    }
+                    if (!temporary.renameTo(destination)) {
+                        throw IllegalStateException("Could not commit the project manifest.")
+                    }
+                } finally {
+                    temporary.delete()
+                }
+                "REAL PROJECT MEMORY MANIFEST GENERATED: \${destination.absolutePath} | \${destination.length()} bytes | SHA-256 \${sha256(destination.readBytes())} | \${versions.size} prior versions."
+            }
             "RESTORE_VERSION" -> {
                 val id = requireNotNull(projectId) { "PROJECT_ID is required for ACTION: RESTORE_VERSION." }
                 val versionId = VERSION_ID.find(task.instruction)?.groupValues?.get(1)
@@ -112,12 +170,19 @@ class ProjectMemoryArchivistSkill(
         Result.failure(error)
     }
 
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun sha256(file: File): String =
+        sha256(file.readBytes())
+
     private companion object {
         const val MAX_INSTRUCTION_CHARS = 8_000
         const val MAX_RESULTS = 40
         const val MAX_CONTENT_CHARS = 4_000
         val ACTION = Regex("(?im)^ACTION:\\s*(LIST|GET|VERSIONS|RESTORE_VERSION|ARCHIVE|DELETE|PERMANENT_DELETE|RESTORE)\\s*$")
         val PROJECT_ID = Regex("(?im)^PROJECT_ID:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
+        val WORKFLOW_ID = Regex("(?m)^WORKFLOW: ([A-Za-z0-9._-]{4,64})$")
         val VERSION_ID = Regex("(?im)^VERSION_ID:\\s*([A-Za-z0-9._-]{4,100})\\s*$")
         val VERSION_ID_VALUE = Regex("^[A-Za-z0-9._-]{4,100}$")
         val QUERY = Regex("(?im)^QUERY:\\s*(.{1,120})$")
