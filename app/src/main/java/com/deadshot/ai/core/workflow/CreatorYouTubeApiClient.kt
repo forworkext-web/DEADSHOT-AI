@@ -47,6 +47,24 @@ internal fun validateYouTubeUploadSessionUrl(raw: String): URL {
     return url
 }
 
+/**
+ * YouTube Range uses an inclusive last-byte index. Store the next byte to send
+ * (exclusive offset); an absent header means that the server has committed zero bytes.
+ */
+internal fun parseYouTubeConfirmedOffset(rangeHeader: String?, totalBytes: Long): Long {
+    require(totalBytes > 0L)
+    if (rangeHeader.isNullOrBlank()) return 0L
+    val match = Regex("^bytes=0-(\\d+)$", RegexOption.IGNORE_CASE)
+        .matchEntire(rangeHeader.trim())
+        ?: throw IOException("YouTube returned an invalid resumable Range header.")
+    val lastInclusive = match.groupValues[1].toLongOrNull()
+        ?: throw IOException("YouTube resumable Range offset is not a number.")
+    require(lastInclusive in 0 until totalBytes) {
+        "YouTube resumable Range offset exceeds the uploaded file size."
+    }
+    return lastInclusive + 1L
+}
+
 /** Real YouTube Data API v3 and Analytics API v2 adapter. Requires an injected, authorized OAuth session. */
 class CreatorYouTubeApiClient(
     private val session: CreatorYouTubeOAuthSession,
@@ -332,11 +350,13 @@ class CreatorYouTubeApiClient(
             var expiredSessionRestarts = 0
             while (true) {
                 if (sessionUrl == null) {
-                    sessionUrl = createResumableSession(token, job.metadata, file.length())
-                    job = jobStore.saveUploadSession(jobId, sessionUrl, file.length())
+                    val created = createResumableSession(token, job.metadata, file.length())
+                    job = jobStore.saveUploadSession(jobId, created, file.length())
+                    sessionUrl = created
                 }
+                val activeSessionUrl = requireNotNull(sessionUrl)
 
-                when (val status = queryResumableStatus(token, sessionUrl, file.length(), job.metadata, job.visibility)) {
+                when (val status = queryResumableStatus(token, activeSessionUrl, file.length())) {
                     is ResumableStatus.Complete -> {
                         jobStore.markUploadedPrivate(jobId, status.videoId)
                         return@withLock CreatorYouTubeVideoSummary(
@@ -355,7 +375,7 @@ class CreatorYouTubeApiClient(
                     is ResumableStatus.Incomplete -> {
                         var offset = status.confirmedExclusive
                         job = jobStore.recordConfirmedUploadBytes(
-                            jobId, sessionUrl, file.length(), offset
+                            jobId, activeSessionUrl, file.length(), offset
                         )
                         if (offset == file.length()) {
                             throw IOException("YouTube reports all bytes received but has not finalized the video. Retry this same job to re-check the session.")
@@ -363,7 +383,7 @@ class CreatorYouTubeApiClient(
 
                         while (offset < file.length()) {
                             val endInclusive = minOf(offset + UPLOAD_CHUNK_BYTES - 1L, file.length() - 1L)
-                            when (val chunk = sendResumableChunk(token, sessionUrl, file, offset, endInclusive)) {
+                            when (val chunk = sendResumableChunk(token, activeSessionUrl, file, offset, endInclusive)) {
                                 is ResumableStatus.Complete -> {
                                     jobStore.markUploadedPrivate(jobId, chunk.videoId)
                                     return@withLock CreatorYouTubeVideoSummary(
@@ -385,7 +405,7 @@ class CreatorYouTubeApiClient(
                                     }
                                     offset = chunk.confirmedExclusive
                                     job = jobStore.recordConfirmedUploadBytes(
-                                        jobId, sessionUrl, file.length(), offset
+                                        jobId, activeSessionUrl, file.length(), offset
                                     )
                                 }
                             }
@@ -441,9 +461,7 @@ class CreatorYouTubeApiClient(
     private fun queryResumableStatus(
         token: String,
         sessionUrl: String,
-        totalBytes: Long,
-        metadata: CreatorYouTubeMetadata,
-        visibility: CreatorYouTubeVisibility
+        totalBytes: Long
     ): ResumableStatus {
         val request = (validateYouTubeUploadSessionUrl(sessionUrl)
             .openConnection() as HttpURLConnection).apply {
@@ -453,13 +471,12 @@ class CreatorYouTubeApiClient(
             connectTimeout = 15_000
             readTimeout = 60_000
             setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Content-Length", "0")
             setRequestProperty("Content-Range", "bytes */$totalBytes")
             setFixedLengthStreamingMode(0)
         }
         try {
             request.outputStream.use { }
-            return when (val code = request.responseCode) {
+            return when (request.responseCode) {
                 308 -> ResumableStatus.Incomplete(parseYouTubeConfirmedOffset(
                     request.getHeaderField("Range"), totalBytes
                 ))
@@ -535,10 +552,6 @@ class CreatorYouTubeApiClient(
         object Expired : ResumableStatus()
     }
 
-    private companion object ResumableUploadLimits {
-        const val UPLOAD_CHUNK_BYTES = 4L * 1024L * 1024L
-        const val MAX_EXPIRED_SESSION_RESTARTS = 1
-    }
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
@@ -614,5 +627,7 @@ class CreatorYouTubeApiClient(
         const val SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
         const val MANAGE = "https://www.googleapis.com/auth/youtube"
         const val ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
+        const val UPLOAD_CHUNK_BYTES = 4L * 1024L * 1024L
+        const val MAX_EXPIRED_SESSION_RESTARTS = 1
     }
 }
