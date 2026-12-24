@@ -36,6 +36,27 @@ class CreatorShortsBatchPlanFactoryTest {
     }
 
     @Test
+    fun selectedChannelIdentityAndMemoryReachEveryShortStage() {
+        val plans = CreatorShortsBatchPlanFactory.build(
+            topic = "A science topic",
+            batchId = "batch_12345",
+            channelId = "personal_channel",
+            channelName = "My Personal Channel",
+            channelProfileMemory = "English educational channel for curious adult learners."
+        )
+
+        assertEquals(3, plans.size)
+        plans.forEach { short ->
+            assertTrue(short.plan.steps.single { it.id == "script" }.instruction
+                .contains("My Personal Channel"))
+            assertTrue(short.plan.steps.single { it.id == "script" }.instruction
+                .contains("curious adult learners"))
+            assertTrue(short.plan.steps.single { it.id == "voiceover" }.instruction
+                .contains("CHANNEL_ID: personal_channel"))
+        }
+    }
+
+    @Test
     fun rejectsBlankOversizedTopicsAndUnsafeBatchIds() {
         assertTrue(runCatching { CreatorShortsBatchPlanFactory.build(" ", "batch_1234") }.isFailure)
         assertTrue(runCatching { CreatorShortsBatchPlanFactory.build("x".repeat(501), "batch_1234") }.isFailure)
