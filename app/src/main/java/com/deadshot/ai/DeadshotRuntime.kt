@@ -77,6 +77,11 @@ class DeadshotRuntime(context: Context) {
         File(context.filesDir, "creator-projects"),
         AndroidKeystoreCreatorProjectDataProtector()
     )
+    /** Shared encrypted project/checkpoint store for background work and the owner dashboard. */
+    val creatorProjectHistoryStore = CreatorProjectHistoryStore(
+        File(context.filesDir, "creator-history"),
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
@@ -204,10 +209,7 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generateTextOnly(request) }
             )
         )
-        val projectArchivistHistory = CreatorProjectHistoryStore(
-            File(context.filesDir, "creator-history"),
-            AndroidKeystoreCreatorProjectDataProtector()
-        )
+        val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, File(context.filesDir, "creator-projects")))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
         skillRegistry.register(
