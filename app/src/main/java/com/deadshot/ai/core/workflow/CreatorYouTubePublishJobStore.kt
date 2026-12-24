@@ -23,6 +23,11 @@ data class CreatorYouTubePublishJob(
     val youtubeVideoId: String? = null,
     val attempts: Int = 0,
     val lastError: String? = null,
+    /** Encrypted YouTube resumable session URI; it is a bearer-like upload capability. */
+    val uploadSessionUrl: String? = null,
+    val uploadTotalBytes: Long? = null,
+    /** Highest byte offset confirmed by YouTube's Range response (exclusive). */
+    val confirmedUploadBytes: Long = 0L,
     val updatedAtEpochMillis: Long = System.currentTimeMillis()
 )
 
@@ -49,7 +54,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             )
         }
         val saved = job.copy(approval = null, state = CreatorYouTubeJobState.DRAFT,
-            youtubeVideoId = null, attempts = 0, lastError = null, updatedAtEpochMillis = System.currentTimeMillis())
+            youtubeVideoId = null, attempts = 0, lastError = null, uploadSessionUrl = null,
+            uploadTotalBytes = null, confirmedUploadBytes = 0L,
+            updatedAtEpochMillis = System.currentTimeMillis())
         write(saved); return saved
     }
 
@@ -76,14 +83,74 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         val receipt = job.approval ?: throw IllegalStateException("Owner approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) { "Approval is stale." }
         return job.copy(state = CreatorYouTubeJobState.UPLOAD_PENDING, attempts = job.attempts + 1,
-            lastError = null, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+            lastError = null, uploadSessionUrl = null, uploadTotalBytes = null,
+            confirmedUploadBytes = 0L, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /**
+     * Persists the opaque session capability before the first video byte is sent.
+     * The exact Google host/path is validated before the value is encrypted to disk.
+     */
+    @Synchronized fun saveUploadSession(id: String, sessionUrl: String, totalBytes: Long): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING) { "Upload job is not pending." }
+        require(totalBytes > 0L) { "Upload size must be positive." }
+        validateYouTubeUploadSessionUrl(sessionUrl)
+        if (job.uploadSessionUrl != null) {
+            require(job.uploadSessionUrl == sessionUrl && job.uploadTotalBytes == totalBytes) {
+                "A different resumable upload session is already stored for this job."
+            }
+            return job
+        }
+        return job.copy(
+            uploadSessionUrl = sessionUrl,
+            uploadTotalBytes = totalBytes,
+            confirmedUploadBytes = 0L,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
+    /** Only a server-confirmed offset may be persisted; offsets are exclusive and monotonic. */
+    @Synchronized fun recordConfirmedUploadBytes(
+        id: String,
+        sessionUrl: String,
+        totalBytes: Long,
+        confirmedExclusive: Long
+    ): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        require(job.uploadSessionUrl == sessionUrl && job.uploadTotalBytes == totalBytes) {
+            "Upload session identity or total size changed."
+        }
+        require(confirmedExclusive in job.confirmedUploadBytes..totalBytes) {
+            "Server-confirmed upload offset must be monotonic and no larger than the file."
+        }
+        return job.copy(
+            confirmedUploadBytes = confirmedExclusive,
+            lastError = null,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
+    /** Clears an expired session URI. A new session starts from byte zero after approval is rechecked. */
+    @Synchronized fun clearUploadSession(id: String): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        return job.copy(
+            uploadSessionUrl = null,
+            uploadTotalBytes = null,
+            confirmedUploadBytes = 0L,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
     }
 
     @Synchronized fun markUploadedPrivate(id: String, videoId: String): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && videoId.isNotBlank())
         return job.copy(state = CreatorYouTubeJobState.UPLOADED_PRIVATE, youtubeVideoId = videoId,
-            visibility = CreatorYouTubeVisibility.PRIVATE, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+            visibility = CreatorYouTubeVisibility.PRIVATE, uploadSessionUrl = null,
+            uploadTotalBytes = null, confirmedUploadBytes = 0L,
+            updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
     /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
@@ -111,6 +178,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")
         return job.copy(state = CreatorYouTubeJobState.FAILED, approval = null, lastError = reason.take(1_000),
+            uploadSessionUrl = null, uploadTotalBytes = null, confirmedUploadBytes = 0L,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
@@ -130,6 +198,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             state = CreatorYouTubeJobState.valueOf(json.getString("state")),
             youtubeVideoId = if (json.isNull("youtube_id")) null else json.getString("youtube_id"),
             attempts = json.optInt("attempts"), lastError = if (json.isNull("error")) null else json.getString("error"),
+            uploadSessionUrl = if (!json.has("upload_session_url") || json.isNull("upload_session_url")) null else json.getString("upload_session_url"),
+            uploadTotalBytes = if (!json.has("upload_total_bytes") || json.isNull("upload_total_bytes")) null else json.getLong("upload_total_bytes"),
+            confirmedUploadBytes = json.optLong("confirmed_upload_bytes", 0L),
             updatedAtEpochMillis = json.getLong("updated")
         )
     }.getOrNull()
@@ -156,7 +227,11 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             .put("visibility", a.visibility.name).put("at", a.approvedAtEpochMillis)
             .put("expires", a.expiresAtEpochMillis).put("confirmed", a.ownerConfirmed) } ?: JSONObject.NULL)
         .put("youtube_id", j.youtubeVideoId ?: JSONObject.NULL).put("attempts", j.attempts)
-        .put("error", j.lastError ?: JSONObject.NULL).put("updated", j.updatedAtEpochMillis)
+        .put("error", j.lastError ?: JSONObject.NULL)
+        .put("upload_session_url", j.uploadSessionUrl ?: JSONObject.NULL)
+        .put("upload_total_bytes", j.uploadTotalBytes ?: JSONObject.NULL)
+        .put("confirmed_upload_bytes", j.confirmedUploadBytes)
+        .put("updated", j.updatedAtEpochMillis)
 
     private fun metadataJson(m: CreatorYouTubeMetadata) = JSONObject()
         .put("title", m.title).put("description", m.description).put("hashtags", JSONArray(m.hashtags))
