@@ -91,7 +91,8 @@ class DeadshotBrain(
             configuredModelProviders = ids,
             canGenerateModelResponses = modelRouter.hasReadyProvider(),
             localModelReady = modelRouter.hasReadyLocalProvider(),
-            optionalOnlineModelReady = modelRouter.hasReadyOnlineProvider()
+            optionalOnlineModelReady = modelRouter.hasReadyOnlineProvider(),
+            callableTools = availableCallableTools()
         )
     }
 
@@ -165,5 +166,7 @@ data class BrainHealth(
     val configuredModelProviders: List<String>,
     val canGenerateModelResponses: Boolean,
     val localModelReady: Boolean,
-    val optionalOnlineModelReady: Boolean
+    val optionalOnlineModelReady: Boolean,
+    /** Live host-registered tools with their actual adapter readiness, not catalogue-only names. */
+    val callableTools: List<BrainCallableTool> = emptyList()
 )
