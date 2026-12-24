@@ -742,11 +742,57 @@ private fun SecurityScreen(
     var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
     var youtubeProjectId by remember { mutableStateOf("") }
     var youtubeQueueStatus by remember { mutableStateOf("") }
+    var pendingVisibilityJobId by remember { mutableStateOf<String?>(null) }
+    var pendingVisibilityTarget by remember { mutableStateOf<com.deadshot.ai.core.workflow.CreatorYouTubeVisibility?>(null) }
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+    val pendingVisibilityJob = pendingVisibilityJobId?.let { id ->
+        youtubeJobs.firstOrNull { it.id == id }
+    }
+    if (pendingVisibilityJob != null && pendingVisibilityTarget != null) {
+        val targetVisibility = pendingVisibilityTarget!!
+        AlertDialog(
+            onDismissRequest = {
+                pendingVisibilityJobId = null
+                pendingVisibilityTarget = null
+            },
+            title = { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "Publish this video publicly?" else "Set this video to unlisted?") },
+            text = {
+                Text(
+                    "You are approving a visibility change for this exact uploaded video.\n\nTitle: ${pendingVisibilityJob.metadata.title}\nVideo ID: ${pendingVisibilityJob.youtubeVideoId}\nTarget: ${targetVisibility.name}\n\nThe request is bound to the stored MP4 SHA-256 and metadata SHA-256 and expires after 10 minutes. This action can make the video visible to other people."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val jobId = pendingVisibilityJob.id
+                        pendingVisibilityJobId = null
+                        pendingVisibilityTarget = null
+                        youtubeQueueScope.launch {
+                            youtubeQueueStatus = "Applying owner-approved ${targetVisibility.name} visibility…"
+                            try {
+                                val published = runtime.publishYouTubeVisibility(jobId, targetVisibility)
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "YouTube visibility updated to ${published.visibility} for video ${published.youtubeVideoId}."
+                            } catch (error: Exception) {
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "Visibility change failed. The video remains private unless YouTube confirmed the change. Review the queue and retry with a fresh confirmation: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "CONFIRM PUBLIC PUBLISH" else "CONFIRM UNLISTED") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingVisibilityJobId = null
+                    pendingVisibilityTarget = null
+                }) { Text("CANCEL") }
+            }
+        )
+    }
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
@@ -883,7 +929,7 @@ private fun SecurityScreen(
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("YOUTUBE PRIVATE UPLOAD QUEUE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Create a draft only from a saved final MP4 with a persisted independent-QA receipt. Review the exact title, description, file hash and PRIVATE visibility before approving. Public publishing is not part of this queue.",
+                    "Create a draft only from a saved final MP4 with persisted independent-QA evidence. Review the exact title, description and file hash. Uploads start PRIVATE; changing to PUBLIC or UNLISTED requires a separate confirmation.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 OutlinedTextField(
@@ -949,7 +995,6 @@ private fun SecurityScreen(
                             }
                             when (job.state) {
                                 CreatorYouTubeJobState.DRAFT,
-                                CreatorYouTubeJobState.APPROVED,
                                 CreatorYouTubeJobState.FAILED,
                                 CreatorYouTubeJobState.UPLOAD_PENDING -> {
                                     if (job.state != CreatorYouTubeJobState.UPLOAD_PENDING ||
@@ -989,14 +1034,68 @@ private fun SecurityScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                                     ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
                                 }
+                                CreatorYouTubeJobState.APPROVED -> {
+                                    if (!job.youtubeVideoId.isNullOrBlank()) {
+                                        Text(
+                                            "Private upload is complete. A previous visibility change may need retry; choose PUBLIC or UNLISTED only after reviewing the confirmation.",
+                                            color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY PUBLIC") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY UNLISTED") }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued. WorkManager task ID: $workId"
+                                            },
+                                            enabled = runtime.youtubeOAuthSession.connectedState.value,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("START PRIVATE UPLOAD") }
+                                    }
+                                }
                                 CreatorYouTubeJobState.UPLOADED_PRIVATE -> {
                                     Text(
-                                        "Uploaded privately. Video ID: ${job.youtubeVideoId ?: "not returned"}. A separate owner approval is required before any visibility change.",
+                                        "Uploaded privately. Video ID: ${job.youtubeVideoId ?: "not returned"}. Publishing now requires a separate owner confirmation and a fresh visibility approval.",
                                         color = Color(0xFF75D49B), fontSize = 9.sp, lineHeight = 14.sp
                                     )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("PUBLISH PUBLIC") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("PUBLISH UNLISTED") }
+                                    }
                                 }
                                 CreatorYouTubeJobState.PUBLISHED -> {
-                                    Text("Published job. No further upload action is available.", color = Muted, fontSize = 9.sp)
+                                    Text(
+                                        "Published as ${job.visibility}. Video ID: ${job.youtubeVideoId ?: "not returned"}.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp
+                                    )
                                 }
                             }
                         }
