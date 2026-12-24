@@ -36,6 +36,11 @@ class YouTubePrivateUploadWorker(
         ) {
             return Result.failure(Data.Builder().putString("reason", "A fresh exact private-upload owner approval is required.").build())
         }
+        if (job.approval.matches(job.videoSha256, job.metadataSha256, job.visibility).not()) {
+            return Result.failure(
+                Data.Builder().putString("reason", "Private-upload approval expired or no longer matches the exact video/metadata. Re-approve in Security before resuming.").build()
+            )
+        }
 
         return try {
             setForeground(foregroundInfo("Preparing private YouTube upload…", true))
@@ -60,7 +65,17 @@ class YouTubePrivateUploadWorker(
         } catch (error: Exception) {
             // Leave UPLOAD_PENDING and its encrypted server-confirmed offset intact.
             // A retry/re-enqueue queries YouTube before sending any duplicate bytes.
-            if (runAttemptCount < MAX_RETRIES) Result.retry()
+            val latest = runtime.youtubePublishJobStore.get(jobId)
+            val approvalStillValid = latest?.approval?.matches(
+                latest.videoSha256, latest.metadataSha256, latest.visibility
+            ) == true
+            if (!approvalStillValid) Result.failure(
+                Data.Builder()
+                    .putString("reason", "Upload approval expired or became invalid. The encrypted session and server-confirmed offset were preserved; re-approve before resuming.")
+                    .putString("state", latest?.state?.name)
+                    .build()
+            )
+            else if (runAttemptCount < MAX_RETRIES) Result.retry()
             else Result.failure(
                 Data.Builder()
                     .putString("reason", error.message?.take(500) ?: "Private upload failed.")
