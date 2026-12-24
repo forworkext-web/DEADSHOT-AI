@@ -80,7 +80,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("[REAL LOCAL MULTI-TRACK SOUND MIX GENERATED]")
                 appendLine("Project: $projectId")
                 appendLine("Mix stem: ${result.output.absolutePath}")
-                appendLine("Mastered output: ${masteredOutput.absolutePath}")
+                appendLine("Peak-mastered output: ${masteredOutput.absolutePath}")
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
                 appendLine("Duration: ${result.durationMillis} ms · frames: ${result.frameCount}")
                 appendLine("Bytes: ${masteredOutput.length()} · SHA-256: $digest")
