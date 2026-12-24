@@ -43,8 +43,8 @@ class ProfessionalSkillCatalogTest {
         assertEquals(11, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
-                "research_verification", "voice_director", "creator_timeline_materializer",
-                "professional_video_editor", "sound_designer"
+                "github_repository_intelligence", "research_verification", "voice_director",
+                "creator_timeline_materializer", "professional_video_editor", "sound_designer"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
