@@ -156,4 +156,24 @@ class BrainSkillToolDispatchTest {
 
         assertEquals(call, result.text)
     }
+
+    @Test fun hostDispatchUsesTheRegisteredSkillsDeclaredActionKind() = runBlocking {
+        var observed = ActionKind.UNKNOWN
+        val readOnly = object : DeadshotSkill {
+            override val id: String = "test_read_only_skill"
+            override val displayName: String = "Read-only test"
+            override val actionKind: ActionKind = ActionKind.READ_LOCAL_FILE
+            override suspend fun execute(task: BrainTask): Result<String> {
+                observed = task.actionKind
+                return Result.success("read local data")
+            }
+        }
+        val registry = SkillRegistry().apply { register(readOnly) }
+        val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter())
+
+        val result = brain.executeSkillToolCall("test_read_only_skill", "list local projects")
+
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(ActionKind.READ_LOCAL_FILE, observed)
+    }
 }
