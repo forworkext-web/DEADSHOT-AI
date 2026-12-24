@@ -380,6 +380,20 @@ object ProfessionalSkillCatalog {
                 g("privacy", "Analysis is local and never opens arbitrary paths or contacts a network service."),
                 g("interpretation", "Outputs remain descriptive and do not claim causality or population representativeness.")
             )
+        ),
+        ProfessionalSkillProfile(
+            "engine_forge_dependency_audit", "Engine Forge Dependency Security Audit",
+            "Query OSV for an explicit, bounded inventory of pinned Maven coordinates. Report returned advisory IDs and disclose scan coverage; never execute source or claim a clean result is a security certification.",
+            listOf("resolved_pinned_maven_coordinates", "osv_querybatch_api", "advisory_result_mapping"),
+            listOf("dependency inventory report", "OSV advisory ID list", "scope and coverage limitations"),
+            listOf(
+                g("pinned_versions", "Every coordinate contains an exact non-dynamic Maven version."),
+                g("bounded_inventory", "At most 100 dependencies are queried and duplicate coordinates are collapsed."),
+                g("result_mapping", "OSV querybatch result order is mapped back to the submitted coordinates."),
+                g("source_provenance", "Coordinates must come from a reviewed resolved dependency inventory; model guesses are not proof."),
+                g("coverage_disclosure", "The report states that omitted transitives, licences, source code and runtime behaviour are not scanned.")
+            ),
+            SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
         )
     )
 
@@ -405,7 +419,8 @@ object ProfessionalSkillCatalog {
             "github_repository_intelligence",
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "sound_designer", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst" ->
+            "sound_designer", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst",
+            "engine_forge_dependency_audit" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
