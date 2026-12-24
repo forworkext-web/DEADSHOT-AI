@@ -3,8 +3,10 @@ package com.deadshot.ai.core.providers
 import android.content.Context
 
 /**
- * Small local cache for a provider's first successful real-inference timing.
- * The fingerprint prevents a measurement for an old model from being reused.
+ * Local cache for the first successful real-inference timing for each provider.
+ * The model fingerprint prevents measurements from a previous model/key from
+ * influencing routing after an upgrade. Expired values are ignored and replaced
+ * by the next real successful request; no benchmark request is sent per prompt.
  */
 class ProviderPerformanceStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(
@@ -12,6 +14,7 @@ class ProviderPerformanceStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    @Synchronized
     fun latencyMillis(
         providerId: String,
         modelFingerprint: String,
@@ -19,20 +22,18 @@ class ProviderPerformanceStore(context: Context) {
     ): Long? {
         validate(providerId, modelFingerprint)
         val key = key(providerId)
-        if (preferences.getString("$key.fingerprint", null) != modelFingerprint) return null
-
-        val measuredAt = preferences.getLong("$key.measured_at", 0L)
-        if (measuredAt <= 0L || nowEpochMillis < measuredAt ||
-            nowEpochMillis - measuredAt > MAX_AGE_MILLIS
-        ) return null
-
-        return preferences.getLong("$key.latency_ms", 0L).takeIf { it > 0L }
+        return ProviderPerformancePolicy.cachedLatencyMillis(
+            expectedFingerprint = modelFingerprint,
+            storedFingerprint = preferences.getString("$key.fingerprint", null),
+            measuredAtEpochMillis = preferences.getLong("$key.measured_at", 0L),
+            nowEpochMillis = nowEpochMillis,
+            latencyMillis = preferences.getLong("$key.latency_ms", 0L),
+            maxAgeMillis = MAX_AGE_MILLIS
+        )
     }
 
-    /**
-     * Keep the first valid measurement for this model for seven days. A later
-     * call is a cheap preference read, not another benchmark or model load.
-     */
+    /** Store a successful measurement only when there is no fresh measurement for this model. */
+    @Synchronized
     fun recordFirstSuccessfulMeasurement(
         providerId: String,
         modelFingerprint: String,
@@ -44,26 +45,27 @@ class ProviderPerformanceStore(context: Context) {
         if (latencyMillis(providerId, modelFingerprint, nowEpochMillis) != null) return false
 
         val key = key(providerId)
-        return preferences.edit()
+        // apply() updates the in-memory view immediately and writes off the caller thread.
+        preferences.edit()
             .putString("$key.fingerprint", modelFingerprint)
             .putLong("$key.latency_ms", measuredLatencyMillis)
             .putLong("$key.measured_at", nowEpochMillis)
-            .commit()
+            .apply()
+        return true
     }
 
+    @Synchronized
     fun invalidate(providerId: String) {
         require(providerId.matches(PROVIDER_ID)) { "Provider ID is invalid." }
         val key = key(providerId)
-        check(
-            preferences.edit()
-                .remove("$key.fingerprint")
-                .remove("$key.latency_ms")
-                .remove("$key.measured_at")
-                .commit()
-        ) { "Could not invalidate provider performance data." }
+        preferences.edit()
+            .remove("$key.fingerprint")
+            .remove("$key.latency_ms")
+            .remove("$key.measured_at")
+            .apply()
     }
 
-    private fun key(providerId: String): String = "provider." + providerId
+    private fun key(providerId: String): String = "provider.$providerId"
 
     private fun validate(providerId: String, fingerprint: String) {
         require(providerId.matches(PROVIDER_ID)) { "Provider ID is invalid." }
@@ -73,7 +75,7 @@ class ProviderPerformanceStore(context: Context) {
     }
 
     companion object {
-        private const val MAX_AGE_MILLIS = 7L * 24L * 60L * 60L * 1_000L
+        private const val MAX_AGE_MILLIS = 30L * 60L * 1000L
         private val PROVIDER_ID = Regex("^[A-Za-z0-9._-]{2,80}$")
         private val FINGERPRINT = Regex("^[A-Za-z0-9._:-]{8,128}$")
     }
