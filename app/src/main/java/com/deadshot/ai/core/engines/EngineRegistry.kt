@@ -63,11 +63,59 @@ data class EngineAssessment(
 }
 
 /** Candidate registration is separate from activation; every runtime gate is fail-closed. */
-class VersionedEngineRegistry {
+class VersionedEngineRegistry(
+    private val persistence: EngineRegistryPersistence? = null
+) {
     // Every reviewed version is retained. Activation is a separate pointer so a
     // failed upgrade never overwrites the last known-good engine version.
     private val descriptors = linkedMapOf<String, LinkedHashMap<String, EngineDescriptor>>()
     private val activeVersions = linkedMapOf<String, String>()
+    @Volatile private var restoreWarning: String? = null
+
+    init {
+        val stored = runCatching { persistence?.load() }.getOrElse {
+            restoreWarning = "Saved engine registry could not be read: ${it.message ?: "invalid data"}"
+            null
+        }
+        if (stored != null) {
+            runCatching { restoreSnapshot(stored) }.onFailure { error ->
+                descriptors.clear()
+                activeVersions.clear()
+                restoreWarning = "Saved engine registry failed validation: ${error.message ?: "invalid data"}"
+            }
+        }
+    }
+
+    fun persistenceWarning(): String? = restoreWarning
+
+    private fun restoreSnapshot(snapshot: EngineRegistrySnapshot) {
+        require(snapshot.candidates.size <= MAX_CANDIDATES) { "Saved engine registry has too many candidates." }
+        snapshot.candidates.forEach { descriptor ->
+            descriptor.validate()
+            val versions = descriptors.getOrPut(descriptor.id) { linkedMapOf() }
+            require(descriptor.version !in versions) { "Saved engine registry has duplicate versions." }
+            versions[descriptor.version] = descriptor
+        }
+        snapshot.activeVersions.forEach { (engineId, version) ->
+            require(descriptors[engineId]?.containsKey(version) == true) {
+                "Saved active engine version does not exist in the candidate registry."
+            }
+            activeVersions[engineId] = version
+        }
+    }
+
+    private fun persistSnapshot() {
+        persistence?.save(
+            EngineRegistrySnapshot(
+                candidates = descriptors.values.flatMap { it.values },
+                activeVersions = activeVersions.toMap()
+            )
+        )
+    }
+
+    private companion object {
+        const val MAX_CANDIDATES = 128
+    }
 
     @Synchronized
     fun registerCandidate(descriptor: EngineDescriptor) {
@@ -77,6 +125,14 @@ class VersionedEngineRegistry {
             "Engine version already exists; candidate versions must be immutable."
         }
         versions[descriptor.version] = descriptor
+        try {
+            require(all().size <= MAX_CANDIDATES) { "Engine registry candidate count exceeds its limit." }
+            persistSnapshot()
+        } catch (error: Exception) {
+            versions.remove(descriptor.version)
+            if (versions.isEmpty()) descriptors.remove(descriptor.id)
+            throw error
+        }
     }
 
     /** Returns the newest staged candidate, whether or not it is active yet. */
@@ -145,11 +201,26 @@ class VersionedEngineRegistry {
         require(assessment.mayActivate) {
             "Engine cannot activate: ${(assessment.blockers + assessment.pendingChecks).joinToString(" ")}"
         }
-        activeVersions[engineId] = assessment.version
+        val previous = activeVersions.put(engineId, assessment.version)
+        try {
+            persistSnapshot()
+        } catch (error: Exception) {
+            if (previous == null) activeVersions.remove(engineId) else activeVersions[engineId] = previous
+            throw error
+        }
         return assessment
     }
 
-    @Synchronized fun deactivate(engineId: String) { activeVersions.remove(engineId) }
+    @Synchronized
+    fun deactivate(engineId: String) {
+        val previous = activeVersions.remove(engineId) ?: return
+        try {
+            persistSnapshot()
+        } catch (error: Exception) {
+            activeVersions[engineId] = previous
+            throw error
+        }
+    }
 
     private fun licenseDisposition(spdx: String): EngineLicenseDisposition {
         // Copyleft, source-available, commercial and unknown licenses are not
