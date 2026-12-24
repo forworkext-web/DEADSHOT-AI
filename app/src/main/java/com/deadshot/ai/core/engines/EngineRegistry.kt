@@ -111,6 +111,7 @@ class VersionedEngineRegistry(
                 activeVersions = activeVersions.toMap()
             )
         )
+        restoreWarning = null
     }
 
     private companion object {
