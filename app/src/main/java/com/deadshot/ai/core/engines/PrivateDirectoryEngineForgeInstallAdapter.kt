@@ -138,6 +138,7 @@ class PrivateDirectoryEngineForgeInstallAdapter(
         tx.stagedFile.delete()
         tx.stagedFile.parentFile?.delete()
         synchronized(lock) { transactions.remove(staged.opaqueId) }
+        Unit
     }
 
     override suspend fun complete(staged: EngineForgeStagedInstall) {
