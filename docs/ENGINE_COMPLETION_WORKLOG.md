@@ -32,6 +32,13 @@ This document separates implemented code from remaining production and device ac
 - Narration can be mixed with optional owner-reviewed music, ambience and sound-effect WAV stems. Each stem must match a private project path, byte size and SHA-256 and include an owner-entered rights basis/reference. The master WAV receives a hash receipt and is used by the review renderer.
 - NOT COMPLETE: no automatic licensed music/SFX acquisition, independent licence verification, professional LUFS/true-peak mastering, generative footage/advanced character animation or full chart/map data renderer is provided.
 
+### Live Screen Sharing and Multimodal Vision
+- Removed One Shot Vision Card and its single-frame capture service.
+- Added an Android MediaProjection foreground service with an always-visible notification and Stop action, 2-second bounded frame cadence, JPEG size/dimension limits, in-memory-only retention and stop cleanup.
+- Chat runs Bengali/English OCR locally. Qwen3 remains the sole Master Brain and receives OCR text; it does not receive raw images.
+- The owner may enable Gemini visual analysis per screen-share session. Qwen can invoke the registered Multimodal Superpower, whose host adapter accepts only `deadshot://live-screen`, rechecks active session and explicit consent, sends a single current frame to Gemini in CLOUD_ONLY mode, and wipes the copied bytes.
+- NOT COMPLETE: this is turn-based latest-frame visual analysis rather than continuous cloud video streaming. Gemini and the provider's personal-data setting must be configured; exact-head CI and Infinix HOT 11S MediaProjection, lifecycle, memory, battery and thermal acceptance are still required.
+
 ### Voice Intelligence
 - CI restores pinned Tiny-Swara and Mithi Tiny model assets and writes an integrity manifest; gzip asset names are kept AAPT-safe.
 - Existing Android platform TTS and offline ASR/wake-word adapters remain.
