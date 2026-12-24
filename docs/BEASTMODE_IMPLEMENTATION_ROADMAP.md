@@ -22,7 +22,7 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 | 4 | Long context and persistent memory | Encrypted local history, summaries, retrieval, bounded context assembly |
 | 5 | Premium unified chat | Streaming, history, edit/regenerate/stop, Markdown/code, adaptive composer, accessibility |
 | 6 | Tools/plugins/connectors | Versioned registry, preflight, readiness and approval contracts |
-| 7 | 42 superpowers | Each capability linked to a tested real execution engine; no fake success states |
+| 7 | Existing capabilities | Every existing capability linked to a real tested execution engine; no fake success states |
 | 8 | GitHub repository intelligence | Search, license/security audit, compatibility checks, isolated porting |
 | 9 | Autonomous coding agent | Sandboxed inspect/edit/build/test/repair/PR loop; no unrestricted production shell |
 | 10 | Photo editing | Local crop/resize/color and verified AI adapters for semantic/generative editing |
@@ -49,9 +49,9 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 
 ## Status at this commit
 
-- **Integration branch:** `integration/deadshot-master-v2-sweep`, proposed through draft PR #17. `main` remains unchanged.
+- **Integration branch:** `integration/pr16-pr17-consolidation`, proposed through draft PR #20. `main` remains unchanged.
 - **Implemented in source:** Qwen3-1.7B pinned local provider; cached Gemini probe; privacy-aware local-first routing; WorkManager checkpoint/resource policy; GitHub read-only audit; versioned/persisted Engine Registry; basic local Photo Studio; procedural timeline/MP4 preview/export; explicit Gemini personal-data consent control. These do not imply all features are production-ready.
 - **Existing partial foundations:** encrypted project/history store, skill registry, strict workflow-plan parser, workflow checkpoints, Android screen-capture/accessibility declarations, voice capture/ASR assets, creator timeline/preview/export code, YouTube OAuth/publish job store.
-- **Still not Ready:** exact latest integration-head CI; Qwen3 HOT 11S load/inference and sustained performance; full Chat UX; all 42 production Superpower engines; autonomous sandboxed coding/build/repair; full repository-to-engine intake; advanced photo AI; full soundtrack/Shorts/thumbnail delivery; native Tiny-Swara/Mithi TTS; complete social connectors; device permissions/Doze/thermal acceptance; production signing and install-over-existing migration.
+- **Still not Ready:** exact latest integration-head CI; Qwen3 HOT 11S load/inference and sustained performance; full Chat UX; all existing production capability engines; autonomous sandboxed coding/build/repair; full repository-to-engine intake; advanced photo AI; full soundtrack/Shorts/thumbnail delivery; native Tiny-Swara/Mithi TTS; complete social connectors; device permissions/Doze/thermal acceptance; production signing and install-over-existing migration.
 - **CI note:** run #357 was started for the initial integration commit; later commits add further Security-screen/status copy and API-key-consent reset and need a fresh exact-head CI run.
 - **Release gate:** source presence, candidate registration and an older CI pass do not prove readiness. Keep the PR draft until the latest exact head passes CI, artifacts verify and required device/owner acceptance passes.
