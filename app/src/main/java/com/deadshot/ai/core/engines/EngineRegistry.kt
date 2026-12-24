@@ -79,15 +79,17 @@ class VersionedEngineRegistry {
         versions[descriptor.version] = descriptor
     }
 
+    /** Returns the newest staged candidate, whether or not it is active yet. */
     @Synchronized
-    fun get(engineId: String): EngineDescriptor? {
-        val versions = descriptors[engineId] ?: return null
-        val active = activeVersions[engineId]
-        return active?.let(versions::get) ?: versions.values.lastOrNull()
-    }
+    fun get(engineId: String): EngineDescriptor? = descriptors[engineId]?.values?.lastOrNull()
 
     @Synchronized
     fun get(engineId: String, version: String): EngineDescriptor? = descriptors[engineId]?.get(version)
+
+    /** Returns only the version that has passed every activation gate. */
+    @Synchronized
+    fun getActive(engineId: String): EngineDescriptor? =
+        activeVersions[engineId]?.let { version -> descriptors[engineId]?.get(version) }
 
     @Synchronized fun all(): List<EngineDescriptor> = descriptors.values.flatMap { it.values }
     @Synchronized fun versions(engineId: String): List<String> = descriptors[engineId]?.keys?.toList().orEmpty()
