@@ -28,7 +28,7 @@ class LiveScreenShareSessionTest {
         LiveScreenShareSession.markStarted()
         val frame = byteArrayOf(4, 5, 6)
         LiveScreenShareSession.publishFrame(frame)
-        assertArrayEquals(frame, requireNotNull(LiveScreenShareSession.latestFrameCopy()))
+        assertArrayEquals(byteArrayOf(4, 5, 6), requireNotNull(LiveScreenShareSession.latestFrameCopy()))
 
         LiveScreenShareSession.markStopped()
         assertNull(LiveScreenShareSession.latestFrameCopy())
