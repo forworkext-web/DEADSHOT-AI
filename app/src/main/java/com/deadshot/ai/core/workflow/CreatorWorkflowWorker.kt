@@ -49,7 +49,21 @@ class CreatorWorkflowWorker(
                 encoded,
                 runtime.brain.workflowOrchestrator.knownSkillIds()
             )
-            var completed = checkpoint.completedSteps.toMutableList()
+            val recurring = inputData.getBoolean(KEY_RECURRING, false)
+            // A new periodic execution starts the saved plan from the beginning.
+            // WorkManager keeps runAttemptCount > 0 while retrying this same run,
+            // so a resource/network retry retains its latest encrypted checkpoint.
+            val completed = if (recurring && runAttemptCount == 0) {
+                withContext(Dispatchers.IO) {
+                    history.save(project.copy(
+                        status = "SCHEDULED_RUN",
+                        workflowStateJson = WorkflowCheckpointCodec.encode(checkpoint.plan, emptyList())
+                    ))
+                }
+                mutableListOf()
+            } else {
+                checkpoint.completedSteps.toMutableList()
+            }
             val total = checkpoint.plan.steps.size.coerceAtLeast(1)
 
             deferAndRetryWhenResourcesAreInsufficient(
@@ -196,11 +210,15 @@ class CreatorWorkflowWorker(
 
     companion object {
         private const val KEY_PROJECT_ID = "project_id"
+        private const val KEY_RECURRING = "recurring"
         private const val CHANNEL_ID = "deadshot-background-work"
         private const val NOTIFICATION_ID = 7319
         private const val MAX_RETRIES = 5
 
-        fun input(projectId: String): Data = Data.Builder().putString(KEY_PROJECT_ID, projectId).build()
+        fun input(projectId: String, recurring: Boolean = false): Data = Data.Builder()
+            .putString(KEY_PROJECT_ID, projectId)
+            .putBoolean(KEY_RECURRING, recurring)
+            .build()
     }
 }
 
