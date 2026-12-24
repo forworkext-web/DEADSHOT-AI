@@ -70,6 +70,20 @@ jobs:
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
 
+      - name: Restore active repository CI tools after legacy snapshot verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Snapshot restoration writes original blobs into the working tree for
+          # audit purposes. Some legacy paths overlap active CI tool names.
+          # Restore the committed active toolchain without changing the verified
+          # migration/source-snapshot backup, then remove only untracked legacy
+          # files that were materialized inside tools/ci by the restore step.
+          git checkout HEAD -- tools/ci
+          git clean -fd -- tools/ci
+          test -f tools/ci/universal_project.py
+          grep -q 'LiveScreenShareService' tools/ci/universal_project.py
+
       - name: Retire legacy Qwen vision CI scripts from active workspace
         shell: bash
         run: |
