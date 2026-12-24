@@ -33,6 +33,7 @@ class Qwen3Runtime private constructor(context: Context) {
     private val fileMutex = Mutex()
     private val engineMutex = Mutex()
     @Volatile private var nativeInitialized = false
+    @Volatile private var activeContextTokens = Qwen3ModelSpec.MOBILE_CONTEXT_TOKENS
     @Volatile private var skillToolCatalogPrompt: String = "No specialist tools are currently registered."
 
     /** Supplies the host-verified skill inventory before Qwen loads its system prompt. */
@@ -193,9 +194,13 @@ class Qwen3Runtime private constructor(context: Context) {
             if (engine.state.value.isModelLoaded) engine.cleanUp()
             val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-            val required = LocalModelMemoryBudget.requiredRamBytes(model.length())
-            require(memory.availMem >= required) {
-                "Qwen3 needs about ${required / MIB} MB free RAM; Android reports ${memory.availMem / MIB} MB. Close background apps and refresh RAM."
+            val minimumRequired = LocalModelMemoryBudget.requiredRamBytes(
+                model.length(),
+                LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+            )
+            require(memory.availMem >= minimumRequired) {
+                "Qwen3 needs about ${minimumRequired / MIB} MB free RAM even at the minimum 2K context; " +
+                    "Android reports ${memory.availMem / MIB} MB. Close background apps and refresh RAM."
             }
             var initialized = withTimeout(45_000L) {
                 engine.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error }
@@ -225,37 +230,7 @@ class Qwen3Runtime private constructor(context: Context) {
                 "Native inference engine is not initialized; current state is ${initialized::class.simpleName}."
             }
             nativeInitialized = true
-
-            try {
-                prepareModel(model)
-            } catch (firstLoadError: Exception) {
-                if (firstLoadError is kotlinx.coroutines.CancellationException) throw firstLoadError
-                if (engine.state.value !is InferenceEngine.State.Error) throw firstLoadError
-
-                // Retry once from the same verified model after releasing any partial
-                // model/context allocations. Re-check RAM before doing another native load.
-                engine.cleanUp()
-                validateGguf(model)
-                require(sha256(model).equals(MODEL_SHA256, true)) {
-                    "Qwen3 failed SHA-256 verification during automatic load recovery."
-                }
-                val retryMemory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-                require(retryMemory.availMem >= required) {
-                    "Qwen3 load failed once and cleanup did not free enough RAM for a safe retry. " +
-                        "Android reports " + (retryMemory.availMem / MIB) + " MB available; about " +
-                        (required / MIB) + " MB is required. Close background apps and retry."
-                }
-                try {
-                    prepareModel(model)
-                } catch (retryError: Exception) {
-                    if (retryError is kotlinx.coroutines.CancellationException) throw retryError
-                    throw IOException(
-                        "Qwen3 failed after one automatic cleanup and reload attempt: " +
-                            (retryError.message ?: "native model load error"),
-                        retryError
-                    )
-                }
-            }
+            prepareModelWithContextFallback(model, manager)
         }
     } }
 
@@ -297,8 +272,76 @@ class Qwen3Runtime private constructor(context: Context) {
             }
         } }
 
-    private suspend fun prepareModel(model: File) {
-        engine.loadModel(model.absolutePath)
+    /**
+     * Preserve the single pinned Qwen3 model while retrying a failed KV/context
+     * allocation with a smaller, still useful context. No alternate model,
+     * quantization or provider is ever selected.
+     */
+    private suspend fun prepareModelWithContextFallback(
+        model: File,
+        manager: ActivityManager
+    ) {
+        val contexts = listOf(
+            Qwen3ModelSpec.MOBILE_CONTEXT_TOKENS,
+            3_072,
+            LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+        ).distinct()
+        var lastFailure: Exception? = null
+
+        for (contextTokens in contexts) {
+            val currentMemory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            val required = LocalModelMemoryBudget.requiredRamBytes(model.length(), contextTokens)
+            if (currentMemory.availMem < required) {
+                lastFailure = IllegalStateException(
+                    "Qwen3 $contextTokens-token context needs about ${required / MIB} MB free RAM; " +
+                        "Android reports ${currentMemory.availMem / MIB} MB."
+                )
+                continue
+            }
+
+            try {
+                prepareModel(model, contextTokens)
+                activeContextTokens = contextTokens
+                return
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                lastFailure = error
+                if (engine.state.value !is InferenceEngine.State.Error) throw error
+
+                val detail = (error.message.orEmpty() + " " + error.cause?.message.orEmpty())
+                    .lowercase()
+                val isContextAllocationFailure =
+                    detail.contains("inference context") ||
+                        detail.contains("context allocation") ||
+                        detail.contains("allocate the llama.cpp context")
+                if (!isContextAllocationFailure) throw error
+
+                // Only retry context-allocation failures at a smaller context size.
+                // First unload all partial C++ objects, then revalidate the exact same
+                // GGUF path and pinned SHA before the next attempt.
+                engine.cleanUp()
+                validateGguf(model)
+                require(sha256(model).equals(MODEL_SHA256, true)) {
+                    "Qwen3 failed SHA-256 verification during context-size recovery."
+                }
+            }
+        }
+
+        val finalMemory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        val reason = lastFailure?.message ?: "No supported context size fits the available RAM."
+        throw IOException(
+            "Qwen3 could not load after bounded 4K/3K/2K context recovery. " +
+                "$reason Android reports ${finalMemory.availMem / MIB} MB available. " +
+                "Close background apps and retry; the pinned model was not changed.",
+            lastFailure
+        )
+    }
+
+    private suspend fun prepareModel(
+        model: File,
+        contextTokens: Int = Qwen3ModelSpec.MOBILE_CONTEXT_TOKENS
+    ) {
+        engine.loadModel(model.absolutePath, contextTokens)
         engine.setSystemPrompt(
             """You are DEADSHOT AI's Qwen3-1.7B offline Master Brain. Understand Bengali and English and reply in the user's language.
 You coordinate local tools and specialist workflows, but you never execute tools yourself. Only the Android host may execute registered skills after validating the request and enforcing approval policy.
