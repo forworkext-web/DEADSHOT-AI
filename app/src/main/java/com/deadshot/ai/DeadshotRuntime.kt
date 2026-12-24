@@ -182,9 +182,9 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorYouTubePublishSkill(
                 profile = professionalSkillProfiles.first { it.id == "youtube_private_upload_executor" },
-                publisher = youtubeChannelManager,
+                applicationContext = context.applicationContext,
                 jobs = youtubePublishJobStore,
-                projectsRootDirectory = File(context.filesDir, "creator-projects")
+                projectsRootDirectory = creatorProjectsRootDirectory
             )
         )
         skillRegistry.register(
@@ -229,7 +229,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorTimelineMaterializerSkill(
                 profile = timelineProfile,
-                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                projectsRootDirectory = creatorProjectsRootDirectory,
                 projectStore = timelineStore,
                 generate = { request -> brain.generateTextOnly(request) }
             )
@@ -239,7 +239,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorVideoEditorSkill(
                 profile = editorProfile,
-                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                projectsRootDirectory = creatorProjectsRootDirectory,
                 timelineStore = timelineStore,
                 previewArtifactStore = previewArtifactStore
             )
@@ -248,17 +248,17 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorThumbnailSkill(
                 profile = thumbnailProfile,
-                projectsRootDirectory = File(context.filesDir, "creator-projects"),
-                engine = LocalThumbnailDesignEngine(File(context.filesDir, "creator-projects")),
+                projectsRootDirectory = creatorProjectsRootDirectory,
+                engine = LocalThumbnailDesignEngine(creatorProjectsRootDirectory),
                 generate = { request -> brain.generateTextOnly(request) }
             )
         )
         val projectArchivistHistory = creatorProjectHistoryStore
-        skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, File(context.filesDir, "creator-projects")))
+        skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
         skillRegistry.register(
             CreatorQualityControllerSkill(
-                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                projectsRootDirectory = creatorProjectsRootDirectory,
                 previewArtifacts = previewArtifactStore,
                 projectHistory = projectArchivistHistory
             )
