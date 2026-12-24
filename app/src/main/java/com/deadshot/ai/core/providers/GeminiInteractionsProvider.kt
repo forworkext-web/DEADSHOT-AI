@@ -2,6 +2,7 @@ package com.deadshot.ai.core.providers
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
@@ -14,6 +15,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -27,12 +29,26 @@ private val GEMINI_RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
  * Builds the documented Gemini Interactions request. The REST API expects
  * input as a sequence of typed user_input items, not a bare string.
  */
-internal fun buildGeminiInteractionsPayload(model: String, prompt: String): JSONObject {
+internal fun buildGeminiInteractionsPayload(
+    model: String,
+    prompt: String,
+    image: ModelImage? = null
+): JSONObject {
     require(model.isNotBlank()) { "Gemini model ID cannot be blank." }
-    require(prompt.isNotBlank()) { "Gemini prompt cannot be blank." }
+    require(prompt.isNotBlank()) { "Prompt cannot be blank." }
+    val content = JSONArray()
+    image?.let { frame ->
+        content.put(
+            JSONObject()
+                .put("type", "image")
+                .put("mime_type", frame.mimeType)
+                .put("data", Base64.getEncoder().encodeToString(frame.bytes))
+        )
+    }
+    content.put(JSONObject().put("type", "text").put("text", prompt))
     val userInput = JSONObject()
         .put("type", "user_input")
-        .put("content", prompt)
+        .put("content", content)
     return JSONObject()
         .put("model", model)
         .put("input", JSONArray().put(userInput))
@@ -98,6 +114,8 @@ class GeminiInteractionsProvider(
     override val supportsPersonalData: Boolean
         get() = allowPersonalData()
 
+    override val supportsImages: Boolean = true
+
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
 
@@ -117,7 +135,7 @@ class GeminiInteractionsProvider(
             require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
             withGeminiTransientRetry {
-                executeRequest(secret, model, request.prompt)
+                executeRequest(secret, model, request)
             }
         }
         result.exceptionOrNull()?.let { error ->
@@ -126,7 +144,7 @@ class GeminiInteractionsProvider(
         result
     }
 
-    private fun executeRequest(secret: String, model: String, prompt: String): ModelResponse {
+    private fun executeRequest(secret: String, model: String, request: ModelRequest): ModelResponse {
         val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -139,7 +157,7 @@ class GeminiInteractionsProvider(
         }
 
         try {
-            val payload = buildGeminiInteractionsPayload(model, prompt)
+            val payload = buildGeminiInteractionsPayload(model, request.prompt, request.image)
             connection.outputStream.use { stream ->
                 stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
                 stream.flush()
