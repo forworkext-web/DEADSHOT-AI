@@ -1,7 +1,8 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
-import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import android.content.Context
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
 import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
@@ -15,7 +16,7 @@ import kotlinx.coroutines.CancellationException
  */
 class CreatorYouTubePublishSkill(
     private val profile: ProfessionalSkillProfile,
-    private val publisher: CreatorYouTubeApiClient,
+    private val applicationContext: Context,
     private val jobs: CreatorYouTubePublishJobStore,
     private val projectsRootDirectory: File
 ) : DeadshotSkill {
@@ -44,17 +45,17 @@ class CreatorYouTubePublishSkill(
             "Approved MP4 must exist inside this project's private storage."
         }
 
-        val result = publisher.uploadVideoResumable(jobId, jobs)
+        val workId = BackgroundYouTubeUploadScheduler.enqueue(applicationContext, jobId)
         Result.success(
             buildString {
-                appendLine("[YOUTUBE PRIVATE UPLOAD]")
+                appendLine("[YOUTUBE PRIVATE UPLOAD QUEUED]")
                 appendLine("Job: $jobId")
                 appendLine("Project: ${job.projectId}")
-                appendLine("YouTube video ID: ${result.videoId}")
-                appendLine("Title: ${result.title}")
+                appendLine("Title: ${job.metadata.title}")
                 appendLine("Visibility: PRIVATE")
-                appendLine("The video is uploaded privately. No public/unlisted transition, scheduling, comment reply or moderation action was performed.")
-                append("To publish or schedule it, the owner must review the exact video and approve a separate visibility/schedule action.")
+                appendLine("WorkManager ID: $workId")
+                appendLine("The encrypted job store holds the MP4/metadata digests and any server-confirmed resumable offset. Network interruptions can be retried without restarting already-confirmed bytes.")
+                append("No public/unlisted transition, scheduling, comment reply or moderation action was performed.")
             }
         )
     } catch (cancelled: CancellationException) {
