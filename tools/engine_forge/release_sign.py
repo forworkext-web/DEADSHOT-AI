@@ -49,8 +49,10 @@ def sign_release(descriptor: dict, artifact: Path, env: dict[str,str] | None = N
     key_id = env.get("DEADSHOT_ENGINE_SIGNING_KEY_ID","")
     private_b64 = env.get("DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64","")
     public_b64 = env.get("DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64","")
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", key_id): raise ValueError("signing key ID is missing or invalid")
+    # Report missing key material before validating the key ID: an unconfigured
+    # release environment must fail closed with one actionable setup diagnosis.
     if not private_b64 or not public_b64: raise ValueError("production signing secrets are required")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", key_id): raise ValueError("signing key ID is missing or invalid")
     if not artifact.is_file() or artifact.is_symlink(): raise ValueError("artifact must be a regular non-symlink file")
     expected = str(descriptor.get("artifactSha256","")).lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected): raise ValueError("artifactSha256 must be a 64-character SHA-256")
