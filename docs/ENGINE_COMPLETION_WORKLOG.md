@@ -51,6 +51,7 @@ This document separates implemented code from remaining production and device ac
 
 ### Workflow
 - Existing dependency-aware runner validates specialist IDs, dependencies, order, checkpoints and approval gates; Qwen tools are derived from the Android SkillRegistry.
+- Workflow bridge approval routing now asks the registered host connector to classify the exact action. Explicit read-only actions can execute without an unnecessary write approval; unknown/unclassified actions remain approval-required by default. Unit coverage was added for both paths and adapter-level approval routing.
 - Existing encrypted Creator History stores workflow state and versions.
 - YouTube private upload runs as unique network-constrained WorkManager work, persists server-confirmed progress and can resume after process death when Google Identity silently reacquires previously granted scopes.
 - NOT COMPLETE: general durable workflow resume/cancel UI, idempotent retries for every skill, process-death tests across all stages and HOT 11S Doze/lifecycle acceptance remain outstanding.
