@@ -160,6 +160,56 @@ internal class InferenceEngineImpl private constructor(
     }
 
     /**
+     * Re-attempt backend initialization only after a failed initialization.
+     *
+     * A successful backend is never initialized twice. When the first attempt
+     * failed before llama_backend_init(), re-running the bounded backend scan is
+     * safe and lets the provider recover without restarting the app.
+     */
+    override suspend fun retryInitialization() = withContext(llamaDispatcher) {
+        val previous = _state.value
+        check(previous is InferenceEngine.State.Error) {
+            "Native initialization retry is only valid from Error state."
+        }
+        check(!_nativeBackendInitialized) {
+            "The GGML backend is already initialized; unload the model instead of reinitializing it."
+        }
+
+        _state.value = InferenceEngine.State.Initializing
+        try {
+            if (!_nativeLibraryLoaded) {
+                System.loadLibrary("ai-chat")
+                _nativeLibraryLoaded = true
+            }
+
+            val backendResult = init(nativeLibDir)
+            if (backendResult != 0) {
+                val nativeDetail = runCatching { lastNativeError().trim() }
+                    .getOrDefault("")
+                    .takeLast(1800)
+                throw IllegalStateException(
+                    "GGML backend reinitialization failed (native code $backendResult)." +
+                        if (nativeDetail.isNotBlank()) " $nativeDetail"
+                        else " No dynamic CPU backend was registered. Check extracted arm64-v8a libraries."
+                )
+            }
+
+            _nativeBackendInitialized = true
+            _state.value = InferenceEngine.State.Initialized
+            Log.i(TAG, "GGML backend recovered and initialized.")
+        } catch (error: Throwable) {
+            val reported = error as? Exception
+                ?: IllegalStateException("Unable to reinitialize the local llama.cpp backend.", error)
+            _state.value = InferenceEngine.State.Error(reported)
+            Log.e(TAG, "Native backend retry failed; details remain available in local engine status.", error)
+            if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) {
+                throw error
+            }
+            throw reported
+        }
+    }
+
+    /**
      * Load the LLM
      */
     override suspend fun loadModel(pathToModel: String) =
