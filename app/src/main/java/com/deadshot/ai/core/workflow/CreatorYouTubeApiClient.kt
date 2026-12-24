@@ -68,7 +68,8 @@ internal fun parseYouTubeConfirmedOffset(rangeHeader: String?, totalBytes: Long)
 /** Real YouTube Data API v3 and Analytics API v2 adapter. Requires an injected, authorized OAuth session. */
 class CreatorYouTubeApiClient(
     private val session: CreatorYouTubeOAuthSession,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val publishJobStore: CreatorYouTubePublishJobStore? = null
 ) : CreatorYouTubeChannelManager {
     private val resumableUploadMutex = Mutex()
 
@@ -232,45 +233,40 @@ class CreatorYouTubeApiClient(
     }
 
     /** Resumable MP4 upload; returns only after YouTube confirms a video ID. */
-    override suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
-        val t = auth(SCOPE_UPLOAD)
-        require(file.isFile && file.length() > 0 && file.extension.equals("mp4", ignoreCase = true)) {
+    override suspend fun uploadVideo(
+        file: File,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility,
+        approval: CreatorYouTubeChannelActionApproval
+    ): CreatorYouTubeVideoSummary = withContext(Dispatchers.IO) {
+        val store = publishJobStore
+            ?: throw IllegalStateException("Direct YouTube uploads are disabled; a durable owner-approved publish-job store is required.")
+        require(file.isFile && file.length() > 0L && file.extension.equals("mp4", ignoreCase = true)) {
             "YouTube upload requires a verified MP4 file."
         }
-        require(metadata.validate().isEmpty())
         require(visibility == CreatorYouTubeVisibility.PRIVATE) {
-            "New uploads must be staged as private. Use a separate fresh owner approval to publish or schedule the uploaded video."
+            "New uploads must be staged as private. Public visibility requires a separate owner-approved action."
         }
+        require(metadata.validate().isEmpty()) { metadata.validate().joinToString(" ") }
         val fileHash = fileSha(file)
-        val payload = sha("upload:$fileHash:${metadata.sha256()}:$visibility")
+        val metadataHash = metadata.sha256()
+        val payload = sha("upload:$fileHash:$metadataHash:$visibility")
         approve(approval, CreatorYouTubeActionKind.UPLOAD, fileHash, payload)
-        val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.youtubeDescription())
-            .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
-            .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
-        val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
-        init.requestMethod = "POST"; init.doOutput = true; init.instanceFollowRedirects = false; init.connectTimeout = 15000; init.readTimeout = 60000
-        init.setRequestProperty("Authorization", "Bearer $t")
-        init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
-        init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
-        val location = try {
-            init.outputStream.use { it.write(body.toString().toByteArray()) }
-            check(init.responseCode in 200..299) { apiError(init) }
-            init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
-        } finally { init.disconnect() }
-        val upload = validateYouTubeUploadSessionUrl(location).openConnection() as HttpURLConnection
-        upload.requestMethod = "PUT"; upload.doOutput = true; upload.instanceFollowRedirects = false; upload.connectTimeout = 15000; upload.readTimeout = 120000
-        upload.setRequestProperty("Authorization", "Bearer $t"); upload.setRequestProperty("Content-Type", "video/mp4")
-        upload.setFixedLengthStreamingMode(file.length())
-        try {
-            file.inputStream().use { input -> upload.outputStream.use { output -> input.copyTo(output, 256 * 1024) } }
-            check(upload.responseCode in 200..299) { apiError(upload) }
-            val result = JSONObject(upload.inputStream.bufferedReader().use { it.readText() })
-            val id = result.optString("id"); check(id.isNotBlank()) { "YouTube returned no video ID." }
-            CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
-        } finally { upload.disconnect() }
+        val matchingJob = store.list().firstOrNull { job ->
+            job.videoPath == file.canonicalPath &&
+                job.videoSha256.equals(fileHash, true) &&
+                job.metadataSha256.equals(metadataHash, true) &&
+                job.visibility == visibility &&
+                job.state in setOf(
+                    CreatorYouTubeJobState.APPROVED,
+                    CreatorYouTubeJobState.UPLOAD_PENDING,
+                    CreatorYouTubeJobState.UPLOADED_PRIVATE
+                )
+        } ?: throw IllegalStateException(
+            "Create and owner-approve a durable YouTube publish job for this exact MP4 and metadata before upload."
+        )
+        uploadVideoResumable(matchingJob.id, store)
     }
-
 
     /**
      * Durable YouTube upload path used by the encrypted publish-job journal.
