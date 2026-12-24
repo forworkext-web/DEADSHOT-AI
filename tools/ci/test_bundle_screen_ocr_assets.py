@@ -34,7 +34,7 @@ class ScreenOcrBundleTests(unittest.TestCase):
                 bundler.bundle(Path(temp))
 
     def test_model_manifest_is_pinned_and_limited(self):
-        self.assertEqual("b0bfda0", bundler.REVISION)
+        self.assertEqual("b0bfda0b9456a8a6862ba4915d04d9d3536b94e1", bundler.REVISION)
         self.assertEqual(
             {"ben", "eng"},
             set(bundler.MODELS),
