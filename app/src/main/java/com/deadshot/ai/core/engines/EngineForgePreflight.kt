@@ -44,7 +44,7 @@ class EngineDependencyPolicyScanner(
             if (!TOKEN.matches(dependency.group) || !TOKEN.matches(dependency.artifact)) {
                 blockers += "$prefix-invalid-coordinate"
             }
-            if (!PINNED_VERSION.matches(dependency.version)) {
+            if (!PINNED_VERSION.matches(dependency.version) || dependency.version.contains("snapshot", ignoreCase = true) || dependency.version.startsWith("latest", ignoreCase = true)) {
                 blockers += "$prefix-version-is-not-immutable"
             }
             if (dependency.sha256?.matches(SHA256) != true) {
