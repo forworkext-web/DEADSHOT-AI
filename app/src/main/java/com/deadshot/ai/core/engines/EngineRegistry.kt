@@ -64,24 +64,44 @@ data class EngineAssessment(
 
 /** Candidate registration is separate from activation; every runtime gate is fail-closed. */
 class VersionedEngineRegistry {
-    private val descriptors = linkedMapOf<String, EngineDescriptor>()
+    // Every reviewed version is retained. Activation is a separate pointer so a
+    // failed upgrade never overwrites the last known-good engine version.
+    private val descriptors = linkedMapOf<String, LinkedHashMap<String, EngineDescriptor>>()
     private val activeVersions = linkedMapOf<String, String>()
 
     @Synchronized
     fun registerCandidate(descriptor: EngineDescriptor) {
         descriptor.validate()
-        require(descriptors[descriptor.id] == null) { "Engine ID already exists; use a reviewed version migration." }
-        descriptors[descriptor.id] = descriptor
+        val versions = descriptors.getOrPut(descriptor.id) { linkedMapOf() }
+        require(descriptor.version !in versions) {
+            "Engine version already exists; candidate versions must be immutable."
+        }
+        versions[descriptor.version] = descriptor
     }
 
-    @Synchronized fun get(engineId: String): EngineDescriptor? = descriptors[engineId]
-    @Synchronized fun all(): List<EngineDescriptor> = descriptors.values.toList()
+    @Synchronized
+    fun get(engineId: String): EngineDescriptor? {
+        val versions = descriptors[engineId] ?: return null
+        val active = activeVersions[engineId]
+        return active?.let(versions::get) ?: versions.values.lastOrNull()
+    }
+
+    @Synchronized
+    fun get(engineId: String, version: String): EngineDescriptor? = descriptors[engineId]?.get(version)
+
+    @Synchronized fun all(): List<EngineDescriptor> = descriptors.values.flatMap { it.values }
+    @Synchronized fun versions(engineId: String): List<String> = descriptors[engineId]?.keys?.toList().orEmpty()
     @Synchronized fun activeVersion(engineId: String): String? = activeVersions[engineId]
 
-    fun assess(engineId: String, environment: EngineRuntimeEnvironment): EngineAssessment {
-        val descriptor = get(engineId) ?: return EngineAssessment(
-            engineId, "", EngineReadiness.BLOCKED, EngineLicenseDisposition.REVIEW_REQUIRED,
-            listOf("Engine is not registered."), emptyList()
+    fun assess(
+        engineId: String,
+        environment: EngineRuntimeEnvironment,
+        version: String? = null
+    ): EngineAssessment {
+        val descriptor = if (version == null) get(engineId) else get(engineId, version)
+        descriptor ?: return EngineAssessment(
+            engineId, version.orEmpty(), EngineReadiness.BLOCKED, EngineLicenseDisposition.REVIEW_REQUIRED,
+            listOf(if (version == null) "Engine is not registered." else "Engine version is not registered."), emptyList()
         )
         val license = licenseDisposition(descriptor.licenseSpdx)
         val blockers = mutableListOf<String>()
@@ -114,8 +134,12 @@ class VersionedEngineRegistry {
     }
 
     @Synchronized
-    fun activate(engineId: String, environment: EngineRuntimeEnvironment): EngineAssessment {
-        val assessment = assess(engineId, environment)
+    fun activate(
+        engineId: String,
+        environment: EngineRuntimeEnvironment,
+        version: String? = null
+    ): EngineAssessment {
+        val assessment = assess(engineId, environment, version)
         require(assessment.mayActivate) {
             "Engine cannot activate: ${(assessment.blockers + assessment.pendingChecks).joinToString(" ")}"
         }
@@ -126,10 +150,10 @@ class VersionedEngineRegistry {
     @Synchronized fun deactivate(engineId: String) { activeVersions.remove(engineId) }
 
     private fun licenseDisposition(spdx: String): EngineLicenseDisposition {
+        // Copyleft, source-available, commercial and unknown licenses are not
+        // automatically rejected. They require explicit legal/owner review before
+        // activation; only the narrow permissive allowlist is auto-approved.
         val value = spdx.trim()
-        if (value.startsWith("GPL-", true) || value.startsWith("AGPL-", true) ||
-            value.equals("SSPL-1.0", true) || value.equals("BUSL-1.1", true)
-        ) return EngineLicenseDisposition.PROHIBITED
         return when (value.uppercase()) {
             "MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC", "0BSD" ->
                 EngineLicenseDisposition.ALLOWLISTED
