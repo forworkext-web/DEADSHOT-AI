@@ -35,7 +35,7 @@ class LiveScreenShareGeminiAnalyzer(
         val frameTimestamp = frameCapturedAtEpochMillis()
             ?: throw IllegalStateException("The live screen has not produced a frame yet. Wait for the first frame and retry.")
         val frameAgeMillis = System.currentTimeMillis() - frameTimestamp
-        check(frameAgeMillis in 0..MAX_FRAME_AGE_MILLIS) {
+        check(frameAgeMillis in 0L..MAX_FRAME_AGE_MILLIS) {
             "The latest screen frame is stale. Wait for a fresh frame before visual analysis."
         }
         val frame = latestFrame()
