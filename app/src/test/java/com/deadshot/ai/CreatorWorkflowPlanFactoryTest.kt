@@ -101,6 +101,7 @@ class CreatorWorkflowPlanFactoryTest {
         val documentary = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
         val shorts = CreatorWorkflowPlanFactory.create("creator-short01", "YouTube Shorts", "Mars")
         val research = CreatorWorkflowPlanFactory.create("creator-research01", "Research & Script", "Oceans")
+        val threeShorts = CreatorWorkflowPlanFactory.create("creator-batch01", "Three YouTube Shorts", "Oceans")
 
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("YouTube Documentary", documentary).isEmpty())
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("YouTube Shorts", shorts).isEmpty())
