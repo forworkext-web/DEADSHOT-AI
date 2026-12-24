@@ -361,11 +361,14 @@ class CreatorYouTubeApiClient(
                         )
                     }
                     ResumableStatus.Expired -> {
-                        if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
-                            throw IOException("YouTube resumable session expired repeatedly; re-approve and start a new upload job.")
-                        }
+                        // Never retain a known-expired upload capability. If the single
+                        // in-attempt restart is exhausted, WorkManager will retry this
+                        // same approved job with a clean session and a zero server offset.
                         job = jobStore.clearUploadSession(jobId)
                         sessionUrl = null
+                        if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
+                            throw IOException("YouTube resumable session expired repeatedly; the expired URI was cleared. Retry this same owner-approved job.")
+                        }
                         continue
                     }
                     is ResumableStatus.Incomplete -> {
@@ -388,11 +391,11 @@ class CreatorYouTubeApiClient(
                                     )
                                 }
                                 ResumableStatus.Expired -> {
-                                    if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
-                                        throw IOException("YouTube resumable session expired repeatedly; retry with a fresh owner-approved job.")
-                                    }
                                     job = jobStore.clearUploadSession(jobId)
                                     sessionUrl = null
+                                    if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
+                                        throw IOException("YouTube resumable session expired repeatedly; the expired URI was cleared. Retry this same owner-approved job.")
+                                    }
                                     break
                                 }
                                 is ResumableStatus.Incomplete -> {
