@@ -175,7 +175,7 @@ fun PhotoStudioScreen(engine: LocalPhotoProcessingEngine, onBack: () -> Unit) {
                     enabled = source != null && !busy
                 ) { Text("NEURAL 4X UPSCALE · SAVE TO GALLERY") }
                 Text(
-                    "Local crop/rotate/color, foreground cut-out and bounded small-area inpainting are supported. Inpainting may blur texture; Real-ESRGAN 4x neural super-resolution is available on demand. Generative object removal and hidden-detail reconstruction are not included.",
+                    "Local crop/rotate/color, foreground cut-out and bounded small-area inpainting are supported. Inpainting may blur texture; EDSR x4 neural super-resolution is available on demand. Generative object removal and hidden-detail reconstruction are not included.",
                     color = PhotoMuted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
