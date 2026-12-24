@@ -383,7 +383,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "engine_forge_dependency_audit", "Engine Forge Dependency Security Audit",
-            "Query OSV for an explicit, bounded inventory of pinned Maven coordinates. Report returned advisory IDs and disclose scan coverage; never execute source or claim a clean result is a security certification.",
+            "Query OSV for the build-generated, Gradle-resolved Android runtime dependency inventory by default, with an optional bounded owner-supplied pinned coordinate list. Report returned advisory IDs and disclose scan coverage; never execute source or claim a clean result is a security certification.",
             listOf("resolved_pinned_maven_coordinates", "osv_querybatch_api", "advisory_result_mapping"),
             listOf("dependency inventory report", "OSV advisory ID list", "scope and coverage limitations"),
             listOf(
