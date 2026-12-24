@@ -53,7 +53,9 @@ object LiveScreenShareSession {
         get() = mutableState.value.active && cloudVisionConsent
 
     fun setCloudVisionConsent(enabled: Boolean) {
-        cloudVisionConsent = enabled && mutableState.value.active
+        synchronized(lock) {
+            cloudVisionConsent = enabled && mutableState.value.active
+        }
     }
 
     fun setFrameConsumer(consumer: ((ByteArray) -> Unit)?) {
@@ -61,12 +63,15 @@ object LiveScreenShareSession {
     }
 
     fun markStarted() {
-        cloudVisionConsent = false
-        clearLatestFrame()
-        mutableState.value = LiveScreenShareSnapshot(
-            active = true,
-            status = "Screen sharing is active. Frames are processed locally."
-        )
+        synchronized(lock) {
+            cloudVisionConsent = false
+            latestFrame?.fill(0)
+            latestFrame = null
+            mutableState.value = LiveScreenShareSnapshot(
+                active = true,
+                status = "Screen sharing is active. Frames are processed locally."
+            )
+        }
     }
 
     fun publishFrame(jpeg: ByteArray) {
@@ -74,18 +79,21 @@ object LiveScreenShareSession {
             jpeg.fill(0)
             return
         }
-        synchronized(lock) {
-            latestFrame?.fill(0)
-            latestFrame = jpeg.copyOf()
+        val consumer = synchronized(lock) {
+            val previous = mutableState.value
+            if (!previous.active) {
+                null
+            } else {
+                latestFrame?.fill(0)
+                latestFrame = jpeg.copyOf()
+                mutableState.value = previous.copy(
+                    frameCount = previous.frameCount + 1,
+                    status = "Live screen connected · latest frame processed locally.",
+                    lastFrameAtEpochMillis = System.currentTimeMillis()
+                )
+                frameConsumer
+            }
         }
-        val previous = mutableState.value
-        mutableState.value = previous.copy(
-            active = true,
-            frameCount = previous.frameCount + 1,
-            status = "Live screen connected · latest frame processed locally.",
-            lastFrameAtEpochMillis = System.currentTimeMillis()
-        )
-        val consumer = frameConsumer
         if (consumer == null) {
             jpeg.fill(0)
         } else {
@@ -97,44 +105,51 @@ object LiveScreenShareSession {
     }
 
     fun latestFrameCopy(): ByteArray? = synchronized(lock) {
-        latestFrame?.copyOf()
+        if (mutableState.value.active) latestFrame?.copyOf() else null
     }
 
     fun publishOcr(text: String) {
-        mutableState.value = mutableState.value.copy(
-            lastOcrText = text.take(MAX_OCR_CHARS),
-            status = if (text.isBlank()) {
-                "Screen is shared. No readable text in the latest frame."
-            } else {
-                "Screen is shared · Bengali/English OCR updated locally."
-            }
-        )
+        synchronized(lock) {
+            val current = mutableState.value
+            if (!current.active) return
+            mutableState.value = current.copy(
+                lastOcrText = text.take(MAX_OCR_CHARS),
+                status = if (text.isBlank()) {
+                    "Screen is shared. No readable text in the latest frame."
+                } else {
+                    "Screen is shared · Bengali/English OCR updated locally."
+                }
+            )
+        }
     }
 
     fun publishOcrError(message: String) {
-        mutableState.value = mutableState.value.copy(
-            status = "Screen is still shared, but local OCR failed: " + message.take(180)
-        )
+        synchronized(lock) {
+            val current = mutableState.value
+            if (!current.active) return
+            mutableState.value = current.copy(
+                status = "Screen is still shared, but local OCR failed: " + message.take(180)
+            )
+        }
     }
 
     fun markFailed(message: String) {
-        cloudVisionConsent = false
-        clearLatestFrame()
-        mutableState.value = LiveScreenShareSnapshot(
-            status = "Screen sharing stopped: " + message.take(240)
-        )
+        synchronized(lock) {
+            cloudVisionConsent = false
+            latestFrame?.fill(0)
+            latestFrame = null
+            mutableState.value = LiveScreenShareSnapshot(
+                status = "Screen sharing stopped: " + message.take(240)
+            )
+        }
     }
 
     fun markStopped(message: String = "Screen sharing stopped. Captured frames were cleared.") {
-        cloudVisionConsent = false
-        clearLatestFrame()
-        mutableState.value = LiveScreenShareSnapshot(status = message)
-    }
-
-    private fun clearLatestFrame() {
         synchronized(lock) {
+            cloudVisionConsent = false
             latestFrame?.fill(0)
             latestFrame = null
+            mutableState.value = LiveScreenShareSnapshot(status = message)
         }
     }
 
