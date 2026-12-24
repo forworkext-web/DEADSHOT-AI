@@ -7,14 +7,10 @@ import com.deadshot.ai.core.engines.OsvDependencyScanner
 import kotlinx.coroutines.CancellationException
 
 /**
- * Qwen-callable, bounded OSV audit over an explicitly supplied resolved Maven
- * dependency inventory. It never downloads or executes source and never treats
- * a clean response as proof that an engine is safe.
- *
- * Input:
- * DEPENDENCIES:
- * group:artifact:version
- * ...
+ * Qwen-callable, bounded OSV audit over the build-generated Gradle runtime
+ * inventory by default. An explicit DEPENDENCIES block can be supplied for a
+ * separately pinned candidate. The scanner never downloads or executes source
+ * and never treats a clean response as proof that an engine is safe.
  */
 class EngineForgeDependencyAuditSkill(
     private val profile: ProfessionalSkillProfile,
