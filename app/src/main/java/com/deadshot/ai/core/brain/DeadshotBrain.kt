@@ -60,9 +60,7 @@ class DeadshotBrain(
             )
         }
         // These integrations contact public external endpoints; personal content is not sent.
-        if (skillId in setOf("github_repository_intelligence", "research_verification") &&
-            sensitivity != DataSensitivity.PUBLIC
-        ) {
+        if (!PublicOnlySkillPolicy.allows(skillId, sensitivity)) {
             return BrainTaskResult(taskId, TaskStatus.BLOCKED, "This skill contacts a public external service and can only receive PUBLIC task data.")
         }
         return taskOrchestrator.execute(
