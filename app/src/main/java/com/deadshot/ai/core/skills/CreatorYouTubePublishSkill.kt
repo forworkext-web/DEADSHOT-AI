@@ -39,10 +39,14 @@ class CreatorYouTubePublishSkill(
         }
         require(job.approval != null) { "A stored owner approval is required before upload." }
 
-        val projectRoot = File(projectsRootDirectory, job.projectId).canonicalFile
+        // Final exports live under projectsRootDirectory/preview-approvals/<project>/renders,
+        // not under the timeline project's separate per-project working directory.
+        val privateProjectsRoot = projectsRootDirectory.canonicalFile
         val video = File(job.videoPath).canonicalFile
-        require(video.toPath().startsWith(projectRoot.toPath()) && video.isFile) {
-            "Approved MP4 must exist inside this project's private storage."
+        require(video.toPath().startsWith(privateProjectsRoot.toPath()) &&
+            video != privateProjectsRoot && video.isFile && video.canRead()
+        ) {
+            "Approved MP4 must exist inside DEADSHOT's app-private Creator storage."
         }
 
         val workId = BackgroundYouTubeUploadScheduler.enqueue(applicationContext, jobId)
