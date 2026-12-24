@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +43,31 @@ class LiveScreenShareGeminiAnalyzerTest {
         } catch (error: IllegalStateException) {
             assertTrue(error.message.orEmpty().contains("has not enabled"))
         }
+    }
+
+    @Test
+    fun rejectsAStaleScreenFrameBeforeCallingGemini() = runBlocking {
+        var invoked = false
+        val analyzer = LiveScreenShareGeminiAnalyzer(
+            latestFrame = { byteArrayOf(1, 2, 3) },
+            isSharing = { true },
+            cloudConsent = { true },
+            generate = {
+                invoked = true
+                Result.success(ModelResponse("unexpected", LiveScreenShareGeminiAnalyzer.GEMINI_PROVIDER_ID))
+            },
+            frameCapturedAtEpochMillis = { System.currentTimeMillis() - 9_000L }
+        )
+        try {
+            analyzer.analyze(
+                listOf(LiveScreenShareGeminiAnalyzer.LIVE_SCREEN_REFERENCE),
+                "Describe the screen."
+            )
+            throw AssertionError("Expected a stale frame to be rejected.")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message.orEmpty().contains("stale"))
+        }
+        assertFalse(invoked)
     }
 
     @Test
