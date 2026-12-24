@@ -7,7 +7,6 @@ import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,7 +72,7 @@ class LiveScreenShareGeminiAnalyzerTest {
         assertEquals("image/jpeg", request.image?.mimeType)
         assertArrayEquals(byteArrayOf(9, 8, 7, 6), sourceFrame)
         assertEquals(0, requireNotNull(request.image).bytes.sumOf { it.toInt() })
-        assertFalse(result.modalityNotes["capture"].orEmpty().contains("continuous cloud"))
+        assertTrue(result.modalityNotes["capture"].orEmpty().contains("no continuous cloud video stream"))
     }
 
     private fun analyzer(
