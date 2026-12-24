@@ -40,48 +40,65 @@ class CreatorQualityControllerSkill(
         require(projectDirectory.parentFile == projectsRootDirectory.canonicalFile) {
             "Creator project path escapes private storage."
         }
+        val projectRecord = projectHistory.get(projectId)
+            ?: throw IllegalArgumentException("Encrypted Creator project record is missing.")
+        val isSingleShortProject = projectRecord.format.contains("short", ignoreCase = true)
 
         val blockers = mutableListOf<String>()
         val passed = mutableListOf<String>()
-        val finalDocumentary = previewArtifacts.listFinalExports(projectId).firstOrNull()?.file
-        if (finalDocumentary == null) {
-            blockers += "Final documentary MP4 with an authenticated independent-QA receipt is missing."
+        val primaryFinal = previewArtifacts.listFinalExports(projectId).firstOrNull()?.file
+        if (primaryFinal == null) {
+            blockers += if (isSingleShortProject) {
+                "An owner-approved final Short MP4 with an authenticated QA receipt is missing."
+            } else {
+                "Final documentary MP4 with an authenticated independent-QA receipt is missing."
+            }
         } else {
-            val receipt = independentQa.inspectStandalone(finalDocumentary)
-            if (receipt.passed) passed += "Final documentary MP4 reopened and passed independent container/codec/dimension/audio checks."
-            else blockers += "Final documentary failed independent media QA: " + receipt.issues.joinToString { it.code }
+            val receipt = independentQa.inspectStandalone(primaryFinal)
+            if (receipt.passed) {
+                passed += if (isSingleShortProject) {
+                    "Final Short MP4 reopened and passed independent container/codec/dimension/audio checks."
+                } else {
+                    "Final documentary MP4 reopened and passed independent container/codec/dimension/audio checks."
+                }
+            } else blockers += "Final video failed independent media QA: " + receipt.issues.joinToString { it.code }
         }
 
+        val deliveryDirectory = File(projectDirectory, "generated/delivery")
         val shortsDirectory = File(projectDirectory, "generated/shorts").canonicalFile
         require(shortsDirectory.path.startsWith(projectDirectory.path + File.separator)) {
             "Shorts directory escapes the Creator project."
         }
         val shorts = (1..REQUIRED_SHORTS).map { index ->
-            File(shortsDirectory, "short-${index.toString().padStart(2, '0')}.mp4")
+            File(shortsDirectory, "short-\${index.toString().padStart(2, '0')}.mp4")
         }
-        shorts.forEachIndexed { index, file ->
-            if (!file.isFile || !file.canRead() || file.length() <= MIN_MEDIA_BYTES) {
-                blockers += "Short ${index + 1}/3 is missing at the required project output path."
-            } else {
-                val receipt = independentQa.inspectStandalone(file)
-                if (receipt.passed) passed += "Short ${index + 1}/3 independently passed H.264/AAC/2K/audio checks (SHA-256 ${receipt.sha256})."
-                else blockers += "Short ${index + 1}/3 failed independent media QA: " + receipt.issues.joinToString { it.code }
-            }
-        }
-
-        val deliveryDirectory = File(projectDirectory, "generated/delivery")
-        val metadata = File(deliveryDirectory, "Creator-Metadata.txt")
-        if (metadata.isFile && metadata.canRead() && metadata.length() in 1..MAX_METADATA_BYTES) {
-            passed += "Metadata TXT exists and is bounded."
-        } else blockers += "Creator-Metadata.txt is missing or invalid."
-
         val thumbnailsDirectory = File(projectDirectory, "generated/thumbnails")
         val thumbnails = (1..3).map { index ->
-            File(thumbnailsDirectory, "thumbnail-${index.toString().padStart(2, '0')}.png")
+            File(thumbnailsDirectory, "thumbnail-\${index.toString().padStart(2, '0')}.png")
         }
-        thumbnails.forEachIndexed { index, file ->
-            if (isPng(file)) passed += "Thumbnail ${index + 1}/3 exists and has a PNG signature."
-            else blockers += "Thumbnail ${index + 1}/3 is missing or is not a valid PNG signature."
+
+        if (isSingleShortProject) {
+            passed += "Single-Short project was classified from encrypted project history."
+        } else {
+            shorts.forEachIndexed { index, file ->
+                if (!file.isFile || !file.canRead() || file.length() <= MIN_MEDIA_BYTES) {
+                    blockers += "Short \${index + 1}/3 is missing at the required project output path."
+                } else {
+                    val receipt = independentQa.inspectStandalone(file)
+                    if (receipt.passed) passed += "Short \${index + 1}/3 independently passed H.264/AAC/2K/audio checks (SHA-256 \${receipt.sha256})."
+                    else blockers += "Short \${index + 1}/3 failed independent media QA: " + receipt.issues.joinToString { it.code }
+                }
+            }
+
+            val metadata = File(deliveryDirectory, "Creator-Metadata.txt")
+            if (metadata.isFile && metadata.canRead() && metadata.length() in 1..MAX_METADATA_BYTES) {
+                passed += "Metadata TXT exists and is bounded."
+            } else blockers += "Creator-Metadata.txt is missing or invalid."
+
+            thumbnails.forEachIndexed { index, file ->
+                if (isPng(file)) passed += "Thumbnail \${index + 1}/3 exists and has a PNG signature."
+                else blockers += "Thumbnail \${index + 1}/3 is missing or is not a valid PNG signature."
+            }
         }
 
         val report = buildString {
@@ -95,17 +112,17 @@ class CreatorQualityControllerSkill(
             append("Status: ${if (blockers.isEmpty()) "PASS" else "BLOCKED"}")
         }
         writeReport(File(deliveryDirectory, "documentary-qa-report.txt"), report)
+        require(blockers.isEmpty()) { report }
 
         if (action == "PACKAGE") {
-            require(blockers.isEmpty()) {
-                "Delivery packaging is blocked until every documentary, exactly-three-Shorts, metadata and thumbnail gate passes. " +
-                    blockers.joinToString(" ")
+            require(!isSingleShortProject) {
+                "A single-Short project is audited here, but only a complete documentary project can produce the multi-asset delivery ZIP."
             }
-            val documentary = requireNotNull(finalDocumentary)
+            val metadata = File(deliveryDirectory, "Creator-Metadata.txt")
             val output = File(deliveryDirectory, "DEADSHOT-Delivery.zip")
             val result = deliveryPackager.packageDelivery(
                 CreatorDeliveryInput(
-                    finalDocumentary = documentary,
+                    finalDocumentary = requireNotNull(primaryFinal),
                     shorts = shorts,
                     metadataText = metadata,
                     thumbnails = thumbnails
