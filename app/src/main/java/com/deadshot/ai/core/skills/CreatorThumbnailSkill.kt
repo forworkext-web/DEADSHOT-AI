@@ -228,7 +228,7 @@ class LocalThumbnailDesignEngine(private val projectsRootDirectory: File) {
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(226, 233, 245)
             textSize = 35f
-            typeface = Typeface.create("sans-serif", Typeface.MEDIUM)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         drawWrappedText(canvas, concept.subtitle, subtitlePaint, 80f, max(425f, headlineBottom + 32f), 720f, 2, 46f)
 
