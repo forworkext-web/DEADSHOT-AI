@@ -71,6 +71,7 @@ import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
+import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 
@@ -194,6 +195,13 @@ class DeadshotRuntime(context: Context) {
             )
         )
         skillRegistry.register(
+            CreatorDeliveryPackagingSkill(
+                profile = professionalSkillProfiles.first { it.id == "creator_delivery_packager" },
+                projectsRootDirectory = creatorProjectsRootDirectory,
+                previewArtifactStore = creatorPreviewArtifactStore
+            )
+        )
+        skillRegistry.register(
             EngineForgeDependencyAuditSkill(
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
                 scanner = OsvDependencyScanner()
@@ -208,7 +216,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
