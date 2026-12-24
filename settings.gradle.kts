@@ -1,6 +1,10 @@
 pluginManagement {
     repositories {
         google()
+        // Google-hosted Maven Central mirrors reduce dependency on a single
+        // endpoint when Maven Central rate-limits hosted CI runners (HTTP 429).
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        maven { url = uri("https://maven-central-asia.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,6 +13,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Primary + APAC fallback mirrors, followed by canonical Maven Central.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        maven { url = uri("https://maven-central-asia.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         // Official sherpa-onnx Android artifacts are published through JitPack.
         maven { url = uri("https://jitpack.io") }

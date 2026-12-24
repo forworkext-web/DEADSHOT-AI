@@ -179,7 +179,8 @@ fun DeadshotHomeScreen(
     onTalk: () -> Unit,
     onSettings: () -> Unit,
     onProviderSettings: () -> Unit,
-    onModelSettings: () -> Unit
+    onModelSettings: () -> Unit,
+    onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val audio by AudioUiStateStore.state.collectAsState()
@@ -220,9 +221,10 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
-        health.localModelReady -> "Qwen 3.5-2B · READY"
-        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
-        else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
+        runtime.localModel.isModelLoaded -> "QWEN3 · LOADED"
+        runtime.localModel.isQwen3Installed -> "QWEN3 · INSTALLED"
+        runtime.localModel.selectedModel != null -> "QWEN3 · VERIFY MODEL"
+        else -> "QWEN3 · DOWNLOAD REQUIRED"
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {
@@ -329,6 +331,12 @@ fun DeadshotHomeScreen(
                 }
             }
             Spacer(Modifier.height(3.dp))
+            OutlinedButton(
+                onClick = onOpenStudio,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HomeCyan),
+                shape = RoundedCornerShape(17.dp)
+            ) { Text("OPEN CONTENT STUDIO", fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp) }
         }
     }
 }

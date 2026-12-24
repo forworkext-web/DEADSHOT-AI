@@ -1,0 +1,75 @@
+# DEADSHOT AI — Master Blueprint V2 implementation audit
+
+**Audit date:** 2026-12-24  
+**Integration branch:** `integration/deadshot-master-v2-sweep`  
+**Release status:** Not ready for production installation or HOT 11S acceptance.
+
+## Executive result
+
+The V2 blueprint is not fully implemented. The repository contains real Android code for several bounded engines, but the advertised 42 Superpowers are not 42 independently executable production engines. The runtime catalog contains 17 specialist profiles; most are model-assisted text/planning roles. A capability name, screen or planning response is not treated as proof of execution.
+
+This audit keeps the original source snapshot and existing PR branches intact. Work is staged on an integration branch until the complete branch passes CI. It does not merge unverified code into `main`.
+
+## Branch and validation facts
+
+- `main` is still the old baseline and does not contain the complete V2 candidate.
+- PR #16 (`upgrade/master-blueprint-v3-qwen3-background`) contains the Qwen3-1.7B and background-work candidate.
+- PR #17 (`feature/engine-registry-photo-repo-intelligence`) contains the repository-inspector, Engine Registry, local Photo Studio, Markdown and provider-routing candidate.
+- The original PR #17 CI failure #349 exposed a stale profile-count assertion. A correction to 11 exposed a second stale exclusion assertion because GitHub Repository Intelligence had become the sixth integrated profile. Both assertions were corrected on the candidate branch.
+- The integration branch adds further persistence and privacy changes. Those changes must pass their own CI before they are considered build-verified.
+- A previous successful CI run for PR #16 proves only that exact older commit built and passed its unit tests. It does not prove the latest branch or physical-device behavior.
+
+## Confirmed working foundations in source
+
+| Capability | Evidence in source | Remaining boundary |
+|---|---|---|
+| Local Master Brain | Qwen3-1.7B Q4_K_M, pinned file size/SHA-256, resumable on-demand install, llama.cpp JNI runtime | No HOT 11S load, sustained RAM, Bengali/English quality or thermal acceptance |
+| Online provider | Gemini model discovery and real Interactions API probe; encrypted key storage | Requires owner API key and live test; optional provider only |
+| Provider routing | Privacy filter, local-first fallback and latency sorting | Qwen timing is now being persisted by model fingerprint; latest change is not yet CI-verified |
+| Conversation history/memory | Encrypted project/history foundations and retrieval | Full ChatGPT-like streaming/edit/regenerate/stop and complete history UX still need acceptance |
+| GitHub Repository Inspector | Public repository metadata/default-tree inspection and compatibility/licence signals | Read-only; not complete source, dependency, vulnerability or build audit |
+| Engine Registry | Candidate manifest, version staging, SHA/ABI/dependency/permission/security/health gates | Candidate is not automatically downloaded, built, integrated or activated |
+| Photo Studio | Local bounded crop, rotation, brightness, contrast, saturation, resize; output hash and Gallery export | No generative fill, object removal, restoration, segmentation, semantic layers or batch pipeline |
+| Documentary timeline | Editable timeline materialization and narration alignment | Claim/rights and asset mapping remain owner-gated |
+| Video rendering | Procedural Canvas motion and AVC/AAC MP4 preview/export pipeline | Not generative footage; current engine is a constrained review/export pipeline |
+| Sound design | Real stereo PCM narration master, mix and peak measurements | Licensed music/ambience/SFX acquisition and LUFS/true-peak mastering incomplete |
+| Research | Crossref/Europe PMC search with pending evidence and owner review | Not general-web Deep Research or automatic truth verification |
+| Voice | Android platform TTS, Sherpa wake-word path, Whisper Tiny ASR path | Tiny-Swara/Mithi native inference adapters not integrated; device acceptance missing |
+| Background execution | WorkManager unique work, encrypted project checkpoint, foreground progress, retry and resource policy | OS/OEM force-stop/Doze behavior and device resume require testing |
+| YouTube | Google Identity OAuth and Data/Analytics API adapter, publishing approval journal | OAuth client/signing setup and real-account acceptance required; upload-session recovery and dashboard incomplete |
+
+## V2 features that are not implemented as real engines
+
+- **Autonomous Coding Engineer / Safe Code Execution:** no complete repository-aware inspect-edit-build-test-repair agent or isolated Android build worker is wired into the app.
+- **Autonomous Engine Forge:** registry persistence exists, but no complete public/authorized repository intake → source/dependency/license/security audit → sandboxed build → artifact attestation → installation → health-check workflow exists.
+- **42 executable Superpowers:** only 17 specialist profiles are present in the runtime catalog. Most are model-assisted text/planning only, not independently executable production engines.
+- **Social Media Command Center:** YouTube foundation only. No complete TikTok, Instagram, Facebook/Threads, LinkedIn, X, Pinterest, Bluesky, Mastodon or Reddit account connector suite is integrated.
+- **Advanced Photo AI:** no verified neural restoration, object-aware inpainting, background segmentation, generative editing or semantic layer engine.
+- **Full documentary delivery:** the complete three-Shorts batch, final metadata/reference pack, validated thumbnail alternatives and final delivery package are not complete.
+- **Tiny-Swara and Mithi Tiny TTS:** model assets are bundled, but bundled weights are not active voices. Android system TTS is the actual narration adapter.
+- **Full animation suite:** procedural Canvas animation exists; a full Lottie/Rive authoring/render pipeline, character animation, map/chart data renderers and generative video are not complete.
+- **Universal MCP/connector ecosystem:** not a complete dynamic MCP client/server and permissioned tool marketplace.
+- **Device-verified release:** no current production-signed APK, install-over-existing migration proof or HOT 11S physical-device test is available.
+
+## Integration changes staged on this branch
+
+1. Engine candidates now retain immutable versions; active version is a separate pointer. A failed candidate must not replace the active version.
+2. Engine Registry metadata and active-version pointers now have an app-private persistence adapter. Persistence errors roll back candidate/activation mutations.
+3. Copyleft, source-available, commercial and unknown licences now require review rather than being automatically classified as prohibited or automatically approved. The narrow permissive allowlist is the only automatic approval path.
+4. Qwen's first successful inference latency is stored locally against the pinned model SHA-256 with a 30-minute expiry. Expired or mismatched measurements are ignored. No benchmark is sent before every prompt.
+5. Gemini personal-data forwarding now defaults to disabled. The Security screen contains an explicit owner opt-in. Confidential content remains local-only even with opt-in.
+6. Regression tests cover Engine Registry persistence/rollback, version activation, license review and provider-cache freshness.
+
+## Release gates before calling it Ready-to-use
+
+- The exact integration commit passes all Android unit tests and `assembleDebug`.
+- The APK payload and all bundled model/audio asset hashes verify.
+- The release package ID/signing certificate is stable and install-over-existing upgrade is tested.
+- Qwen3 loads and responds in Bengali and English on the Infinix HOT 11S (Android 11); sustained RAM, temperature, battery, crash/restart and unload behavior are measured.
+- Wake word, Whisper, system TTS and any claimed Tiny-Swara/Mithi native voice are actually played/recognized on the phone.
+- Photo edit, Gallery export, MediaCodec preview/export, permissions, Accessibility and screen capture are exercised on the phone.
+- YouTube OAuth is completed using the exact Android package/signing certificate; an authorized test upload is staged Private and exact-payload approval is exercised.
+- Each claimed Superpower has an actual invocation, output artifact/API receipt, independent verification and error-path test.
+- No private media, credentials or model files are uploaded to cloud storage or source control.
+
+Until these gates pass, the honest status is **implementation in progress**, not Ready-to-use.

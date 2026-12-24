@@ -30,6 +30,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
@@ -176,14 +177,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     }
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
+        Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Tools", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
         else -> currentRoute
     }
 
@@ -242,7 +242,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
-                    onModelSettings = { nav.navigate("offline-model") }
+                    onModelSettings = { nav.navigate("offline-model") },
+                    onOpenStudio = { nav.navigate("studio") }
                 )
             }
             composable("chat") {
@@ -280,7 +281,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("studio") {
                 CreatorStudioScreen(
                     brain = runtime.brain,
-                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
+                    onOpenEvidenceReview = { nav.navigate("research-evidence") },
+                    onOpenPhotoStudio = { nav.navigate("photo-studio") }
                 ) { format, topic, channelId, channelName, channelProfile ->
                     studioPrompt = buildString {
                         appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
@@ -304,10 +306,17 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         appendLine("Do not ask the owner to approve ordinary local creative steps. Do not publish, upload, send messages, spend money, delete data or change accounts without explicit owner approval.")
                         appendLine("Never claim an engine, research source, render, audio track or file exists unless it actually executed and produced verifiable output. If an engine is unavailable, mark that workflow step BLOCKED and continue only with independent safe steps; clearly report what is missing.")
                         appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
+                        if (format.equals("Three YouTube Shorts", ignoreCase = true)) {
+                            appendLine("THREE-SHORT BATCH MODE OVERRIDE: Do not plan a long-form documentary or a mixed deliverable ZIP for this request. Run exactly one registered specialist step using skill_id creator_shorts_batch. Its instruction must include a separate TOPIC: line containing the exact owner-selected topic. Use the selected channel memory and fixed narrator identity. The host batch engine will create exactly three distinct vertical Shorts review projects sequentially.")
+                            appendLine("The three-Short engine must return three owner-review MP4 previews, three verified narration masters, three encrypted editable vertical timelines and three metadata drafts. If a stage is blocked, report it honestly; do not substitute text-only completion for media output.")
+                        }
                         appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
                     }
                     nav.navigate("chat") { launchSingleTop = true }
                 }
+            }
+            composable("photo-studio") {
+                PhotoStudioScreen(engine = runtime.photoProcessingEngine, onBack = { nav.popBackStack() })
             }
             composable("security") {
                 SecurityScreen(
@@ -331,6 +340,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
 private fun CreatorStudioScreen(
     brain: com.deadshot.ai.core.brain.DeadshotBrain,
     onOpenEvidenceReview: () -> Unit,
+    onOpenPhotoStudio: () -> Unit,
     onStartProject: (String, String, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -379,7 +389,7 @@ private fun CreatorStudioScreen(
     var ideaMessage by remember { mutableStateOf("") }
     var loadingIdeas by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
+    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Three YouTube Shorts", "Research & Script")
 
     Column(
         Modifier.fillMaxSize()
@@ -414,6 +424,11 @@ private fun CreatorStudioScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("OPEN RESEARCH EVIDENCE REVIEW") }
+                OutlinedButton(
+                    onClick = onOpenPhotoStudio,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("OPEN PHOTO STUDIO") }
             }
         }
 
@@ -554,7 +569,7 @@ private fun CreatorStudioScreen(
                                     prompt = """
                                         You are the topic ideation specialist for the selected channel: $selectedChannelName.
                                         AUTHORITATIVE CHANNEL MEMORY: $selectedChannelProfile
-                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas suitable for this channel, based on this interest: $brief
+                                        Propose exactly five distinct, compelling topic ideas suitable for this channel and selected content format ($format), based on this interest: $brief. For Three YouTube Shorts, choose a topic that supports three independent 45–60 second episodes with distinct angles.
                                         Prioritise scientific curiosity, a clear central question, strong visual storytelling potential and truthful audience hooks.
                                         Do not claim a topic is trending, competitor-validated, or freshly researched. This is ideation only; live source and competitor verification happens in a later research workflow if that engine is available.
                                         Return only valid JSON with this exact schema:
@@ -680,7 +695,7 @@ private fun CreatorStudioScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text("START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                    Text(if (format == "Three YouTube Shorts") "CREATE THREE SHORTS · PREVIEW FIRST" else "START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                 }
             }
         }
@@ -714,6 +729,7 @@ private fun SecurityScreen(
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
@@ -721,6 +737,7 @@ private fun SecurityScreen(
             accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
             accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
             accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
+            allowGeminiPersonalData = runtime.configuration.allowPersonalData()
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
@@ -731,20 +748,42 @@ private fun SecurityScreen(
     }
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
-    val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
-        else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
-    }
     val localModel = runtime.localModel
-    val localEngineState by localModel.state.collectAsState()
+    val integratedProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ||
+            it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE
+    }
+    val inProgressProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+    }
+    val textOnlyProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+    }
+    val engineCandidates = runtime.engineRegistry.all()
+    val activeEngineCount = engineCandidates.count {
+        runtime.engineRegistry.getActive(it.id) != null
+    }
+    // Do not subscribe to localModel.state here: that getter creates the native engine.
+    // Security must remain safe to open before the owner explicitly loads the model.
+    val localStatus = when {
+        localModel.isQwen3Loaded -> "QWEN3-1.7B LOADED"
+        localModel.isQwen3Installed -> "QWEN3-1.7B INSTALLED · NOT LOADED"
+        else -> "LOCAL MODEL NOT INSTALLED"
+    }
+    val onlineStatus = when {
+        !health.optionalOnlineModelReady -> "GEMINI NOT CONFIGURED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED -> "GEMINI CONNECTION VERIFIED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.FAILED -> "GEMINI KEY SAVED · CONNECTION FAILED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.TESTING -> "GEMINI CONNECTION TESTING"
+        else -> "GEMINI KEY SAVED · TEST REQUIRED"
+    }
+    val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
-        localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
+        localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · DOWNLOAD REQUIRED"
     }
 
     Column(
@@ -763,9 +802,43 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage optional Gemini online credentials and data-routing preferences.",
             onProviderSettings
         )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GEMINI PERSONAL-DATA CONSENT", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (allowGeminiPersonalData) "OWNER OPT-IN ENABLED" else "LOCAL-ONLY · NOT SHARED",
+                            color = if (allowGeminiPersonalData) Color(0xFFFFC36B) else Color(0xFF75D49B),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Switch(
+                        checked = allowGeminiPersonalData,
+                        onCheckedChange = { enabled ->
+                            runtime.configuration.setAllowPersonalData(enabled)
+                            allowGeminiPersonalData = enabled
+                            runtime.refreshProviders()
+                        }
+                    )
+                }
+                Text(
+                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Confidential requests remain local-only. Public tasks may use Gemini after its connection test.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
@@ -787,11 +860,42 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "QWEN 3.5-2B MASTER BRAIN",
+            "QWEN3-1.7B MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3-1.7B Q4_K_M model for offline Bengali/English chat and task planning.",
             onOfflineSettings
         )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("CAPABILITY REALITY CHECK", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${runtime.professionalSkillProfiles.size} specialist profiles · ${integratedProfileCount} integrated (not device-verified) · ${inProgressProfileCount} in progress · ${textOnlyProfileCount} text/planning only",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+                Text(
+                    "Engine Registry: ${engineCandidates.size} staged candidates · ${activeEngineCount} active",
+                    color = if (activeEngineCount > 0) Color(0xFF75D49B) else Muted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                runtime.engineRegistry.persistenceWarning()?.let { warning ->
+                    Text("REGISTRY WARNING: $warning", color = Color(0xFFFF8999), fontSize = 9.sp)
+                }
+                Text(
+                    "A profile or candidate is not reported as ready until a real adapter, independent health evidence and required device acceptance exist.",
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
 
         OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
 
@@ -917,7 +1021,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. Large Qwen Master Brain weights are the only separately downloaded brain model.",
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3-1.7B Q4_K_M is downloaded on demand and verified before loading.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1061,7 +1165,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "All 15 specialist roles stay behind the Master Brain. Research can fetch public scholarly metadata from Crossref and Europe PMC; the remaining production roles still need their real media, analytics and account engines."
+            "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
         )
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
@@ -1075,7 +1179,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "Qwen3-1.7B Q4_K_M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 1.9 GB free for model download and staging."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",

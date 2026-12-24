@@ -2,10 +2,12 @@ package com.deadshot.ai
 
 import android.content.Context
 import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
-import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -16,8 +18,12 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.LocalLlamaProvider
-import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.GeminiModelDiscovery
+import com.deadshot.ai.core.providers.Qwen3Provider
+import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3ModelSpec
+import com.deadshot.ai.core.providers.ActiveLocalModelPolicy
+import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -26,6 +32,7 @@ import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -36,11 +43,30 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.engines.VersionedEngineRegistry
+import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
+import com.deadshot.ai.core.github.GitHubRepositoryInspector
+import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
+import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 
-/** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
+
+/** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
+    private companion object {
+        const val MAX_MODEL_PROBES = 3
+    }
+
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
+    val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
+        if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
+        else GeminiConnectionStatus.NOT_CONFIGURED
+    )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
@@ -48,10 +74,16 @@ class DeadshotRuntime(context: Context) {
         AndroidKeystoreCreatorProjectDataProtector()
     )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
-    val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
+
+    // These local-first services are available to future Chat/Studio tool surfaces.
+    val engineRegistry = VersionedEngineRegistry(
+        SharedPreferencesEngineRegistryPersistence(context.applicationContext)
+    )
+    val githubRepositoryInspector = GitHubRepositoryInspector()
+    val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
 
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
@@ -71,11 +103,18 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
-    val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
+    /** Qwen3-1.7B is the only selected on-device Master Brain. */
+    val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
+    private val qwenLocalProvider = Qwen3Provider(localModel) { elapsedMillis ->
+        providerPerformanceStore.recordFirstSuccessfulMeasurement(
+            providerId = "local-qwen3-1.7b",
+            modelFingerprint = Qwen3ModelSpec.SHA256,
+            measuredLatencyMillis = elapsedMillis
+        )
+    }
     private val localModelProvider = KnowledgeAugmentingProvider(
-        LocalLlamaProvider(localModel), localKnowledge
+        qwenLocalProvider, localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -88,11 +127,19 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders()),
+        modelRouter = ModelRouter(initialProviders()) { providerId ->
+            when (providerId) {
+                qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
+                    ?: providerPerformanceStore.latencyMillis(qwenLocalProvider.id, Qwen3ModelSpec.SHA256)
+                "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
+                else -> null
+            }
+        },
         professionalSkillProfiles = professionalSkillProfiles
     )
 
     init {
+        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
@@ -102,7 +149,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generate(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "creator_shorts_batch")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -153,12 +200,111 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
+        val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
+        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator))
     }
 
-    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+    /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
+    fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
-        check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the optional cloud provider." }
-        configuration.setModelId(modelId)
+        check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
+        // Adding an API key enables public-data tasks only. Personal content stays
+        // local until the owner explicitly opts in through the privacy setting.
+        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
+        refreshProviders()
+    }
+
+    /**
+     * Discover model IDs for this key, then verify candidates with a real
+     * stateless Interactions API request. The successful selection is cached;
+     * ordinary chat turns never repeat discovery or benchmarking.
+     */
+    suspend fun testGeminiConnection(): String {
+        val secret = configuration.readApiKey()?.trim().orEmpty()
+        check(secret.isNotEmpty()) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.NOT_CONFIGURED
+            "Gemini API key is not configured."
+        }
+        geminiConnectionStatus.value = GeminiConnectionStatus.TESTING
+        return try {
+            val catalog = withContext(Dispatchers.IO) {
+                GeminiModelDiscovery.discover(secret)
+            }
+            val candidates = GeminiModelDiscovery.rankedCandidateIds(catalog).take(MAX_MODEL_PROBES)
+            check(candidates.isNotEmpty()) {
+                "Google returned no compatible Gemini text-generation models for this API key."
+            }
+
+            var lastFailure: Exception? = null
+            for (candidate in candidates) {
+                val probeProvider = GeminiInteractionsProvider(
+                    apiKey = { secret },
+                    allowPersonalData = { false },
+                    modelId = { candidate }
+                )
+                val startedAt = System.currentTimeMillis()
+                try {
+                    val response = probeProvider.generate(
+                        ModelRequest(
+                            prompt = "Reply with exactly: DEADSHOT GEMINI READY",
+                            sensitivity = DataSensitivity.PUBLIC,
+                            providerMode = ProviderMode.CLOUD_ONLY
+                        )
+                    ).getOrThrow()
+                    val answer = response.text.trim()
+                    check(answer.contains("DEADSHOT GEMINI READY", ignoreCase = true)) {
+                        "Gemini model $candidate responded, but the connection probe could not be verified."
+                    }
+                    val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                    configuration.recordVerifiedModel(candidate, elapsed)
+                    refreshProviders()
+                    geminiConnectionStatus.value = GeminiConnectionStatus.VERIFIED
+                    return "GEMINI VERIFIED · Auto-selected $candidate · probe ${elapsed} ms"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    lastFailure = error
+                    if (findGeminiHttpStatus(error) in setOf(401, 403, 429)) break
+                }
+            }
+
+            geminiConnectionStatus.value = GeminiConnectionStatus.FAILED
+            throw IllegalStateException(
+                "The key could list Gemini models, but no candidate passed the live Interactions API test. " +
+                    "Check API access, model availability and quota. " +
+                    (lastFailure?.message ?: "No usable model was found."),
+                lastFailure
+            )
+        } catch (cancelled: CancellationException) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
+            throw cancelled
+        } catch (error: Exception) {
+            geminiConnectionStatus.value = GeminiConnectionStatus.FAILED
+            refreshProviders()
+            throw error
+        }
+    }
+
+    private fun findGeminiHttpStatus(error: Throwable): Int? {
+        var current: Throwable? = error
+        repeat(8) {
+            val apiError = current as? com.deadshot.ai.core.providers.GeminiHttpException
+            if (apiError != null) return apiError.statusCode
+            current = current?.cause
+        }
+        return null
+    }
+
+    /** Compatibility for older UI callers; normal setup no longer asks for a model ID. */
+    @Deprecated("Model selection is automatic after API-key discovery.")
+    fun configure(apiKeyInput: String, modelId: String) {
+        configure(apiKeyInput)
+        if (modelId.isNotBlank()) configuration.setModelId(modelId)
+    }
+
+    @Deprecated("Personal chat routing is automatic when Gemini is connected.")
+    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+        configure(apiKeyInput, modelId)
         configuration.setAllowPersonalData(allowPersonalData)
         refreshProviders()
     }
@@ -166,6 +312,7 @@ class DeadshotRuntime(context: Context) {
     fun clearProvider() {
         configuration.clearApiKey()
         configuration.setAllowPersonalData(false)
+        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_CONFIGURED
         refreshProviders()
     }
 
@@ -173,9 +320,9 @@ class DeadshotRuntime(context: Context) {
         brain.modelRouter.replaceProviders(initialProviders())
     }
 
-    private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+    private fun initialProviders(): List<ModelProvider> = ActiveLocalModelPolicy.validate(buildList {
+        // Qwen3-1.7B is the sole permitted local LLM. Gemini is optional cloud-only.
         add(localModelProvider)
-        if (configuration.hasApiKey()) add(geminiProvider)
-    }
+        if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
+    })
 }

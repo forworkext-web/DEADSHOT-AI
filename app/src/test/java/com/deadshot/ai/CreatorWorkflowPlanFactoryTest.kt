@@ -38,6 +38,21 @@ class CreatorWorkflowPlanFactoryTest {
 
 
     @Test
+    fun threeShortsFormatUsesOnlyTheBatchEngine() {
+        val plan = CreatorWorkflowPlanFactory.create(
+            "creator-batch01", "Three YouTube Shorts", "Deep ocean ecosystems"
+        )
+        assertEquals(1, plan.steps.size)
+        assertEquals("creator_shorts_batch", plan.steps.single().skillId)
+        val batchInstruction = plan.steps.single().instruction
+        assertEquals("TOPIC: Deep ocean ecosystems", batchInstruction.lineSequence().first())
+        assertTrue(batchInstruction.lineSequence().drop(1).first().startsWith("Execute the exact-three Shorts batch engine"))
+        assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds(
+            "Three YouTube Shorts", plan
+        ).isEmpty())
+    }
+
+    @Test
     fun creatorResearchStepUsesAuthoritativeOwnerSelectedTopic() {
         val plan = WorkflowPlan(
             id = "creator-test01",

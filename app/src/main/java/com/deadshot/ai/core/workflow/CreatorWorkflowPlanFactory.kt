@@ -17,10 +17,12 @@ object CreatorWorkflowPlanFactory {
         val normalizedFormat = format.trim().ifBlank { "YouTube Documentary" }
         val documentary = normalizedFormat.equals("YouTube Documentary", ignoreCase = true)
         val shorts = normalizedFormat.equals("YouTube Shorts", ignoreCase = true)
+        val threeShorts = normalizedFormat.equals("Three YouTube Shorts", ignoreCase = true)
         val title = "$normalizedFormat · $topic".take(160)
         val steps = when {
             documentary -> documentarySteps(topic)
             shorts -> shortsSteps(topic)
+            threeShorts -> threeShortsBatchSteps(topic)
             else -> researchScriptSteps(topic)
         }
         return WorkflowPlan(workflowId, title, steps)
@@ -112,6 +114,9 @@ object CreatorWorkflowPlanFactory {
                 "documentary_quality_controller",
                 "project_memory_archivist"
             )
+            format.equals("Three YouTube Shorts", ignoreCase = true) -> listOf(
+                "creator_shorts_batch"
+            )
             format.equals("YouTube Shorts", ignoreCase = true) -> listOf(
                 "research_verification",
                 "documentary_scriptwriter",
@@ -197,6 +202,15 @@ object CreatorWorkflowPlanFactory {
         step("metadata", "thumbnail_metadata_strategist", topic, "Prepare accurate Short title, description, hashtags and thumbnail concepts.", listOf("script", "edit")),
         step("qa", "documentary_quality_controller", topic, "Run CreatorIndependentMediaQa against each actual documentary/Short MP4 to re-open and re-probe its tracks, compare checksum and export receipt, and check source evidence, asset hashes/rights, narration continuity, timeline coverage and audio metrics. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged QA receipt. Report pass/fail/not-run separately.", listOf("research", "script", "edit", "rights", "metadata")),
         step("archive", "project_memory_archivist", topic, "Prepare a version and delivery manifest; do not claim files were written.", listOf("qa"))
+    )
+
+    private fun threeShortsBatchSteps(topic: String) = listOf(
+        step(
+            "three_shorts_batch",
+            "creator_shorts_batch",
+            topic,
+            "TOPIC: $topic\nExecute the exact-three Shorts batch engine sequentially. Create three distinct 45–60 second English vertical videos for the selected channel. Each must have its own script, storyboard, motion plan, fixed channel narrator, verified local narration WAV, narration master, editable 1080x1920 timeline, owner-review H.264/AAC preview and metadata draft. Keep factual claims pending, do not invent asset rights, and do not upload or publish. Return explicit status for all three Shorts."
+        )
     )
 
     private fun researchScriptSteps(topic: String) = listOf(

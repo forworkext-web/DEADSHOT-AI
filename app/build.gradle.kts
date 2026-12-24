@@ -9,7 +9,21 @@ android {
     namespace = "com.deadshot.ai"
     compileSdk = 36
     ndkVersion = "29.0.13113456"
+    buildTypes {
+        getByName("debug") {
+            // Each hosted runner creates a fresh debug certificate. Use a repair
+            // package ID so this APK can be installed beside the owner's existing app
+            // without forcing an uninstall or destroying its encrypted local data.
+            applicationIdSuffix = ".repair"
+            versionNameSuffix = "-repair"
+            manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI Repair"
+        }
+        getByName("release") {
+            manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI"
+        }
+    }
     defaultConfig {
+        manifestPlaceholders["deadshotAppLabel"] = "DEADSHOT AI"
         applicationId = "com.deadshot.ai"
         minSdk = 30
         targetSdk = 36
@@ -39,7 +53,14 @@ android {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
     }
-    packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") } }
+    packaging {
+        // llama.cpp loads GGML CPU backends as dynamic plugins by scanning
+        // ApplicationInfo.nativeLibraryDir. Modern APK packaging otherwise
+        // leaves these .so files unextracted inside the APK ZIP, so the native
+        // directory scan finds zero backends on Android 11+.
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") }
+    }
 }
 tasks.withType<Test>().configureEach {
     testLogging {
@@ -55,7 +76,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("org.commonmark:commonmark:0.24.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
