@@ -40,6 +40,21 @@ class RequestSensitivityClassifierTest {
         )
     }
 
+    @Test fun embeddedEmailPhoneAndStreetAddressNeverBecomePublicResearch() {
+        assertEquals(
+            DataSensitivity.CONFIDENTIAL,
+            RequestSensitivityClassifier.classify(
+                "Research public sources about contact alice@example.com and address 17 King Street."
+            )
+        )
+        assertEquals(
+            DataSensitivity.CONFIDENTIAL,
+            RequestSensitivityClassifier.classify(
+                "Research the public report and contact number 01712345678."
+            )
+        )
+    }
+
     @Test fun ordinaryChatDefaultsToPersonal() {
         assertEquals(
             DataSensitivity.PERSONAL,
