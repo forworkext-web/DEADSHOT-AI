@@ -17,7 +17,8 @@ class OsvDependencyScannerTest {
         listOf(
             "org.example:sample:+", "org.example:sample:1.+",
             "org.example:sample:[1.0,2.0)", "org.example:sample",
-            "org.example:sample:1.0:debug", "bad group:sample:1.0"
+            "org.example:sample:1.0:debug", "bad group:sample:1.0",
+            "org.example:sample:2.0-SNAPSHOT", "org.example:sample:latest.release"
         ).forEach { coordinate ->
             assertFalse(runCatching { EngineMavenDependency.parse(coordinate) }.isSuccess)
         }
