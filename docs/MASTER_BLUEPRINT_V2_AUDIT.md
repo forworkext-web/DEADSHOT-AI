@@ -102,3 +102,11 @@ Until these gates pass, the honest status is **implementation in progress**, not
 - Credentials or explicit local-only requests are CONFIDENTIAL; all other prompts remain PERSONAL by default.
 - Public requests do not receive recent chat context or retrieved personal memory. The direct research and GitHub audit tools also independently require PUBLIC sensitivity.
 - Regression tests cover public lookup, personal-context blocking, credential/local-only confidentiality and the default PERSONAL classification.
+
+
+### End-to-end public-data boundary hardening
+- `PublicOnlySkillPolicy` is the single host-owned allow/deny rule shared by direct Qwen tool dispatch and `WorkflowOrchestrator`.
+- Both `github_repository_intelligence` and `research_verification` are denied for PERSONAL and CONFIDENTIAL tasks, even when selected inside a model-generated multi-step workflow.
+- PUBLIC routing requires an explicit public research or Creator Studio request. Chat history and retrieved personal memory are omitted from PUBLIC prompts.
+- Credentials, local-only instructions, email addresses, Bangladeshi mobile-number patterns, street addresses and related identity markers prevent PUBLIC classification.
+- Regression tests cover direct tool restrictions, multi-step workflow restrictions, explicit Creator Studio public topics and personal-identifier blocking.
