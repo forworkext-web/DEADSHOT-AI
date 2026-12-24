@@ -949,6 +949,7 @@ private fun SecurityScreen(
                             }
                             when (job.state) {
                                 CreatorYouTubeJobState.DRAFT,
+                                CreatorYouTubeJobState.APPROVED,
                                 CreatorYouTubeJobState.FAILED,
                                 CreatorYouTubeJobState.UPLOAD_PENDING -> {
                                     if (job.state != CreatorYouTubeJobState.UPLOAD_PENDING ||
@@ -987,21 +988,6 @@ private fun SecurityScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                                     ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
-                                }
-                                CreatorYouTubeJobState.APPROVED -> {
-                                    Button(
-                                        onClick = {
-                                            try {
-                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
-                                                youtubeQueueStatus = "Upload queued. WorkManager task ID: $workId"
-                                            } catch (error: Exception) {
-                                                youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
-                                            }
-                                        },
-                                        enabled = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                                    ) { Text("START PRIVATE UPLOAD") }
                                 }
                                 CreatorYouTubeJobState.UPLOADED_PRIVATE -> {
                                     Text(
