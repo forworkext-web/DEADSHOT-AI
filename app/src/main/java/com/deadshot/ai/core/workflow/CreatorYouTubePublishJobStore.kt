@@ -165,7 +165,10 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
     @Synchronized fun approveVisibilityChange(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE)
+        require(
+            job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE ||
+                (job.state == CreatorYouTubeJobState.APPROVED && !job.youtubeVideoId.isNullOrBlank())
+        ) { "Only a privately uploaded video can receive a visibility approval." }
         require(receipt.visibility != CreatorYouTubeVisibility.PRIVATE)
         require(receipt.matches(job.videoSha256, job.metadataSha256, receipt.visibility))
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
