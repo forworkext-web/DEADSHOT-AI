@@ -167,6 +167,8 @@ class DeadshotBrain(
                                     "The local Master Brain returned an empty response after tool execution."
                                 }
                             }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (error: Exception) {
                             return Result.success(
                                 ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
@@ -190,6 +192,8 @@ class DeadshotBrain(
                                         providerMode = ProviderMode.LOCAL_ONLY
                                     )
                                 ).getOrThrow()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 return Result.success(
                                     ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
