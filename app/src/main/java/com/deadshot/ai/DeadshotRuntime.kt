@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.engines.VersionedEngineRegistry
+import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
@@ -76,7 +77,9 @@ class DeadshotRuntime(context: Context) {
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
     // These local-first services are available to future Chat/Studio tool surfaces.
-    val engineRegistry = VersionedEngineRegistry()
+    val engineRegistry = VersionedEngineRegistry(
+        SharedPreferencesEngineRegistryPersistence(context.applicationContext)
+    )
     val githubRepositoryInspector = GitHubRepositoryInspector()
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
 
