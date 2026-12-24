@@ -30,7 +30,7 @@ data class EngineMavenDependency(
 
     companion object {
         private val IDENTIFIER = Regex("^[A-Za-z0-9_.-]{1,160}$")
-        private val VERSION = Regex("^[A-Za-z0-9][A-Za-z0-9_.+\\-]{0,99}$")
+        private val VERSION = Regex("^(?!.*(?:SNAPSHOT|latest))(?!.*\\+$)[A-Za-z0-9][A-Za-z0-9_.+\\-]{0,99}$", RegexOption.IGNORE_CASE)
 
         fun parse(coordinate: String): EngineMavenDependency {
             val parts = coordinate.trim().split(':')
