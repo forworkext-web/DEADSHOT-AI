@@ -6,6 +6,7 @@ import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.CreatorDeliveryInput
 import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
+import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.FileInputStream
@@ -23,6 +24,7 @@ import java.security.MessageDigest
 class CreatorQualityControllerSkill(
     private val projectsRootDirectory: File,
     private val previewArtifacts: CreatorPreviewArtifactStore,
+    private val projectHistory: CreatorProjectHistoryStore,
     private val independentQa: CreatorIndependentMediaQa = CreatorIndependentMediaQa(),
     private val deliveryPackager: CreatorDeliveryPackager = CreatorDeliveryPackager()
 ) : DeadshotSkill {
