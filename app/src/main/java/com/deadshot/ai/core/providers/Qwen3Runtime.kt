@@ -179,6 +179,11 @@ class Qwen3Runtime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() = fileMutex.withLock { engineMutex.withLock {
         withContext(Dispatchers.IO) {
+            // Loading is idempotent. Without this guard, a second caller (for example,
+            // Chat auto-load racing the Security button) unloaded a healthy model and
+            // needlessly repeated the 1.2 GB native load, creating avoidable failures.
+            if (isQwen3Loaded) return@withContext
+
             
             val model = selectedModel ?: throw IllegalStateException(
                 "Download Qwen3-1.7B before loading the local Master Brain."
