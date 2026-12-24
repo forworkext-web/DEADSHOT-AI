@@ -339,7 +339,8 @@ class DeadshotRuntime(context: Context) {
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },
                 isSharing = { LiveScreenShareSession.state.value.active },
                 cloudConsent = { LiveScreenShareSession.isCloudVisionConsentGranted },
-                generate = { request -> brain.generateTextOnly(request) }
+                generate = { request -> brain.generateTextOnly(request) },
+                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)
