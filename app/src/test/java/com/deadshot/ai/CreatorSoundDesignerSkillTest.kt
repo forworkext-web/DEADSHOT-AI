@@ -61,7 +61,7 @@ class CreatorSoundDesignerSkillTest {
         val output = File(projectsRoot, "$projectId/generated/audio/narration-master.wav")
         assertTrue(output.isFile)
         assertTrue(output.length() > 44L)
-        assertTrue(result.contains("[REAL LOCAL PCM SOUND MIX GENERATED]"))
+        assertTrue(result.contains("[REAL LOCAL MULTI-TRACK SOUND MIX GENERATED]"))
         assertTrue(result.contains("No optional soundtrack manifest was supplied; output contains narration only."))
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
