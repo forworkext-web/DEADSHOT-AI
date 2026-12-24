@@ -2,9 +2,12 @@ package com.deadshot.ai.core.workflow
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -49,6 +52,7 @@ class CreatorYouTubeApiClient(
     private val session: CreatorYouTubeOAuthSession,
     private val now: () -> Long = System::currentTimeMillis
 ) : CreatorYouTubeChannelManager {
+    private val resumableUploadMutex = Mutex()
 
     override suspend fun grantedCapabilities(): Set<CreatorYouTubeCapability> {
         val scopes = session.grantedScopes()
@@ -247,6 +251,293 @@ class CreatorYouTubeApiClient(
             val id = result.optString("id"); check(id.isNotBlank()) { "YouTube returned no video ID." }
             CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
         } finally { upload.disconnect() }
+    }
+
+
+    /**
+     * Durable YouTube upload path used by the encrypted publish-job journal.
+     * It resumes only the same approved MP4 + metadata digest, queries server
+     * progress before every continuation, and persists only the Range offset
+     * returned by YouTube. Initial uploads are always PRIVATE.
+     *
+     * Transient network errors deliberately leave the job UPLOAD_PENDING with
+     * its encrypted session URI so the same job can resume after process death.
+     */
+    suspend fun uploadVideoResumable(
+        jobId: String,
+        jobStore: CreatorYouTubePublishJobStore
+    ): CreatorYouTubeVideoSummary = withContext(Dispatchers.IO) {
+        resumableUploadMutex.withLock {
+            val token = auth(SCOPE_UPLOAD)
+            var job = jobStore.get(jobId) ?: throw IOException("YouTube publish job not found.")
+            if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
+                val videoId = job.youtubeVideoId ?: throw IOException("Uploaded job has no YouTube video ID.")
+                return@withLock CreatorYouTubeVideoSummary(
+                    videoId, job.metadata.title, job.metadata.description,
+                    CreatorYouTubeVisibility.PRIVATE, null, null, null, null, null
+                )
+            }
+            require(job.state == CreatorYouTubeJobState.APPROVED ||
+                job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
+                "Only an owner-approved or already-started private upload job can run."
+            }
+            require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+                "Resumable upload only stages videos as PRIVATE. Public visibility requires a separate fresh approval."
+            }
+            require(job.metadata.validate().isEmpty() &&
+                job.metadataSha256.equals(job.metadata.sha256(), true)) {
+                "YouTube metadata changed after owner review."
+            }
+
+            val file = File(job.videoPath).canonicalFile
+            require(file.isFile && file.canRead() && file.extension.equals("mp4", true)) {
+                "The approved project MP4 is missing or unreadable."
+            }
+            require(file.length() > 0L && fileSha(file).equals(job.videoSha256, true)) {
+                "The MP4 bytes no longer match the owner-approved SHA-256."
+            }
+            val fileHash = job.videoSha256.lowercase()
+            val payload = sha("upload:$fileHash:${job.metadataSha256}:PRIVATE")
+            val publishApproval = job.approval
+                ?: throw IllegalStateException("A fresh owner upload approval is required.")
+            require(publishApproval.matches(
+                job.videoSha256, job.metadataSha256, CreatorYouTubeVisibility.PRIVATE, now()
+            )) { "Owner approval expired or no longer matches this exact MP4 and metadata." }
+            approve(
+                CreatorYouTubeChannelActionApproval(
+                    CreatorYouTubeActionKind.UPLOAD,
+                    fileHash,
+                    payload,
+                    publishApproval.approvedAtEpochMillis,
+                    publishApproval.expiresAtEpochMillis,
+                    publishApproval.ownerConfirmed
+                ),
+                CreatorYouTubeActionKind.UPLOAD,
+                fileHash,
+                payload
+            )
+
+            if (job.state == CreatorYouTubeJobState.APPROVED) {
+                job = jobStore.beginUpload(jobId)
+            }
+
+            var sessionUrl = job.uploadSessionUrl
+            if (sessionUrl != null) {
+                validateYouTubeUploadSessionUrl(sessionUrl)
+                require(job.uploadTotalBytes == file.length()) {
+                    "Stored upload session size differs from the approved MP4."
+                }
+            }
+
+            var expiredSessionRestarts = 0
+            while (true) {
+                if (sessionUrl == null) {
+                    sessionUrl = createResumableSession(token, job.metadata, file.length())
+                    job = jobStore.saveUploadSession(jobId, sessionUrl, file.length())
+                }
+
+                when (val status = queryResumableStatus(token, sessionUrl, file.length(), job.metadata, job.visibility)) {
+                    is ResumableStatus.Complete -> {
+                        jobStore.markUploadedPrivate(jobId, status.videoId)
+                        return@withLock CreatorYouTubeVideoSummary(
+                            status.videoId, job.metadata.title, job.metadata.description,
+                            CreatorYouTubeVisibility.PRIVATE, null, null, null, null, null
+                        )
+                    }
+                    ResumableStatus.Expired -> {
+                        if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
+                            throw IOException("YouTube resumable session expired repeatedly; re-approve and start a new upload job.")
+                        }
+                        job = jobStore.clearUploadSession(jobId)
+                        sessionUrl = null
+                        continue
+                    }
+                    is ResumableStatus.Incomplete -> {
+                        var offset = status.confirmedExclusive
+                        job = jobStore.recordConfirmedUploadBytes(
+                            jobId, sessionUrl, file.length(), offset
+                        )
+                        if (offset == file.length()) {
+                            throw IOException("YouTube reports all bytes received but has not finalized the video. Retry this same job to re-check the session.")
+                        }
+
+                        while (offset < file.length()) {
+                            val endInclusive = minOf(offset + UPLOAD_CHUNK_BYTES - 1L, file.length() - 1L)
+                            when (val chunk = sendResumableChunk(token, sessionUrl, file, offset, endInclusive)) {
+                                is ResumableStatus.Complete -> {
+                                    jobStore.markUploadedPrivate(jobId, chunk.videoId)
+                                    return@withLock CreatorYouTubeVideoSummary(
+                                        chunk.videoId, job.metadata.title, job.metadata.description,
+                                        CreatorYouTubeVisibility.PRIVATE, null, null, null, null, null
+                                    )
+                                }
+                                ResumableStatus.Expired -> {
+                                    if (expiredSessionRestarts++ >= MAX_EXPIRED_SESSION_RESTARTS) {
+                                        throw IOException("YouTube resumable session expired repeatedly; retry with a fresh owner-approved job.")
+                                    }
+                                    job = jobStore.clearUploadSession(jobId)
+                                    sessionUrl = null
+                                    break
+                                }
+                                is ResumableStatus.Incomplete -> {
+                                    require(chunk.confirmedExclusive > offset) {
+                                        "YouTube did not confirm forward progress for the uploaded chunk."
+                                    }
+                                    offset = chunk.confirmedExclusive
+                                    job = jobStore.recordConfirmedUploadBytes(
+                                        jobId, sessionUrl, file.length(), offset
+                                    )
+                                }
+                            }
+                        }
+                        if (sessionUrl == null) continue
+                    }
+                }
+            }
+            @Suppress("UNREACHABLE_CODE")
+            error("Unreachable resumable upload state.")
+        }
+    }
+
+    private fun createResumableSession(
+        token: String,
+        metadata: CreatorYouTubeMetadata,
+        totalBytes: Long
+    ): String {
+        val body = JSONObject()
+            .put("snippet", JSONObject()
+                .put("title", metadata.title)
+                .put("description", metadata.youtubeDescription())
+                .put("tags", JSONArray(metadata.tags))
+                .put("categoryId", metadata.categoryId))
+            .put("status", JSONObject()
+                .put("privacyStatus", "private")
+                .put("selfDeclaredMadeForKids", metadata.madeForKids))
+        val init = (URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("X-Upload-Content-Type", "video/mp4")
+            setRequestProperty("X-Upload-Content-Length", totalBytes.toString())
+            setFixedLengthStreamingMode(body.toString().toByteArray(Charsets.UTF_8).size)
+        }
+        try {
+            init.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = init.responseCode
+            check(code in 200..299) { apiError(init) }
+            val raw = init.getHeaderField("Location")
+                ?: throw IOException("YouTube did not return a resumable upload session URL.")
+            return validateYouTubeUploadSessionUrl(raw).toString()
+        } finally {
+            init.disconnect()
+        }
+    }
+
+    private fun queryResumableStatus(
+        token: String,
+        sessionUrl: String,
+        totalBytes: Long,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility
+    ): ResumableStatus {
+        val request = (validateYouTubeUploadSessionUrl(sessionUrl)
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Length", "0")
+            setRequestProperty("Content-Range", "bytes */$totalBytes")
+            setFixedLengthStreamingMode(0)
+        }
+        try {
+            request.outputStream.use { }
+            return when (val code = request.responseCode) {
+                308 -> ResumableStatus.Incomplete(parseYouTubeConfirmedOffset(
+                    request.getHeaderField("Range"), totalBytes
+                ))
+                200, 201 -> ResumableStatus.Complete(parseUploadedVideoId(request))
+                404, 410 -> ResumableStatus.Expired
+                else -> throw IOException("YouTube upload-status query failed: ${apiError(request)}")
+            }
+        } finally {
+            request.disconnect()
+        }
+    }
+
+    private fun sendResumableChunk(
+        token: String,
+        sessionUrl: String,
+        file: File,
+        startInclusive: Long,
+        endInclusive: Long
+    ): ResumableStatus {
+        val totalBytes = file.length()
+        require(startInclusive in 0 until totalBytes && endInclusive in startInclusive until totalBytes)
+        val length = endInclusive - startInclusive + 1L
+        val request = (validateYouTubeUploadSessionUrl(sessionUrl)
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 120_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "video/mp4")
+            setRequestProperty("Content-Range", "bytes $startInclusive-$endInclusive/$totalBytes")
+            setFixedLengthStreamingMode(length.toInt())
+        }
+        try {
+            FileInputStream(file).use { input ->
+                input.channel.position(startInclusive)
+                request.outputStream.use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    var remaining = length
+                    while (remaining > 0L) {
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (count < 0) throw IOException("Approved MP4 ended before the requested upload range.")
+                        output.write(buffer, 0, count)
+                        remaining -= count.toLong()
+                    }
+                    output.flush()
+                }
+            }
+            return when (request.responseCode) {
+                308 -> ResumableStatus.Incomplete(parseYouTubeConfirmedOffset(
+                    request.getHeaderField("Range"), totalBytes
+                ))
+                200, 201 -> ResumableStatus.Complete(parseUploadedVideoId(request))
+                404, 410 -> ResumableStatus.Expired
+                else -> throw IOException("YouTube chunk upload failed: ${apiError(request)}")
+            }
+        } finally {
+            request.disconnect()
+        }
+    }
+
+    private fun parseUploadedVideoId(connection: HttpURLConnection): String {
+        val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val id = JSONObject(response).optString("id")
+        if (id.isBlank()) throw IOException("YouTube finalized upload without returning a video ID.")
+        return id
+    }
+
+    private sealed class ResumableStatus {
+        data class Incomplete(val confirmedExclusive: Long) : ResumableStatus()
+        data class Complete(val videoId: String) : ResumableStatus()
+        object Expired : ResumableStatus()
+    }
+
+    private companion object ResumableUploadLimits {
+        const val UPLOAD_CHUNK_BYTES = 4L * 1024L * 1024L
+        const val MAX_EXPIRED_SESSION_RESTARTS = 1
     }
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
