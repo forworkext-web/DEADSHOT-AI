@@ -77,6 +77,11 @@ import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
+import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
+import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
+import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
+import com.deadshot.ai.core.superpowers.SuperpowerId
+import com.deadshot.ai.core.superpowers.SuperpowerSkillAdapter
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -126,6 +131,10 @@ class DeadshotRuntime(context: Context) {
     )
     val githubRepositoryInspector = GitHubRepositoryInspector()
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
+
+    /** The 15 Meta-Intelligence engines are exposed through Qwen's host-allowlisted skill registry. */
+    lateinit var superpowerHub: SuperpowerEngineHub
+        private set
 
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
@@ -300,6 +309,25 @@ class DeadshotRuntime(context: Context) {
         check(missingTextAdapterIds.isEmpty()) {
             "DEADSHOT startup blocked: model-assisted specialist adapters are missing: " +
                 missingTextAdapterIds.sorted().joinToString()
+        }
+
+        // Integrate the audited Meta-Intelligence engines with the active Qwen3 tool registry.
+        // Approval, capabilities, private-data policy and network state are host-owned.
+        val superpowerMemory = EncryptedProjectMemoryStore(
+            File(context.filesDir, "superpower-memory"),
+            AndroidKeystoreCreatorProjectDataProtector("deadshot.superpower.memory.aes.v1")
+        )
+        superpowerHub = SuperpowerEngineHub.standard(
+            memoryStore = superpowerMemory,
+            workflowOrchestrator = brain.workflowOrchestrator
+        )
+        val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext)
+        SuperpowerId.entries.forEach { engineId ->
+            skillRegistry.register(
+                SuperpowerSkillAdapter(engineId, superpowerHub) { request ->
+                    superpowerContextFactory.create(request)
+                }
+            )
         }
 
         // Publish only live, host-registered specialist tools to Qwen before its next model load.

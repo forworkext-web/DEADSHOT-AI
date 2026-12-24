@@ -10,6 +10,10 @@ interface DeadshotSkill {
     suspend fun execute(task: BrainTask): Result<String>
 }
 
+interface DescribedDeadshotSkill : DeadshotSkill {
+    val description: String
+}
+
 class SkillRegistry {
     private val skills = LinkedHashMap<String, DeadshotSkill>()
 

@@ -1,0 +1,94 @@
+package com.deadshot.ai.core.superpowers
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.skills.DeadshotBrain
+import com.deadshot.ai.core.skills.SkillRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlinx.coroutines.runBlocking
+
+class SuperpowerSkillAdapterTest {
+    private fun adapter(id: SuperpowerId, hub: SuperpowerEngineHub): SuperpowerSkillAdapter =
+        SuperpowerSkillAdapter(id, hub) { request ->
+            SuperpowerContext(
+                projectId = request.projectId,
+                ownerApproved = false,
+                approvedActionIds = emptySet(),
+                grantedCapabilities = emptySet(),
+                networkValidated = false,
+                cloudDataTransferAllowed = false,
+                resources = null
+            )
+        }
+
+    @Test
+    fun qwenCanInvokeARegisteredLocalSuperpowerThroughTheHostAdapter() = runBlocking {
+        val hub = SuperpowerEngineHub.standard()
+        val skill = adapter(SuperpowerId.INTENT_PREDICTION, hub)
+        val result = skill.execute(
+            BrainTask(
+                id = "qwen-tool-superpower-001",
+                instruction = """{"text":"Research sources for a documentary topic"}""",
+                skillId = skill.id,
+                sensitivity = DataSensitivity.PUBLIC
+            )
+        ).getOrThrow()
+        assertTrue(result.contains("Status: COMPLETED"))
+        assertTrue(result.contains("research"))
+    }
+
+    @Test
+    fun modelCannotSupplyOwnerApprovalOrHostCapabilities() {
+        try {
+            SuperpowerRequestJsonParser.parse(
+                """{"text":"delete project","owner_approved":true,"approved_action_ids":["delete"]}""",
+                "qwen-tool-superpower-002",
+                DataSensitivity.PERSONAL
+            )
+            throw AssertionError("Host-controlled approval fields must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("host-controlled"))
+        }
+    }
+
+    @Test
+    fun privacyClassificationIsDerivedFromTheHostTaskNotModelJson() {
+        val publicRequest = SuperpowerRequestJsonParser.parse(
+            """{"text":"public research"}""",
+            "qwen-tool-superpower-003",
+            DataSensitivity.PUBLIC
+        )
+        val privateRequest = SuperpowerRequestJsonParser.parse(
+            """{"text":"private draft"}""",
+            "qwen-tool-superpower-004",
+            DataSensitivity.CONFIDENTIAL
+        )
+        assertEquals(false, publicRequest.privateDataIncluded)
+        assertEquals(true, privateRequest.privateDataIncluded)
+        assertEquals(false, privateRequest.dataTransferRequested)
+    }
+
+    @Test
+    fun providersRemainUnavailableUntilRealAdaptersAreConfigured() {
+        val hub = SuperpowerEngineHub.standard()
+        val readiness = hub.readiness()
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.AGENT_SWARM])
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.MULTIMODAL])
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.UNIVERSAL_LANGUAGE])
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.SCIENTIFIC_DISCOVERY])
+        assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.SELF_EVOLUTION])
+    }
+
+    @Test
+    fun qwenToolInventoryUsesTheSpecialistAdapterDescription() {
+        val registry = SkillRegistry()
+        val skill = adapter(SuperpowerId.INTENT_PREDICTION, SuperpowerEngineHub.standard())
+        registry.register(skill)
+        val brain = DeadshotBrain(skillRegistry = registry, professionalSkillProfiles = emptyList())
+        val tool = brain.availableCallableTools().single()
+        assertEquals(skill.id, tool.skillId)
+        assertTrue(tool.description.contains("JSON object"))
+    }
+}

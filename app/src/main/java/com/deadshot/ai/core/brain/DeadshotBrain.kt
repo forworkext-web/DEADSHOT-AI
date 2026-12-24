@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
@@ -30,7 +31,7 @@ class DeadshotBrain(
             BrainCallableTool(
                 skillId = skill.id,
                 name = skill.displayName,
-                description = (profile?.mission ?: "Registered local DEADSHOT skill.")
+                description = (profile?.mission ?: (skill as? DescribedDeadshotSkill)?.description ?: "Registered local DEADSHOT skill.")
                     .replace(Regex("\\s+"), " ").take(240),
                 readiness = profile?.readiness?.name ?: "REGISTERED"
             )
