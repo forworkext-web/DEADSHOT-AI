@@ -212,13 +212,15 @@ class LocalPhotoProcessingEngine(context: Context) {
                     segmenter.close()
                 }
                 val mask = result.foregroundConfidenceMask
+                    ?: throw IllegalStateException("Subject segmentation did not return a foreground confidence mask.")
                 val pixelCount = Math.multiplyExact(bitmap.width, bitmap.height)
                 require(mask.remaining() >= pixelCount) {
                     "Subject segmentation returned an incomplete confidence mask."
                 }
                 val sourcePixels = IntArray(pixelCount)
                 bitmap.getPixels(sourcePixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                val confidence = FloatArray(pixelCount) { index -> mask.get(mask.position() + index) }
+                val maskReader = mask.duplicate()
+                val confidence = FloatArray(pixelCount) { maskReader.get() }
                 val outputPixels = SubjectMaskAlphaComposer.apply(sourcePixels, confidence)
                 val cutout = Bitmap.createBitmap(
                     outputPixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888
