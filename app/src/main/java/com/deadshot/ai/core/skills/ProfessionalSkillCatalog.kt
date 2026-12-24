@@ -397,6 +397,22 @@ object ProfessionalSkillCatalog {
         )
     )
 
+        ProfessionalSkillProfile(
+            "youtube_private_upload_executor", "YouTube Private Upload & Resume Executor",
+            "Execute only an existing owner-approved private YouTube upload job. Resume from the server-confirmed encrypted upload offset; never publish, schedule or moderate without a separate exact owner approval.",
+            listOf("google_youtube_oauth_upload_scope", "encrypted_publish_job_store", "resumable_upload_session", "server_confirmed_range_progress"),
+            listOf("private YouTube video ID", "encrypted upload progress", "upload completion receipt"),
+            listOf(
+                g("owner_approval", "A fresh approval is bound to the exact MP4 SHA-256, metadata SHA-256 and PRIVATE visibility."),
+                g("source_file_integrity", "The MP4 remains inside its private project and matches the approved SHA-256."),
+                g("session_provenance", "The resumable URI is restricted to the official Google upload host/path and encrypted at rest."),
+                g("server_confirmed_progress", "Only the YouTube Range response may advance the durable byte offset."),
+                g("privacy_boundary", "This executor uploads privately and has no permission to change visibility or publish."),
+                g("recovery", "A pending job can re-query server state and continue after process interruption.")
+            ),
+            SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+        )
+
     fun all(): List<ProfessionalSkillProfile> = profiles.toList()
 
     /**
@@ -420,7 +436,7 @@ object ProfessionalSkillCatalog {
             "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst",
-            "engine_forge_dependency_audit" ->
+            "engine_forge_dependency_audit", "youtube_private_upload_executor" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
