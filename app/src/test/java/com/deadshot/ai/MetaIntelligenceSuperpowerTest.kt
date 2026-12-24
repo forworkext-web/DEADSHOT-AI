@@ -13,6 +13,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(15, readiness.size)
         assertEquals(SuperpowerReadiness.AVAILABLE, readiness[SuperpowerId.INTENT_PREDICTION])
         assertEquals(SuperpowerReadiness.NEEDS_PROVIDER, readiness[SuperpowerId.AGENT_SWARM])
+        assertEquals(SuperpowerReadiness.AVAILABLE, readiness[SuperpowerId.UNIVERSAL_LANGUAGE])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.PROJECT_MEMORY])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.MISSION_EXECUTOR])
         assertEquals(SuperpowerReadiness.NEEDS_SETUP, readiness[SuperpowerId.TRUTH_AUDITOR])
