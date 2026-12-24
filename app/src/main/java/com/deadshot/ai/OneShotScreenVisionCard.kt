@@ -15,10 +15,9 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Qwen3-1.7B is the text-only local Master Brain, not a vision model.
- * Do not pass image payloads to it; visual analysis stays disabled without a verified image adapter.
- * Screen content access remains mediated by Android's Accessibility permission
- * and the explicit system capture flow; a future image-capable adapter must be
- * installed and validated before this card offers visual analysis.
+ * The Dashboard offers one owner-approved MediaProjection frame followed by
+ * local Bengali/English OCR. Only extracted text may be sent to Qwen, using
+ * confidential/local-only routing; screenshots are never passed to a provider.
  */
 @Composable
 internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSettings: () -> Unit) {
@@ -32,9 +31,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
         ) {
             Text("ANDROID-NATIVE SCREEN UNDERSTANDING", color = Color(0xFFD6D9E0), fontSize = 11.sp)
             Text(
-                "DEADSHOT uses Android Accessibility only after you enable its system permission. " +
-                    "Qwen3-1.7B handles text and approved tool routing; it does not accept screenshots. " +
-                    "Visual image analysis and automatic screen recording are not enabled in this build.",
+                "DEADSHOT can capture one frame only after Android's screen-sharing consent, then run Bengali and English OCR locally. " +
+                    "Qwen3-1.7B interprets the extracted text only; screenshots are never sent to a model or uploaded. " +
+                    "This is text recognition, not full visual or image-understanding AI.",
                 color = Color(0xFF9DA3AE), fontSize = 10.sp, lineHeight = 15.sp
             )
         }
