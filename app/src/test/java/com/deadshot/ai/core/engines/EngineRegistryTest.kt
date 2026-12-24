@@ -62,6 +62,7 @@ class EngineRegistryTest {
         assertEquals(listOf("1.0.0", "1.1.0"), registry.versions(descriptor.id))
         assertEquals("1.0.0", registry.activeVersion(descriptor.id))
         assertEquals("1.1.0", registry.get(descriptor.id)!!.version)
+        assertEquals("1.0.0", registry.getActive(descriptor.id)!!.version)
         assertEquals("1.0.0", registry.get(descriptor.id, "1.0.0")!!.version)
         assertEquals(EngineReadiness.BLOCKED, registry.assess(
             descriptor.id, readyEnvironment(), version = "2.0.0"
