@@ -12,8 +12,9 @@ import java.util.UUID
  * Executes a three-Short production batch using the registered local stages.
  *
  * Runs one Short at a time to avoid loading multiple local models or media jobs
- * concurrently on a 6 GB Android device. Each Short produces a vertical review
- * preview, narration master, encrypted editable timeline and metadata draft.
+ * concurrently on a 6 GB Android device. Each completed Short produces a vertical
+ * review preview, narration master, encrypted editable timeline, metadata draft
+ * and three procedural thumbnail PNGs with a SHA-256 manifest.
  * Final export/publication remains behind the existing owner-approval workflow.
  */
 class CreatorShortsBatchSkill(
@@ -75,11 +76,22 @@ class CreatorShortsBatchSkill(
             else listOf("${short.projectId}: ${result.status}; incomplete stages: ${missingOrFailed.joinToString()}")
         }
 
+        fun succeeded(result: WorkflowExecutionResult, stepId: String): Boolean =
+            result.steps.any { it.stepId == stepId && it.status == WorkflowStepStatus.SUCCEEDED }
+        val completedShorts = results.count { (_, result) ->
+            requiredSteps.all { succeeded(result, it) } &&
+                result.status in setOf(WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS)
+        }
+        val previewCount = results.count { (_, result) -> succeeded(result, "video") }
+        val thumbnailSetCount = results.count { (_, result) -> succeeded(result, "metadata") }
+
         val report = buildString {
             appendLine("[THREE-SHORT REVIEW BATCH]")
             appendLine("Channel: $channelName ($channelId)")
             appendLine("Topic: $topic")
-            appendLine("Generated Shorts: ${results.size}/3")
+            appendLine("Fully completed review workflows: $completedShorts/3")
+            appendLine("Rendered owner-review MP4 previews: $previewCount/3")
+            appendLine("Metadata + three-PNG thumbnail sets: $thumbnailSetCount/3")
             results.forEach { (short, result) ->
                 appendLine()
                 appendLine("SHORT ${short.index} — ${short.editorialAngle}")
@@ -92,10 +104,11 @@ class CreatorShortsBatchSkill(
             }
             appendLine()
             appendLine("RELEASE LIMITS")
+            appendLine("- Each completed metadata stage writes a metadata draft and three actual 1280x720 procedural PNG thumbnails plus a SHA-256 manifest.")
+            appendLine("- Thumbnails are typographic/procedural graphics, not generated photographs; no CTR or competitor validation is claimed.")
             appendLine("- The video stage renders owner-review previews, not approved final exports.")
             appendLine("- Research claims remain pending until reviewed against reliable sources.")
             appendLine("- Narration master is narration-only unless trusted, licensed music/ambience/SFX stems are supplied.")
-            appendLine("- Metadata is text-only; thumbnail image generation is not claimed.")
             appendLine("- No upload or publication is performed by this batch.")
         }
 
