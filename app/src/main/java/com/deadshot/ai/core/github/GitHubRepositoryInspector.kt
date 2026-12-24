@@ -78,7 +78,10 @@ class GitHubRepositoryInspector {
                 if (archived) add("Repository is archived and may not receive security fixes.")
                 if (license == null) add("No recognised SPDX license was declared.")
                 if (licenseDisposition == RepositoryLicenseDisposition.REVIEW_REQUIRED) add("License requires review.")
-                if (licenseDisposition == RepositoryLicenseDisposition.PROHIBITED) add("License is excluded by the integration policy.")
+                if (licenseDisposition == RepositoryLicenseDisposition.PROHIBITED) add("License is blocked by an explicit integration policy.")
+                if (licenseDisposition == RepositoryLicenseDisposition.REVIEW_REQUIRED && license?.startsWith("GPL", true) == true ||
+                    license?.startsWith("AGPL", true) == true
+                ) add("Copyleft license requires compatibility/legal review before integration.")
                 if (!hasManifest || !hasGradle) add("Android manifest/Gradle markers are incomplete; porting may be required.")
                 if (truncated) add("GitHub returned a truncated tree; the inventory is incomplete.")
                 add("Metadata/tree inspection is not a source-code security audit or build verification.")
@@ -95,7 +98,7 @@ class GitHubRepositoryInspector {
                 fullName = fullName, isPrivate = isPrivate, archived = archived,
                 defaultBranch = branch, licenseSpdx = license, licenseDisposition = licenseDisposition,
                 primaryLanguage = metadata.optString("language").takeIf { it.isNotBlank() && it != "null" },
-                kotlinFileCount = lower.count { it.endsWith(".kt") || it.endsWith(".kts") },
+                kotlinFileCount = lower.count { it.endsWith(".kt") },
                 javaFileCount = lower.count { it.endsWith(".java") },
                 nativeCppFileCount = lower.count { it.endsWith(".cpp") || it.endsWith(".cc") || it.endsWith(".h") || it.endsWith(".hpp") },
                 hasAndroidManifest = hasManifest, hasGradleBuild = hasGradle, hasGradleWrapper = hasWrapper,
@@ -105,9 +108,9 @@ class GitHubRepositoryInspector {
 
         private fun licenseDisposition(spdx: String?): RepositoryLicenseDisposition {
             if (spdx.isNullOrBlank()) return RepositoryLicenseDisposition.REVIEW_REQUIRED
-            if (spdx.startsWith("GPL-", true) || spdx.startsWith("AGPL-", true) ||
-                spdx.equals("SSPL-1.0", true) || spdx.equals("BUSL-1.1", true)
-            ) return RepositoryLicenseDisposition.PROHIBITED
+            // Never decide legal compatibility from the license family alone.
+            // Copyleft, source-available, commercial and unknown terms require
+            // explicit review; only the small permissive allowlist is auto-cleared.
             return when (spdx.uppercase()) {
                 "MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC", "0BSD" ->
                     RepositoryLicenseDisposition.ALLOWLISTED
