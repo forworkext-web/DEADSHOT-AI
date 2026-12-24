@@ -101,11 +101,16 @@ class Qwen3Runtime private constructor(context: Context) {
                 saveSelection(destination)
                 return@withContext destination
             }
-            require(StatFs(dir.absolutePath).availableBytes >= EXPECTED_SIZE + MINIMUM_FREE_BYTES) {
-                "Not enough storage for Qwen3. Keep at least about 1.9 GB free, then retry."
-            }
             val partial = File(dir, "$MODEL_FILE.part")
-            if (partial.length() > EXPECTED_SIZE) partial.delete()
+            if (partial.length() >= EXPECTED_SIZE) partial.delete()
+            val requiredDownloadSpace = Qwen3DownloadStorageBudget.requiredFreeBytes(
+                modelBytes = EXPECTED_SIZE,
+                alreadyDownloadedBytes = partial.length(),
+                safetyHeadroomBytes = MINIMUM_FREE_BYTES
+            )
+            require(StatFs(dir.absolutePath).availableBytes >= requiredDownloadSpace) {
+                "Not enough storage to complete or resume Qwen3. Keep the remaining download size plus about 600 MB free, then retry."
+            }
             var connection: HttpURLConnection? = null
             try {
                 val offset = partial.length()
