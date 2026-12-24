@@ -29,12 +29,13 @@ class ProfessionalSkillCatalogTest {
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(18, profiles.size)
+        assertEquals(19, profiles.size)
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
         val editor = profiles.single { it.id == "professional_video_editor" }
         val sound = profiles.single { it.id == "sound_designer" }
+        val shortsBatch = profiles.single { it.id == "creator_shorts_batch" }
         val thumbnails = profiles.single { it.id == "thumbnail_metadata_strategist" }
         val archivist = profiles.single { it.id == "project_memory_archivist" }
         val deviceOperator = profiles.single { it.id == "android_device_operator" }
@@ -45,6 +46,7 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, thumbnails.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
@@ -56,7 +58,7 @@ class ProfessionalSkillCatalogTest {
                 "github_repository_intelligence", "research_verification", "voice_director",
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
                 "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
-                "documentary_quality_controller", "intelligent_data_analyst"
+                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
