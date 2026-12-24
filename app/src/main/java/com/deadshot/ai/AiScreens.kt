@@ -165,6 +165,9 @@ fun AssistantChatScreen(
     val scope = workflowScope
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
+    LaunchedEffect(liveScreenShareState.active) {
+        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
+    }
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
     var allowGeminiScreenFrames by remember { mutableStateOf(false) }
@@ -431,7 +434,8 @@ fun AssistantChatScreen(
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
-                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
+                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = try {
+                            runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
                                     ?: throw IllegalStateException("Saved Creator project was not found.")
@@ -481,19 +485,18 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                try {
-                                    brain.generate(
-                                        ModelRequest(
-                                            prompt = contextualPrompt,
-                                            sensitivity = requestSensitivity,
-                                            image = cloudScreenFrame?.let { ModelImage("image/jpeg", it) },
-                                            providerMode = requestProviderMode
-                                        )
-                                    ).getOrThrow()
-                                } finally {
-                                    cloudScreenFrame?.fill(0)
-                                }
+                                brain.generate(
+                                    ModelRequest(
+                                        prompt = contextualPrompt,
+                                        sensitivity = requestSensitivity,
+                                        image = cloudScreenFrame?.let { ModelImage("image/jpeg", it) },
+                                        providerMode = requestProviderMode
+                                    )
+                                ).getOrThrow()
                             }
+                            }
+                        } finally {
+                            cloudScreenFrame?.fill(0)
                         }
 
                         result.fold(
