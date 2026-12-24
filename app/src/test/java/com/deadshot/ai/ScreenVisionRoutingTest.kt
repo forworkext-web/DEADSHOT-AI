@@ -11,11 +11,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** FunctionGemma is text/function-calling only; image routing must never silently upload. */
+/** Qwen3-1.7B is text/function-calling only; image routing must never silently upload. */
 class ScreenVisionRoutingTest {
     @Test
-    fun automaticImageRequestsAreRejectedWhenOnlyFunctionGemmaIsLocal() {
-        val local = StubProvider("local-functiongemma-270m", isLocal = true, supportsImages = false)
+    fun automaticImageRequestsAreRejectedWhenOnlyQwen3-1.7BIsLocal() {
+        val local = StubProvider("local-qwen3-270m", isLocal = true, supportsImages = false)
         val cloud = StubProvider("gemini-online", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
@@ -31,7 +31,7 @@ class ScreenVisionRoutingTest {
 
     @Test
     fun localOnlyImageRequestNeverFallsBackToGemini() {
-        val local = StubProvider("local-functiongemma-270m", isLocal = true, supportsImages = false)
+        val local = StubProvider("local-qwen3-270m", isLocal = true, supportsImages = false)
         val cloud = StubProvider("gemini-online", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
@@ -46,7 +46,7 @@ class ScreenVisionRoutingTest {
 
     @Test
     fun explicitCloudOnlyImageRequestCanUseImageCapableGeminiForPersonalData() {
-        val local = StubProvider("local-functiongemma-270m", isLocal = true, supportsImages = false)
+        val local = StubProvider("local-qwen3-270m", isLocal = true, supportsImages = false)
         val cloud = StubProvider("gemini-online", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
@@ -61,7 +61,7 @@ class ScreenVisionRoutingTest {
 
     @Test
     fun confidentialImageNeverRoutesToCloud() {
-        val local = StubProvider("local-functiongemma-270m", isLocal = true, supportsImages = false)
+        val local = StubProvider("local-qwen3-270m", isLocal = true, supportsImages = false)
         val cloud = StubProvider("gemini-online", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
@@ -75,13 +75,13 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
-    fun ordinaryTextCanRouteToLocalFunctionGemma() {
-        val local = StubProvider("local-functiongemma-270m", isLocal = true)
+    fun ordinaryTextCanRouteToLocalQwen3-1.7B() {
+        val local = StubProvider("local-qwen3-270m", isLocal = true)
         val cloud = StubProvider("gemini-online")
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest("Hello DEADSHOT", DataSensitivity.PERSONAL, providerMode = ProviderMode.LOCAL_ONLY)
 
-        assertEquals(listOf("local-functiongemma-270m"), router.candidates(request).map { it.id })
+        assertEquals(listOf("local-qwen3-270m"), router.candidates(request).map { it.id })
     }
 
     private class StubProvider(
