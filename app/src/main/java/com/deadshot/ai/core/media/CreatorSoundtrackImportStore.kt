@@ -127,6 +127,7 @@ class CreatorSoundtrackImportStore(
             current?.tracks?.forEach { old -> tracks.put(old.toJson()) }
             tracks.put(entry.toJson())
             writeManifest(projectId, assetsRoot, tracks, ownerApproved = false, ownerApprovedAt = 0L)
+            invalidatePriorMix(projectId)
             readManifest(projectId, assetsRoot)!!
         } catch (error: Exception) {
             if (target.exists()) target.delete()
@@ -170,6 +171,23 @@ class CreatorSoundtrackImportStore(
             val assetsRoot = File(File(projectsRoot, projectId), "assets").canonicalFile
             readManifest(projectId, assetsRoot)
         }
+
+
+    /** A new stem invalidates the previously mixed WAV and its receipt. */
+    private fun invalidatePriorMix(projectId: String) {
+        val audioRoot = File(projectsRoot, "$projectId/generated/audio").canonicalFile
+        if (!audioRoot.exists()) return
+        require(audioRoot.toPath().startsWith(projectsRoot.toPath())) {
+            "Previous soundtrack output escaped private Creator storage."
+        }
+        listOf("narration-mix.wav", "narration-master.wav", "soundtrack-master-receipt.json")
+            .forEach { name ->
+                val file = File(audioRoot, name)
+                if (file.exists() && !file.delete()) {
+                    throw IOException("Could not invalidate the previous soundtrack master artifact: $name")
+                }
+            }
+    }
 
     private fun validateSpec(spec: CreatorSoundtrackImportSpec) {
         require(spec.role in setOf(CreatorAudioRole.MUSIC, CreatorAudioRole.AMBIENCE, CreatorAudioRole.SOUND_EFFECT))
