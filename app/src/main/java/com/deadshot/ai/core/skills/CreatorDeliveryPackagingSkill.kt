@@ -50,7 +50,7 @@ internal fun parseCreatorDeliveryPackagingRequest(instruction: String): CreatorD
         "METADATA_PATH must be a safe relative TXT path."
     }
     val thumbnails = (1..5).mapNotNull { index ->
-        Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1_500})$")
+        Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
             .find(instruction)?.groupValues?.get(1)?.trim()
     }
     require(thumbnails.size == 3 || thumbnails.size == 5) {
