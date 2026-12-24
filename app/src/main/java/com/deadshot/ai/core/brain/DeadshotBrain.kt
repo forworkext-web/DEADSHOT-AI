@@ -33,7 +33,9 @@ class DeadshotBrain(
                 name = skill.displayName,
                 description = (profile?.mission ?: (skill as? DescribedDeadshotSkill)?.description ?: "Registered local DEADSHOT skill.")
                     .replace(Regex("\\s+"), " ").take(240),
-                readiness = profile?.readiness?.name ?: "REGISTERED"
+                readiness = profile?.readiness?.name
+                    ?: (skill as? ReadinessAwareDeadshotSkill)?.executionReadiness
+                    ?: "REGISTERED"
             )
         }
     }
