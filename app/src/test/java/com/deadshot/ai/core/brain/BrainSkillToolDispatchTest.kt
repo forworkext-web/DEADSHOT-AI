@@ -2,6 +2,8 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillProfile
+import com.deadshot.ai.core.skills.SkillReadiness
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +52,30 @@ class BrainSkillToolDispatchTest {
         assertEquals(TaskStatus.BLOCKED, confidential.status)
     }
 
+    @Test fun blueprintOnlyAndDisabledProfilesCannotExecuteEvenWhenRegistered() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(EchoSkill("disabled_specialist"))
+            register(EchoSkill("blueprint_specialist"))
+        }
+        val profiles = listOf(
+            ProfessionalSkillProfile(
+                id = "disabled_specialist", displayName = "Disabled", mission = "test",
+                requiredEngines = emptyList(), expectedOutputs = emptyList(), qualityGates = emptyList(),
+                readiness = SkillReadiness.DISABLED
+            ),
+            ProfessionalSkillProfile(
+                id = "blueprint_specialist", displayName = "Blueprint", mission = "test",
+                requiredEngines = emptyList(), expectedOutputs = emptyList(), qualityGates = emptyList(),
+                readiness = SkillReadiness.SPECIFIED_ONLY
+            )
+        )
+        val brain = DeadshotBrain(
+            skillRegistry = registry, modelRouter = ModelRouter(), professionalSkillProfiles = profiles
+        )
+
+        assertEquals(TaskStatus.BLOCKED, brain.executeSkillToolCall("disabled_specialist", "run").status)
+        assertEquals(TaskStatus.BLOCKED, brain.executeSkillToolCall("blueprint_specialist", "run").status)
+    }
     @Test fun taskInstructionIsRequiredAndBounded() = runBlocking {
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter())
