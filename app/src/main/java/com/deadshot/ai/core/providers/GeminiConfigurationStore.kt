@@ -16,12 +16,14 @@ class GeminiConfigurationStore(context: Context) {
 
     init {
         if (!preferences.getBoolean(KEY_PERSONAL_POLICY_MIGRATED, false)) {
+            // A saved API key is not blanket consent to send personal chat content
+            // to a cloud provider. Require a separate, explicit owner opt-in.
             check(
                 preferences.edit()
-                    .putBoolean(KEY_ALLOW_PERSONAL, true)
+                    .putBoolean(KEY_ALLOW_PERSONAL, false)
                     .putBoolean(KEY_PERSONAL_POLICY_MIGRATED, true)
                     .commit()
-            ) { "Could not save automatic Gemini personal-chat routing." }
+            ) { "Could not save the local-first Gemini privacy default." }
         }
         // Upgrade only installations still using the former app default; preserve custom IDs.
         if (!preferences.getBoolean(KEY_MODEL_DEFAULT_MIGRATED, false)) {
@@ -125,7 +127,7 @@ class GeminiConfigurationStore(context: Context) {
         private const val KEY_MODEL_VERIFIED_AT = "model_verified_at_epoch_ms"
         private const val KEY_MODEL_PROBE_LATENCY_MS = "model_probe_latency_ms"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
-        private const val KEY_PERSONAL_POLICY_MIGRATED = "personal_data_policy_v2"
+        private const val KEY_PERSONAL_POLICY_MIGRATED = "personal_data_policy_v3"
         private const val BENCHMARK_TTL_MS = 30L * 60L * 1000L
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
     }
