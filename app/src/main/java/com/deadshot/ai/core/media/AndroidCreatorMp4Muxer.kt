@@ -136,7 +136,7 @@ class AndroidCreatorMp4Muxer {
             info.offset = 0
             info.size = read
             info.presentationTimeUs = extractor.sampleTime
-            info.flags = extractor.sampleFlags
+            info.flags = MediaSampleFlagMapper.toCodecBufferFlags(extractor.sampleFlags)
             muxer.writeSampleData(destinationTrack, buffer, info)
             extractor.advance()
         }
