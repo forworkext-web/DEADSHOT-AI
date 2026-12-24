@@ -90,5 +90,16 @@ class SuperpowerSkillAdapterTest {
         val tool = brain.availableCallableTools().single()
         assertEquals(skill.id, tool.skillId)
         assertTrue(tool.description.contains("JSON object"))
+        assertEquals("AVAILABLE", tool.readiness)
+    }
+
+    @Test
+    fun qwenToolInventoryReportsMissingSuperpowerProvidersHonestly() {
+        val registry = SkillRegistry()
+        val skill = adapter(SuperpowerId.AGENT_SWARM, SuperpowerEngineHub.standard())
+        registry.register(skill)
+        val brain = DeadshotBrain(skillRegistry = registry, professionalSkillProfiles = emptyList())
+        val tool = brain.availableCallableTools().single()
+        assertEquals("NEEDS_PROVIDER", tool.readiness)
     }
 }
