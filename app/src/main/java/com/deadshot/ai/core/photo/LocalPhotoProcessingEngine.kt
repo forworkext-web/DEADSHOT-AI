@@ -256,6 +256,106 @@ class LocalPhotoProcessingEngine(context: Context) {
             }
         }
 
+
+    /**
+     * Removes the automatically detected foreground subject and fills the mask
+     * with bounded local colour propagation. This is conventional inpainting,
+     * not generative fill; it is limited to small foreground regions and can blur
+     * texture. No neural restoration is claimed.
+     */
+    suspend fun removeForegroundObject(
+        source: Uri,
+        maxLongEdge: Int = 1600,
+        foregroundThreshold: Float = 0.68f
+    ): PhotoEditReceipt = withContext(Dispatchers.IO) {
+        require(source.scheme == "content" || source.scheme == "file") {
+            "Source must be a content or file URI."
+        }
+        require(maxLongEdge in 256..1920) {
+            "Object removal is limited to a 1920-pixel long edge to protect device memory."
+        }
+        require(foregroundThreshold in 0.55f..0.9f)
+        if (!outputRoot.exists() && !outputRoot.mkdirs()) {
+            throw IOException("Could not create photo output storage.")
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        appContext.contentResolver.openInputStream(source)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: throw IOException("Could not open the selected photo.")
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "Selected file is not a supported image."
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxLongEdge)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = false
+        }
+        val bitmap = appContext.contentResolver.openInputStream(source)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IOException("Image decoding failed.")
+        try {
+            currentCoroutineContext().ensureActive()
+            val segmenter = SubjectSegmentation.getClient(
+                SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build()
+            )
+            val result = try {
+                awaitSegmentation(segmenter.process(InputImage.fromBitmap(bitmap, 0)))
+            } finally {
+                segmenter.close()
+            }
+            val mask = result.foregroundConfidenceMask
+                ?: throw IllegalStateException("Subject segmentation did not return a foreground confidence mask.")
+            val pixelCount = Math.multiplyExact(bitmap.width, bitmap.height)
+            require(mask.remaining() >= pixelCount) {
+                "Subject segmentation returned an incomplete confidence mask."
+            }
+            val sourcePixels = IntArray(pixelCount)
+            bitmap.getPixels(sourcePixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val maskReader = mask.duplicate()
+            val confidence = FloatArray(pixelCount) { maskReader.get() }
+            val inpainted = LocalPhotoInpaintingEngine.removeMaskedRegion(
+                sourceArgb = sourcePixels,
+                foregroundConfidence = confidence,
+                width = bitmap.width,
+                height = bitmap.height,
+                threshold = foregroundThreshold,
+                maximumMaskedFraction = 0.45f
+            )
+            currentCoroutineContext().ensureActive()
+            val outputBitmap = Bitmap.createBitmap(
+                inpainted.pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888
+            )
+            try {
+                val destination = File(outputRoot, "object-removed-${UUID.randomUUID()}.jpg")
+                val temporary = File.createTempFile(".object-removed-", ".part", outputRoot)
+                try {
+                    temporary.outputStream().buffered().use { stream ->
+                        if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)) {
+                            throw IOException("JPEG encoder failed for the inpainted image.")
+                        }
+                        stream.flush()
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (!temporary.renameTo(destination)) {
+                        throw IOException("Could not finalize the inpainted image.")
+                    }
+                    PhotoEditReceipt(
+                        destination, outputBitmap.width, outputBitmap.height, PhotoOutputFormat.JPEG,
+                        destination.length(), sha256(destination)
+                    )
+                } catch (error: Exception) {
+                    temporary.delete()
+                    destination.delete()
+                    throw error
+                }
+            } finally {
+                outputBitmap.recycle()
+            }
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
     private suspend fun <T> awaitSegmentation(task: com.google.android.gms.tasks.Task<T>): T =
         suspendCancellableCoroutine { continuation ->
             task.addOnSuccessListener { value ->
