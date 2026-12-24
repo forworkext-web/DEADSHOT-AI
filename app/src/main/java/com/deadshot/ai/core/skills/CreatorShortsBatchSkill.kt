@@ -31,7 +31,16 @@ class CreatorShortsBatchSkill(
         }
         val topic = extractTopic(task.instruction)
         val batchId = "cosmic_${UUID.randomUUID().toString().replace("-", "").take(20)}"
-        val shorts = CreatorShortsBatchPlanFactory.build(topic, batchId)
+        val channelId = Regex("(?im)^CHANNEL_ID:\\s*([a-z0-9._-]{3,48})\\s*$")
+            .find(task.instruction)?.groupValues?.get(1)?.lowercase()
+            ?: CreatorShortsBatchPlanFactory.COSMIC_LENS_CHANNEL_ID
+        val channelName = Regex("(?im)^CHANNEL_NAME:\\s*(.{1,100})$")
+            .find(task.instruction)?.groupValues?.get(1)?.trim()
+            ?: "The Cosmic Lens"
+        val channelMemory = Regex("(?im)^CHANNEL_PROFILE_MEMORY:\\s*(.{1,1500})$")
+            .find(task.instruction)?.groupValues?.get(1)?.trim()
+            ?: "English-language educational documentaries for global viewers and students."
+        val shorts = CreatorShortsBatchPlanFactory.build(topic, batchId, channelId, channelName, channelMemory)
         require(shorts.size == CreatorShortsBatchPlanFactory.SHORT_COUNT) {
             "The batch planner must create exactly three Shorts."
         }
@@ -66,7 +75,7 @@ class CreatorShortsBatchSkill(
 
         val report = buildString {
             appendLine("[THREE-SHORT REVIEW BATCH]")
-            appendLine("Channel: The Cosmic Lens (${CreatorShortsBatchPlanFactory.COSMIC_LENS_CHANNEL_ID})")
+            appendLine("Channel: $channelName ($channelId)")
             appendLine("Topic: $topic")
             appendLine("Generated Shorts: ${results.size}/3")
             results.forEach { (short, result) ->
