@@ -77,6 +77,7 @@ import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
+import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
@@ -222,7 +223,10 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             EngineForgeDependencyAuditSkill(
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
-                scanner = OsvDependencyScanner()
+                scanner = OsvDependencyScanner(),
+                bundledInventory = BundledMavenDependencyInventory {
+                    context.applicationContext.assets.open("engine-forge/maven-dependencies.json")
+                }
             )
         )
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(

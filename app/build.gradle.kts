@@ -70,6 +70,50 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+
+// Generated evidence for Engine Forge: real resolved Android runtime Maven coordinates.
+// SourceSet.assets receives a concrete File to remain compatible with current AGP versions.
+val engineForgeAssetRoot = layout.buildDirectory.dir("generated/deadshot-assets").get().asFile
+val engineForgeInventoryFile = java.io.File(engineForgeAssetRoot, "engine-forge/maven-dependencies.json")
+val generateEngineForgeDependencyInventory = tasks.register("generateEngineForgeDependencyInventory") {
+    outputs.file(engineForgeInventoryFile)
+    doLast {
+        val runtimeConfigurations = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
+        val coordinates = runtimeConfigurations.flatMap { configurationName ->
+            configurations.getByName(configurationName).incoming.resolutionResult.allComponents.mapNotNull { component ->
+                val module = component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                    ?: return@mapNotNull null
+                Triple(module.group, module.module, module.version)
+            }
+        }.distinct().sortedWith(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
+        require(coordinates.isNotEmpty()) {
+            "Engine Forge cannot package an empty resolved Android runtime dependency inventory."
+        }
+        require(coordinates.size <= 500) {
+            "Resolved Android runtime dependency inventory exceeds Engine Forge's 500-item safety limit."
+        }
+        val dependenciesJson = coordinates.joinToString(",\\n") { (group, artifact, version) ->
+            """    {"group":"$group","artifact":"$artifact","version":"$version"}"""
+        }
+        val inventory = """{
+  "schemaVersion": 1,
+  "source": "Gradle resolved Android runtime dependency graph",
+  "configuration": "debugRuntimeClasspath+releaseRuntimeClasspath",
+  "dependencyCount": ${coordinates.size},
+  "dependencies": [
+$dependenciesJson
+  ]
+}
+"""
+        engineForgeInventoryFile.parentFile.mkdirs()
+        engineForgeInventoryFile.writeText(inventory, Charsets.UTF_8)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(engineForgeAssetRoot)
+tasks.named("preBuild").configure {
+    dependsOn(generateEngineForgeDependencyInventory)
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
@@ -81,6 +125,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("org.commonmark:commonmark:0.24.0")
+    // Local-only Bengali/English OCR for the explicitly owner-consented one-shot screen flow.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")

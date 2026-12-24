@@ -2,6 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.engines.EngineMavenDependency
+import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import kotlinx.coroutines.CancellationException
 
@@ -12,12 +13,14 @@ import kotlinx.coroutines.CancellationException
  *
  * Input:
  * DEPENDENCIES:
- * group:artifact:version
- * ...
+ * USE_BUNDLED_GRADLE_INVENTORY
+ *
+ * Or provide explicit owner-reviewed group:artifact:version coordinates.
  */
 class EngineForgeDependencyAuditSkill(
     private val profile: ProfessionalSkillProfile,
-    private val scanner: OsvDependencyScanner = OsvDependencyScanner()
+    private val scanner: OsvDependencyScanner = OsvDependencyScanner(),
+    private val bundledInventory: BundledMavenDependencyInventory? = null
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
@@ -26,18 +29,29 @@ class EngineForgeDependencyAuditSkill(
         require(task.skillId == id) { "Task skill ID does not match Engine Forge dependency audit." }
         require(task.instruction.length <= MAX_INPUT_CHARS) { "Dependency audit input is too large." }
         val section = SECTION.find(task.instruction)?.groupValues?.get(1)
-            ?: throw IllegalArgumentException("A DEPENDENCIES: section is required.")
+            ?: throw IllegalArgumentException(
+                "Use DEPENDENCIES: USE_BUNDLED_GRADLE_INVENTORY or provide explicit pinned Maven coordinates."
+            )
         val lines = section.lineSequence()
             .map { it.trim() }
             .filter { it.isNotBlank() && !it.startsWith("#") }
             .toList()
-        require(lines.isNotEmpty() && lines.size <= OsvDependencyScanner.MAX_DEPENDENCIES) {
-            "Provide 1 to ${OsvDependencyScanner.MAX_DEPENDENCIES} pinned Maven coordinates."
+        val usingBundledInventory = lines.size == 1 &&
+            lines.single().equals("USE_BUNDLED_GRADLE_INVENTORY", ignoreCase = true)
+        val dependencies = if (usingBundledInventory) {
+            requireNotNull(bundledInventory) {
+                "The trusted Gradle dependency inventory is not installed in this build."
+            }.load()
+        } else {
+            require(lines.isNotEmpty() && lines.size <= OsvDependencyScanner.MAX_DEPENDENCIES) {
+                "Provide 1 to ${OsvDependencyScanner.MAX_DEPENDENCIES} pinned Maven coordinates."
+            }
+            lines.map(EngineMavenDependency::parse)
         }
-        val dependencies = lines.map(EngineMavenDependency::parse)
         val report = scanner.scan(dependencies)
         val output = buildString {
             appendLine("[ENGINE FORGE · OSV DEPENDENCY AUDIT]")
+            appendLine("Inventory source: ${if (usingBundledInventory) "Gradle-resolved app runtime graph (debug + release)" else "Owner-supplied pinned coordinates"}")
             appendLine("Resolved Maven dependencies queried: ${report.scannedCount}")
             appendLine("Dependencies with known OSV matches: ${report.vulnerableCount}")
             appendLine("OSV advisory IDs returned: ${report.vulnerabilityCount}")
