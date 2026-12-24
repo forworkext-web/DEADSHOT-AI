@@ -1,7 +1,7 @@
 # DEADSHOT AI — Capability Readiness Audit
 
 Active candidate: integration/pr16-pr17-consolidation  
-Review target: Draft PR #20 into main  
+Review target: Draft PR #28 (`work/deadshot-unified-final-2026-12-24`) into main  
 Release state: Not production-ready; target-device acceptance and several core engines remain incomplete.
 
 A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
@@ -81,4 +81,4 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 - Creator workflow: CreatorShortsBatchSkill.kt, CreatorSoundDesignerSkill.kt, CreatorThumbnailSkill.kt, CreatorQualityControllerSkill.kt.
 - YouTube: CreatorYouTubeApiClient.kt, CreatorYouTubeChannelManager.kt, YouTubeAnalyticsReadGateway.kt, YouTubeChannelAnalystSkill.kt.
 
-Final status: meaningful engines are integrated and testable, but the complete screenshot scope is not finished. Keep PR #20 in draft until the remaining blockers have actual implementation, exact-head CI and required device/owner acceptance.
+Final status: meaningful engines are integrated and testable, but the complete requested scope is not finished. PR #28 remains draft. The first inspected Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch now passes a resolved directory File and preserves the generated-assets task dependency. Exact-head CI must rerun and pass before this candidate can be called build-validated. Keep PR #28 in draft until remaining blockers have actual implementation, exact-head CI and required device/owner acceptance.
