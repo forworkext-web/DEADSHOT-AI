@@ -54,7 +54,7 @@ class LocalScreenOcrEngine(context: Context) {
                     }
                     api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                     api.setImage(bitmap)
-                    val recognized = api.uTF8Text.orEmpty()
+                    val recognized = api.getUTF8Text().orEmpty()
                         .replace('\u0000', ' ')
                         .lines()
                         .map(String::trim)
