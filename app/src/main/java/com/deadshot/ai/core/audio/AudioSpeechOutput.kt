@@ -106,22 +106,20 @@ object AudioSpeechOutput {
         } else {
             Locale.getDefault()
         }
-        val language = if (tts.isLanguageAvailable(preferredLocale) >= TextToSpeech.LANG_AVAILABLE) {
-            preferredLocale
-        } else {
-            Locale.US
+        val preferredLanguageAvailable =
+            tts.isLanguageAvailable(preferredLocale) >= TextToSpeech.LANG_AVAILABLE
+        val language = resolveAudioSpeechLocale(preferredLocale, preferredLanguageAvailable)
+        if (language == null) {
+            AudioUiStateStore.error(
+                "No Bengali system voice is installed. Install Bengali voice data in Android Text-to-Speech settings."
+            )
+            return
         }
         val languageResult = tts.setLanguage(language)
         if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
             languageResult == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
-            AudioUiStateStore.error(
-                if (preferredLocale.language == "bn") {
-                    "No Bengali system voice is installed. Install Bengali voice data in Android Text-to-Speech settings."
-                } else {
-                    "No supported system voice is installed. Check Android Text-to-Speech settings."
-                }
-            )
+            AudioUiStateStore.error("No supported system voice is installed. Check Android Text-to-Speech settings.")
             return
         }
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
@@ -146,4 +144,19 @@ object AudioSpeechOutput {
     }
 
     private const val MAX_SPOKEN_CHARACTERS = 6_000
+}
+
+
+/**
+ * Do not pronounce Bengali text with an unrelated English voice when Bengali
+ * system voice data is missing. Other unsupported locales may use the explicit
+ * English system fallback.
+ */
+internal fun resolveAudioSpeechLocale(
+    preferredLocale: Locale,
+    preferredLanguageAvailable: Boolean
+): Locale? = when {
+    preferredLanguageAvailable -> preferredLocale
+    preferredLocale.language.equals("bn", ignoreCase = true) -> null
+    else -> Locale.US
 }
