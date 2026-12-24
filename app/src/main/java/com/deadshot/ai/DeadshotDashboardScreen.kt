@@ -1,6 +1,9 @@
 package com.deadshot.ai
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,6 +48,9 @@ import androidx.work.WorkManager
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
+import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.OneShotScreenCaptureService
+import com.deadshot.ai.core.device.OneShotScreenCaptureSession
 import java.time.DayOfWeek
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +72,7 @@ fun DeadshotDashboardScreen(
     runtime: DeadshotRuntime,
     onOpenStudio: () -> Unit,
     onOpenChat: () -> Unit,
+    onSendScreenTextToChat: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -81,6 +90,64 @@ fun DeadshotDashboardScreen(
     var requiresInternet by remember { mutableStateOf(true) }
     var wifiOnly by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var screenCaptureStatus by remember { mutableStateOf("No screen has been captured.") }
+    var screenOcrText by remember { mutableStateOf("") }
+    var screenCaptureBusy by remember { mutableStateOf(false) }
+    val screenOcrEngine = remember(context) { LocalScreenOcrEngine(context) }
+    val screenProjectionManager = remember(context) {
+        context.getSystemService(MediaProjectionManager::class.java)
+    }
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val permissionData = result.data
+        if (result.resultCode != Activity.RESULT_OK || permissionData == null) {
+            screenCaptureBusy = false
+            screenCaptureStatus = "Screen capture permission was not granted. No image was captured."
+        } else {
+            screenCaptureStatus = "Android is preparing one temporary screen frame. Switch to the app you want inspected."
+            OneShotScreenCaptureSession.onResult = { captureResult ->
+                OneShotScreenCaptureSession.onResult = null
+                scope.launch {
+                    captureResult.fold(
+                        onSuccess = { jpeg ->
+                            try {
+                                screenCaptureStatus = "Running Bengali and English OCR locally…"
+                                val recognized = screenOcrEngine.recognize(jpeg)
+                                screenOcrText = recognized.text
+                                screenCaptureStatus = if (recognized.text.isBlank()) {
+                                    "Capture succeeded, but no readable text was found. Images and protected surfaces are not interpreted by OCR."
+                                } else {
+                                    "Local OCR complete · confidence ${recognized.meanConfidencePercent}% · ${recognized.language}"
+                                }
+                            } catch (error: Exception) {
+                                screenCaptureStatus = "Local screen OCR failed: ${error.message ?: "unknown error"}"
+                                screenOcrText = ""
+                            } finally {
+                                jpeg.fill(0)
+                                screenCaptureBusy = false
+                            }
+                        },
+                        onFailure = { error ->
+                            screenCaptureStatus = "Screen capture failed: ${error.message ?: "unknown Android error"}"
+                            screenCaptureBusy = false
+                        }
+                    )
+                }
+            }
+            val serviceIntent = Intent(context, OneShotScreenCaptureService::class.java).apply {
+                action = OneShotScreenCaptureService.ACTION_CAPTURE
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_DATA, permissionData)
+            }
+            runCatching { context.startForegroundService(serviceIntent) }
+                .onFailure { error ->
+                    OneShotScreenCaptureSession.onResult = null
+                    screenCaptureBusy = false
+                    screenCaptureStatus = "Could not start the one-shot capture service: ${error.message ?: "Android rejected it."}"
+                }
+        }
+    }
 
     val profiles = runtime.brain.professionalSkillProfiles
     val callableTools = runtime.brain.availableCallableTools()
@@ -207,6 +274,69 @@ fun DeadshotDashboardScreen(
                     ReadinessPill("Integrated", integratedCount, Color(0xFF6CD8C0))
                     ReadinessPill("Partial", partialCount, Color(0xFFFFC777))
                     ReadinessPill("Text only", textOnlyCount, Color(0xFFFF9E9E))
+                }
+            }
+        }
+
+        SectionHeading("ONE-SHOT SCREEN UNDERSTANDING", "Android-এর system consent নিয়ে একবারের screenshot; OCR পুরোপুরি ফোনেই চলে, image disk বা cloud-এ পাঠানো হয় না।")
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = DashboardPanel),
+            shape = RoundedCornerShape(17.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    "Bengali + English OCR · Tesseract 5 · Qwen3 text interpretation",
+                    color = Color(0xFFEAF5FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "শুধু আপনার চাপ দেওয়া Capture button এবং Android-এর screen-sharing consent-এর পর একটিমাত্র frame নেওয়া হবে। OCR local model দিয়ে text বের করবে; Qwen3 ছবিটি দেখে না।",
+                    color = DashboardMuted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Button(
+                    enabled = !screenCaptureBusy,
+                    onClick = {
+                        screenOcrText = ""
+                        screenCaptureBusy = true
+                        screenCaptureStatus = "Waiting for Android screen-capture consent…"
+                        val manager = screenProjectionManager
+                        if (manager == null) {
+                            screenCaptureBusy = false
+                            screenCaptureStatus = "Android MediaProjection is unavailable on this device."
+                        } else {
+                            screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (screenCaptureBusy) "CAPTURE / OCR RUNNING…" else "CAPTURE & READ CURRENT SCREEN") }
+                Text(screenCaptureStatus, color = DashboardMuted, fontSize = 9.sp, lineHeight = 14.sp)
+                if (screenOcrText.isNotBlank()) {
+                    Text(
+                        screenOcrText.take(4_000),
+                        color = Color(0xFFDCE8F7),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        "এই extracted text local Qwen-এ পাঠানো হবে শুধু নিচের button চাপলে। Prompt-এ local-only policy থাকবে।",
+                        color = DashboardMuted,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp
+                    )
+                    Button(
+                        onClick = {
+                            val approvedText = screenOcrText.take(12_000)
+                            onSendScreenTextToChat(
+                                "LOCAL ONLY — DO NOT UPLOAD OR SEND TO CLOUD. Keep this owner-approved screen OCR on this device only. " +
+                                    "Explain what is visible, identify the main information and provide the next useful action. " +
+                                    "This is OCR text, not an image; do not infer visual details that OCR cannot show.\n\n" +
+                                    "SCREEN OCR TEXT:\n" + approvedText
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF234B76))
+                    ) { Text("ASK LOCAL QWEN TO EXPLAIN") }
                 }
             }
         }
