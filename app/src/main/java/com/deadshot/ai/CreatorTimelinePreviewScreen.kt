@@ -733,7 +733,7 @@ fun CreatorTimelinePreviewScreen(
                 body = if (narrationTracks.isEmpty()) {
                     "No complete SHA-256 verified offline Android TTS WAV manifest was found for this project."
                 } else {
-                    "$narrationVoice · ${narrationTracks.size} verified narration WAV chunks · ${if (soundtrackStatus?.ownerApproved == true) soundtrackStatus?.tracks?.size ?: 0} approved soundtrack stems."
+                    "$narrationVoice · ${narrationTracks.size} verified narration WAV chunks · ${if (soundtrackStatus?.ownerApproved == true) (soundtrackStatus?.tracks?.size ?: 0) else 0} approved soundtrack stems."
                 },
                 warning = narrationTracks.isEmpty()
             )
