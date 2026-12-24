@@ -75,12 +75,11 @@ jobs:
         run: |
           set -euo pipefail
           # Snapshot restoration writes original blobs into the working tree for
-          # audit purposes. Some legacy paths overlap active CI tool names.
-          # Restore the committed active toolchain without changing the verified
-          # migration/source-snapshot backup, then remove only untracked legacy
-          # files that were materialized inside tools/ci by the restore step.
-          git checkout HEAD -- tools/ci
-          git clean -fd -- tools/ci
+          # audit purposes. Some legacy paths overlap current CI tool names.
+          # Restore only the committed project validator, while retaining useful
+          # legacy helper scripts (keyword generation and offline model bundlers)
+          # that later CI steps intentionally invoke.
+          git checkout HEAD -- tools/ci/universal_project.py
           test -f tools/ci/universal_project.py
           grep -q 'LiveScreenShareService' tools/ci/universal_project.py
 
