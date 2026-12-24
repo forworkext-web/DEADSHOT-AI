@@ -1,0 +1,45 @@
+package com.deadshot.ai.core.skills
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CreatorShortsBatchPlanFactoryTest {
+
+    @Test
+    fun buildsExactlyThreeDistinctSequentialShortsPlans() {
+        val plans = CreatorShortsBatchPlanFactory.build(
+            topic = "How deep ocean ecosystems survive without sunlight",
+            batchId = "cosmic_batch_2026"
+        )
+
+        assertEquals(3, plans.size)
+        assertEquals(listOf(1, 2, 3), plans.map { it.index })
+        assertEquals(3, plans.map { it.projectId }.distinct().size)
+        plans.forEach { short ->
+            assertEquals(8, short.plan.steps.size)
+            assertEquals(
+                listOf("script", "storyboard", "motion", "voiceover", "sound", "timeline", "video", "metadata"),
+                short.plan.steps.map { it.id }
+            )
+            val timeline = short.plan.steps.single { it.id == "timeline" }
+            assertTrue(timeline.instruction.contains("CANVAS_PROFILE: VERTICAL_1080X1920"))
+            assertEquals("the_cosmic_lens", Regex("CHANNEL_ID: ([A-Za-z0-9._-]+)")
+                .find(short.plan.steps.single { it.id == "voiceover" }.instruction)?.groupValues?.get(1))
+        }
+    }
+
+    @Test
+    fun eachShortUsesAnIndependentEditorialAngle() {
+        val plans = CreatorShortsBatchPlanFactory.build("A topic worth explaining", "batch_1234")
+        assertEquals(3, plans.map { it.editorialAngle }.distinct().size)
+    }
+
+    @Test
+    fun rejectsBlankOversizedTopicsAndUnsafeBatchIds() {
+        assertTrue(runCatching { CreatorShortsBatchPlanFactory.build(" ", "batch_1234") }.isFailure)
+        assertTrue(runCatching { CreatorShortsBatchPlanFactory.build("x".repeat(501), "batch_1234") }.isFailure)
+        assertTrue(runCatching { CreatorShortsBatchPlanFactory.build("topic", "../bad") }.isFailure)
+        assertTrue(runCatching { CreatorShortsBatchPlanFactory.build("topic", "ab") }.isFailure)
+    }
+}
