@@ -17,7 +17,7 @@ class EngineForgeDependencyAuditSkillTest {
         val inventoryJson = """{
             "schemaVersion":1,
             "source":"Gradle resolved Android runtime dependency graph",
-            "configuration":"debugRuntimeClasspath",
+            "configuration":"debugRuntimeClasspath+releaseRuntimeClasspath",
             "dependencyCount":1,
             "dependencies":[{"group":"org.example","artifact":"sample","version":"1.2.3"}]
         }"""
