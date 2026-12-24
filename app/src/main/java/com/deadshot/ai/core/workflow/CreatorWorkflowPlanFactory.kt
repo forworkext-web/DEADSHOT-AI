@@ -209,7 +209,7 @@ object CreatorWorkflowPlanFactory {
             "three_shorts_batch",
             "creator_shorts_batch",
             topic,
-            "TOPIC: $topic\\nExecute the exact-three Shorts batch engine sequentially. Create three distinct 45–60 second English vertical videos for the selected channel. Each must have its own script, storyboard, motion plan, fixed channel narrator, verified local narration WAV, narration master, editable 1080x1920 timeline, owner-review H.264/AAC preview and metadata draft. Keep factual claims pending, do not invent asset rights, and do not upload or publish. Return explicit status for all three Shorts."
+            "TOPIC: $topic\nExecute the exact-three Shorts batch engine sequentially. Create three distinct 45–60 second English vertical videos for the selected channel. Each must have its own script, storyboard, motion plan, fixed channel narrator, verified local narration WAV, narration master, editable 1080x1920 timeline, owner-review H.264/AAC preview and metadata draft. Keep factual claims pending, do not invent asset rights, and do not upload or publish. Return explicit status for all three Shorts."
         )
     )
 
