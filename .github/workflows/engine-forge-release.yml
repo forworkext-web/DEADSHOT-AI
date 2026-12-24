@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-engine-forge-release-\${{ github.run_id }}
+  group: deadshot-engine-forge-release-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -32,15 +32,15 @@ jobs:
       - name: Checkout immutable source reference
         uses: actions/checkout@v4
         with:
-          ref: \${{ inputs.source_ref }}
+          ref: ${{ inputs.source_ref }}
           persist-credentials: false
 
       - name: Validate descriptor and artifact paths
         id: paths
         shell: bash
         env:
-          DESCRIPTOR_INPUT: \${{ inputs.descriptor_path }}
-          ARTIFACT_INPUT: \${{ inputs.artifact_path }}
+          DESCRIPTOR_INPUT: ${{ inputs.descriptor_path }}
+          ARTIFACT_INPUT: ${{ inputs.artifact_path }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -53,8 +53,11 @@ jobs:
               raw = os.environ[key]
               if not raw or not re.fullmatch(r"[A-Za-z0-9._/-]{1,240}", raw):
                   raise SystemExit(f"Unsafe {key}: use a repository-relative path without whitespace or control characters")
-              path = (root / raw).resolve(strict=True)
-              if not path.is_relative_to(root) or not path.is_file() or path.is_symlink():
+              candidate = root / raw
+              if Path(raw).is_absolute() or candidate.is_symlink():
+                  raise SystemExit(f"Unsafe {key}: absolute and symlink paths are not accepted")
+              path = candidate.resolve(strict=True)
+              if not path.is_relative_to(root) or not path.is_file():
                   raise SystemExit(f"Unsafe {key}: expected a regular file inside the checkout")
               resolved[key] = str(path)
           with output.open("a", encoding="utf-8") as stream:
@@ -65,22 +68,22 @@ jobs:
       - name: Sign and self-verify the immutable descriptor
         shell: bash
         env:
-          DEADSHOT_ENGINE_SIGNING_KEY_ID: \${{ secrets.DEADSHOT_ENGINE_SIGNING_KEY_ID }}
-          DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64: \${{ secrets.DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64 }}
-          DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64: \${{ secrets.DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64 }}
+          DEADSHOT_ENGINE_SIGNING_KEY_ID: ${{ secrets.DEADSHOT_ENGINE_SIGNING_KEY_ID }}
+          DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64: ${{ secrets.DEADSHOT_ENGINE_SIGNING_PRIVATE_KEY_B64 }}
+          DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64: ${{ secrets.DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64 }}
         run: |
           set -euo pipefail
           python3 tools/engine_forge/release_sign.py \
-            --descriptor "\${{ steps.paths.outputs.descriptor }}" \
-            --artifact "\${{ steps.paths.outputs.artifact }}" \
+            --descriptor "${{ steps.paths.outputs.descriptor }}" \
+            --artifact "${{ steps.paths.outputs.artifact }}" \
             --output "$RUNNER_TEMP/engine-signature-envelope.json" \
             --evidence "$RUNNER_TEMP/engine-signing-evidence.json"
 
       - name: Upload signature envelope and public verification evidence
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-engine-forge-signature-\${{ github.run_id }}
+          name: deadshot-engine-forge-signature-${{ github.run_id }}
           retention-days: 30
           path: |
-            \${{ runner.temp }}/engine-signature-envelope.json
-            \${{ runner.temp }}/engine-signing-evidence.json
+            ${{ runner.temp }}/engine-signature-envelope.json
+            ${{ runner.temp }}/engine-signing-evidence.json

@@ -46,7 +46,13 @@ def sign_release(descriptor: dict, artifact: Path, env: dict[str,str] | None = N
     if not artifact.is_file() or artifact.is_symlink(): raise ValueError("artifact must be a regular non-symlink file")
     expected = str(descriptor.get("artifactSha256","")).lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected): raise ValueError("artifactSha256 must be a 64-character SHA-256")
-    artifact_hash = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    if artifact.stat().st_size < 1 or artifact.stat().st_size > 500 * 1024 * 1024:
+        raise ValueError("artifact is empty or exceeds the 500 MiB release-signing policy")
+    digest = hashlib.sha256()
+    with artifact.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    artifact_hash = digest.hexdigest()
     if artifact_hash != expected: raise ValueError("artifact bytes do not match descriptor artifactSha256")
     payload = canonical_payload(descriptor)
     try:
