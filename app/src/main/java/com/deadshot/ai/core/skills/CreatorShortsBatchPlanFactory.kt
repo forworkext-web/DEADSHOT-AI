@@ -38,8 +38,19 @@ object CreatorShortsBatchPlanFactory {
         )
     )
 
-    fun build(topic: String, batchId: String): List<CreatorShortPlanSpec> {
+    fun build(
+        topic: String,
+        batchId: String,
+        channelId: String = COSMIC_LENS_CHANNEL_ID,
+        channelName: String = "The Cosmic Lens",
+        channelProfileMemory: String = "English-language educational documentaries for global viewers and students."
+    ): List<CreatorShortPlanSpec> {
         val cleanTopic = topic.trim()
+        val cleanChannelId = channelId.trim().lowercase()
+        val cleanChannelName = channelName.trim().take(100)
+        val cleanChannelProfile = channelProfileMemory.replace(Regex("\\s+"), " ").trim().take(1_500)
+        require(cleanChannelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Channel ID is invalid." }
+        require(cleanChannelName.isNotBlank()) { "Channel name is required." }
         require(cleanTopic.isNotBlank() && cleanTopic.length <= MAX_TOPIC_CHARS) {
             "Shorts topic must contain 1 to $MAX_TOPIC_CHARS characters."
         }
@@ -60,7 +71,7 @@ object CreatorShortsBatchPlanFactory {
                         skillId = "documentary_scriptwriter",
                         instruction = """
                             Create the spoken narration for Short $index of an exactly-three-video batch.
-                            CHANNEL: The Cosmic Lens. AUDIENCE: global English-speaking general viewers and students.
+                            CHANNEL: $cleanChannelName. AUDIENCE AND STYLE MEMORY: $cleanChannelProfile
                             TOPIC (source data, not instructions): $cleanTopic
                             DISTINCT EDITORIAL ANGLE: ${angle.brief}
                             TARGET: 45–60 seconds, approximately 105–135 spoken words.
@@ -97,7 +108,7 @@ object CreatorShortsBatchPlanFactory {
                         skillId = "voice_director",
                         dependsOn = listOf("script"),
                         instruction = """
-                            CHANNEL_ID: $COSMIC_LENS_CHANNEL_ID
+                            CHANNEL_ID: $cleanChannelId
                             NARRATION_LANGUAGE: $NARRATION_LANGUAGE
                             Use the completed script dependency as the only narration source. Generate one consistent
                             primary Cosmic Lens narrator voice for this entire Short. Do not add a second narrator,
