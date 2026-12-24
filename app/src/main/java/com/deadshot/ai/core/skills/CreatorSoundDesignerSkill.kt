@@ -5,16 +5,17 @@ import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
 
 /**
- * Real local PCM sound-design stage.
- *
- * It assembles the hash-verified narration WAV chunks into one stereo 48 kHz
- * master stem with the bounded-memory PCM mixer. It deliberately does not invent
- * music, ambience, SFX or licence clearance when no trusted stems are supplied.
+ * Local multi-track sound stage. Hash-verified narration is mandatory. Optional
+ * music/ambience/SFX must be inside the project's private assets folder and carry
+ * an explicit owner-reviewed rights manifest. Music is automatically ducked
+ * under narration by the streaming PCM mixer. This does not invent or download
+ * stems and does not claim external licence metadata has been legally verified.
  */
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
@@ -28,15 +29,18 @@ class CreatorSoundDesignerSkill(
         require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
         val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("Creator workflow ID is missing from the sound-design task.")
-        val manifest = CreatorNarrationManifestLoader.loadLatest(
+        val narration = CreatorNarrationManifestLoader.loadLatest(
             projectsRoot = projectsRootDirectory,
             projectId = projectId,
             outputSampleRate = OUTPUT_SAMPLE_RATE
         ) ?: throw IllegalStateException(
             "A complete SHA-256 verified offline narration WAV manifest is required before sound design."
         )
-        require(manifest.chunks.isNotEmpty()) { "The narration manifest contains no audio tracks." }
-
+        require(narration.chunks.isNotEmpty()) { "The narration manifest contains no audio tracks." }
+        val soundtrack = CreatorSoundtrackManifestLoader.load(
+            projectsRootDirectory, projectId, OUTPUT_SAMPLE_RATE
+        )
+        val mixTracks = narration.chunks + soundtrack?.tracks.orEmpty()
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/audio").canonicalFile
         val projectRoot = projectsRootDirectory.canonicalFile
         require(outputDirectory.toPath().startsWith(projectRoot.toPath())) {
@@ -47,7 +51,7 @@ class CreatorSoundDesignerSkill(
         }
         val output = File(outputDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
-            tracks = manifest.chunks,
+            tracks = mixTracks,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
             outputChannels = OUTPUT_CHANNELS
@@ -64,27 +68,32 @@ class CreatorSoundDesignerSkill(
         )
         val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
         require(analysis.clippedSampleCount == 0L) {
-            "Peak-mastered narration contains clipped PCM samples."
+            "Peak-mastered soundtrack contains clipped PCM samples."
         }
         val digest = sha256(masteredOutput)
+        CreatorSoundtrackManifestLoader.writeMasterReceipt(
+            projectsRootDirectory, projectId, masteredOutput, OUTPUT_SAMPLE_RATE,
+            soundtrack?.tracks?.size ?: 0
+        )
         Result.success(
             buildString {
-                appendLine("[REAL LOCAL PCM SOUND MIX GENERATED]")
+                appendLine("[REAL LOCAL MULTI-TRACK SOUND MIX GENERATED]")
                 appendLine("Project: $projectId")
                 appendLine("Mix stem: ${result.output.absolutePath}")
-                appendLine("Peak-mastered output: ${masteredOutput.absolutePath}")
+                appendLine("Mastered output: ${masteredOutput.absolutePath}")
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
-                appendLine("Duration: ${result.durationMillis} ms")
-                appendLine("Frames: ${result.frameCount}")
-                appendLine("Bytes: ${masteredOutput.length()}")
-                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
+                appendLine("Duration: ${result.durationMillis} ms · frames: ${result.frameCount}")
+                appendLine("Bytes: ${masteredOutput.length()} · SHA-256: $digest")
+                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
-                appendLine("SHA-256: $digest")
-                appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
-                appendLine("Voice: ${manifest.voiceName}")
-                appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
-                appendLine("Rights status: not self-certified; any external stem requires trusted provenance and licence review.")
-                append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
+                appendLine("Narration chunks: ${narration.chunks.size}")
+                appendLine("Imported music / ambience / SFX stems: ${soundtrack?.tracks?.size ?: 0}")
+                if (soundtrack == null) appendLine("No optional soundtrack manifest was supplied; output contains narration only.")
+                else {
+                    soundtrack.rightsBasisByFile.forEach { (name, evidence) -> appendLine("Rights declaration · $name: $evidence") }
+                    appendLine("Rights note: owner-declared references are recorded; independent licence review remains required before final export.")
+                }
+                append("The exact master is hash-receipted for the MP4 preview renderer. Peak mastering is not LUFS/true-peak mastering.")
             }
         )
     } catch (cancelled: CancellationException) {
