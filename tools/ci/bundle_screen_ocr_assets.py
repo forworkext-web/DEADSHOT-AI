@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 REPOSITORY = "pisar/tessdata_fast"
-REVISION = "b0bfda0"
+REVISION = "b0bfda0b9456a8a6862ba4915d04d9d3536b94e1"
 MODELS = {
     "ben": {
         "sha256": "31163084c279aaebd376216f0c3d5c17ad4b5fee8db49dae79c20000b5de5964",
