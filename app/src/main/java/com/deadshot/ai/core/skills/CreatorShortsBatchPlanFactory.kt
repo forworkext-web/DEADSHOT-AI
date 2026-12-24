@@ -77,7 +77,12 @@ object CreatorShortsBatchPlanFactory {
                             TARGET: 45–60 seconds, approximately 105–135 spoken words.
                             Requirements: one truthful hook; one central idea; plain spoken English; natural rhythm;
                             a satisfying payoff; no fake quotations, fabricated statistics, invented sources or
-                            unsupported certainty. Do not reuse the angle of another Short. Return only spoken narration.
+                            unsupported certainty. Do not reuse the angle of another Short.
+                            Return exactly one narration block using these literal boundary markers, with no preface
+                            or trailing text:
+                            <<<DEADSHOT_NARRATION_START>>> 
+                            [spoken narration]
+                            <<<DEADSHOT_NARRATION_END>>> 
                         """.trimIndent()
                     ),
                     WorkflowStepSpec(
@@ -152,10 +157,14 @@ object CreatorShortsBatchPlanFactory {
                         skillId = "thumbnail_metadata_strategist",
                         dependsOn = listOf("script", "storyboard", "video"),
                         instruction = """
-                            Prepare metadata for this one vertical YouTube Short: 3 accurate title options,
-                            a concise description, relevant hashtags, search tags and one pinned-comment draft.
-                            Use only information in the script/storyboard dependencies. Do not invent performance
-                            predictions, claim a thumbnail image was generated, or imply the video is published.
+                            OWNER-SELECTED TOPIC: $cleanTopic
+                            Prepare the metadata and thumbnail package for this one vertical YouTube Short:
+                            one accurate title, a concise description, relevant hashtags and exactly three distinct
+                            thumbnail concepts. The registered local thumbnail engine must render three actual
+                            1280x720 PNG files and a SHA-256 manifest for this project.
+                            Use only information in the script/storyboard dependencies and this owner-selected topic.
+                            Do not invent performance predictions, competitor results or licensing claims, and do not
+                            imply the video is published. The thumbnails are procedural graphics, not photographs.
                         """.trimIndent()
                     )
                 )
