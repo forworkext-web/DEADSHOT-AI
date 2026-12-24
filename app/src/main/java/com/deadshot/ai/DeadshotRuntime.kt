@@ -57,8 +57,11 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
 import com.deadshot.ai.core.workflow.sha256
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -368,6 +371,67 @@ class DeadshotRuntime(context: Context) {
                 expiresAtEpochMillis = now + 10L * 60L * 1000L
             )
         )
+    }
+
+    /**
+     * Performs a separately owner-approved visibility transition for an already
+     * uploaded PRIVATE video. The exact source MP4 + metadata digests are bound
+     * into the expiring approval; the Data API write is never called by Qwen or
+     * background workers. A failed API call remains in APPROVED state and may
+     * be explicitly re-approved/retried by the owner.
+     */
+    suspend fun publishYouTubeVisibility(
+        jobId: String,
+        visibility: CreatorYouTubeVisibility
+    ): CreatorYouTubePublishJob {
+        require(visibility != CreatorYouTubeVisibility.PRIVATE) {
+            "Choose PUBLIC or UNLISTED; private upload is already complete."
+        }
+        val existing = youtubePublishJobStore.get(jobId)
+            ?: throw IllegalArgumentException("YouTube publish job was not found.")
+        require(
+            existing.state == com.deadshot.ai.core.workflow.CreatorYouTubeJobState.UPLOADED_PRIVATE ||
+                (existing.state == com.deadshot.ai.core.workflow.CreatorYouTubeJobState.APPROVED &&
+                    !existing.youtubeVideoId.isNullOrBlank())
+        ) { "Only an uploaded private video can be published." }
+        val videoId = existing.youtubeVideoId
+            ?: throw IllegalStateException("The private upload has no YouTube video ID.")
+        require(existing.videoSha256.matches(Regex("^[a-fA-F0-9]{64}$")) &&
+            existing.metadataSha256.equals(existing.metadata.sha256(), true) &&
+            existing.metadata.validate().isEmpty()
+        ) { "The uploaded media or metadata integrity check failed." }
+
+        val now = System.currentTimeMillis()
+        val expiry = now + 10L * 60L * 1000L
+        val receipt = CreatorYouTubePublishApproval(
+            videoSha256 = existing.videoSha256,
+            metadataSha256 = existing.metadataSha256,
+            visibility = visibility,
+            approvedAtEpochMillis = now,
+            ownerConfirmed = true,
+            expiresAtEpochMillis = expiry
+        )
+        val approved = youtubePublishJobStore.approveVisibilityChange(jobId, receipt)
+        val payloadHash = MessageDigest.getInstance("SHA-256")
+            .digest("visibility:$visibility".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val actionApproval = CreatorYouTubeChannelActionApproval(
+            action = CreatorYouTubeActionKind.CHANGE_VISIBILITY,
+            resourceId = videoId,
+            payloadSha256 = payloadHash,
+            approvedAtEpochMillis = now,
+            expiresAtEpochMillis = expiry,
+            ownerConfirmed = true
+        )
+        check(approved.youtubeVideoId == videoId &&
+            approved.approval?.matches(
+                approved.videoSha256, approved.metadataSha256, visibility
+            ) == true
+        ) { "Stored visibility approval did not match the exact uploaded content." }
+
+        // YouTube API confirms the visibility patch; only then mark the durable job published.
+        youtubeChannelManager.changeVideoVisibility(videoId, visibility, actionApproval)
+        return youtubePublishJobStore.markPublished(jobId)
     }
 
     /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
