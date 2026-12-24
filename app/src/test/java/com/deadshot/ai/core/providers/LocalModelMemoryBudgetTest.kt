@@ -31,7 +31,7 @@ class LocalModelMemoryBudgetTest {
 
     @Test
     fun minimumFloorProtectsSmallerModels() {
-        assertEquals(640L * mib, LocalModelMemoryBudget.requiredRamBytes(200L * mib, 2_048))
+        assertEquals(512L * mib, LocalModelMemoryBudget.requiredRamBytes(100L * mib, 2_048))
     }
 
     @Test
