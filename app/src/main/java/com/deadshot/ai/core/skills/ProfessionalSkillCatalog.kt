@@ -349,6 +349,20 @@ object ProfessionalSkillCatalog {
                 g("safe_recovery", "Failed actions stop without uncontrolled retries."),
                 g("device_validation", "Capabilities are tested against the actual device and OS.")
             )
+        ),
+        ProfessionalSkillProfile(
+            "intelligent_data_analyst", "Intelligent Data Analyst",
+            "Run deterministic, on-device descriptive analysis over explicitly supplied bounded CSV data. No arbitrary file paths, network retrieval, imputation or causal claims are permitted.",
+            listOf("bounded_csv_parser", "missing_value_counter", "descriptive_statistics", "categorical_frequency", "iqr_outlier_screen"),
+            listOf("row and column inventory", "missing and duplicate counts", "numeric descriptive statistics", "categorical frequency summary", "analysis limitations"),
+            listOf(
+                g("bounded_input", "CSV markers, byte/character size, row count and column count are validated."),
+                g("parser_integrity", "Quoted commas, newlines and escaped quotes are parsed without silently shifting columns."),
+                g("statistical_correctness", "Numeric summaries and IQR candidate counts are computed from parsed values."),
+                g("missing_data", "Missing values are counted and never silently imputed."),
+                g("privacy", "Analysis is local and never opens arbitrary paths or contacts a network service."),
+                g("interpretation", "Outputs remain descriptive and do not claim causality or population representativeness.")
+            )
         )
     )
 
@@ -376,7 +390,7 @@ object ProfessionalSkillCatalog {
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
-            "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller" ->
+            "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
