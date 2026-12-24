@@ -96,7 +96,7 @@ class EdsrPhotoRestorationEngine(context: Context) {
                     inputBitmap.getPixels(sourcePixels, 0, width, 0, 0, width, height)
                     val result = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
                     try {
-                        for (tile in RealEsrganTilePlanner.plan(width, height)) {
+                        for (tile in EdsrTilePlanner.plan(width, height)) {
                             currentCoroutineContext().ensureActive()
                             fillInput(tileInput, sourcePixels, width, height, tile)
                             inputs[0].writeFloat(tileInput)
@@ -148,7 +148,7 @@ class EdsrPhotoRestorationEngine(context: Context) {
         source: IntArray,
         width: Int,
         height: Int,
-        tile: RealEsrganTile
+        tile: EdsrTile
     ) {
         val plane = TILE_SIZE * TILE_SIZE
         for (y in 0 until TILE_SIZE) {
