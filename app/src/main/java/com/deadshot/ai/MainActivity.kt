@@ -35,6 +35,10 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -734,6 +738,10 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val youtubeQueueScope = rememberCoroutineScope()
+    var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
+    var youtubeProjectId by remember { mutableStateOf("") }
+    var youtubeQueueStatus by remember { mutableStateOf("") }
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
@@ -862,6 +870,150 @@ private fun SecurityScreen(
                 if (runtime.youtubeOAuthSession.connectedState.value) {
                     OutlinedButton(onClick = { runtime.youtubeOAuthSession.disconnectLocalSession() }, modifier = Modifier.fillMaxWidth()) {
                         Text("CLEAR LOCAL SESSION")
+                    }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE PRIVATE UPLOAD QUEUE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Create a draft only from a saved final MP4 with a persisted independent-QA receipt. Review the exact title, description, file hash and PRIVATE visibility before approving. Public publishing is not part of this queue.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = youtubeProjectId,
+                    onValueChange = { youtubeProjectId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Creator Project ID") },
+                    singleLine = true,
+                    enabled = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val job = withContext(Dispatchers.IO) {
+                                        runtime.createYouTubePrivateUploadDraft(youtubeProjectId.trim())
+                                    }
+                                    youtubeJobs = runtime.youtubePublishJobStore.list()
+                                    youtubeQueueStatus = "Draft created: ${job.id}. Review the exact metadata below before approval."
+                                } catch (error: Exception) {
+                                    youtubeQueueStatus = "Draft blocked: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = youtubeProjectId.isNotBlank() && runtime.youtubeOAuthSession.connectedState.value,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("CREATE QA-BOUND DRAFT") }
+                    OutlinedButton(
+                        onClick = { youtubeJobs = runtime.youtubePublishJobStore.list() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("REFRESH") }
+                }
+                if (youtubeQueueStatus.isNotBlank()) {
+                    Text(youtubeQueueStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                }
+                if (youtubeJobs.isEmpty()) {
+                    Text("No YouTube upload jobs have been created.", color = Muted, fontSize = 10.sp)
+                } else {
+                    youtubeJobs.take(8).forEach { job ->
+                        HorizontalDivider(color = Line)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(job.metadata.title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Job ${job.id} · ${job.state.name} · PRIVATE", color = PhotoAccent, fontSize = 9.sp)
+                            Text(
+                                "File: ${java.io.File(job.videoPath).name} · SHA-256: ${job.videoSha256.take(16)}…",
+                                color = Muted, fontSize = 9.sp
+                            )
+                            Text(
+                                job.metadata.description.take(260),
+                                color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                            )
+                            if (job.uploadTotalBytes != null && job.uploadTotalBytes > 0L &&
+                                job.state == CreatorYouTubeJobState.UPLOAD_PENDING
+                            ) {
+                                val ratio = (job.confirmedUploadBytes.toFloat() / job.uploadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = ratio, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    "Server-confirmed: ${job.confirmedUploadBytes} / ${job.uploadTotalBytes} bytes",
+                                    color = Muted, fontSize = 9.sp
+                                )
+                            }
+                            when (job.state) {
+                                CreatorYouTubeJobState.DRAFT,
+                                CreatorYouTubeJobState.FAILED,
+                                CreatorYouTubeJobState.UPLOAD_PENDING -> {
+                                    if (job.state != CreatorYouTubeJobState.UPLOAD_PENDING ||
+                                        job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) != true
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                youtubeQueueScope.launch {
+                                                    try {
+                                                        val approved = withContext(Dispatchers.IO) {
+                                                            runtime.approveYouTubePrivateUpload(job.id)
+                                                        }
+                                                        youtubeJobs = runtime.youtubePublishJobStore.list()
+                                                        youtubeQueueStatus = "Owner approval saved for exact MP4 + metadata: ${approved.id}. Approval expires in 10 minutes."
+                                                    } catch (error: Exception) {
+                                                        youtubeQueueStatus = "Approval rejected: ${error.message ?: "unknown error"}"
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (job.state == CreatorYouTubeJobState.DRAFT) "APPROVE THIS PRIVATE UPLOAD" else "RE-APPROVE THIS PRIVATE UPLOAD") }
+                                    }
+                                    val approvalValid = job.approval?.matches(
+                                        job.videoSha256, job.metadataSha256, job.visibility
+                                    ) == true
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued/resumed with WorkManager. Task ID: $workId"
+                                            } catch (error: Exception) {
+                                                youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
+                                            }
+                                        },
+                                        enabled = approvalValid && runtime.youtubeOAuthSession.connectedState.value,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                    ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
+                                }
+                                CreatorYouTubeJobState.APPROVED -> {
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued. WorkManager task ID: $workId"
+                                            } catch (error: Exception) {
+                                                youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
+                                            }
+                                        },
+                                        enabled = runtime.youtubeOAuthSession.connectedState.value,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                    ) { Text("START PRIVATE UPLOAD") }
+                                }
+                                CreatorYouTubeJobState.UPLOADED_PRIVATE -> {
+                                    Text(
+                                        "Uploaded privately. Video ID: ${job.youtubeVideoId ?: "not returned"}. A separate owner approval is required before any visibility change.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp, lineHeight = 14.sp
+                                    )
+                                }
+                                CreatorYouTubeJobState.PUBLISHED -> {
+                                    Text("Published job. No further upload action is available.", color = Muted, fontSize = 9.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
