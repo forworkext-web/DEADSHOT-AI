@@ -22,6 +22,7 @@ import com.deadshot.ai.core.providers.GeminiModelDiscovery
 import com.deadshot.ai.core.providers.Qwen3Provider
 import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.providers.Qwen3ModelSpec
+import com.deadshot.ai.core.providers.ActiveLocalModelPolicy
 import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
@@ -316,9 +317,9 @@ class DeadshotRuntime(context: Context) {
         brain.modelRouter.replaceProviders(initialProviders())
     }
 
-    private fun initialProviders(): List<ModelProvider> = buildList {
-        // A cloud provider enters normal routing only after its key and model pass a live probe.
+    private fun initialProviders(): List<ModelProvider> = ActiveLocalModelPolicy.validate(buildList {
+        // Qwen3-1.7B is the sole permitted local LLM. Gemini is optional cloud-only.
         add(localModelProvider)
         if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
-    }
+    })
 }
