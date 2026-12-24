@@ -9,9 +9,7 @@ import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import kotlinx.coroutines.CancellationException
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.security.MessageDigest
 
 /**
  * Real file-level Creator QA and delivery boundary.
@@ -72,11 +70,11 @@ class CreatorQualityControllerSkill(
             "Shorts directory escapes the Creator project."
         }
         val shorts = (1..REQUIRED_SHORTS).map { index ->
-            File(shortsDirectory, "short-\${index.toString().padStart(2, '0')}.mp4")
+            File(shortsDirectory, "short-${index.toString().padStart(2, '0')}.mp4")
         }
         val thumbnailsDirectory = File(projectDirectory, "generated/thumbnails")
         val thumbnails = (1..3).map { index ->
-            File(thumbnailsDirectory, "thumbnail-\${index.toString().padStart(2, '0')}.png")
+            File(thumbnailsDirectory, "thumbnail-${index.toString().padStart(2, '0')}.png")
         }
 
         if (isSingleShortProject) {
@@ -84,11 +82,11 @@ class CreatorQualityControllerSkill(
         } else {
             shorts.forEachIndexed { index, file ->
                 if (!file.isFile || !file.canRead() || file.length() <= MIN_MEDIA_BYTES) {
-                    blockers += "Short \${index + 1}/3 is missing at the required project output path."
+                    blockers += "Short ${index + 1}/3 is missing at the required project output path."
                 } else {
                     val receipt = independentQa.inspectStandalone(file)
-                    if (receipt.passed) passed += "Short \${index + 1}/3 independently passed H.264/AAC/2K/audio checks (SHA-256 \${receipt.sha256})."
-                    else blockers += "Short \${index + 1}/3 failed independent media QA: " + receipt.issues.joinToString { it.code }
+                    if (receipt.passed) passed += "Short ${index + 1}/3 independently passed H.264/AAC/2K/audio checks (SHA-256 ${receipt.sha256})."
+                    else blockers += "Short ${index + 1}/3 failed independent media QA: " + receipt.issues.joinToString { it.code }
                 }
             }
 
@@ -98,8 +96,8 @@ class CreatorQualityControllerSkill(
             } else blockers += "Creator-Metadata.txt is missing or invalid."
 
             thumbnails.forEachIndexed { index, file ->
-                if (isPng(file)) passed += "Thumbnail \${index + 1}/3 exists and has a PNG signature."
-                else blockers += "Thumbnail \${index + 1}/3 is missing or is not a valid PNG signature."
+                if (isPng(file)) passed += "Thumbnail ${index + 1}/3 exists and has a PNG signature."
+                else blockers += "Thumbnail ${index + 1}/3 is missing or is not a valid PNG signature."
             }
         }
 
