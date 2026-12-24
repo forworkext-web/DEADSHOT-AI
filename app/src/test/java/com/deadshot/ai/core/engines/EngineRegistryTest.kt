@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineRegistryTest {
+    private class MemoryRegistryStore : EngineRegistryPersistence {
+        var snapshot = EngineRegistrySnapshot()
+        var failWrites = false
+        override fun load(): EngineRegistrySnapshot = snapshot
+        override fun save(snapshot: EngineRegistrySnapshot) {
+            check(!failWrites) { "simulated persistence failure" }
+            this.snapshot = snapshot
+        }
+    }
+
     private val descriptor = EngineDescriptor(
         id = "photo-color-engine", version = "1.0.0", platform = "android", minSdk = 30,
         supportedAbis = setOf("arm64-v8a"), capabilities = setOf("photo.crop", "photo.color-grade"),
@@ -76,6 +86,28 @@ class EngineRegistryTest {
         assertEquals(EngineReadiness.PARTIAL, result.readiness)
         assertEquals(EngineLicenseDisposition.REVIEW_REQUIRED, result.licenseDisposition)
         assertTrue(result.pendingChecks.size >= 3)
+    }
+
+    @Test fun candidatesAndActiveVersionSurviveRegistryRecreation() {
+        val store = MemoryRegistryStore()
+        val registry = VersionedEngineRegistry(store)
+        registry.registerCandidate(descriptor)
+        registry.activate(descriptor.id, readyEnvironment())
+        registry.registerCandidate(descriptor.copy(version = "1.1.0", artifactSha256 = "b".repeat(64)))
+
+        val restored = VersionedEngineRegistry(store)
+        assertEquals(listOf("1.0.0", "1.1.0"), restored.versions(descriptor.id))
+        assertEquals("1.0.0", restored.activeVersion(descriptor.id))
+        assertEquals("1.0.0", restored.getActive(descriptor.id)!!.version)
+        assertEquals("1.1.0", restored.get(descriptor.id)!!.version)
+    }
+
+    @Test fun failedPersistenceRollsBackCandidateRegistration() {
+        val store = MemoryRegistryStore().apply { failWrites = true }
+        val registry = VersionedEngineRegistry(store)
+        assertTrue(runCatching { registry.registerCandidate(descriptor) }.isFailure)
+        assertTrue(registry.all().isEmpty())
+        assertTrue(registry.versions(descriptor.id).isEmpty())
     }
 
     @Test fun nonHttpsOrUntrustedSourceIsRejected() {
