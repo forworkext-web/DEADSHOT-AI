@@ -45,6 +45,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.engines.VersionedEngineRegistry
+import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
+import com.deadshot.ai.core.github.GitHubRepositoryInspector
+import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
+import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -55,6 +60,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
         else GeminiConnectionStatus.NOT_CONFIGURED
@@ -69,6 +75,13 @@ class DeadshotRuntime(context: Context) {
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
+
+    // These local-first services are available to future Chat/Studio tool surfaces.
+    val engineRegistry = VersionedEngineRegistry(
+        SharedPreferencesEngineRegistryPersistence(context.applicationContext)
+    )
+    val githubRepositoryInspector = GitHubRepositoryInspector()
+    val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
 
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
@@ -91,16 +104,15 @@ class DeadshotRuntime(context: Context) {
     /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
-    private val localProviderPerformance = ProviderPerformanceStore(context.applicationContext)
+    private val qwenLocalProvider = Qwen3Provider(localModel) { elapsedMillis ->
+        providerPerformanceStore.recordFirstSuccessfulMeasurement(
+            providerId = "local-qwen3-1.7b",
+            modelFingerprint = Qwen3ModelSpec.SHA256,
+            measuredLatencyMillis = elapsedMillis
+        )
+    }
     private val localModelProvider = KnowledgeAugmentingProvider(
-        Qwen3Provider(localModel) { latency ->
-            localProviderPerformance.recordFirstSuccessfulMeasurement(
-                providerId = "local-qwen3-1.7b",
-                modelFingerprint = Qwen3ModelSpec.SHA256,
-                measuredLatencyMillis = latency
-            )
-        },
-        localKnowledge
+        qwenLocalProvider, localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -113,23 +125,19 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(
-            providers = initialProviders(),
-            latencyMillis = { providerId ->
-                when (providerId) {
-                    "local-qwen3-1.7b" -> localProviderPerformance.latencyMillis(
-                        providerId,
-                        Qwen3ModelSpec.SHA256
-                    )
-                    "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
-                    else -> null
-                }
+        modelRouter = ModelRouter(initialProviders()) { providerId ->
+            when (providerId) {
+                qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
+                    ?: providerPerformanceStore.latencyMillis(qwenLocalProvider.id, Qwen3ModelSpec.SHA256)
+                "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
+                else -> null
             }
-        ),
+        },
         professionalSkillProfiles = professionalSkillProfiles
     )
 
     init {
+        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
@@ -138,7 +146,7 @@ class DeadshotRuntime(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> brain.generate(request) },
+            generate = { request -> brain.generateTextOnly(request) },
             excludedSkillIds = setOf("research_verification", "professional_video_editor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
@@ -165,7 +173,7 @@ class DeadshotRuntime(context: Context) {
                 profile = timelineProfile,
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 projectStore = timelineStore,
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generateTextOnly(request) }
             )
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
@@ -187,8 +195,14 @@ class DeadshotRuntime(context: Context) {
                 profile = researchProfile,
                 repository = OpenScholarlyResearchRepository(),
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generateTextOnly(request) }
             )
+        )
+        // Publish only live, host-registered specialist tools to Qwen before its next model load.
+        localModel.configureSkillTools(
+            brain.availableCallableTools().map { tool ->
+                tool.skillId to "${tool.name}: ${tool.description} [${tool.readiness}]"
+            }
         )
     }
 
@@ -196,7 +210,8 @@ class DeadshotRuntime(context: Context) {
     fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        configuration.setAllowPersonalData(true)
+        // Adding an API key enables public-data tasks only. Personal content stays
+        // local until the owner explicitly opts in through the privacy setting.
         geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }
@@ -226,7 +241,7 @@ class DeadshotRuntime(context: Context) {
             for (candidate in candidates) {
                 val probeProvider = GeminiInteractionsProvider(
                     apiKey = { secret },
-                    allowPersonalData = { true },
+                    allowPersonalData = { false },
                     modelId = { candidate }
                 )
                 val startedAt = System.currentTimeMillis()
@@ -292,6 +307,8 @@ class DeadshotRuntime(context: Context) {
     @Deprecated("Personal chat routing is automatic when Gemini is connected.")
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         configure(apiKeyInput, modelId)
+        configuration.setAllowPersonalData(allowPersonalData)
+        refreshProviders()
     }
 
     fun clearProvider() {
