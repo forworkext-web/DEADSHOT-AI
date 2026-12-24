@@ -4,6 +4,7 @@ import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
@@ -14,8 +15,8 @@ import java.io.File
 
 /**
  * Real local video-editor adapter. It renders a 960p H.264/AAC review MP4
- * from the saved procedural timeline and verified narration. It never clears
- * claims/rights or performs final export/publication.
+ * from the saved procedural timeline and verified narration/soundtrack master.
+ * It never clears claims/rights or performs final export/publication.
  */
 class CreatorVideoEditorSkill(
     private val profile: ProfessionalSkillProfile,
@@ -38,6 +39,8 @@ class CreatorVideoEditorSkill(
         require(narration.narratorProfileId == project.primaryNarratorId) {
             "Narration voice identity differs from the saved timeline's primary narrator."
         }
+        val verifiedMaster = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRootDirectory, projectId)
+        val audioTracks = verifiedMaster?.let(::listOf) ?: narration.chunks
         val trust = CreatorTimelineTrustContext()
         val validation = CreatorTimelineValidator.validate(project, trust)
         require(validation.mayRenderPreview) {
@@ -54,7 +57,7 @@ class CreatorVideoEditorSkill(
             previewPipeline.renderPreview(
                 project = project,
                 trust = trust,
-                audioTracks = narration.chunks,
+                audioTracks = audioTracks,
                 destination = destination,
                 assetFrameProvider = assetFrameProvider
             )
@@ -73,7 +76,7 @@ class CreatorVideoEditorSkill(
                 appendLine("SHA-256: ${saved.sha256}")
                 appendLine("Timeline SHA-256: ${saved.timelineSha256}")
                 appendLine("Visual source: hash-verified imported video assets where selected, plus built-in procedural scenes.")
-                appendLine("Audio source: verified narration WAV only; no music, ambience or SFX stems are attached yet.")
+                appendLine(if (verifiedMaster != null) "Audio source: verified multi-track soundtrack master (narration + owner-reviewed optional stems)." else "Audio source: verified narration WAV chunks; no soundtrack manifest was supplied.")
                 appendLine("Final export remains locked until the owner reviews this exact preview and all evidence/rights gates pass.")
                 append("Preview metadata is encrypted and can be reloaded by the Preview/Export screen.")
             }
