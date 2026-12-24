@@ -124,8 +124,34 @@ fun PhotoStudioScreen(engine: LocalPhotoProcessingEngine, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = source != null && !busy
                 ) { Text("CUT OUT SUBJECT · TRANSPARENT PNG") }
+                OutlinedButton(
+                    onClick = {
+                        val selected = source ?: return@OutlinedButton
+                        busy = true
+                        galleryUri = null
+                        status = "Detecting the main foreground subject and attempting small-area local inpainting…"
+                        scope.launch {
+                            try {
+                                val receipt = engine.removeForegroundObject(
+                                    selected, maxLongEdge = 1600, foregroundThreshold = 0.68f
+                                )
+                                status = "Foreground removal preview generated (${receipt.width}×${receipt.height}). Saving to Gallery…"
+                                galleryUri = engine.exportToGallery(receipt)
+                                status = "Object-removal preview saved. This is local colour-propagation inpainting, not neural/generative restoration. SHA-256: ${receipt.sha256}"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                status = "Object removal was safely blocked or failed: ${error.message ?: "unknown error"}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = source != null && !busy
+                ) { Text("REMOVE MAIN SUBJECT · SMALL-AREA INPAINTING") }
                 Text(
-                    "Local crop/rotate/color and on-demand foreground segmentation are supported. Generative object removal and neural restoration still require separate verified models.",
+                    "Local crop/rotate/color, foreground cut-out and bounded small-area inpainting are supported. Inpainting may blur texture; neural denoise/deblur/super-resolution and generative fill are not integrated.",
                     color = PhotoMuted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
