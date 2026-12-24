@@ -2,7 +2,7 @@ package com.deadshot.ai.core.superpowers
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
-import com.deadshot.ai.core.skills.DeadshotBrain
+import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.skills.SkillRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
