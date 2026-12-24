@@ -126,8 +126,10 @@ class CreatorSoundtrackImportStore(
             val tracks = JSONArray()
             current?.tracks?.forEach { old -> tracks.put(old.toJson()) }
             tracks.put(entry.toJson())
-            writeManifest(projectId, assetsRoot, tracks, ownerApproved = false, ownerApprovedAt = 0L)
+            // Remove the old mixed output before committing a changed manifest,
+            // so a failed invalidation cannot leave a new manifest paired with a stale mix.
             invalidatePriorMix(projectId)
+            writeManifest(projectId, assetsRoot, tracks, ownerApproved = false, ownerApprovedAt = 0L)
             readManifest(projectId, assetsRoot)!!
         } catch (error: Exception) {
             if (target.exists()) target.delete()
