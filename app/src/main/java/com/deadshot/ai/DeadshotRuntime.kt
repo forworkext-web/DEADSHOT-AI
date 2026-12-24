@@ -46,6 +46,7 @@ import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
@@ -87,6 +88,7 @@ import com.deadshot.ai.core.superpowers.SuperpowerSkillAdapter
 import com.deadshot.ai.core.superpowers.QwenLocalSpecialistAgent
 import com.deadshot.ai.core.superpowers.ScientificResearchProvider
 import com.deadshot.ai.core.superpowers.ResearchFinding
+import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -367,6 +369,13 @@ class DeadshotRuntime(context: Context) {
                     generate = { request -> brain.generateTextOnly(request) }
                 )
             ),
+            claimEvidenceVerifier = CreatorLedgerClaimEvidenceVerifier {
+                // Truth auditing is scoped only when there is exactly one active project.
+                // A model cannot choose a project path or promote pending evidence.
+                creatorProjectHistoryStore.list().singleOrNull()?.id?.let { projectId ->
+                    File(creatorProjectsRootDirectory, projectId)
+                }
+            }
         )
         val superpowerContextFactory = AndroidSuperpowerContextFactory(context.applicationContext) {
             // Until the owner selects a project explicitly, allow memory scope only when
