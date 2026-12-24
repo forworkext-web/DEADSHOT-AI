@@ -47,12 +47,21 @@ object LiveScreenShareSession {
     private val lock = Any()
     private var latestFrame: ByteArray? = null
     @Volatile private var frameConsumer: ((ByteArray) -> Unit)? = null
+    @Volatile private var cloudVisionConsent = false
+
+    val isCloudVisionConsentGranted: Boolean
+        get() = mutableState.value.active && cloudVisionConsent
+
+    fun setCloudVisionConsent(enabled: Boolean) {
+        cloudVisionConsent = enabled && mutableState.value.active
+    }
 
     fun setFrameConsumer(consumer: ((ByteArray) -> Unit)?) {
         frameConsumer = consumer
     }
 
     fun markStarted() {
+        cloudVisionConsent = false
         clearLatestFrame()
         mutableState.value = LiveScreenShareSnapshot(
             active = true,
@@ -109,6 +118,7 @@ object LiveScreenShareSession {
     }
 
     fun markFailed(message: String) {
+        cloudVisionConsent = false
         clearLatestFrame()
         mutableState.value = LiveScreenShareSnapshot(
             status = "Screen sharing stopped: " + message.take(240)
@@ -116,6 +126,7 @@ object LiveScreenShareSession {
     }
 
     fun markStopped(message: String = "Screen sharing stopped. Captured frames were cleared.") {
+        cloudVisionConsent = false
         clearLatestFrame()
         mutableState.value = LiveScreenShareSnapshot(status = message)
     }
