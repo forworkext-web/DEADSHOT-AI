@@ -67,7 +67,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             # Parse names from git's own diff parser; reject malformed or binary patches.
             if "GIT binary patch" in diff or "Binary files " in diff:
                 raise ValueError("binary patches are forbidden")
-            proc = subprocess.run(["git", "apply", "--check", "--", "-"],
+            proc = subprocess.run(["git", "apply", "--check", "--"],
                                   cwd=worktree, input=diff, text=True,
                                   capture_output=True)
             # git apply reads stdin; '--' terminates options and '-' is not a path.
