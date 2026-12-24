@@ -16,6 +16,7 @@ import com.deadshot.ai.core.audio.AudioIntelligenceServiceBridge
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
+import com.deadshot.ai.core.providers.ActiveLocalModelPolicy
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.GeminiModelDiscovery
@@ -374,9 +375,10 @@ class DeadshotRuntime(context: Context) {
         brain.modelRouter.replaceProviders(initialProviders())
     }
 
-    private fun initialProviders(): List<ModelProvider> = buildList {
-        // A cloud provider enters normal routing only after its key and model pass a live probe.
-        add(localModelProvider)
-        if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
-    }
+    private fun initialProviders(): List<ModelProvider> =
+        ActiveLocalModelPolicy.validate(buildList {
+            // A cloud provider enters normal routing only after its key and model pass a live probe.
+            add(localModelProvider)
+            if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
+        })
 }
