@@ -81,10 +81,13 @@ class DeadshotRuntime(context: Context) {
         else GeminiConnectionStatus.NOT_CONFIGURED
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeChannelManager: CreatorYouTubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         File(context.filesDir, "creator-projects"),
         AndroidKeystoreCreatorProjectDataProtector()
+    )
+    val youtubeChannelManager: CreatorYouTubeApiClient = CreatorYouTubeApiClient(
+        session = youtubeOAuthSession,
+        publishJobStore = youtubePublishJobStore
     )
     /** Shared encrypted project/checkpoint store for background work and the owner dashboard. */
     val creatorProjectHistoryStore = CreatorProjectHistoryStore(
