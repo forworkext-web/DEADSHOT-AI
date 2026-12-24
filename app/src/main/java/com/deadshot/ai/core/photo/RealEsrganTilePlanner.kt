@@ -3,7 +3,7 @@ package com.deadshot.ai.core.photo
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-data class RealEsrganTile(
+data class EdsrTile(
     val left: Int,
     val top: Int,
     val cropLeft: Int,
@@ -12,14 +12,14 @@ data class RealEsrganTile(
     val cropBottom: Int
 )
 
-/** Plans overlapping 128px source tiles and non-overlapping copy regions. */
-object RealEsrganTilePlanner {
+/** Plans overlapping 128px source tiles and non-overlapping copy regions for EDSR x4. */
+object EdsrTilePlanner {
     const val TILE_SIZE = 128
     const val TILE_OVERLAP = 16
     const val TILE_STRIDE = TILE_SIZE - TILE_OVERLAP
     const val SCALE = 4
 
-    fun plan(width: Int, height: Int): List<RealEsrganTile> {
+    fun plan(width: Int, height: Int): List<EdsrTile> {
         require(width > 0 && height > 0) { "Image dimensions must be positive." }
         val xs = starts(width)
         val ys = starts(height)
@@ -41,7 +41,7 @@ object RealEsrganTilePlanner {
                         overlap - overlap / 2
                     }
                     require(cropLeft + cropRight < TILE_SIZE && cropTop + cropBottom < TILE_SIZE)
-                    add(RealEsrganTile(left, top, cropLeft, cropTop, cropRight, cropBottom))
+                    add(EdsrTile(left, top, cropLeft, cropTop, cropRight, cropBottom))
                 }
             }
         }
@@ -55,4 +55,18 @@ object RealEsrganTilePlanner {
             (index.toDouble() * range.toDouble() / segments.toDouble()).roundToInt()
         }.distinct()
     }
+}
+
+/** @deprecated Kept as a source-compatible alias; the bundled model is EDSR, not Real-ESRGAN. */
+@Deprecated("Use EdsrTile and EdsrTilePlanner; DEADSHOT bundles EDSR x4.")
+typealias RealEsrganTile = EdsrTile
+
+/** @deprecated Kept for existing callers while all runtime code migrates to EDSR naming. */
+@Deprecated("Use EdsrTilePlanner; DEADSHOT bundles EDSR x4.")
+object RealEsrganTilePlanner {
+    const val TILE_SIZE = EdsrTilePlanner.TILE_SIZE
+    const val TILE_OVERLAP = EdsrTilePlanner.TILE_OVERLAP
+    const val TILE_STRIDE = EdsrTilePlanner.TILE_STRIDE
+    const val SCALE = EdsrTilePlanner.SCALE
+    fun plan(width: Int, height: Int): List<EdsrTile> = EdsrTilePlanner.plan(width, height)
 }
