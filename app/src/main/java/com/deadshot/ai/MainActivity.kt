@@ -32,6 +32,7 @@ import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
@@ -107,6 +108,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var screenOcrLocalOnly by remember { mutableStateOf(false) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -257,6 +259,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onOpenChat = { nav.navigate("chat") },
                     onSendScreenTextToChat = { prompt ->
                         studioPrompt = prompt
+                        screenOcrLocalOnly = true
                         nav.navigate("chat") { launchSingleTop = true }
                     },
                     onOpenSettings = { nav.navigate("security") }
@@ -267,8 +270,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     brain = runtime.brain,
                     onSetup = { nav.navigate("security") },
                     initialPrompt = studioPrompt,
+                    initialProviderMode = if (screenOcrLocalOnly) ProviderMode.LOCAL_ONLY else ProviderMode.AUTO,
+                    initialSensitivity = if (screenOcrLocalOnly) DataSensitivity.CONFIDENTIAL else null,
                     workflowScope = workflowScope,
-                    onInitialPromptConsumed = { studioPrompt = null },
+                    onInitialPromptConsumed = {
+                        studioPrompt = null
+                        screenOcrLocalOnly = false
+                    },
                     autoStartVoice = requestVoiceOnChat,
                     onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )

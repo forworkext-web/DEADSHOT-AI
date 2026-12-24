@@ -57,6 +57,27 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun localOnlyModeNeverSelectsCloudEvenForPublicInput() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, isReady = false,
+            failureMessage = "local Qwen is not loaded"
+        )
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(cloud, local)))
+
+        val result = brain.generate(
+            ModelRequest(
+                prompt = "Explain the text from this owner-approved screen capture",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                providerMode = com.deadshot.ai.core.brain.ProviderMode.LOCAL_ONLY
+            )
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(0, cloud.generateCalls)
+    }
+
+    @Test
     fun confidentialRequestsSelectOnlyReadyLocalProvider() {
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)

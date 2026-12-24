@@ -69,6 +69,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
@@ -131,6 +132,8 @@ fun AssistantChatScreen(
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
+    initialProviderMode: ProviderMode = ProviderMode.AUTO,
+    initialSensitivity: DataSensitivity? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
     onAutoStartVoiceConsumed: () -> Unit = {}
@@ -146,6 +149,8 @@ fun AssistantChatScreen(
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
+    var draftProviderMode by remember(initialPrompt) { mutableStateOf(initialProviderMode) }
+    var draftSensitivityOverride by remember(initialPrompt) { mutableStateOf(initialSensitivity) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var localBrainLoading by remember { mutableStateOf(false) }
@@ -285,7 +290,9 @@ fun AssistantChatScreen(
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
-                    val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
+                    val requestProviderMode = draftProviderMode
+                    val sensitivity = draftSensitivityOverride
+                        ?: com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val recentSessionContext = if (sensitivity == DataSensitivity.PERSONAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
@@ -300,6 +307,10 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
+                    // Consume the one-shot request policy together with the draft.
+                    // A local-only screen/OCR prompt can never leak on a later Send.
+                    draftProviderMode = ProviderMode.AUTO
+                    draftSensitivityOverride = null
                     lines += ChatLine(nextId++, true, prompt)
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
@@ -384,7 +395,13 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                brain.generate(
+                                    ModelRequest(
+                                        prompt = contextualPrompt,
+                                        sensitivity = sensitivity,
+                                        providerMode = requestProviderMode
+                                    )
+                                ).getOrThrow()
                             }
                         }
 
@@ -858,16 +875,23 @@ fun AssistantChatScreen(
     val brainHealth = brain.health()
     val connected = brainHealth.canGenerateModelResponses
 
-    LaunchedEffect(initialPrompt, connected, historyRestored) {
+    val initialPromptProviderReady = when (initialProviderMode) {
+        ProviderMode.LOCAL_ONLY -> brainHealth.localModelReady
+        ProviderMode.AUTO -> connected
+        ProviderMode.CLOUD_ONLY -> brainHealth.optionalOnlineModelReady
+    }
+
+    LaunchedEffect(initialPrompt, connected, brainHealth.localModelReady, brainHealth.optionalOnlineModelReady, historyRestored, initialProviderMode) {
         if (!historyRestored) return@LaunchedEffect
         val projectPrompt = initialPrompt?.trim()
         if (projectPrompt.isNullOrBlank()) {
-            // Allow the same saved project to be resumed again after this prompt is consumed.
             autoSubmittedPrompt = null
-        } else if (connected && autoSubmittedPrompt != projectPrompt) {
+        } else if (initialPromptProviderReady && autoSubmittedPrompt != projectPrompt) {
             autoSubmittedPrompt = projectPrompt
             submitPrompt(projectPrompt)
             onInitialPromptConsumed()
+        } else if (!initialPromptProviderReady && initialProviderMode == ProviderMode.LOCAL_ONLY) {
+            voiceStatus = "This screen/OCR request is local-only. Load Qwen3-1.7B in Security; the text will not be sent to Gemini or another cloud provider."
         }
     }
 
@@ -1004,7 +1028,13 @@ fun AssistantChatScreen(
                     Text(if (localBrainLoading) "LOADING LOCAL MASTER BRAIN…" else "RETRY LOCAL MASTER BRAIN")
                 }
             }
-            if (!connected) Text(
+            if (initialProviderMode == ProviderMode.LOCAL_ONLY && !brainHealth.localModelReady) {
+                Text(
+                    "LOCAL-ONLY REQUEST · Load Qwen3-1.7B to interpret this screen text. Gemini/cloud fallback is disabled.",
+                    color = Color(0xFFFFC66D),
+                    fontSize = 10.sp
+                )
+            } else if (!connected) Text(
                 "No AI provider is ready. Connect Gemini or load Qwen3 in Security.",
                 color = Color(0xFFFFC66D),
                 fontSize = 10.sp
