@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.brain
 
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
