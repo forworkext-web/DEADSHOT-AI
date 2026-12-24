@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.TaskOrchestrator
@@ -56,6 +58,36 @@ class ProfessionalSkillRegistrarTest {
             assertEquals(profile.id, TaskStatus.SUCCEEDED, result.status)
             assertTrue(result.message.contains("MODEL-ASSISTED TEXT ARTEFACT"))
             assertTrue(result.message.contains("NOT A PRODUCTION MEDIA RENDER"))
+        }
+    }
+
+    @Test
+    fun masterBrainToolBridgeInvokesEveryRegisteredSpecialist() = runBlocking {
+        val profiles = ProfessionalSkillCatalog.all().map {
+            it.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        }
+        val registry = SkillRegistry()
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = registry,
+            profiles = profiles,
+            generate = { Result.success(ModelResponse("Prepared a bounded text artefact.", "test-provider")) }
+        )
+        val brain = DeadshotBrain(
+            skillRegistry = registry,
+            professionalSkillProfiles = profiles
+        )
+
+        val callableIds = brain.availableCallableTools().map { it.skillId }.toSet()
+        assertEquals(profiles.map { it.id }.toSet(), callableIds)
+
+        profiles.forEach { profile ->
+            val result = brain.executeSkillToolCall(
+                skillId = profile.id,
+                instruction = "Prepare a bounded text-only test artefact.",
+                sensitivity = DataSensitivity.PUBLIC
+            )
+            assertEquals(profile.id, TaskStatus.SUCCEEDED, result.status)
+            assertTrue(result.message.contains("MODEL-ASSISTED TEXT ARTEFACT"))
         }
     }
 
