@@ -928,7 +928,7 @@ private fun SecurityScreen(
                         HorizontalDivider(color = Line)
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(job.metadata.title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("Job ${job.id} · ${job.state.name} · PRIVATE", color = PhotoAccent, fontSize = 9.sp)
+                            Text("Job ${job.id} · ${job.state.name} · PRIVATE", color = Crimson, fontSize = 9.sp)
                             Text(
                                 "File: ${java.io.File(job.videoPath).name} · SHA-256: ${job.videoSha256.take(16)}…",
                                 color = Muted, fontSize = 9.sp
