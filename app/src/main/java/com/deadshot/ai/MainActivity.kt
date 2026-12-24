@@ -724,6 +724,7 @@ private fun SecurityScreen(
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
@@ -731,6 +732,7 @@ private fun SecurityScreen(
             accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
             accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
             accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
+            allowGeminiPersonalData = runtime.configuration.allowPersonalData()
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
@@ -784,6 +786,40 @@ private fun SecurityScreen(
             "Manage optional Gemini online credentials and data-routing preferences.",
             onProviderSettings
         )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GEMINI PERSONAL-DATA CONSENT", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (allowGeminiPersonalData) "OWNER OPT-IN ENABLED" else "LOCAL-ONLY · NOT SHARED",
+                            color = if (allowGeminiPersonalData) Color(0xFFFFC36B) else Color(0xFF75D49B),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Switch(
+                        checked = allowGeminiPersonalData,
+                        onCheckedChange = { enabled ->
+                            runtime.configuration.setAllowPersonalData(enabled)
+                            allowGeminiPersonalData = enabled
+                            runtime.refreshProviders()
+                        }
+                    )
+                }
+                Text(
+                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Confidential requests remain local-only. Public tasks may use Gemini after its connection test.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
