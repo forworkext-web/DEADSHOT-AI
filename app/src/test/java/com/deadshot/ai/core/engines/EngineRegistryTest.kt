@@ -110,6 +110,30 @@ class EngineRegistryTest {
         assertTrue(registry.versions(descriptor.id).isEmpty())
     }
 
+    @Test fun invalidSavedRegistryFailsClosedAndExposesWarning() {
+        val store = MemoryRegistryStore().apply {
+            snapshot = EngineRegistrySnapshot(
+                candidates = listOf(descriptor.copy(sourceUrl = "http://untrusted.invalid/engine"))
+            )
+        }
+        val registry = VersionedEngineRegistry(store)
+        assertTrue(registry.all().isEmpty())
+        assertTrue(registry.persistenceWarning() != null)
+    }
+
+    @Test fun successfulSaveClearsPreviousRestoreWarning() {
+        val store = MemoryRegistryStore().apply {
+            snapshot = EngineRegistrySnapshot(
+                candidates = listOf(descriptor.copy(sourceUrl = "http://untrusted.invalid/engine"))
+            )
+        }
+        val registry = VersionedEngineRegistry(store)
+        assertTrue(registry.persistenceWarning() != null)
+        registry.registerCandidate(descriptor)
+        assertEquals(null, registry.persistenceWarning())
+        assertEquals(listOf(descriptor), registry.all())
+    }
+
     @Test fun nonHttpsOrUntrustedSourceIsRejected() {
         assertTrue(runCatching { descriptor.copy(sourceUrl = "http://github.com/example/repo").validate() }.isFailure)
         assertTrue(runCatching { descriptor.copy(sourceUrl = "https://example.invalid/repo").validate() }.isFailure)
