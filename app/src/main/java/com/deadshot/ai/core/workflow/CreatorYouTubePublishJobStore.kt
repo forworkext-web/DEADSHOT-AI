@@ -62,8 +62,10 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED) {
-            "Only a draft or failed job can receive upload approval; use a separate visibility approval after private upload."
+        require(job.state == CreatorYouTubeJobState.DRAFT ||
+            job.state == CreatorYouTubeJobState.FAILED ||
+            (job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.youtubeVideoId == null)) {
+            "Only a draft, failed job or pending private upload can receive upload approval; use a separate visibility approval after upload."
         }
         require(job.metadata.validate().isEmpty())
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
@@ -72,7 +74,12 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         }
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
         require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
-        return job.copy(approval = receipt, state = CreatorYouTubeJobState.APPROVED,
+        val nextState = if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
+            CreatorYouTubeJobState.UPLOAD_PENDING
+        } else {
+            CreatorYouTubeJobState.APPROVED
+        }
+        return job.copy(approval = receipt, state = nextState,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
