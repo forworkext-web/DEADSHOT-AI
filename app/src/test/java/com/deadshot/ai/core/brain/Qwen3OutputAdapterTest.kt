@@ -31,6 +31,19 @@ class Qwen3OutputAdapterTest {
         assertEquals(source, Qwen3OutputAdapter.normalize(source))
     }
 
+    @Test fun parsesOnlyOneStrictRegisteredSkillCallEnvelope() {
+        val source = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"documentary_story_architect","instruction":"Create a concise story arc."}}</tool_call>"""
+        val call = Qwen3OutputAdapter.parseSkillToolCall(source)
+        assertEquals("documentary_story_architect", call?.skillId)
+        assertEquals("Create a concise story arc.", call?.instruction)
+    }
+
+    @Test fun rejectsExtraArgumentsAndMultipleSkillCalls() {
+        val extra = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"documentary_story_architect","instruction":"Draft","ownerApproved":true}}</tool_call>"""
+        assertEquals(null, Qwen3OutputAdapter.parseSkillToolCall(extra))
+        val multiple = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"documentary_story_architect","instruction":"a"}}</tool_call><tool_call>{"name":"execute_skill","arguments":{"skill_id":"documentary_scriptwriter","instruction":"b"}}</tool_call>"""
+        assertEquals(null, Qwen3OutputAdapter.parseSkillToolCall(multiple))
+    }
     @Test fun leavesOrdinaryTextUnchanged() {
         val source = "Hello from Qwen3."
         assertEquals(source, Qwen3OutputAdapter.normalize(source))
