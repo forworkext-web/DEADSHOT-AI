@@ -73,3 +73,16 @@ This audit keeps the original source snapshot and existing PR branches intact. W
 - No private media, credentials or model files are uploaded to cloud storage or source control.
 
 Until these gates pass, the honest status is **implementation in progress**, not Ready-to-use.
+
+
+## Qwen3 callable-tool integration update — 2026-12-24
+
+- The sole local conversational model is Qwen3-1.7B Q4_K_M. Optional Gemini remains a separate cloud provider; it cannot issue host tool calls.
+- The Qwen system prompt receives a live inventory generated from the host SkillRegistry. Only registered IDs are advertised.
+- A single strict `execute_skill` envelope is parsed by the Qwen output adapter. Extra fields, unknown IDs, malformed payloads and multiple calls are rejected.
+- The host checks registration, bounds instruction size, applies the task risk policy and dispatches through TaskOrchestrator. The model cannot set owner approval, permissions or risk level.
+- Public GitHub repository inspection and scholarly evidence intake are PUBLIC-only tool calls; personal and confidential data is blocked from those external connectors.
+- Specialist text generation uses a tool-disabled path so a text adapter cannot recursively call the same tool bridge.
+- A regression test covers registered tool dispatch, unknown IDs, PUBLIC-only connectors and bounded input. Qwen parser tests cover strict single-call parsing and rejection of extra arguments/multiple calls.
+- The current host registry has 17 specialist profiles (plus the local knowledge lookup skill), not 42 independently verified production Superpower engines. Tool-call readiness means callable registered adapters; it does not upgrade a text/planning adapter into a production media, coding, analytics or publishing engine.
+- CI run #391 is the current integration validation for this merged head; do not treat earlier successful PR #16/#17 CI as proof for this new commit. HOT 11S physical-device acceptance remains a separate release gate.
