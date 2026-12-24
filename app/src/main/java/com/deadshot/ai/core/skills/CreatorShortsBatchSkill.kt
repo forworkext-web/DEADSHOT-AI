@@ -30,7 +30,10 @@ class CreatorShortsBatchSkill(
             "Provide one topic of up to $MAX_TASK_CHARS characters for the Shorts batch."
         }
         val topic = extractTopic(task.instruction)
-        val batchId = "cosmic_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        require(task.id.isNotBlank()) { "A stable parent workflow ID is required for retry-safe Shorts projects." }
+        val stableBatchToken = UUID.nameUUIDFromBytes(task.id.toByteArray(Charsets.UTF_8))
+            .toString().replace("-", "").take(20)
+        val batchId = "cosmic_$stableBatchToken"
         val channelId = Regex("(?im)^CHANNEL_ID:\\s*([a-z0-9._-]{3,48})\\s*$")
             .find(task.instruction)?.groupValues?.get(1)?.lowercase()
             ?: CreatorShortsBatchPlanFactory.COSMIC_LENS_CHANNEL_ID
@@ -50,7 +53,7 @@ class CreatorShortsBatchSkill(
         for (short in shorts) {
             val result = workflows.execute(
                 plan = short.plan,
-                sensitivity = DataSensitivity.PUBLIC
+                sensitivity = task.sensitivity
             )
             results += short to result
         }
