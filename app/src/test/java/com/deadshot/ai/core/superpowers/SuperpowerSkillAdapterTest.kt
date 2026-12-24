@@ -82,6 +82,57 @@ class SuperpowerSkillAdapterTest {
     }
 
     @Test
+    fun workflowBridgeAllowsHostClassifiedReadOnlyConnectorWithoutApproval() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "local_readonly"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun requiresOwnerApproval(action: String): Boolean = action != "list"
+            override suspend fun execute(action: String, payload: String) =
+                WorkflowToolResult("Read-only result: $payload", "receipt-read")
+        }
+        val hub = SuperpowerEngineHub.standard(connectors = listOf(connector))
+        val result = hub.execute(
+            SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerContext(),
+            SuperpowerRequest(
+                requestId = "readonly-bridge-001",
+                connectorId = "local_readonly",
+                connectorAction = "list",
+                connectorPayload = "{}",
+                connectorMutatesExternalState = false
+            )
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertEquals("receipt-read", result.output["receipt_reference"])
+    }
+
+    @Test
+    fun workflowBridgeKeepsUnknownConnectorActionsApprovalGated() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "safe_default"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override suspend fun execute(action: String, payload: String) =
+                WorkflowToolResult("must not execute")
+        }
+        val hub = SuperpowerEngineHub.standard(connectors = listOf(connector))
+        val result = hub.execute(
+            SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerContext(),
+            SuperpowerRequest(
+                requestId = "unknown-action-001",
+                connectorId = "safe_default",
+                connectorAction = "unclassified",
+                connectorPayload = "{}"
+            )
+        )
+        assertEquals(SuperpowerStatus.NEEDS_APPROVAL, result.status)
+    }
+
+    @Test
     fun qwenToolInventoryUsesTheSpecialistAdapterDescription() {
         val registry = SkillRegistry()
         val skill = adapter(SuperpowerId.INTENT_PREDICTION, SuperpowerEngineHub.standard())
