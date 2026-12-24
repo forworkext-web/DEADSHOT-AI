@@ -43,16 +43,18 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata digest does not match snapshot." }
         require(job.metadata.validate().isEmpty()) { job.metadata.validate().joinToString(" ") }
         val existing = get(job.id)
-        if (existing != null && existing.state in setOf(
-                CreatorYouTubeJobState.APPROVED,
-                CreatorYouTubeJobState.UPLOAD_PENDING,
-                CreatorYouTubeJobState.UPLOADED_PRIVATE,
-                CreatorYouTubeJobState.PUBLISHED,
-                CreatorYouTubeJobState.FAILED
-            )) {
-            throw IllegalStateException(
-                "This job has already started or finished. Re-approve/retry a failed job, or create a new job ID; never reset it to a fresh draft."
-            )
+        if (existing != null) {
+            require(existing.projectId == job.projectId) {
+                "A publish job ID cannot be reused across projects."
+            }
+            val replaceableApprovedDraft = existing.state == CreatorYouTubeJobState.APPROVED &&
+                existing.attempts == 0 && existing.youtubeVideoId == null &&
+                existing.uploadSessionUrl == null && existing.uploadTotalBytes == null
+            if (existing.state !in setOf(CreatorYouTubeJobState.DRAFT) && !replaceableApprovedDraft) {
+                throw IllegalStateException(
+                    "This job has already started or finished. Create a new job ID; never reset an upload or published job."
+                )
+            }
         }
         val saved = job.copy(approval = null, state = CreatorYouTubeJobState.DRAFT,
             youtubeVideoId = null, attempts = 0, lastError = null, uploadSessionUrl = null,
