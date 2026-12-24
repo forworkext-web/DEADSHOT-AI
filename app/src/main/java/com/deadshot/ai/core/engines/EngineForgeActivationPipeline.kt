@@ -141,7 +141,9 @@ class EngineForgeActivationPipeline(
             "Engine signature is missing, invalid or signed by an untrusted key."
         }
 
+        val previousActiveVersion = registry.activeVersion(descriptor.id)
         val staged = installer.stage(descriptor, artifact)
+        var registryActivated = false
         try {
             require(installer.healthCheck(staged, descriptor)) {
                 "Staged engine failed its allowlisted runtime health check."
@@ -161,6 +163,7 @@ class EngineForgeActivationPipeline(
 
             installer.promote(staged)
             val activated = registry.activate(descriptor.id, environment, descriptor.version)
+            registryActivated = true
             installer.complete(staged)
             return EngineForgeActivationResult(
                 engineId = descriptor.id,
@@ -171,10 +174,19 @@ class EngineForgeActivationPipeline(
                 assessment = activated
             )
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { runCatching { installer.rollback(staged) } }
+            withContext(NonCancellable) {
+                if (registryActivated) {
+                    runCatching { registry.restoreActiveVersion(descriptor.id, previousActiveVersion) }
+                }
+                runCatching { installer.rollback(staged) }
+            }
             throw cancelled
         } catch (error: Exception) {
             withContext(NonCancellable) {
+                if (registryActivated) {
+                    runCatching { registry.restoreActiveVersion(descriptor.id, previousActiveVersion) }
+                        .onFailure { restoreError -> error.addSuppressed(restoreError) }
+                }
                 runCatching { installer.rollback(staged) }
                     .onFailure { rollbackError -> error.addSuppressed(rollbackError) }
             }

@@ -223,6 +223,28 @@ class VersionedEngineRegistry(
         }
     }
 
+    /**
+     * Transaction compensation used only after a downstream activation commit
+     * fails. The target must already be a registered immutable version.
+     */
+    @Synchronized
+    fun restoreActiveVersion(engineId: String, version: String?) {
+        if (version != null) {
+            require(descriptors[engineId]?.containsKey(version) == true) {
+                "Cannot restore an engine version that is not registered."
+            }
+        }
+        val previous = activeVersions[engineId]
+        if (previous == version) return
+        if (version == null) activeVersions.remove(engineId) else activeVersions[engineId] = version
+        try {
+            persistSnapshot()
+        } catch (error: Exception) {
+            if (previous == null) activeVersions.remove(engineId) else activeVersions[engineId] = previous
+            throw error
+        }
+    }
+
     private fun licenseDisposition(spdx: String): EngineLicenseDisposition {
         // Copyleft, source-available, commercial and unknown licenses are not
         // automatically rejected. They require explicit legal/owner review before

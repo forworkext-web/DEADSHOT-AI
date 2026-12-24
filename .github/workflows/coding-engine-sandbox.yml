@@ -57,6 +57,17 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.31.6'
 
+      - name: Test fail-closed Coding Engineer patch policy
+        shell: bash
+        run: python3 tools/ci/test_coding_engine_isolated_worker.py -v
+
+      - name: Test autonomous repair loop and Engine Forge release signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/test_coding_engine_repair_loop.py -v
+          python3 tools/ci/test_engine_forge_release_sign.py -v
+
       - name: Validate fixed task allowlist
         shell: bash
         run: |

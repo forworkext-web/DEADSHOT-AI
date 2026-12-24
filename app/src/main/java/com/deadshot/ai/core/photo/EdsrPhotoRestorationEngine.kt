@@ -89,11 +89,8 @@ class EdsrPhotoRestorationEngine(context: Context) {
                     val tileInput = FloatArray(TILE_SIZE * TILE_SIZE * 3)
                     val outputPlane = OUTPUT_SIZE * OUTPUT_SIZE
                     val tileOutput = IntArray(outputPlane)
-                    inputs[0].writeFloat(tileInput)
-                    model.run(inputs, outputs)
-                    require(outputs[0].readFloat().size == outputPlane * 3) {
-                        "EDSR warm-up returned an unexpected tensor shape."
-                    }
+                    // Validate tensor shape on the first real tile instead of
+                    // paying for an extra full zero-input inference on every photo.
 
                     val sourcePixels = IntArray(width * height)
                     inputBitmap.getPixels(sourcePixels, 0, width, 0, 0, width, height)

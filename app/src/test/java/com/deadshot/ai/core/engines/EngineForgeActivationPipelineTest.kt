@@ -73,10 +73,24 @@ class EngineForgeActivationPipelineTest {
         assertNull(f.registry.getActive("sample_engine"))
     }
 
+
+    @Test
+    fun completionFailureRestoresRegistryAndRollsBackPromotedInstall() = runBlocking {
+        val f = Fixture(completeFails = true)
+        val error = runCatching {
+            f.pipeline().activate(f.descriptor, f.artifact, f.dependencies, f.signature(), f.device)
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertNull(f.registry.getActive("sample_engine"))
+        assertTrue(f.installer.rolledBack)
+        assertFalse(f.installer.promoted)
+    }
+
     private class Fixture(
         private val vulnerable: Boolean = false,
         healthy: Boolean = true,
-        promoteFails: Boolean = false
+        promoteFails: Boolean = false,
+        completeFails: Boolean = false
     ) {
         val registry = VersionedEngineRegistry()
         val artifact = File.createTempFile("deadshot-engine-", ".bin").apply {
@@ -112,7 +126,7 @@ class EngineForgeActivationPipelineTest {
             grantedPermissions = emptySet(), securityReviewPassed = false,
             signatureVerified = false, healthCheckPassed = false
         )
-        val installer = FakeInstaller(healthy, promoteFails)
+        val installer = FakeInstaller(healthy, promoteFails, completeFails)
 
         init { registry.registerCandidate(descriptor) }
 
@@ -143,7 +157,8 @@ class EngineForgeActivationPipelineTest {
 
     private class FakeInstaller(
         private val healthy: Boolean,
-        private val promoteFails: Boolean
+        private val promoteFails: Boolean,
+        private val completeFails: Boolean
     ) : EngineForgeInstallAdapter {
         var staged = false
         var promoted = false
@@ -170,6 +185,10 @@ class EngineForgeActivationPipelineTest {
         override suspend fun rollback(staged: EngineForgeStagedInstall) {
             rolledBack = true
             promoted = false
+        }
+
+        override suspend fun complete(staged: EngineForgeStagedInstall) {
+            if (completeFails) error("Simulated transaction cleanup failure.")
         }
     }
 }
