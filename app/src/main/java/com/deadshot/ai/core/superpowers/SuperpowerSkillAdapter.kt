@@ -42,7 +42,9 @@ class SuperpowerSkillAdapter(
                 it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE)
             }
             SuperpowerId.PROJECT_MEMORY -> request.memoryOperation == MemoryOperation.DELETE
-            SuperpowerId.WORKFLOW_BRIDGE -> request.connectorId.isNotBlank() || request.connectorAction.isNotBlank()
+            // Connector policy classifies the exact action at execution time. Unknown actions
+            // remain approval-required because WorkflowToolConnector defaults to true.
+            SuperpowerId.WORKFLOW_BRIDGE -> false
             SuperpowerId.MISSION_EXECUTOR -> request.workflowPlan?.steps?.any {
                 ActionRiskPolicy.decision(it.actionKind).required
             } == true
@@ -158,9 +160,9 @@ internal object SuperpowerRequestJsonParser {
             connectorId = connectorId,
             connectorAction = connectorAction,
             connectorPayload = connectorPayload,
-            // Every connector action defaults to write-risk; connector implementation must
-            // independently classify read-only operations and still cannot receive consent here.
-            connectorMutatesExternalState = connectorId.isNotBlank() || connectorAction.isNotBlank(),
+            // The model cannot classify risk. Leave classification to the host connector;
+            // WorkflowToolConnector.requiresOwnerApproval defaults to true for unknown actions.
+            connectorMutatesExternalState = false,
             // These security-sensitive values are derived by the host, never accepted from Qwen.
             privateDataIncluded = sensitivity != DataSensitivity.PUBLIC,
             dataTransferRequested = false,
