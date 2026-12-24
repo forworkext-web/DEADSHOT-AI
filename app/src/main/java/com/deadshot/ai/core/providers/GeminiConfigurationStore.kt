@@ -44,8 +44,11 @@ class GeminiConfigurationStore(context: Context) {
         val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         val editor = preferences.edit().putString(KEY_API_KEY, encoded)
         if (keyChanged) {
-            // A model verified for a previous key/project is not trusted for a new key.
-            editor.remove(KEY_MODEL_VERIFIED_AT).remove(KEY_MODEL_PROBE_LATENCY_MS)
+            // A model and personal-data consent granted for a previous key/account
+            // must not be reused for a different Google project or owner.
+            editor.remove(KEY_MODEL_VERIFIED_AT)
+                .remove(KEY_MODEL_PROBE_LATENCY_MS)
+                .putBoolean(KEY_ALLOW_PERSONAL, false)
         }
         check(editor.commit()) { "Could not save the encrypted Gemini API key." }
     }
