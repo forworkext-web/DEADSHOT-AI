@@ -3,8 +3,7 @@
 Audit date: 2026-12-24
 Audited branch: `integration/pr16-pr17-consolidation`
 Pull request: #20 (Draft; base `main`; main is unchanged)
-Audited source head: `1aba7ce9bd4a29c0a15ff2d4149f683f1e4dc139`
-CI: run #477 — queued/pending for this exact head. Earlier run #475 succeeded on older commit `717c36f4416adc0808a506bc0ecd9c0c62dc57e2`; that result does not validate the current head.
+Current exact-head CI: pending for the latest integration commits. Earlier run #475 succeeded on older commit `717c36f4416adc0808a506bc0ecd9c0c62dc57e2`; that result does not validate the current head.
 Target-device verification: NOT DONE. CI success is not a physical Infinix HOT 11S acceptance result.
 
 ## Executive result
@@ -15,8 +14,8 @@ The common Qwen host dispatch is real: Qwen3 emits a constrained `execute_skill`
 
 Current professional catalog: **19 profiles**.
 - **10 integrated, not target-device verified**.
-- **2 partial engines** (narration-only sound design; sequential Three-Short review batch orchestration).
-- **7 model-assisted text/planning-only** (callable as plans, not production engines).
+- **3 partial engines** (narration-only sound design; sequential Three-Short review batch; Qwen-callable dependency-aware workflow orchestrator).
+- **6 model-assisted text/planning-only** (callable as plans, not production engines).
 
 Runtime callable inventory: **20 entries** (19 specialist profile adapters/engines plus local knowledge lookup). This is not a count of 42 independent Superpowers.
 
@@ -59,7 +58,7 @@ Runtime callable inventory: **20 entries** (19 specialist profile adapters/engin
 | Independent Documentary QA & Fact Auditor | Integrated, not device verified | Independent media QA and strict delivery ZIP gate |
 | YouTube Channel & Analytics Strategist | Text/planning only | No real analytics/competitor-monitoring API engine |
 | Project Memory & Version Archivist | Integrated, not device verified | Encrypted project/version records and restore |
-| Production Workflow Orchestrator | Text/planning only | WorkManager runs saved plans; not a complete autonomous multi-agent production orchestrator |
+| Production Workflow Orchestrator | Partial | Qwen-callable bridge now builds a bounded deterministic plan and executes only registered specialists through the dependency-aware workflow engine; durable background job persistence, full recovery/observability and target-device acceptance remain incomplete |
 | Cosmic Lens Three-Short Batch | Partial | Sequentially runs exactly three distinct 9:16 workflows with narration, editable timeline and owner-review MP4 preview stages; final exports, full soundtrack, verified claim/asset rights, generated thumbnails and publishing are not part of this batch |
 | Android Device Operator | Integrated, not device verified | Bounded Accessibility actions; owner permission required |
 | Intelligent Data Analyst | Integrated, not device verified | Local bounded CSV descriptive analysis |
@@ -84,10 +83,10 @@ The exact original numbered names for 1–27 were not recoverable from the check
 3. Implement isolated repository coding and safe execution; do not run untrusted repository code inside the app process.
 4. Complete generative/restoration photo, autonomous animation, real-time edit, social publishing/community and full analytics engines.
 5. Integrate native Tiny-Swara Bengali and Mithi Tiny inference; model assets alone are insufficient.
-6. The exact-three sequential Shorts review-preview batch is now registered and routed from Creator Studio. Complete final export, full soundtrack/visual production, claim/rights review, thumbnail artifacts and publication before claiming complete Creator Studio delivery.
+6. The exact-three sequential Shorts review-preview batch and a Qwen-callable dependency-aware workflow bridge are now registered. Complete final export, full soundtrack/visual production, claim/rights review, thumbnail artifacts, durable background execution and publication before claiming complete Creator Studio delivery.
 7. Run Android 11 acceptance on the actual Infinix HOT 11S for Qwen load/inference, voice, accessibility, permissions, memory, thermal and battery.
 8. Keep the PR Draft until the missing engine work and target-device acceptance are complete.
 
 ## Build evidence
 
-CI run #475 passed Android unit tests, debug APK assembly, APK location and embedded model/audio asset-hash verification on its exact older commit; artifact upload subsequently completed. The new Shorts batch and Master Brain regression changes are being validated by exact-head run #477. A prior successful run does not prove the current head passes. No CI result proves runtime behavior on the user's phone, release signing, or production readiness.
+CI run #475 passed Android unit tests, debug APK assembly, APK location and embedded model/audio asset-hash verification on its exact older commit; artifact upload subsequently completed. The new Shorts batch, workflow orchestrator bridge and Master Brain registry regression changes require a fresh exact-head CI pass. A prior successful run does not prove the current head passes. No CI result proves runtime behavior on the user's phone, release signing, or production readiness.
