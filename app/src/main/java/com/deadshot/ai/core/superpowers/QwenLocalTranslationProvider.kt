@@ -45,7 +45,8 @@ class QwenLocalTranslationProvider(
             val response = generate(
                 ModelRequest(
                     prompt = prompt,
-                    sensitivity = DataSensitivity.PERSONAL,
+                    // Use the strictest classification because this provider may receive private project text.
+                    sensitivity = DataSensitivity.CONFIDENTIAL,
                     providerMode = ProviderMode.LOCAL_ONLY
                 )
             ).getOrThrow()
