@@ -62,6 +62,8 @@ import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
+import com.deadshot.ai.core.engines.OsvDependencyScanner
+import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -156,6 +158,12 @@ class DeadshotRuntime(context: Context) {
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         skillRegistry.register(IntelligentDataAnalystSkill())
+        skillRegistry.register(
+            EngineForgeDependencyAuditSkill(
+                profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
+                scanner = OsvDependencyScanner()
+            )
+        )
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
