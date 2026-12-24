@@ -21,7 +21,10 @@ interface InferenceEngine {
      *
      * @throws UnsupportedArchitectureException if model architecture not supported
      */
-    suspend fun loadModel(pathToModel: String)
+    suspend fun loadModel(
+        pathToModel: String,
+        contextTokens: Int = DEFAULT_MOBILE_CONTEXT_TOKENS
+    )
 
     /**
      * Sends a system prompt to the loaded model
@@ -77,6 +80,8 @@ interface InferenceEngine {
 
     companion object {
         const val DEFAULT_PREDICT_LENGTH = 1024
+        const val DEFAULT_MOBILE_CONTEXT_TOKENS = 4_096
+        const val MIN_MOBILE_CONTEXT_TOKENS = 2_048
     }
 }
 
