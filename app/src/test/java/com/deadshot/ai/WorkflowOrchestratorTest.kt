@@ -280,7 +280,7 @@ class WorkflowOrchestratorTest {
             sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
         )
 
-        assertEquals(WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS, result.status)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
         assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PUBLIC, observed["research_verification"])
         assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PERSONAL, observed["documentary_scriptwriter"])
     }
