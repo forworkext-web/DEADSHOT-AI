@@ -35,6 +35,23 @@ jobs:
           ref: ${{ inputs.source_ref }}
           persist-credentials: false
 
+      - name: Require an immutable 40-character source commit
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess
+          source_ref = os.environ["SOURCE_REF"]
+          if not re.fullmatch(r"[0-9a-fA-F]{40}", source_ref):
+              raise SystemExit("Production signing requires a full immutable 40-character commit SHA.")
+          actual = subprocess.run(["git", "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+          if actual.lower() != source_ref.lower():
+              raise SystemExit("Checked-out commit does not match the requested immutable SHA.")
+          PY
+
       - name: Validate descriptor and artifact paths
         id: paths
         shell: bash

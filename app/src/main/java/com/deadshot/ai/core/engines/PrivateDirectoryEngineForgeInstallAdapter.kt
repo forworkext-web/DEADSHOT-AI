@@ -160,7 +160,12 @@ class PrivateDirectoryEngineForgeInstallAdapter(
     private fun txCleanup(staged: EngineForgeStagedInstall) {
         // The staged file was atomically moved during promotion; remove only its empty transaction folder.
         val directory = File(root, "staging/${staged.opaqueId}").canonicalFile
-        if (directory.toPath().startsWith(root.toPath())) directory.delete()
+        require(directory.toPath().startsWith(root.toPath())) {
+            "Engine Forge transaction cleanup escaped private storage."
+        }
+        if (directory.exists() && !directory.delete()) {
+            throw IllegalStateException("Could not remove completed Engine Forge staging directory.")
+        }
     }
 
     private fun transaction(staged: EngineForgeStagedInstall): Transaction =
