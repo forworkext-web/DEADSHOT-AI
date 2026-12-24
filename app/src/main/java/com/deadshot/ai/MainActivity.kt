@@ -255,6 +255,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     runtime = runtime,
                     onOpenStudio = { nav.navigate("studio") },
                     onOpenChat = { nav.navigate("chat") },
+                    onSendScreenTextToChat = { prompt ->
+                        studioPrompt = prompt
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
                     onOpenSettings = { nav.navigate("security") }
                 )
             }
