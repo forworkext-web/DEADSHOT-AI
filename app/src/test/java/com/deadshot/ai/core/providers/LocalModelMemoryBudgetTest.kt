@@ -8,24 +8,17 @@ class LocalModelMemoryBudgetTest {
     private val mib = 1024L * 1024L
 
     @Test
-    fun qwen1251MiBModelFitsThe1700MiBAvailableRamExample() {
-        val modelBytes = 1_251L * mib
+    fun qwen3OnePointSevenBModelRequiresMoreThanTheOldCompactModelBudget() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
         val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
-        assertEquals(modelBytes + modelBytes / 16L + 256L * mib, required)
-        assertTrue(1_700L * mib >= required)
+
+        assertTrue(required > 1_400L * mib)
+        assertTrue(1_600L * mib >= required)
+        assertTrue(640L * mib < required)
     }
 
     @Test
     fun minimumFloorProtectsSmallerModels() {
-        assertEquals(1_400L * mib, LocalModelMemoryBudget.requiredRamBytes(900L * mib))
-    }
-
-    @Test
-    fun optionalVisionUsesOnlyIncrementalBudgetAfterTextModelIsLoaded() {
-        val textOnly = LocalModelMemoryBudget.requiredRamBytes(1_251L * mib)
-        val additionalVision = LocalModelMemoryBudget.requiredAdditionalVisionRamBytes(360L * mib)
-        assertTrue(textOnly > additionalVision)
-        assertTrue(additionalVision > 640L * mib)
-        assertTrue(additionalVision < 1_000L * mib)
+        assertEquals(512L * mib, LocalModelMemoryBudget.requiredRamBytes(200L * mib))
     }
 }

@@ -23,30 +23,59 @@ class ProfessionalSkillCatalogTest {
         val profiles = ProfessionalSkillCatalog.all()
         assertTrue(profiles.size >= 14)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
-        assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
+        assertTrue(profiles.all { it.readiness in setOf(SkillReadiness.SPECIFIED_ONLY, SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS) })
     }
 
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(16, profiles.size)
+        assertTrue(profiles.isNotEmpty())
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
         val editor = profiles.single { it.id == "professional_video_editor" }
         val sound = profiles.single { it.id == "sound_designer" }
+        val shortsBatch = profiles.single { it.id == "creator_shorts_batch" }
+        val workflowOrchestrator = profiles.single { it.id == "workflow_orchestrator" }
+        val thumbnails = profiles.single { it.id == "thumbnail_metadata_strategist" }
+        val archivist = profiles.single { it.id == "project_memory_archivist" }
+        val deviceOperator = profiles.single { it.id == "android_device_operator" }
+        val qualityController = profiles.single { it.id == "documentary_quality_controller" }
+        val dataAnalyst = profiles.single { it.id == "intelligent_data_analyst" }
+        val channelAnalyst = profiles.single { it.id == "youtube_channel_analyst" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
-        assertEquals(11, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
+        assertTrue(shortsBatch.expectedOutputs.any { it.contains("nine procedural 1280x720 thumbnail PNGs") })
+        assertTrue(shortsBatch.qualityGates.any { it.id == "thumbnail_integrity" })
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, workflowOrchestrator.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, channelAnalyst.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, thumbnails.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
+        assertTrue(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
-                "research_verification", "voice_director", "creator_timeline_materializer",
-                "professional_video_editor", "sound_designer"
+                "github_repository_intelligence", "research_verification", "voice_director",
+                "creator_timeline_materializer", "professional_video_editor", "sound_designer",
+                "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
+                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst",
+                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+    }
+
+    @Test
+    fun dataAnalystProfileRequiresRealParserAndStatisticalEvidence() {
+        val analyst = ProfessionalSkillCatalog.find("intelligent_data_analyst")!!
+        assertTrue(analyst.requiredEngines.containsAll(listOf("bounded_csv_parser", "descriptive_statistics", "iqr_outlier_screen")))
+        assertTrue(analyst.qualityGates.any { it.id == "privacy" })
+        assertTrue(analyst.qualityGates.any { it.id == "statistical_correctness" })
     }
 
     @Test

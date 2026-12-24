@@ -40,6 +40,11 @@ class DeadshotAudioCaptureService : Service() {
     @Volatile private var captureThread: Thread? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        AudioSpeechOutput.initialize(this)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,6 +153,12 @@ class DeadshotAudioCaptureService : Service() {
             failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
             return
         }
+        // Re-check immediately before touching AudioRecord: Android may revoke
+        // microphone permission after the service start command was accepted.
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission was revoked before audio capture could start.")
+            return
+        }
         val audioRecord = try {
             AudioRecord(
                 MediaRecorder.AudioSource.MIC,
@@ -226,6 +237,7 @@ class DeadshotAudioCaptureService : Service() {
         intelligenceSession = null
         sessionAttachStarted.set(false)
         serviceScope.cancel()
+        AudioSpeechOutput.shutdown()
         super.onDestroy()
     }
 

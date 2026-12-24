@@ -3,9 +3,7 @@ package com.arm.aichat.internal
 import android.content.Context
 import android.util.Log
 import com.arm.aichat.InferenceEngine
-import com.arm.aichat.UnsupportedArchitectureException
 import com.arm.aichat.internal.InferenceEngineImpl.Companion.getInstance
-import dalvik.annotation.optimization.FastNative
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,34 +77,30 @@ internal class InferenceEngineImpl private constructor(
      * JNI methods
      * @see ai_chat.cpp
      */
-    @FastNative
-    private external fun init(nativeLibDir: String)
+    private external fun init(nativeLibDir: String): Int
 
-    @FastNative
     private external fun load(modelPath: String): Int
 
-    @FastNative
+    private external fun lastNativeError(): String
+
     private external fun prepare(): Int
 
-    @FastNative
     private external fun systemInfo(): String
 
-    @FastNative
     private external fun benchModel(pp: Int, tg: Int, pl: Int, nr: Int): String
 
-    @FastNative
     private external fun processSystemPrompt(systemPrompt: String): Int
 
-    @FastNative
     private external fun processUserPrompt(userPrompt: String, predictLength: Int): Int
 
-    @FastNative
+    private external fun nativeCountPromptTokens(userPrompt: String): Int
+
+    private external fun nativeAvailablePromptTokens(predictLength: Int): Int
+
     private external fun generateNextToken(): String?
 
-    @FastNative
     private external fun unload()
 
-    @FastNative
     private external fun shutdown()
 
     private val _state =
@@ -114,6 +108,8 @@ internal class InferenceEngineImpl private constructor(
     override val state: StateFlow<InferenceEngine.State> = _state.asStateFlow()
 
     private var _readyForSystemPrompt = false
+    @Volatile private var _nativeLibraryLoaded = false
+    @Volatile private var _nativeBackendInitialized = false
     @Volatile
     private var _cancelGeneration = false
 
@@ -133,7 +129,19 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.Initializing
                 Log.i(TAG, "Loading native library...")
                 System.loadLibrary("ai-chat")
-                init(nativeLibDir)
+                _nativeLibraryLoaded = true
+                val backendResult = init(nativeLibDir)
+                if (backendResult != 0) {
+                    val nativeDetail = runCatching { lastNativeError().trim() }
+                        .getOrDefault("")
+                        .takeLast(1800)
+                    throw IllegalStateException(
+                        "GGML backend initialization failed (native code $backendResult)." +
+                            if (nativeDetail.isNotBlank()) " $nativeDetail"
+                            else " No dynamic CPU backend was registered. Check extracted arm64-v8a libraries."
+                    )
+                }
+                _nativeBackendInitialized = true
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
@@ -141,10 +149,65 @@ internal class InferenceEngineImpl private constructor(
                 val reported = e as? Exception
                     ?: IllegalStateException("Unable to initialize the local llama.cpp native library.", e)
                 _state.value = InferenceEngine.State.Error(reported)
-                Log.e(TAG, "Failed to load native library", e)
-                throw e
+                Log.e(TAG, "Failed to load native library; error is available in the local engine status.", e)
+                // A missing/incompatible .so is a recoverable provider failure, not an app-wide crash.
+                // Only preserve coroutine cancellation and truly fatal VM/thread errors.
+                if (e is CancellationException || e is VirtualMachineError || e is ThreadDeath) {
+                    throw e
+                }
             }
         }
+    }
+
+    /**
+     * Re-attempt backend initialization only after a failed initialization.
+     *
+     * A successful backend is never initialized twice. When the first attempt
+     * failed before llama_backend_init(), re-running the bounded backend scan is
+     * safe and lets the provider recover without restarting the app.
+     */
+    override suspend fun retryInitialization() = withContext(llamaDispatcher) {
+        val previous = _state.value
+        check(previous is InferenceEngine.State.Error) {
+            "Native initialization retry is only valid from Error state."
+        }
+        check(!_nativeBackendInitialized) {
+            "The GGML backend is already initialized; unload the model instead of reinitializing it."
+        }
+
+        _state.value = InferenceEngine.State.Initializing
+        try {
+            if (!_nativeLibraryLoaded) {
+                System.loadLibrary("ai-chat")
+                _nativeLibraryLoaded = true
+            }
+
+            val backendResult = init(nativeLibDir)
+            if (backendResult != 0) {
+                val nativeDetail = runCatching { lastNativeError().trim() }
+                    .getOrDefault("")
+                    .takeLast(1800)
+                throw IllegalStateException(
+                    "GGML backend reinitialization failed (native code $backendResult)." +
+                        if (nativeDetail.isNotBlank()) " $nativeDetail"
+                        else " No dynamic CPU backend was registered. Check extracted arm64-v8a libraries."
+                )
+            }
+
+            _nativeBackendInitialized = true
+            _state.value = InferenceEngine.State.Initialized
+            Log.i(TAG, "GGML backend recovered and initialized.")
+        } catch (error: Throwable) {
+            val reported = error as? Exception
+                ?: IllegalStateException("Unable to reinitialize the local llama.cpp backend.", error)
+            _state.value = InferenceEngine.State.Error(reported)
+            Log.e(TAG, "Native backend retry failed; details remain available in local engine status.", error)
+            if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) {
+                throw error
+            }
+            throw reported
+        }
+        Unit
     }
 
     /**
@@ -167,12 +230,37 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                load(pathToModel).let { result ->
+                    if (result != 0) {
+                        val nativeDetail = runCatching { lastNativeError().trim() }
+                            .getOrDefault("")
+                            .takeLast(1800)
+                        val detail = if (nativeDetail.isNotBlank()) {
+                            " Native GGML diagnostic: $nativeDetail"
+                        } else {
+                            " The native backend returned no detailed GGML log. Check device ABI, CPU backend loading and free RAM."
+                        }
+                        throw IllegalStateException(
+                            "llama.cpp model load failed (native code $result).$detail"
+                        )
+                    }
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                prepare().let { result ->
+                    if (result != 0) {
+                        val detail = when (result) {
+                            1 -> "Unable to allocate the llama.cpp inference context."
+                            2 -> "The GGUF model's chat template could not be initialized."
+                            3 -> "The model's token sampler could not be initialized."
+                            else -> "Unknown native model preparation failure."
+                        }
+                        val nativeDetail = runCatching { lastNativeError().trim() }
+                            .getOrDefault("")
+                            .takeLast(1200)
+                        throw IOException(
+                            "$detail (native code $result)." +
+                                if (nativeDetail.isNotBlank()) " Native GGML diagnostic: $nativeDetail" else ""
+                        )
+                    }
                 }
                 Log.i(TAG, "Model loaded!")
                 _readyForSystemPrompt = true
@@ -213,6 +301,25 @@ internal class InferenceEngineImpl private constructor(
             Log.i(TAG, "System prompt processed! Awaiting user prompt...")
             _state.value = InferenceEngine.State.ModelReady
         }
+
+    override suspend fun countPromptTokens(message: String): Int = withContext(llamaDispatcher) {
+        require(message.isNotEmpty()) { "User prompt discarded due to being empty!" }
+        check(_state.value is InferenceEngine.State.ModelReady) {
+            "Token estimation requires a loaded model: ${_state.value.javaClass.simpleName}"
+        }
+        nativeCountPromptTokens(message).also {
+            check(it >= 0) { "The native tokenizer could not estimate this prompt." }
+        }
+    }
+
+    override suspend fun availablePromptTokens(predictLength: Int): Int = withContext(llamaDispatcher) {
+        check(_state.value is InferenceEngine.State.ModelReady) {
+            "Context estimation requires a loaded model: ${_state.value.javaClass.simpleName}"
+        }
+        nativeAvailablePromptTokens(predictLength.coerceIn(1, InferenceEngine.DEFAULT_PREDICT_LENGTH)).also {
+            check(it >= 0) { "The native engine could not calculate remaining context." }
+        }
+    }
 
     /**
      * Send plain text user prompt to LLM, which starts generating tokens in a [Flow]
@@ -305,9 +412,17 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
-                    _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Resetting error states and releasing any partial native model resources...")
+                    if (_nativeLibraryLoaded && _nativeBackendInitialized) {
+                        unload()
+                    }
+                    _readyForSystemPrompt = false
+                    _state.value = if (_nativeBackendInitialized) {
+                        InferenceEngine.State.Initialized
+                    } else {
+                        InferenceEngine.State.Error(state.exception)
+                    }
+                    Log.i(TAG, "Error state cleanup complete.")
                     Unit
                 }
 
@@ -323,10 +438,17 @@ internal class InferenceEngineImpl private constructor(
         _cancelGeneration = true
         runBlocking(llamaDispatcher) {
             _readyForSystemPrompt = false
-            when(_state.value) {
-                is InferenceEngine.State.Uninitialized -> {}
-                is InferenceEngine.State.Initialized -> shutdown()
-                else -> { unload(); shutdown() }
+            if (_nativeLibraryLoaded) {
+                if (_nativeBackendInitialized) {
+                    when (_state.value) {
+                        is InferenceEngine.State.Uninitialized -> Unit
+                        is InferenceEngine.State.Initialized -> Unit
+                        else -> unload()
+                    }
+                    shutdown()
+                }
+                _nativeBackendInitialized = false
+                _nativeLibraryLoaded = false
             }
         }
         llamaScope.cancel()
