@@ -136,7 +136,11 @@ class AndroidCreatorMp4Muxer {
             info.offset = 0
             info.size = read
             info.presentationTimeUs = extractor.sampleTime
-            info.flags = extractor.sampleFlags
+            // MediaExtractor and MediaCodec use different flag namespaces. Never
+            // forward extractor flags directly into BufferInfo: encrypted samples
+            // cannot be copied by this clear-track muxer, while sync/partial flags
+            // must be translated to their MediaCodec equivalents.
+            info.flags = extractorSampleFlagsToMuxerFlags(extractor.sampleFlags)
             muxer.writeSampleData(destinationTrack, buffer, info)
             extractor.advance()
         }
@@ -147,4 +151,19 @@ class AndroidCreatorMp4Muxer {
         const val MAX_SAMPLE_BYTES = 8 * 1024 * 1024
         const val MIN_VALID_MP4_BYTES = 1_024L
     }
+}
+
+/** Converts MediaExtractor sample flags to the MediaCodec.BufferInfo flag domain. */
+internal fun extractorSampleFlagsToMuxerFlags(sampleFlags: Int): Int {
+    require(sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0) {
+        "Encrypted MP4 samples cannot be copied by the current clear-track muxer."
+    }
+    var muxerFlags = 0
+    if (sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+        muxerFlags = muxerFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+    }
+    if (sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) {
+        muxerFlags = muxerFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+    }
+    return muxerFlags
 }

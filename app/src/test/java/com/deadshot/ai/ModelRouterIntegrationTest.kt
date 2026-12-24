@@ -57,6 +57,27 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun localOnlyModeNeverSelectsCloudEvenForPublicInput() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, isReady = false,
+            failureMessage = "local Qwen is not loaded"
+        )
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(cloud, local)))
+
+        val result = brain.generate(
+            ModelRequest(
+                prompt = "Explain the text from this owner-approved screen capture",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                providerMode = com.deadshot.ai.core.brain.ProviderMode.LOCAL_ONLY
+            )
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(0, cloud.generateCalls)
+    }
+
+    @Test
     fun confidentialRequestsSelectOnlyReadyLocalProvider() {
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
@@ -85,6 +106,60 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun personalChatUsesConfiguredGeminiProviderWhenEnabled() {
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val route = ModelRouter(listOf(cloud, local)).route(
+            ModelRequest("personal conversation", DataSensitivity.PERSONAL)
+        )
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("cloud", (route as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
+    fun routerKeepsLocalFirstUntilEveryEligibleProviderHasAMeasurement() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(local, cloud)) { providerId ->
+            if (providerId == "cloud") 450L else null
+        }
+
+        val candidates = router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC))
+
+        assertEquals(listOf("local", "cloud"), candidates.map { it.id })
+    }
+
+    @Test
+    fun routerPrefersFastestProviderAfterMeasurementsAreCached() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(local, cloud)) { providerId ->
+            when (providerId) {
+                "local" -> 1_800L
+                "cloud" -> 520L
+                else -> null
+            }
+        }
+
+        val candidates = router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC))
+
+        assertEquals(listOf("cloud", "local"), candidates.map { it.id })
+    }
+
+    @Test
+    fun confidentialRequestsNeverUseCloudLatencyToDisplaceLocalProvider() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val router = ModelRouter(listOf(cloud, local)) { providerId ->
+            if (providerId == "cloud") 1L else 9_999L
+        }
+
+        val candidates = router.candidates(ModelRequest("private task", DataSensitivity.CONFIDENTIAL))
+
+        assertEquals(listOf("local"), candidates.map { it.id })
+    }
+
+    @Test
     fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
@@ -93,6 +168,23 @@ class ModelRouterIntegrationTest {
         val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
 
         assertEquals("local", response.providerId)
+    }
+
+    @Test
+    fun brainFallsBackToLocalProviderWhenGeminiFailsForPublicData() = runBlocking {
+        val cloud = StubProvider(
+            "cloud", supportsPersonalData = true, failureMessage = "Gemini API error (HTTP 503)"
+        )
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(cloud, local)))
+
+        val response = brain.generate(
+            ModelRequest("public chat request", DataSensitivity.PUBLIC)
+        ).getOrThrow()
+
+        assertEquals("local", response.providerId)
+        assertEquals(1, cloud.generateCalls)
+        assertEquals(1, local.generateCalls)
     }
 
     @Test

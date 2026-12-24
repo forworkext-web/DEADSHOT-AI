@@ -64,15 +64,25 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(2, store.get("youtube-job-001")!!.attempts)
     }
 
-    @Test fun changedVideoCreatesUnapprovedDraft() {
+    @Test fun changedVideoRequiresASeparateUnapprovedJobId() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
-        store.saveDraft(job()); store.approve("youtube-job-001", approval())
-        val changed = job().copy(videoSha256 = "c".repeat(64))
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+
+        // A started/approved job is immutable. A changed binary receives a new
+        // job identity so the old owner's approval can never be rebound to it.
+        val changed = job().copy(
+            id = "youtube-job-002",
+            videoSha256 = "c".repeat(64)
+        )
         val draft = store.saveDraft(changed)
+
+        assertEquals("youtube-job-002", draft.id)
         assertEquals(CreatorYouTubeJobState.DRAFT, draft.state)
         assertNull(draft.approval)
-        try { store.beginUpload("youtube-job-001"); fail("Old approval must not be reusable.") }
-        catch (_: IllegalArgumentException) { }
+        assertEquals(CreatorYouTubeJobState.APPROVED, store.get("youtube-job-001")!!.state)
+        assertEquals("a".repeat(64), store.get("youtube-job-001")!!.videoSha256)
+        assertNull(store.get("youtube-job-002")!!.approval)
     }
 
 
@@ -111,4 +121,94 @@ class CreatorYouTubePublishJobStoreTest {
         try { store.saveDraft(changed); fail("Changed metadata requires a new digest.") }
         catch (_: IllegalArgumentException) { }
     }
+    @Test fun resumableSessionAndServerConfirmedOffsetSurviveProcessRestart() {
+        val root = temporary.newFolder()
+        val store = CreatorYouTubePublishJobStore(root, Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        val session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=opaque-session"
+        store.saveUploadSession("youtube-job-001", session, 2_000_000L)
+        store.recordConfirmedUploadBytes("youtube-job-001", session, 2_000_000L, 524_288L)
+
+        val disk = root.resolve("youtube-publish-jobs/youtube-job-001.json").readText()
+        assertFalse(disk.contains("opaque-session"))
+        val restartedStore = CreatorYouTubePublishJobStore(root, Protector())
+        val restored = restartedStore.get("youtube-job-001")!!
+        assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, restored.state)
+        assertEquals(session, restored.uploadSessionUrl)
+        assertEquals(2_000_000L, restored.uploadTotalBytes)
+        assertEquals(524_288L, restored.confirmedUploadBytes)
+
+        restartedStore.recordConfirmedUploadBytes("youtube-job-001", session, 2_000_000L, 1_000_000L)
+        assertEquals(1_000_000L, restartedStore.get("youtube-job-001")!!.confirmedUploadBytes)
+        assertFalse(runCatching {
+            restartedStore.recordConfirmedUploadBytes("youtube-job-001", session, 2_000_000L, 999_999L)
+        }.isSuccess)
+    }
+
+    @Test fun rejectsForeignResumableSessionAndMismatchedTotals() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job()); store.approve("youtube-job-001", approval()); store.beginUpload("youtube-job-001")
+        assertFalse(runCatching {
+            store.saveUploadSession("youtube-job-001", "https://attacker.example/upload/youtube/v3/videos?upload_id=x", 100L)
+        }.isSuccess)
+        val session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=opaque"
+        store.saveUploadSession("youtube-job-001", session, 100L)
+        assertFalse(runCatching {
+            store.recordConfirmedUploadBytes("youtube-job-001", session, 101L, 50L)
+        }.isSuccess)
+        assertEquals(0L, store.get("youtube-job-001")!!.confirmedUploadBytes)
+    }
+
+    @Test fun reapprovalOfInterruptedPrivateUploadKeepsSessionAndConfirmedOffset() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job()); store.approve("youtube-job-001", approval()); store.beginUpload("youtube-job-001")
+        val session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=resume-me"
+        store.saveUploadSession("youtube-job-001", session, 500_000L)
+        store.recordConfirmedUploadBytes("youtube-job-001", session, 500_000L, 262_144L)
+        val updated = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, updated.state)
+        assertEquals(session, updated.uploadSessionUrl)
+        assertEquals(262_144L, updated.confirmedUploadBytes)
+    }
+
+    @Test fun approvedPrivateUploadCanReceiveFreshOwnerReapproval() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        val first = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.APPROVED, first.state)
+        val second = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.APPROVED, second.state)
+        assertEquals(first.videoSha256, second.approval!!.videoSha256)
+        assertEquals(first.metadataSha256, second.approval!!.metadataSha256)
+    }
+
+    @Test fun visibilityChangeCanBeReapprovedAfterTransientApiFailure() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        store.markUploadedPrivate("youtube-job-001", "youtube-video-123")
+
+        val first = store.approveVisibilityChange(
+            "youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC)
+        )
+        assertEquals(CreatorYouTubeJobState.APPROVED, first.state)
+        assertEquals(CreatorYouTubeVisibility.PUBLIC, first.visibility)
+
+        // Simulate a failed network response before markPublished(): the video
+        // remains private until the owner explicitly confirms a fresh attempt.
+        val retry = store.approveVisibilityChange(
+            "youtube-job-001", approval(CreatorYouTubeVisibility.UNLISTED)
+        )
+        assertEquals(CreatorYouTubeJobState.APPROVED, retry.state)
+        assertEquals(CreatorYouTubeVisibility.UNLISTED, retry.visibility)
+        assertEquals("youtube-video-123", retry.youtubeVideoId)
+
+        val published = store.markPublished("youtube-job-001")
+        assertEquals(CreatorYouTubeJobState.PUBLISHED, published.state)
+        assertEquals(CreatorYouTubeVisibility.UNLISTED, published.visibility)
+    }
+
 }

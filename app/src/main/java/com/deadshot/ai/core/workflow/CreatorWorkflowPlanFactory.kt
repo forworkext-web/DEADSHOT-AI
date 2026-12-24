@@ -17,10 +17,12 @@ object CreatorWorkflowPlanFactory {
         val normalizedFormat = format.trim().ifBlank { "YouTube Documentary" }
         val documentary = normalizedFormat.equals("YouTube Documentary", ignoreCase = true)
         val shorts = normalizedFormat.equals("YouTube Shorts", ignoreCase = true)
+        val threeShorts = normalizedFormat.equals("Three YouTube Shorts", ignoreCase = true)
         val title = "$normalizedFormat · $topic".take(160)
         val steps = when {
             documentary -> documentarySteps(topic)
             shorts -> shortsSteps(topic)
+            threeShorts -> threeShortsBatchSteps(topic)
             else -> researchScriptSteps(topic)
         }
         return WorkflowPlan(workflowId, title, steps)
@@ -112,6 +114,9 @@ object CreatorWorkflowPlanFactory {
                 "documentary_quality_controller",
                 "project_memory_archivist"
             )
+            format.equals("Three YouTube Shorts", ignoreCase = true) -> listOf(
+                "creator_shorts_batch"
+            )
             format.equals("YouTube Shorts", ignoreCase = true) -> listOf(
                 "research_verification",
                 "documentary_scriptwriter",
@@ -154,7 +159,7 @@ object CreatorWorkflowPlanFactory {
 
     private fun documentarySteps(topic: String) = listOf(
         step("research", "research_verification", topic,
-            "Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
+            "Research public sources for the owner-selected topic. Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
         step("story", "documentary_story_architect", topic,
             "Design a compelling evidence-faithful long-form documentary story arc, hook, chapter map and retention payoffs.", listOf("research")),
         step("script", "documentary_scriptwriter", topic,
@@ -180,8 +185,10 @@ object CreatorWorkflowPlanFactory {
             "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
         step("qa", "documentary_quality_controller", topic,
             "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
+        step("delivery", "documentary_quality_controller", topic,
+            "ACTION: PACKAGE\nCreate the final delivery ZIP only after the preceding independent QA step passes. Include the owner-approved final documentary MP4, exactly three independently valid Short MP4s, Creator-Metadata.txt and exactly three verified thumbnail PNGs. Persist the actual ZIP and report its SHA-256; fail closed if any file or receipt is missing.", listOf("qa")),
         step("archive", "project_memory_archivist", topic,
-            "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("qa", "channel"))
+            "ACTION: MANIFEST\nPersist a real project-memory manifest containing encrypted text-history metadata, the current content hash, checkpoint presence and prior version IDs. Do not archive or permanently delete the project or claim that media files were archived.", listOf("delivery", "channel"))
     )
 
     private fun shortsSteps(topic: String) = listOf(
@@ -197,6 +204,15 @@ object CreatorWorkflowPlanFactory {
         step("metadata", "thumbnail_metadata_strategist", topic, "Prepare accurate Short title, description, hashtags and thumbnail concepts.", listOf("script", "edit")),
         step("qa", "documentary_quality_controller", topic, "Run CreatorIndependentMediaQa against each actual documentary/Short MP4 to re-open and re-probe its tracks, compare checksum and export receipt, and check source evidence, asset hashes/rights, narration continuity, timeline coverage and audio metrics. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged QA receipt. Report pass/fail/not-run separately.", listOf("research", "script", "edit", "rights", "metadata")),
         step("archive", "project_memory_archivist", topic, "Prepare a version and delivery manifest; do not claim files were written.", listOf("qa"))
+    )
+
+    private fun threeShortsBatchSteps(topic: String) = listOf(
+        step(
+            "three_shorts_batch",
+            "creator_shorts_batch",
+            topic,
+            "TOPIC: $topic\nExecute the exact-three Shorts batch engine sequentially. Create three distinct 45–60 second English vertical videos for the selected channel. Each must have its own script, storyboard, motion plan, fixed channel narrator, verified local narration WAV, narration master, editable 1080x1920 timeline, owner-review H.264/AAC preview and metadata draft. Keep factual claims pending, do not invent asset rights, and do not upload or publish."
+        )
     )
 
     private fun researchScriptSteps(topic: String) = listOf(

@@ -243,6 +243,69 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
+    @Test
+    fun simulationValidatesPlanWithoutExecutingSkillsAndReportsApprovalGates() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publish") { invoked = true; Result.success("must not execute") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan(
+            "simulate-approval-01",
+            "Simulation must be side-effect free",
+            listOf(WorkflowStepSpec("publish-step", "publish", "Publish", actionKind = ActionKind.PUBLISH_CONTENT))
+        )
+
+        val simulation = runner.simulate(plan, sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC)
+
+        assertTrue(simulation.validPlan)
+        assertTrue(simulation.canStart)
+        assertEquals(listOf("publish-step"), simulation.approvalRequiredStepIds)
+        assertTrue(simulation.summary().contains("Simulation only"))
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun simulationBlocksCyclesAndMissingAdaptersBeforeExecution() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { invoked = true; Result.success("must not execute") })
+        }
+        val knownButUnregisteredProfile = com.deadshot.ai.core.skills.ProfessionalSkillProfile(
+            id = "known-but-unregistered",
+            displayName = "Known specialist without an adapter",
+            mission = "Regression fixture for missing adapter preflight.",
+            requiredEngines = emptyList(),
+            expectedOutputs = emptyList(),
+            qualityGates = emptyList(),
+            readiness = com.deadshot.ai.core.skills.SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+        )
+        val runner = WorkflowOrchestrator(
+            TaskOrchestrator(registry),
+            registry,
+            listOf(knownButUnregisteredProfile)
+        )
+        val cyclic = runner.simulate(
+            WorkflowPlan("simulate-cycle-01", "Cycle", listOf(
+                WorkflowStepSpec("one", "first", "First", listOf("two")),
+                WorkflowStepSpec("two", "first", "Second", listOf("one"))
+            ))
+        )
+        assertTrue(!cyclic.validPlan)
+        assertTrue(!cyclic.canStart)
+        assertTrue(cyclic.blockers.any { it.contains("cycle") })
+
+        val missing = runner.simulate(
+            WorkflowPlan("simulate-missing-01", "Missing adapter", listOf(
+                WorkflowStepSpec("research", "known-but-unregistered", "Research")
+            ))
+        )
+        assertTrue(missing.validPlan)
+        assertTrue(!missing.canStart)
+        assertTrue(missing.blockers.any { it.contains("no executable adapter is registered") })
+        assertTrue(!invoked)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
@@ -250,5 +313,59 @@ class WorkflowOrchestratorTest {
         override val id: String = id
         override val displayName: String = id
         override suspend fun execute(task: BrainTask): Result<String> = action(task)
+    }
+
+    @Test
+    fun publicResearchStepInPersonalCreatorWorkflowIsClassifiedFromItsExactPublicInstruction() = runBlocking {
+        val observed = mutableMapOf<String, com.deadshot.ai.core.brain.DataSensitivity>()
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { task ->
+                observed[task.skillId] = task.sensitivity
+                Result.success("public source metadata only")
+            })
+            register(testSkill("documentary_scriptwriter") { task ->
+                observed[task.skillId] = task.sensitivity
+                Result.success("local personal project draft")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("personal-workflow-01", "Private project with public research", listOf(
+                WorkflowStepSpec(
+                    "research", "research_verification",
+                    "Research the public topic: history of the Sundarbans."
+                ),
+                WorkflowStepSpec(
+                    "script", "documentary_scriptwriter",
+                    "Write the next local project draft.", listOf("research")
+                )
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PUBLIC, observed["research_verification"])
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.PERSONAL, observed["documentary_scriptwriter"])
+    }
+
+    @Test
+    fun publicResearchStepContainingPersonalIdentifiersRemainsBlocked() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { invoked = true; Result.success("must not run") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("personal-workflow-02", "Private research", listOf(
+                WorkflowStepSpec(
+                    "research", "research_verification",
+                    "Research the public topic using my personal phone number 01712345678."
+                )
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
     }
 }

@@ -83,7 +83,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (!current.isNullOrBlank() && System.currentTimeMillis() < tokenExpiresAtMillis) {
             return@withContext current
         }
-        check(scopes.isNotEmpty()) { "Connect your Google/YouTube account in DEADSHOT Security settings first." }
+        // Reacquire consented scopes after process death as well as after access-token expiry.
+        // Google returns a resolution when fresh interactive consent is required; no token is persisted by DEADSHOT.
         val result = Tasks.await(Identity.getAuthorizationClient(appContext).authorize(buildRequest()))
         check(!result.hasResolution()) {
             "Google needs renewed consent. Open DEADSHOT Security and reconnect YouTube."

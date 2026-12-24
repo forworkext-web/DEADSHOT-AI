@@ -1,5 +1,7 @@
 # Legacy branch and production-engine audit
 
+Historical migration record. Current branch comparison is maintained through Draft PR #20 on integration/pr16-pr17-consolidation; use docs/CAPABILITY_READINESS_AUDIT.md for the active engine status.
+
 Reviewed: 2026-12-20
 
 ## Baseline preservation

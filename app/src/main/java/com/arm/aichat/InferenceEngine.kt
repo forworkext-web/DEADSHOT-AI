@@ -13,6 +13,9 @@ interface InferenceEngine {
      */
     val state: StateFlow<State>
 
+    /** Retry native backend initialization after a recoverable initialization error. */
+    suspend fun retryInitialization()
+
     /**
      * Load a model from the given path.
      *
@@ -24,6 +27,12 @@ interface InferenceEngine {
      * Sends a system prompt to the loaded model
      */
     suspend fun setSystemPrompt(systemPrompt: String)
+
+    /** Exact model-token count for the formatted user prompt; does not mutate the active chat. */
+    suspend fun countPromptTokens(message: String): Int
+
+    /** Available input tokens after system/context state and requested output reserve. */
+    suspend fun availablePromptTokens(predictLength: Int): Int
 
     /**
      * Sends a user prompt to the loaded model and returns a Flow of generated tokens.

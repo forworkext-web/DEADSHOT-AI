@@ -1,0 +1,100 @@
+name: DEADSHOT AI - Coding Engineer Isolated Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag or commit SHA to validate
+        required: true
+        default: integration/pr16-pr17-consolidation
+        type: string
+      profile:
+        description: Validation profile
+        required: true
+        default: full
+        type: choice
+        options:
+          - fast
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadshot-coding-sandbox-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  isolated-android-validation:
+    name: Isolated coding, lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+    steps:
+      - name: Checkout requested source without persisting credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Install Android SDK components
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.31.6'
+
+      - name: Test fail-closed Coding Engineer patch policy
+        shell: bash
+        run: python3 tools/ci/test_coding_engine_isolated_worker.py -v
+
+      - name: Test autonomous repair loop and Engine Forge release signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/test_coding_engine_repair_loop.py -v
+          python3 tools/ci/test_engine_forge_release_sign.py -v
+
+      - name: Validate fixed task allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/build.gradle.kts
+          test -f settings.gradle.kts
+          test -x ./gradlew || chmod +x ./gradlew
+          echo "Only the fixed task allowlist below can execute in this worker."
+
+      - name: Run lint and unit tests
+        if: inputs.profile == 'full'
+        shell: bash
+        run: ./gradlew --no-daemon --max-workers=2 lintDebug testDebugUnitTest
+
+      - name: Assemble debug APK
+        shell: bash
+        run: ./gradlew --no-daemon --max-workers=2 assembleDebug
+
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deadshot-coding-sandbox-${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.*
+            app/build/outputs/apk/debug/*.apk
+

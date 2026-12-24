@@ -56,6 +56,43 @@ class TaskOrchestratorTest {
         }
     }
 
+    @Test
+    fun skillSpecificApprovalIsEnforcedAndForwardedOnlyByTheHost() = runBlocking {
+        var executed = false
+        var approvedAtExecution = false
+        val registry = SkillRegistry().apply {
+            register(object : com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill {
+                override val id = "host-approved-skill"
+                override val displayName = "Host Approved Skill"
+                override fun requiresOwnerApproval(task: BrainTask) = true
+                override suspend fun executeWithOwnerApproval(
+                    task: BrainTask,
+                    ownerApproved: Boolean
+                ): Result<String> {
+                    executed = true
+                    approvedAtExecution = ownerApproved
+                    return Result.success("approval=$ownerApproved")
+                }
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    executeWithOwnerApproval(task, false)
+            })
+        }
+        val task = BrainTask(
+            "task-approval-aware", "Perform a sensitive operation", "host-approved-skill",
+            ActionKind.CREATE_LOCAL_DRAFT, sensitivity = com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL
+        )
+        val pending = TaskOrchestrator(registry).execute(task)
+        assertEquals(TaskStatus.NEEDS_APPROVAL, pending.status)
+        assertEquals("host-approved-skill", pending.pendingApproval?.skillId)
+        assertEquals(task.instruction, pending.pendingApproval?.instruction)
+        assertEquals(com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL, pending.pendingApproval?.sensitivity)
+        assertFalse(executed)
+
+        val approved = TaskOrchestrator(registry).execute(task, ownerApproved = true)
+        assertEquals(TaskStatus.SUCCEEDED, approved.status)
+        assertEquals(true, approvedAtExecution)
+    }
+
     private fun registry(action: suspend () -> Result<String>): SkillRegistry = SkillRegistry().apply {
         register(object : DeadshotSkill {
             override val id = "test"
