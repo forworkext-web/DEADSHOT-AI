@@ -346,7 +346,7 @@ class DeadshotRuntime(context: Context) {
                         )
                     }
                 }
-            }
+            },
             agents = listOf(
                 QwenLocalSpecialistAgent(
                     agentId = "evidence_research",
