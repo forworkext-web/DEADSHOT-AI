@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * FunctionGemma is a text/function-calling model, not a vision model.
+ * Qwen3-1.7B is the text-only local Master Brain, not a vision model.
  * Do not pass image payloads to it or advertise the retired Qwen projector.
  * Screen content access remains mediated by Android's Accessibility permission
  * and the explicit system capture flow; a future image-capable adapter must be
@@ -33,7 +33,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             Text("ANDROID-NATIVE SCREEN UNDERSTANDING", color = Color(0xFFD6D9E0), fontSize = 11.sp)
             Text(
                 "DEADSHOT uses Android Accessibility only after you enable its system permission. " +
-                    "FunctionGemma handles text and approved tool routing; it does not accept screenshots. " +
+                    "Qwen3-1.7B handles text and approved tool routing; it does not accept screenshots. " +
                     "No Qwen vision projector or automatic screen recording is used in this build.",
                 color = Color(0xFF9DA3AE), fontSize = 10.sp, lineHeight = 15.sp
             )
