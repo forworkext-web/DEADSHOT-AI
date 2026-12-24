@@ -21,6 +21,8 @@ import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.GeminiModelDiscovery
 import com.deadshot.ai.core.providers.Qwen3Provider
 import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3ModelSpec
+import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -57,6 +59,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
         else GeminiConnectionStatus.NOT_CONFIGURED
@@ -98,7 +101,13 @@ class DeadshotRuntime(context: Context) {
     /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
-    private val qwenLocalProvider = Qwen3Provider(localModel)
+    private val qwenLocalProvider = Qwen3Provider(localModel) { elapsedMillis ->
+        providerPerformanceStore.recordFirstSuccessfulMeasurement(
+            providerId = "local-qwen3-1.7b",
+            modelFingerprint = Qwen3ModelSpec.SHA256,
+            measuredLatencyMillis = elapsedMillis
+        )
+    }
     private val localModelProvider = KnowledgeAugmentingProvider(
         qwenLocalProvider, localKnowledge
     )
@@ -116,6 +125,7 @@ class DeadshotRuntime(context: Context) {
         modelRouter = ModelRouter(initialProviders()) { providerId ->
             when (providerId) {
                 qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
+                    ?: providerPerformanceStore.latencyMillis(qwenLocalProvider.id, Qwen3ModelSpec.SHA256)
                 "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
                 else -> null
             }
@@ -191,7 +201,8 @@ class DeadshotRuntime(context: Context) {
     fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        configuration.setAllowPersonalData(true)
+        // Adding an API key enables public-data tasks only. Personal content stays
+        // local until the owner explicitly opts in through the privacy setting.
         geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }
@@ -221,7 +232,7 @@ class DeadshotRuntime(context: Context) {
             for (candidate in candidates) {
                 val probeProvider = GeminiInteractionsProvider(
                     apiKey = { secret },
-                    allowPersonalData = { true },
+                    allowPersonalData = { false },
                     modelId = { candidate }
                 )
                 val startedAt = System.currentTimeMillis()
@@ -287,6 +298,8 @@ class DeadshotRuntime(context: Context) {
     @Deprecated("Personal chat routing is automatic when Gemini is connected.")
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         configure(apiKeyInput, modelId)
+        configuration.setAllowPersonalData(allowPersonalData)
+        refreshProviders()
     }
 
     fun clearProvider() {
