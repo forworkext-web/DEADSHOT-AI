@@ -99,38 +99,55 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
         return 1;
     }
 
-    LOGi("Loading GGML backend plugins from extracted native library directory: %s", path_to_backend);
-    ggml_backend_load_all_from_path(path_to_backend);
+    // Copy the JNI string before releasing it. Native initialization can be
+    // retried after a transient failure, so never leave a JNI string pinned.
+    const std::string backend_path(path_to_backend);
     env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
 
-    // Some llama.cpp builds expose a fallback loader that searches their
-    // standard plugin locations. Try it only if the explicit Android directory
-    // scan did not register a backend.
-    size_t backend_count = ggml_backend_reg_count();
-    if (backend_count == 0) {
-        LOGw("No GGML backends loaded from nativeLibraryDir; trying the default backend search path.");
-        ggml_backend_load_all();
-        backend_count = ggml_backend_reg_count();
-    }
+    try {
+        // A failed first attempt may already have registered some plugins. Do
+        // not scan the same directory twice and register duplicate backends.
+        size_t backend_count = ggml_backend_reg_count();
+        if (backend_count == 0) {
+            LOGi("Loading GGML backend plugins from extracted native library directory: %s", backend_path.c_str());
+            ggml_backend_load_all_from_path(backend_path.c_str());
+            backend_count = ggml_backend_reg_count();
+        }
 
-    if (backend_count == 0) {
-        append_native_diagnostic(
-            "No GGML backends were registered. Ensure arm64-v8a libggml-cpu-*.so plugins "
-            "are extracted into ApplicationInfo.nativeLibraryDir (packaging.jniLibs.useLegacyPackaging=true)."
-        );
-        return 2;
-    }
+        // Some llama.cpp builds expose a fallback loader that searches their
+        // standard plugin locations. Try it only if the explicit scan found none.
+        if (backend_count == 0) {
+            LOGw("No GGML backends loaded from nativeLibraryDir; trying the default backend search path.");
+            ggml_backend_load_all();
+            backend_count = ggml_backend_reg_count();
+        }
 
-    std::string registered;
-    for (size_t i = 0; i < backend_count; ++i) {
-        if (!registered.empty()) registered += ", ";
-        registered += ggml_backend_reg_name(ggml_backend_reg_get(i));
-    }
-    LOGi("Registered %zu GGML backend(s): %s", backend_count, registered.c_str());
+        if (backend_count == 0) {
+            append_native_diagnostic(
+                "No GGML backends were registered. Ensure arm64-v8a libggml-cpu-*.so plugins "
+                "are extracted into ApplicationInfo.nativeLibraryDir (packaging.jniLibs.useLegacyPackaging=true)."
+            );
+            return 2;
+        }
 
-    llama_backend_init();
-    LOGi("GGML backends initialized; llama.cpp is ready.");
-    return 0;
+        std::string registered;
+        for (size_t i = 0; i < backend_count; ++i) {
+            if (!registered.empty()) registered += ", ";
+            registered += ggml_backend_reg_name(ggml_backend_reg_get(i));
+        }
+        LOGi("Registered %zu GGML backend(s): %s", backend_count, registered.c_str());
+
+        llama_backend_init();
+        LOGi("GGML backends initialized; llama.cpp is ready.");
+        return 0;
+    } catch (const std::exception &error) {
+        append_native_diagnostic(std::string("C++ exception during GGML backend initialization: ") + error.what());
+        llama_backend_free();
+        return 3;
+    } catch (...) {
+        append_native_diagnostic("Unknown C++ exception during GGML backend initialization.");
+        return 3;
+    }
 }
 
 extern "C"
