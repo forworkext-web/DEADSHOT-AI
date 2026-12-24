@@ -92,7 +92,7 @@ val generateEngineForgeDependencyInventory = tasks.register("generateEngineForge
         require(coordinates.size <= 500) {
             "Resolved Android runtime dependency inventory exceeds Engine Forge's 500-item safety limit."
         }
-        val dependenciesJson = coordinates.joinToString(",\\n") { (group, artifact, version) ->
+        val dependenciesJson = coordinates.joinToString(",") { (group, artifact, version) ->
             """    {"group":"$group","artifact":"$artifact","version":"$version"}"""
         }
         val inventory = """{
