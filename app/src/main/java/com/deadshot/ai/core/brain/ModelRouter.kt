@@ -20,12 +20,9 @@ class ModelRouter(
     }
 
     /**
-     * Filters by privacy and capability first. If every eligible provider has
-     * a fresh measured latency, the fastest is preferred. Until then, the
-     * runtime's safe default order (local Qwen3 first) is preserved.
-     *
-     * This is a cached preference, not a benchmark on every request. Model
-     * setup changes invalidate the corresponding measurement fingerprint.
+     * Returns every provider permitted to process this request, in preference order.
+     * Runtime order is Qwen3 local first until eligible providers have fresh,
+     * successful measurements. Cloud access never widens data-sensitivity permissions.
      */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
@@ -46,14 +43,12 @@ class ModelRouter(
         }
         if (eligible.size < 2) return eligible
 
+        // Preserve the runtime's safe local-first order until every eligible
+        // provider has a valid measurement. Never ping or benchmark per prompt.
         val measurements = eligible.map { provider ->
-            runCatching { latencyMillis(provider.id) }.getOrNull()
-                ?.takeIf { it > 0L }
+            runCatching { latencyMillis(provider.id) }.getOrNull()?.takeIf { it > 0L }
         }
-        // Never let a single online probe displace local-first routing before
-        // Qwen3 has produced its own real inference measurement.
         if (measurements.any { it == null }) return eligible
-
         return eligible.zip(measurements)
             .sortedBy { (_, latency) -> latency ?: Long.MAX_VALUE }
             .map { (provider, _) -> provider }
@@ -70,7 +65,7 @@ class ModelRouter(
                         "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen3 route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "Optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
