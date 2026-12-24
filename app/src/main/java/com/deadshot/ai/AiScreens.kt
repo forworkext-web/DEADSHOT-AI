@@ -125,16 +125,6 @@ private data class ChatLine(
     val includeInModelContext: Boolean = true
 )
 
-private fun isCredentialOrLocalOnlyRequest(prompt: String): Boolean {
-    val credentialPattern = Regex(
-        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|\\botp\\b|access token|refresh token|bearer\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\s*কী)"""
-    )
-    val localOnlyPattern = Regex(
-        """(?i)\b(?:local only|offline only|keep this on (?:this )?device|do not upload|don't upload|on this device only|শুধু লোকাল|ডিভাইসেই রাখো)\b"""
-    )
-    return credentialPattern.containsMatchIn(prompt) || localOnlyPattern.containsMatchIn(prompt)
-}
-
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
@@ -295,10 +285,8 @@ fun AssistantChatScreen(
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
-                    val sensitivity = if (isCredentialOrLocalOnlyRequest(prompt)) {
-                        DataSensitivity.CONFIDENTIAL
-                    } else DataSensitivity.PERSONAL
-                    val recentSessionContext = if (sensitivity != DataSensitivity.CONFIDENTIAL) {
+                    val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
+                    val recentSessionContext = if (sensitivity == DataSensitivity.PERSONAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
                                 ConversationContextEntry(
