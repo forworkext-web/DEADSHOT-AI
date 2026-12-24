@@ -394,7 +394,7 @@ fun AssistantChatScreen(
                                     response.providerId == "local-qwen3-1.7b" &&
                                         response.text.startsWith("DEADSHOT TOOL RESULT · ")
                                 val parsedWorkflow = WorkflowPlanParser.parse(
-                                    if (isDirectToolReceipt) "" else Qwen3OutputAdapter.normalize(response.text),
+                                    if (isDirectToolReceipt) "" else response.text,
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
