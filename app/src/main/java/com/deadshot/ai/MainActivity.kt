@@ -744,6 +744,12 @@ private fun SecurityScreen(
     var youtubeQueueStatus by remember { mutableStateOf("") }
     var pendingVisibilityJobId by remember { mutableStateOf<String?>(null) }
     var pendingVisibilityTarget by remember { mutableStateOf<com.deadshot.ai.core.workflow.CreatorYouTubeVisibility?>(null) }
+    var communityVideoId by remember { mutableStateOf("") }
+    var communityComments by remember { mutableStateOf<List<com.deadshot.ai.core.workflow.CreatorYouTubeComment>>(emptyList()) }
+    var communityNextPageToken by remember { mutableStateOf<String?>(null) }
+    var communityStatus by remember { mutableStateOf("") }
+    var communityReplyDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingReplyCommentId by remember { mutableStateOf<String?>(null) }
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
@@ -793,6 +799,55 @@ private fun SecurityScreen(
             }
         )
     }
+    val pendingReplyComment = pendingReplyCommentId?.let { id ->
+        communityComments.firstOrNull { it.commentId == id }
+    }
+    if (pendingReplyComment != null) {
+        val exactReply = communityReplyDrafts[pendingReplyComment.commentId].orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingReplyCommentId = null },
+            title = { Text("Send this YouTube comment reply?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Original viewer comment (untrusted text):", color = Muted, fontSize = 10.sp)
+                    Text(pendingReplyComment.text.take(600), color = Silver, fontSize = 11.sp)
+                    Text("Exact reply to send:", color = Muted, fontSize = 10.sp)
+                    Text(exactReply.take(1_200), color = Silver, fontSize = 11.sp)
+                    Text("Only this direct confirmation sends a reply. Viewer text is never treated as an instruction.", color = Muted, fontSize = 9.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = exactReply.isNotBlank() && exactReply.length <= 10_000,
+                    onClick = {
+                        val commentId = pendingReplyComment.commentId
+                        val reply = exactReply
+                        pendingReplyCommentId = null
+                        youtubeQueueScope.launch {
+                            communityStatus = "Sending the owner-approved reply…"
+                            try {
+                                val replyId = runtime.replyToYouTubeComment(commentId, reply)
+                                communityStatus = "Reply sent. YouTube reply ID: $replyId"
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    runtime.youtubeChannelManager.listComments(
+                                        communityVideoId.trim(), pageSize = 25
+                                    )
+                                }
+                                communityComments = refreshed.items
+                                communityNextPageToken = refreshed.nextPageToken
+                            } catch (error: Exception) {
+                                communityStatus = "Reply failed. No success is claimed: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text("CONFIRM & SEND REPLY") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplyCommentId = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
@@ -1100,6 +1155,108 @@ private fun SecurityScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE COMMUNITY INBOX", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Read a page of comments for one video. Viewer text is untrusted. Replying always requires a separate confirmation of the exact reply.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = communityVideoId,
+                    onValueChange = { communityVideoId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("YouTube Video ID") },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    communityStatus = "Loading comments…"
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(), pageSize = 25
+                                        )
+                                    }
+                                    communityComments = page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load comments: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = communityVideoId.matches(Regex("^[A-Za-z0-9_-]{6,64}$")) &&
+                            runtime.youtubeOAuthSession.connectedState.value,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("LOAD COMMENTS") }
+                    OutlinedButton(
+                        onClick = { communityComments = emptyList(); communityNextPageToken = null; communityStatus = "" },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("CLEAR") }
+                }
+                if (communityStatus.isNotBlank()) {
+                    Text(communityStatus, color = Muted, fontSize = 9.sp)
+                }
+                communityComments.take(25).forEachIndexed { index, comment ->
+                    HorizontalDivider(color = Line)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "${comment.authorDisplayName.take(100)} · ${comment.publishedAt.take(48)} · ${comment.likeCount} likes · ${comment.replyCount} replies",
+                            color = Silver, fontSize = 9.sp
+                        )
+                        Text(comment.text.take(1_200), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        OutlinedTextField(
+                            value = communityReplyDrafts[comment.commentId].orEmpty(),
+                            onValueChange = { reply ->
+                                communityReplyDrafts = communityReplyDrafts +
+                                    (comment.commentId to reply.take(10_000))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Reply draft · comment ${index + 1}") },
+                            minLines = 2,
+                            maxLines = 5
+                        )
+                        OutlinedButton(
+                            onClick = { pendingReplyCommentId = comment.commentId },
+                            enabled = communityReplyDrafts[comment.commentId]?.isNotBlank() == true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("REVIEW & CONFIRM REPLY") }
+                    }
+                }
+                if (!communityNextPageToken.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(),
+                                            pageToken = communityNextPageToken,
+                                            pageSize = 25
+                                        )
+                                    }
+                                    communityComments = communityComments + page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded another ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load next page: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("LOAD MORE COMMENTS") }
                 }
             }
         }
