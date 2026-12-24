@@ -53,13 +53,10 @@ class BundledMavenDependencyInventory(
                 for (index in 0 until entries.length()) {
                     val item = entries.optJSONObject(index)
                         ?: throw IllegalArgumentException("Dependency inventory entry $index is malformed.")
-                    add(
-                        EngineMavenDependency(
-                            group = item.optString("group"),
-                            artifact = item.optString("artifact"),
-                            version = item.optString("version")
-                        )
-                    )
+                    val group = item.optString("group")
+                    val artifact = item.optString("artifact")
+                    val version = item.optString("version")
+                    add(EngineMavenDependency.parse("$group:$artifact:$version"))
                 }
             }
             require(dependencies.distinct().size == dependencies.size) {
