@@ -63,6 +63,7 @@ import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
+import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 
@@ -168,6 +169,12 @@ class DeadshotRuntime(context: Context) {
                 publisher = youtubeChannelManager,
                 jobs = youtubePublishJobStore,
                 projectsRootDirectory = File(context.filesDir, "creator-projects")
+            )
+        )
+        skillRegistry.register(
+            CreatorYouTubeCommunityReaderSkill(
+                profile = professionalSkillProfiles.first { it.id == "youtube_community_reader" },
+                channelManager = youtubeChannelManager
             )
         )
         skillRegistry.register(
