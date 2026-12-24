@@ -1,5 +1,6 @@
 package com.deadshot.ai
 
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
 import com.deadshot.ai.core.providers.buildGeminiInteractionsPayload
@@ -34,7 +35,29 @@ class GeminiInteractionsResponseTest {
         assertEquals(1, input.length())
         val userInput = input.getJSONObject(0)
         assertEquals("user_input", userInput.getString("type"))
-        assertEquals("Hello DEADSHOT", userInput.getString("content"))
+        val content = userInput.getJSONArray("content")
+        assertEquals(1, content.length())
+        assertEquals("text", content.getJSONObject(0).getString("type"))
+        assertEquals("Hello DEADSHOT", content.getJSONObject(0).getString("text"))
+    }
+
+    @Test
+    fun buildsOwnerApprovedImageAndTextInOneStatelessGeminiInput() {
+        val payload = buildGeminiInteractionsPayload(
+            model = "gemini-3.8-flash",
+            prompt = "Describe the current screen.",
+            image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+        )
+
+        val userInput = payload.getJSONArray("input").getJSONObject(0)
+        val content = userInput.getJSONArray("content")
+        assertEquals(2, content.length())
+        assertEquals("image", content.getJSONObject(0).getString("type"))
+        assertEquals("image/jpeg", content.getJSONObject(0).getString("mime_type"))
+        assertEquals("AQID", content.getJSONObject(0).getString("data"))
+        assertEquals("text", content.getJSONObject(1).getString("type"))
+        assertEquals("Describe the current screen.", content.getJSONObject(1).getString("text"))
+        assertEquals(false, payload.getBoolean("store"))
     }
 
     @Test
