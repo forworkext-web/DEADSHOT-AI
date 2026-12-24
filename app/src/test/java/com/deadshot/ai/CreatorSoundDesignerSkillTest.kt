@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
+import com.deadshot.ai.core.media.CreatorAudioRole
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -60,7 +62,10 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(output.isFile)
         assertTrue(output.length() > 44L)
         assertTrue(result.contains("[REAL LOCAL PCM SOUND MIX GENERATED]"))
-        assertTrue(result.contains("Music / ambience / SFX: not attached"))
+        assertTrue(result.contains("No optional soundtrack manifest was supplied; output contains narration only."))
+        val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
+        assertTrue(verifiedTrack != null)
+        assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)
         assertTrue(result.contains("Peak-mastered output:"))
         assertTrue(result.contains("clipped samples: 0"))
         assertTrue(result.contains("SHA-256:"))
