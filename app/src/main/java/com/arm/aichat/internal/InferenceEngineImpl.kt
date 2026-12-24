@@ -83,7 +83,7 @@ internal class InferenceEngineImpl private constructor(
 
     private external fun lastNativeError(): String
 
-    private external fun prepare(): Int
+    private external fun prepare(contextTokens: Int): Int
 
     private external fun systemInfo(): String
 
@@ -213,11 +213,15 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Load the LLM
      */
-    override suspend fun loadModel(pathToModel: String) =
+    override suspend fun loadModel(pathToModel: String, contextTokens: Int) =
         withContext(llamaDispatcher) {
             check(_state.value is InferenceEngine.State.Initialized) {
                 "Cannot load model in ${_state.value.javaClass.simpleName}!"
             }
+            require(
+                contextTokens in InferenceEngine.MIN_MOBILE_CONTEXT_TOKENS..InferenceEngine.DEFAULT_MOBILE_CONTEXT_TOKENS &&
+                    contextTokens % 256 == 0
+            ) { "Qwen3 mobile context must be 2,048–4,096 tokens in 256-token increments." }
 
             try {
                 Log.i(TAG, "Checking access to model file... \n$pathToModel")
@@ -245,12 +249,15 @@ internal class InferenceEngineImpl private constructor(
                         )
                     }
                 }
-                prepare().let { result ->
+                prepare(contextTokens).let { result ->
                     if (result != 0) {
                         val detail = when (result) {
-                            1 -> "Unable to allocate the llama.cpp inference context."
+                            1 -> "Unable to allocate the llama.cpp inference context for " + contextTokens + " tokens."
                             2 -> "The GGUF model's chat template could not be initialized."
                             3 -> "The model's token sampler could not be initialized."
+                            4 -> "The native model was not loaded before context preparation."
+                            5 -> "Native inference resources were not fully released before retry."
+                            8 -> "The requested native context size is outside the supported mobile range."
                             else -> "Unknown native model preparation failure."
                         }
                         val nativeDetail = runCatching { lastNativeError().trim() }
