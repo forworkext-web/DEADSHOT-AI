@@ -1,9 +1,9 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Conservative classification for host routing. Public research is allowed only
- * when the request explicitly asks for public lookup and contains no first-person,
- * credential or local-only signal. Everything else remains PERSONAL by default.
+ * Conservative classification for host routing. Public lookup is allowed only
+ * for explicit research/Creator requests without personal context, credentials,
+ * direct identifiers or local-only signals. Everything else remains PERSONAL.
  */
 object RequestSensitivityClassifier {
     private val credentialPattern = Regex(
