@@ -74,7 +74,7 @@ tasks.withType<Test>().configureEach {
 // Generated evidence for Engine Forge: real resolved Android runtime Maven coordinates.
 // SourceSet.assets receives a concrete File to remain compatible with current AGP versions.
 val engineForgeAssetRoot = layout.buildDirectory.dir("generated/deadshot-assets").get().asFile
-val engineForgeInventoryFile = java.io.File(engineForgeAssetRoot, "engine-forge/maven-dependencies.json")
+val engineForgeInventoryFile = engineForgeAssetRoot.resolve("engine-forge/maven-dependencies.json")
 val generateEngineForgeDependencyInventory = tasks.register("generateEngineForgeDependencyInventory") {
     outputs.file(engineForgeInventoryFile)
     doLast {
