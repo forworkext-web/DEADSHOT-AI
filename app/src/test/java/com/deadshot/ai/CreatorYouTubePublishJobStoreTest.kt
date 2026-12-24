@@ -163,4 +163,15 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(262_144L, updated.confirmedUploadBytes)
     }
 
+    @Test fun approvedPrivateUploadCanReceiveFreshOwnerReapproval() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        val first = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.APPROVED, first.state)
+        val second = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.APPROVED, second.state)
+        assertEquals(first.videoSha256, second.approval!!.videoSha256)
+        assertEquals(first.metadataSha256, second.approval!!.metadataSha256)
+    }
+
 }
