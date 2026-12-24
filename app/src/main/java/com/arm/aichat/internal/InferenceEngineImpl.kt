@@ -207,6 +207,7 @@ internal class InferenceEngineImpl private constructor(
             }
             throw reported
         }
+        Unit
     }
 
     /**
