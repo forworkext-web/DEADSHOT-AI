@@ -306,6 +306,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         appendLine("Do not ask the owner to approve ordinary local creative steps. Do not publish, upload, send messages, spend money, delete data or change accounts without explicit owner approval.")
                         appendLine("Never claim an engine, research source, render, audio track or file exists unless it actually executed and produced verifiable output. If an engine is unavailable, mark that workflow step BLOCKED and continue only with independent safe steps; clearly report what is missing.")
                         appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
+                        if (format.equals("Three YouTube Shorts", ignoreCase = true)) {
+                            appendLine("THREE-SHORT BATCH MODE OVERRIDE: Do not plan a long-form documentary or a mixed deliverable ZIP for this request. Run exactly one registered specialist step using skill_id creator_shorts_batch. Its instruction must include a separate TOPIC: line containing the exact owner-selected topic. Use the selected channel memory and fixed narrator identity. The host batch engine will create exactly three distinct vertical Shorts review projects sequentially.")
+                            appendLine("The three-Short engine must return three owner-review MP4 previews, three verified narration masters, three encrypted editable vertical timelines and three metadata drafts. If a stage is blocked, report it honestly; do not substitute text-only completion for media output.")
+                        }
                         appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
                     }
                     nav.navigate("chat") { launchSingleTop = true }
@@ -385,7 +389,7 @@ private fun CreatorStudioScreen(
     var ideaMessage by remember { mutableStateOf("") }
     var loadingIdeas by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
+    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Three YouTube Shorts", "Research & Script")
 
     Column(
         Modifier.fillMaxSize()
@@ -565,7 +569,7 @@ private fun CreatorStudioScreen(
                                     prompt = """
                                         You are the topic ideation specialist for the selected channel: $selectedChannelName.
                                         AUTHORITATIVE CHANNEL MEMORY: $selectedChannelProfile
-                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas suitable for this channel, based on this interest: $brief
+                                        Propose exactly five distinct, compelling topic ideas suitable for this channel and selected content format ($format), based on this interest: $brief. For Three YouTube Shorts, choose a topic that supports three independent 45–60 second episodes with distinct angles.
                                         Prioritise scientific curiosity, a clear central question, strong visual storytelling potential and truthful audience hooks.
                                         Do not claim a topic is trending, competitor-validated, or freshly researched. This is ideation only; live source and competitor verification happens in a later research workflow if that engine is available.
                                         Return only valid JSON with this exact schema:
