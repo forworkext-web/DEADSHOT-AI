@@ -305,6 +305,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         appendLine("Act as the Master Brain. Select the necessary backend specialist skills yourself, create a dependency-ordered workflow plan, and run each available registered engine in sequence.")
                         appendLine("Use the selected channel profile memory as persistent channel context for every agent. Never mix memories from other channels.")
                         appendLine("Narration: use one consistent primary narrator for the entire documentary. A second voice is rare and allowed only for a clearly justified expert quote, dialogue or dramatic contrast—not one voice per chapter.")
+                        if (format.equals("Three YouTube Shorts", ignoreCase = true)) {
+                            appendLine("THREE-SHORT BATCH MODE OVERRIDE: Do not plan a long-form documentary or a mixed deliverable ZIP. Invoke exactly one registered specialist step with skill_id creator_shorts_batch. Its instruction must contain a separate TOPIC: line with the exact owner-selected topic, plus CHANNEL_ID, CHANNEL_NAME and CHANNEL_PROFILE_MEMORY. The host will run exactly three distinct vertical Shorts review projects sequentially.")
+                            appendLine("Return three owner-review MP4 previews, three narration masters, three editable 1080x1920 timelines and three metadata drafts only when those stages actually succeed. Keep research claims pending; do not claim licensed music, thumbnails, final exports, upload or publication.")
+                        }
                         appendLine("Visual standard: every meaningful narration unit must map to a relevant visual. Use purposeful cinematic motion, diagrams, scene transitions and advanced kinetic typography. Never substitute a static-image slideshow with voice-over for a documentary.")
                         appendLine("Video standard: maximum 2560x1440 (2K QHD); do not generate 4K. Create a proxy preview and run internal visual, narration-sync, audio and continuity checks before the final render. Do not pause for routine creative approval.")
                         appendLine("Sources: verify material factual claims with real, traceable sources when the research connector is available. Show concise source credits in the opening/end disclaimer as appropriate. Never invent citations, licences, competitor metrics or source checks.")
@@ -393,7 +397,7 @@ private fun CreatorStudioScreen(
     var ideaMessage by remember { mutableStateOf("") }
     var loadingIdeas by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
+    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Three YouTube Shorts", "Research & Script")
 
     Column(
         Modifier.fillMaxSize()
@@ -699,7 +703,7 @@ private fun CreatorStudioScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text("START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                    Text(if (format == "Three YouTube Shorts") "CREATE THREE SHORTS · PREVIEW FIRST" else "START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                 }
             }
         }
