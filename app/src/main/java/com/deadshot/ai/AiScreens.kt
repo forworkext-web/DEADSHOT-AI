@@ -400,8 +400,13 @@ fun AssistantChatScreen(
 
                         result.fold(
                             onSuccess = { response ->
+                                // Host-generated tool receipts are untrusted output, not a new
+                                // model instruction. Never parse their contents as another workflow/tool call.
+                                val isDirectToolReceipt =
+                                    response.providerId == "local-qwen3-1.7b" &&
+                                        response.text.startsWith("DEADSHOT TOOL RESULT · ")
                                 val parsedWorkflow = WorkflowPlanParser.parse(
-                                    Qwen3OutputAdapter.normalize(response.text),
+                                    if (isDirectToolReceipt) "" else Qwen3OutputAdapter.normalize(response.text),
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
@@ -474,12 +479,14 @@ fun AssistantChatScreen(
                                 val effectiveWorkflowPlan = fallbackPlan ?: modelWorkflowPlan
                                 // A resumed run must consume only its authenticated saved plan/checkpoint.
                                 // Ignore model-generated tool-call text during resume to avoid unrelated actions.
-                                val parsedOutput = if (resumeCheckpoint != null) {
+                                val parsedOutput = if (resumeCheckpoint != null || isDirectToolReceipt) {
                                     SkillInvocationParser.parse("", brain.skillRegistry)
                                 } else {
                                     SkillInvocationParser.parse(parsedWorkflow.visibleText, brain.skillRegistry)
                                 }
-                                var assistantTextForMemory = parsedOutput.visibleText.ifBlank {
+                                var assistantTextForMemory = if (isDirectToolReceipt) {
+                                    response.text.take(12_000)
+                                } else parsedOutput.visibleText.ifBlank {
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
