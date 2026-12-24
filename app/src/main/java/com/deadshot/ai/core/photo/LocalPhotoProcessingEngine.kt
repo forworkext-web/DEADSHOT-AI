@@ -12,10 +12,16 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -61,9 +67,8 @@ data class PhotoEditReceipt(
 )
 
 /**
- * Conventional local crop/rotate/color/resize processing with bounded decode.
- * Semantic removal, neural restoration, portrait segmentation and generative
- * fill are separate capabilities and are not claimed by this engine.
+ * Local crop/rotate/color/resize plus on-demand ML Kit subject segmentation.
+ * Generative object removal and neural restoration remain separate capabilities.
  */
 class LocalPhotoProcessingEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -165,6 +170,100 @@ class LocalPhotoProcessingEngine(context: Context) {
         }
     }
 
+
+    /**
+     * Extracts the foreground subject into a transparent PNG. ML Kit's model is
+     * supplied by Google Play services and may download on first explicit use;
+     * no segmentation model is loaded at app startup. The input is sampled to
+     * a bounded size before inference to protect memory on low-RAM devices.
+     */
+    suspend fun extractSubject(source: Uri, maxLongEdge: Int = 2560): PhotoEditReceipt =
+        withContext(Dispatchers.IO) {
+            require(source.scheme == "content" || source.scheme == "file") {
+                "Source must be a content or file URI."
+            }
+            require(maxLongEdge in 256..4096) { "Subject cut-out size must be between 256 and 4096 pixels." }
+            if (!outputRoot.exists() && !outputRoot.mkdirs()) {
+                throw IOException("Could not create photo output storage.")
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            appContext.contentResolver.openInputStream(source)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            } ?: throw IOException("Could not open the selected photo.")
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a supported image." }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxLongEdge)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inMutable = false
+            }
+            val bitmap = appContext.contentResolver.openInputStream(source)?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            } ?: throw IOException("Image decoding failed.")
+            try {
+                currentCoroutineContext().ensureActive()
+                val segmenter = SubjectSegmentation.getClient(
+                    SubjectSegmenterOptions.Builder()
+                        .enableForegroundConfidenceMask()
+                        .build()
+                )
+                val result = try {
+                    awaitSegmentation(segmenter.process(InputImage.fromBitmap(bitmap, 0)))
+                } finally {
+                    segmenter.close()
+                }
+                val mask = result.foregroundConfidenceMask
+                val pixelCount = Math.multiplyExact(bitmap.width, bitmap.height)
+                require(mask.remaining() >= pixelCount) {
+                    "Subject segmentation returned an incomplete confidence mask."
+                }
+                val sourcePixels = IntArray(pixelCount)
+                bitmap.getPixels(sourcePixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                val confidence = FloatArray(pixelCount) { index -> mask.get(mask.position() + index) }
+                val outputPixels = SubjectMaskAlphaComposer.apply(sourcePixels, confidence)
+                val cutout = Bitmap.createBitmap(
+                    outputPixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888
+                )
+                try {
+                    val destination = File(outputRoot, "subject-${UUID.randomUUID()}.png")
+                    val temporary = File.createTempFile(".subject-", ".part", outputRoot)
+                    try {
+                        temporary.outputStream().buffered().use { stream ->
+                            if (!cutout.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                throw IOException("PNG encoder failed for the extracted subject.")
+                            }
+                            stream.flush()
+                        }
+                        currentCoroutineContext().ensureActive()
+                        if (!temporary.renameTo(destination)) {
+                            throw IOException("Could not finalize the subject cut-out.")
+                        }
+                        PhotoEditReceipt(
+                            destination, cutout.width, cutout.height, PhotoOutputFormat.PNG,
+                            destination.length(), sha256(destination)
+                        )
+                    } catch (error: Exception) {
+                        temporary.delete()
+                        destination.delete()
+                        throw error
+                    }
+                } finally {
+                    cutout.recycle()
+                }
+            } finally {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
+
+    private suspend fun <T> awaitSegmentation(task: com.google.android.gms.tasks.Task<T>): T =
+        suspendCancellableCoroutine { continuation ->
+            task.addOnSuccessListener { value ->
+                if (continuation.isActive) continuation.resume(value)
+            }.addOnFailureListener { error ->
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }.addOnCanceledListener {
+                if (continuation.isActive) continuation.cancel()
+            }
+        }
 
     /** Export a verified app-private edit into the user's Gallery using scoped MediaStore. */
     suspend fun exportToGallery(receipt: PhotoEditReceipt): Uri = withContext(Dispatchers.IO) {
