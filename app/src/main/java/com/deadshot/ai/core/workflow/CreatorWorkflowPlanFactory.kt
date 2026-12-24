@@ -183,7 +183,7 @@ object CreatorWorkflowPlanFactory {
         step("delivery", "documentary_quality_controller", topic,
             "ACTION: PACKAGE\nCreate the final delivery ZIP only after the preceding independent QA step passes. Include the owner-approved final documentary MP4, exactly three independently valid Short MP4s, Creator-Metadata.txt and exactly three verified thumbnail PNGs. Persist the actual ZIP and report its SHA-256; fail closed if any file or receipt is missing.", listOf("qa")),
         step("archive", "project_memory_archivist", topic,
-            "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("delivery", "channel"))
+            "ACTION: MANIFEST\nPersist a real project-memory manifest containing encrypted text-history metadata, the current content hash, checkpoint presence and prior version IDs. Do not archive or permanently delete the project or claim that media files were archived.", listOf("delivery", "channel"))
     )
 
     private fun shortsSteps(topic: String) = listOf(
