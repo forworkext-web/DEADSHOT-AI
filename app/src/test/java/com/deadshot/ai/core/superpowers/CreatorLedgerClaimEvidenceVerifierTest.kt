@@ -46,19 +46,22 @@ class CreatorLedgerClaimEvidenceVerifierTest {
     }
 
     @Test fun missingProjectAndMissingLedgerFailClosed() {
-        val verifierWithoutProject = CreatorLedgerClaimEvidenceVerifier { null }
-        val verifierWithEmptyProject = CreatorLedgerClaimEvidenceVerifier {
-            Files.createTempDirectory("deadshot-empty-evidence").toFile()
+        val emptyProject = Files.createTempDirectory("deadshot-empty-evidence").toFile()
+        try {
+            val verifierWithoutProject = CreatorLedgerClaimEvidenceVerifier { null }
+            val verifierWithEmptyProject = CreatorLedgerClaimEvidenceVerifier { emptyProject }
+            val evidence = ClaimEvidence(
+                claimId = "claim_0002",
+                sourceId = "Source",
+                reference = "https://example.org/source",
+                supportsClaim = true,
+                authorityScore = 1.0,
+                excerpt = "A long enough source excerpt that should not be accepted without a record."
+            )
+            assertFalse(verifierWithoutProject.verifies(evidence))
+            assertFalse(verifierWithEmptyProject.verifies(evidence))
+        } finally {
+            emptyProject.deleteRecursively()
         }
-        val evidence = ClaimEvidence(
-            claimId = "claim_0002",
-            sourceId = "Source",
-            reference = "https://example.org/source",
-            supportsClaim = true,
-            authorityScore = 1.0,
-            excerpt = "A long enough source excerpt that should not be accepted without a record."
-        )
-        assertFalse(verifierWithoutProject.verifies(evidence))
-        assertFalse(verifierWithEmptyProject.verifies(evidence))
     }
 }
