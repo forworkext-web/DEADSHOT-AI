@@ -7,16 +7,16 @@ package com.deadshot.ai.core.brain
  */
 object RequestSensitivityClassifier {
     private val credentialPattern = Regex(
-        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|\\botp\\b|access token|refresh token|bearer\\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\\s*কী)"""
+        """(?i)(?:api[_ -]?key|password|passcode|one[- ]time password|\botp\b|access token|refresh token|bearer\s+[A-Za-z0-9._-]{12,}|private key|পাসওয়ার্ড|পিন|ওটিপি|গোপন\s*কী)"""
     )
     private val localOnlyPattern = Regex(
-        """(?i)\\b(?:local only|offline only|keep this on (?:this )?device|do not upload|don't upload|on this device only|শুধু লোকাল|ডিভাইসেই রাখো)\\b"""
+        """(?i)\b(?:local only|offline only|keep this on (?:this )?device|do not upload|don't upload|on this device only|শুধু লোকাল|ডিভাইসেই রাখো)\b"""
     )
     private val personalContextPattern = Regex(
-        """(?i)\\b(?:my|mine|me|myself|our|ours|we|us|i|আমার|আমাকে|আমাদের|নিজের)\\b"""
+        """(?i)\b(?:my|mine|me|myself|our|ours|we|us|i|আমার|আমাকে|আমাদের|নিজের)\b"""
     )
     private val explicitPublicLookupPattern = Regex(
-        """(?i)\\b(?:research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স)\\b"""
+        """(?i)\b(?:research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স)\b"""
     )
 
     fun classify(prompt: String): DataSensitivity {
