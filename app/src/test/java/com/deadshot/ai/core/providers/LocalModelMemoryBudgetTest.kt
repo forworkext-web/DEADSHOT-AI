@@ -8,11 +8,12 @@ class LocalModelMemoryBudgetTest {
     private val mib = 1024L * 1024L
 
     @Test
-    fun functionGemma292MiBModelFitsThe640MiBAvailableRamExample() {
-        val modelBytes = 292L * mib
+    fun qwen3OnePointSevenBModelFitsTheBoundedMemoryBudget() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
         val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
-        assertEquals(512L * mib, required)
-        assertTrue(640L * mib >= required)
+        assertTrue(required > 1_400L * mib)
+        assertTrue(1_600L * mib >= required)
+        assertTrue(640L * mib < required)
     }
 
     @Test
