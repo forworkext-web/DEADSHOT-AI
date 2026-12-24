@@ -478,9 +478,14 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val runner = workflow ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Existing workflow orchestrator is not connected.")
         val plan = request.workflowPlan ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A validated workflow plan is required.")
-        val simulation = runner.simulate(plan)
-        if (!simulation.validPlan || !simulation.canStart) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, simulation.summary())
-        val result = runner.execute(plan, ownerApprovedStepIds = context.approvedActionIds, sensitivity = request.sensitivity)
+        // WorkflowOrchestrator.execute performs the authoritative plan graph,
+        // skill-readiness and approval validation before it runs any step.
+        // Do not call a separate simulation API that this orchestrator does not expose.
+        val result = runner.execute(
+            plan,
+            ownerApprovedStepIds = context.approvedActionIds,
+            sensitivity = request.sensitivity
+        )
         val status = when (result.status) {
             WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> SuperpowerStatus.COMPLETED
             WorkflowStatus.PAUSED_FOR_APPROVAL -> SuperpowerStatus.NEEDS_APPROVAL
