@@ -67,7 +67,7 @@ class ProjectMemoryArchivistSkillTest {
             )
             store.save(first)
             store.save(first.copy(content = "Version two"))
-            val skill = ProjectMemoryArchivistSkill(store)
+            val skill = ProjectMemoryArchivistSkill(store, File(root, "creator-projects"))
 
             val versionReport = skill.execute(
                 BrainTask("versions", "ACTION: VERSIONS\nPROJECT_ID: project-archive-02", skill.id, ActionKind.READ_LOCAL_FILE)
@@ -108,7 +108,7 @@ class ProjectMemoryArchivistSkillTest {
                 content = "Keep this record."
             )
             store.save(project)
-            val skill = ProjectMemoryArchivistSkill(store)
+            val skill = ProjectMemoryArchivistSkill(store, File(root, "creator-projects"))
 
             val result = skill.execute(
                 BrainTask(
