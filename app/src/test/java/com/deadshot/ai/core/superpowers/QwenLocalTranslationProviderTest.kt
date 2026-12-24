@@ -32,7 +32,7 @@ class QwenLocalTranslationProviderTest {
         assertEquals(SuperpowerStatus.COMPLETED, result.status)
         assertEquals("বাংলা অনুবাদ", result.output["translation"])
         assertEquals(ProviderMode.LOCAL_ONLY, captured?.providerMode)
-        assertEquals(DataSensitivity.PERSONAL, captured?.sensitivity)
+        assertEquals(DataSensitivity.CONFIDENTIAL, captured?.sensitivity)
         assertTrue(captured?.prompt?.contains("A private project sentence.") == true)
     }
 
