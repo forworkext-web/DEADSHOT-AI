@@ -68,7 +68,7 @@ class DeadshotBrain(
                 id = taskId,
                 instruction = instruction,
                 skillId = skillId,
-                actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+                actionKind = skillRegistry.find(skillId)?.actionKind ?: ActionKind.UNKNOWN,
                 requiresApproval = false,
                 sensitivity = sensitivity
             ),
