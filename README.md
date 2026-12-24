@@ -29,7 +29,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 ## Intended architecture and owner constraints
 
 - One Android APK with a central Master Brain and expandable specialist skills.
-- Qwen3-1.7B 1.7B is the sole local model for offline intent routing and bounded conversation; optional Gemini is a separately configured online provider.
+- Qwen3-1.7B is the sole local conversational model. Routing is local-first; optional Gemini handles public tasks after a live probe. Personal-data forwarding is disabled by default and requires a Security-screen opt-in; confidential requests always remain local.
 - Sensitive phone actions and external account/publishing actions require explicit owner approval.
 - Creator History supports save, archive, restore, delete, permanent delete and version history.
 - 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
@@ -67,13 +67,13 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - `migration/restore_snapshot.py`: verified source restoration.
 - `docs/`: audits, architecture decisions and implementation notes.
 
-**Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+**Status:** integration in progress on `integration/deadshot-master-v2-sweep` and draft PR #17. No production-signed APK, complete 42-engine Superpower suite or Infinix HOT 11S device acceptance is claimed. See [Master Blueprint V2 audit](docs/MASTER_BLUEPRINT_V2_AUDIT.md).
 
 
 ## Autonomous Engine Forge / Photo Engine foundation
 
-The draft feature branch adds a read-only public GitHub repository inspector, a fail-closed versioned engine candidate registry, and local photo operations (crop, rotate, brightness, contrast, saturation and bounded resize). It also routes model requests using cached real Qwen response latency and Gemini live-probe latency; measurements older than 30 minutes are ignored.
+The integration branch includes a read-only public GitHub repository inspector, an immutable versioned engine candidate registry with app-private persistence and rollback, local photo operations (crop, rotate, brightness, contrast, saturation and bounded resize), and SHA-bound cached Qwen inference timing plus Gemini live-probe timing.
 
-These modules are integrated into the Android runtime composition root, but some workflow/UI surfaces are still pending. GitHub repository results are candidates only: no repository code is automatically downloaded, executed or inserted into the APK. Photo processing is conventional image processing, not generative editing. Neither module is marked target-device verified.
+These foundations are wired into the Android runtime and a Security-screen readiness summary. GitHub repository results are still read-only candidates: no repository code is automatically downloaded, sandbox-built, executed or inserted into the APK. Photo processing is conventional image processing, not generative editing. The latest exact integration head still requires CI and target-device verification.
 
 See [AUTONOMOUS_ENGINE_FORGE_STATUS.md](docs/AUTONOMOUS_ENGINE_FORGE_STATUS.md).
