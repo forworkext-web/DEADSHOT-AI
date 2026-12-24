@@ -51,7 +51,7 @@ android {
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     androidResources {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
-        noCompress += listOf("gguf", "gzasset")
+        noCompress += listOf("gguf", "gzasset", "tflite")
     }
     packaging {
         // llama.cpp loads GGML CPU backends as dynamic plugins by scanning
@@ -74,6 +74,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("com.google.android.gms:play-services-auth:22.0.0")
+    implementation("com.google.android.gms:play-services-litert:17.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     // Subject segmentation is loaded on demand through Google Play services (no startup model load).
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("androidx.compose.ui:ui")

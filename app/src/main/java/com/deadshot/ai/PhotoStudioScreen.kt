@@ -150,8 +150,32 @@ fun PhotoStudioScreen(engine: LocalPhotoProcessingEngine, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = source != null && !busy
                 ) { Text("REMOVE MAIN SUBJECT · SMALL-AREA INPAINTING") }
+                OutlinedButton(
+                    onClick = {
+                        val selected = source ?: return@OutlinedButton
+                        busy = true
+                        galleryUri = null
+                        status = "Loading the verified Real-ESRGAN x4 model on CPU…"
+                        scope.launch {
+                            try {
+                                val receipt = engine.restoreNeuralX4(selected)
+                                status = "Neural 4x result verified (${receipt.width}×${receipt.height}). Saving to Gallery…"
+                                galleryUri = engine.exportToGallery(receipt)
+                                status = "Real-ESRGAN x4 result saved. SHA-256: ${receipt.sha256}"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                status = "Neural restoration unavailable or failed safely: ${error.message ?: "unknown error"}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = source != null && !busy
+                ) { Text("NEURAL 4X UPSCALE · SAVE TO GALLERY") }
                 Text(
-                    "Local crop/rotate/color, foreground cut-out and bounded small-area inpainting are supported. Inpainting may blur texture; neural denoise/deblur/super-resolution and generative fill are not integrated.",
+                    "Local crop/rotate/color, foreground cut-out and bounded small-area inpainting are supported. Inpainting may blur texture; Real-ESRGAN 4x neural super-resolution is available on demand. Generative object removal and hidden-detail reconstruction are not included.",
                     color = PhotoMuted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }

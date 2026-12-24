@@ -73,6 +73,7 @@ data class PhotoEditReceipt(
 class LocalPhotoProcessingEngine(context: Context) {
     private val appContext = context.applicationContext
     private val outputRoot = File(appContext.filesDir, "photo-edits")
+    private val neuralRestoration = RealEsrganPhotoRestorationEngine(appContext)
 
     suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt = withContext(Dispatchers.IO) {
         require(source.scheme == "content" || source.scheme == "file") {
@@ -366,6 +367,10 @@ class LocalPhotoProcessingEngine(context: Context) {
                 if (continuation.isActive) continuation.cancel()
             }
         }
+
+    /** Run the pinned 4x neural upscaler on demand; no model loads when Photo Studio opens. */
+    suspend fun restoreNeuralX4(source: Uri): PhotoEditReceipt =
+        neuralRestoration.restoreX4(source, maxInputLongEdge = 512)
 
     /** Export a verified app-private edit into the user's Gallery using scoped MediaStore. */
     suspend fun exportToGallery(receipt: PhotoEditReceipt): Uri = withContext(Dispatchers.IO) {

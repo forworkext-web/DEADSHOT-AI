@@ -1,20 +1,25 @@
-# Autonomous Engine Forge Status
+# DEADSHOT AI — Engine Forge, sandbox and restoration status
 
-Candidate: integration/pr16-pr17-consolidation · PR #20 (Draft)  
-Status: registry foundations exist; autonomous source-to-engine installation is not complete.
+Candidate: `integration/pr16-pr17-consolidation` · Draft PR #20
 
-## Implemented
-- Read-only GitHub repository metadata/tree inspection and compatibility signals.
-- Engine Registry candidate manifests with immutable versions and a separately tracked active version.
-- Pinned integrity hashes and metadata gates for ABI, dependencies, permissions, license status, signature and runtime health.
-- Persistence and rollback-oriented candidate activation behavior. Failed activation does not replace the last active version.
+## Engine Forge activation pipeline
 
-## Missing end-to-end execution
-- Authorized source/repository intake and immutable source snapshot.
-- Dependency, vulnerability and license review across the full source tree.
-- Disposable sandbox for compilation and untrusted build scripts.
-- Reproducible build records, binary attestation and artifact provenance.
-- Permissioned installation, health test, resource monitoring and safe rollback.
-- Qwen-supervised inspect/build/test/repair loop with human review of privileged changes.
+The intended activation sequence is complete commit pinning, artifact SHA-256, exact dependency inventory, dependency hash/licence policy, OSV vulnerability query, trusted RSA signature verification, adapter staging, runtime health check, promotion and registry activation. Failures or cancellation after staging invoke rollback. The registry retains its previous active pointer unless activation succeeds.
 
-The registry does not execute untrusted source or download and install arbitrary engines. A metadata candidate is not an installed, verified engine. Keep activation fail-closed until the complete pipeline is built and tested.
+The installer is deliberately an adapter interface. Implementations may stage only allowlisted app-owned engines or data packs. They must not execute arbitrary repositories or load untrusted downloaded native libraries. A key ID is trusted only when its public key is separately reviewed and pinned in the app's release-key manifest. No signing private key is stored in the app or repository.
+
+## Coding Engineer
+
+The manual Coding Engineer sandbox workflow is designed for an ephemeral GitHub-hosted runner with repository contents read-only, checkout credentials disabled after checkout, no application secrets, bounded time and an allowlisted Gradle task set. It can build, lint and test a selected repository ref. It is not yet an in-app autonomous patch/repair loop, and the existing read-only GitHub connector cannot dispatch Actions. Arbitrary-code repair is not claimed.
+
+## Photo Studio neural restoration
+
+Photo Studio includes a user-triggered Real-ESRGAN General x4v3 super-resolution path, pinned to one model revision and SHA-256. CI bundles the model; the app verifies it again when copying to app-private storage; LiteRT CPU compiles it only on demand. Input is capped at 512px on the long edge, model input uses overlapping 128px tiles, and output is capped at 4,194,304 pixels. This is neural super-resolution/denoise, not generative fill or guaranteed reconstruction of hidden detail.
+
+## Voice Intelligence
+
+Tiny-Swara and Mithi Tiny assets remain pinned, packaged and integrity-checked, but their production-native inference adapters are not implemented in this candidate. Tiny-Swara still needs its eSpeak NG Bengali phonemizer, exact tiny-voca frontend and ONNX output decoding. Mithi Tiny still needs its multilingual text-normalization/tokenizer/phoneme frontends and a supported Android ONNX execution path for its multiple graphs. Android platform TTS remains the only live narration engine until each model independently synthesizes and passes Bengali/multilingual device tests. Asset presence is not native inference readiness.
+
+## Acceptance boundary
+
+Hosted JVM tests and APK builds do not prove performance on the Infinix HOT 11S / Android 11. Google Play services LiteRT availability, neural image quality, RAM/thermal behaviour, Tiny-Swara/Mithi audio output, trusted release-key configuration and device rollout require physical-device acceptance. Keep PR #20 in draft until all gates have reproducible evidence.
