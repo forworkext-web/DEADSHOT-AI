@@ -25,7 +25,7 @@ internal fun parseCreatorDeliveryPackagingRequest(instruction: String): CreatorD
         "Delivery package request is empty or too large."
     }
     fun field(name: String): String =
-        Regex("(?im)^\${Regex.escape(name)}:[ \\t]*(.{1,1_500})$")
+        Regex("(?im)^${Regex.escape(name)}:[ \\t]*(.{1,1_500})$")
             .find(instruction)?.groupValues?.get(1)?.trim()
             ?: throw IllegalArgumentException("Missing $name.")
     val idPattern = Regex("^[A-Za-z0-9._-]{4,64}$")
