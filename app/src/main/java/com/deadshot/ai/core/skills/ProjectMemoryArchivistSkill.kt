@@ -22,7 +22,7 @@ class ProjectMemoryArchivistSkill(
 ) : DeadshotSkill {
     override val id: String = "project_memory_archivist"
     override val displayName: String = "Project Memory & Version Archivist"
-    override val actionKind: ActionKind = ActionKind.READ_LOCAL_FILE
+    override val actionKind: ActionKind = ActionKind.CREATE_LOCAL_DRAFT
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the Project Archivist." }
@@ -102,21 +102,21 @@ class ProjectMemoryArchivistSkill(
                 val manifest = buildString {
                     appendLine("DEADSHOT CREATOR PROJECT MEMORY MANIFEST")
                     appendLine("SCHEMA: 1")
-                    appendLine("PROJECT_ID: \${project.id}")
-                    appendLine("TITLE: \${project.title}")
-                    appendLine("FORMAT: \${project.format}")
-                    appendLine("TOPIC: \${project.topic}")
-                    appendLine("STATUS: \${project.status}")
-                    appendLine("ARCHIVED: \${project.archived}")
-                    appendLine("SOFT_DELETED: \${project.deletedAtEpochMs != null}")
-                    appendLine("CREATED_AT_EPOCH_MS: \${project.createdAtEpochMs}")
-                    appendLine("UPDATED_AT_EPOCH_MS: \${project.updatedAtEpochMs}")
-                    appendLine("CONTENT_CHARACTERS: \${project.content.length}")
+                    appendLine("PROJECT_ID: ${project.id}")
+                    appendLine("TITLE: ${project.title}")
+                    appendLine("FORMAT: ${project.format}")
+                    appendLine("TOPIC: ${project.topic}")
+                    appendLine("STATUS: ${project.status}")
+                    appendLine("ARCHIVED: ${project.archived}")
+                    appendLine("SOFT_DELETED: ${project.deletedAtEpochMs != null}")
+                    appendLine("CREATED_AT_EPOCH_MS: ${project.createdAtEpochMs}")
+                    appendLine("UPDATED_AT_EPOCH_MS: ${project.updatedAtEpochMs}")
+                    appendLine("CONTENT_CHARACTERS: ${project.content.length}")
                     appendLine("CONTENT_SHA256: $contentDigest")
-                    appendLine("WORKFLOW_CHECKPOINT_PRESENT: \${!project.workflowStateJson.isNullOrBlank()}")
-                    appendLine("VERSION_COUNT: \${versions.size}")
+                    appendLine("WORKFLOW_CHECKPOINT_PRESENT: ${!project.workflowStateJson.isNullOrBlank()}")
+                    appendLine("VERSION_COUNT: ${versions.size}")
                     versions.forEach { version ->
-                        appendLine("VERSION: \${version.id} | \${version.createdAtEpochMs} | \${version.snapshot.status}")
+                        appendLine("VERSION: ${version.id} | ${version.createdAtEpochMs} | ${version.snapshot.status}")
                     }
                     appendLine()
                     appendLine("This manifest indexes encrypted text history only. It does not claim media files are present or archived.")
@@ -145,7 +145,7 @@ class ProjectMemoryArchivistSkill(
                 } finally {
                     temporary.delete()
                 }
-                "REAL PROJECT MEMORY MANIFEST GENERATED: \${destination.absolutePath} | \${destination.length()} bytes | SHA-256 \${sha256(destination.readBytes())} | \${versions.size} prior versions."
+                "REAL PROJECT MEMORY MANIFEST GENERATED: ${destination.absolutePath} | ${destination.length()} bytes | SHA-256 ${sha256(destination.readBytes())} | ${versions.size} prior versions."
             }
             "RESTORE_VERSION" -> {
                 val id = requireNotNull(projectId) { "PROJECT_ID is required for ACTION: RESTORE_VERSION." }
@@ -180,7 +180,7 @@ class ProjectMemoryArchivistSkill(
         const val MAX_INSTRUCTION_CHARS = 8_000
         const val MAX_RESULTS = 40
         const val MAX_CONTENT_CHARS = 4_000
-        val ACTION = Regex("(?im)^ACTION:\\s*(LIST|GET|VERSIONS|RESTORE_VERSION|ARCHIVE|DELETE|PERMANENT_DELETE|RESTORE)\\s*$")
+        val ACTION = Regex("(?im)^ACTION:\\s*(LIST|GET|VERSIONS|MANIFEST|RESTORE_VERSION|ARCHIVE|DELETE|PERMANENT_DELETE|RESTORE)\\s*$")
         val PROJECT_ID = Regex("(?im)^PROJECT_ID:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW: ([A-Za-z0-9._-]{4,64})$")
         val VERSION_ID = Regex("(?im)^VERSION_ID:\\s*([A-Za-z0-9._-]{4,100})\\s*$")
