@@ -146,7 +146,7 @@ class DeadshotRuntime(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> brain.generate(request) },
+            generate = { request -> brain.generateTextOnly(request) },
             excludedSkillIds = setOf("research_verification", "professional_video_editor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
@@ -173,7 +173,7 @@ class DeadshotRuntime(context: Context) {
                 profile = timelineProfile,
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 projectStore = timelineStore,
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generateTextOnly(request) }
             )
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
@@ -195,7 +195,7 @@ class DeadshotRuntime(context: Context) {
                 profile = researchProfile,
                 repository = OpenScholarlyResearchRepository(),
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
-                generate = { request -> brain.generate(request) }
+                generate = { request -> brain.generateTextOnly(request) }
             )
         )
         // Publish only live, host-registered specialist tools to Qwen before its next model load.
