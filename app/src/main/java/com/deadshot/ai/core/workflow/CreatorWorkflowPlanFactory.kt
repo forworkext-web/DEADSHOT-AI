@@ -180,8 +180,10 @@ object CreatorWorkflowPlanFactory {
             "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
         step("qa", "documentary_quality_controller", topic,
             "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
+        step("delivery", "documentary_quality_controller", topic,
+            "ACTION: PACKAGE\nCreate the final delivery ZIP only after the preceding independent QA step passes. Include the owner-approved final documentary MP4, exactly three independently valid Short MP4s, Creator-Metadata.txt and exactly three verified thumbnail PNGs. Persist the actual ZIP and report its SHA-256; fail closed if any file or receipt is missing.", listOf("qa")),
         step("archive", "project_memory_archivist", topic,
-            "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("qa", "channel"))
+            "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("delivery", "channel"))
     )
 
     private fun shortsSteps(topic: String) = listOf(
