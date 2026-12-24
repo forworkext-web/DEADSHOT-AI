@@ -299,7 +299,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "youtube_channel_analyst", "YouTube Channel & Analytics Strategist",
-            "Read the connected owner's YouTube channel and Analytics API data, calculate bounded channel baselines, and create testable packaging hypotheses. Competitor data is not fetched by this adapter.",
+            "Read owner channel only. JSON: {"operation":"channel_report","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}. Needs channel, analytics and video read scopes. Read-only; no competitor data or writes.",
             listOf("youtube_data_api_read_gateway", "youtube_analytics_api_v2", "owner_oauth_read_scopes", "bounded_metric_validation"),
             listOf("connected-channel report", "dated metric baseline", "recent-video sample", "experiment hypotheses"),
             listOf(
@@ -342,13 +342,14 @@ object ProfessionalSkillCatalog {
             "creator_shorts_batch", "Cosmic Lens Three-Short Production Batch",
             "Execute exactly three distinct vertical Shorts workflows sequentially using the real narration, PCM mix, editable timeline and H.264/AAC review-preview adapters. Keep research, rights, final export and publication gates explicit.",
             listOf("documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography", "voice_director", "sound_designer", "creator_timeline_materializer", "professional_video_editor", "thumbnail_metadata_strategist"),
-            listOf("exactly three distinct Shorts projects", "three offline narration masters", "three editable vertical timelines", "three owner-review MP4 previews", "three metadata drafts"),
+            listOf("exactly three distinct Shorts projects", "three offline narration masters", "three editable vertical timelines", "three owner-review MP4 previews", "three metadata drafts", "nine procedural 1280x720 thumbnail PNGs with SHA-256 manifests"),
             listOf(
                 g("exact_count", "The batch contains exactly three independently identified Shorts."),
                 g("distinct_angles", "Each Short has a distinct editorial angle and non-duplicated script."),
                 g("vertical_format", "Each editable timeline uses a 1080x1920 vertical canvas."),
                 g("audio_integrity", "Every narration and narration master is generated and hash-verified."),
                 g("preview_integrity", "Every review MP4 is reopened and has an independent media receipt."),
+                g("thumbnail_integrity", "Each Short has exactly three existing 1280x720 procedural PNG thumbnails whose hashes match its manifest."),
                 g("evidence_and_rights", "Claims remain pending and external assets remain blocked until evidence and rights are reviewed."),
                 g("approval_boundary", "No final export or upload occurs without explicit owner approval.")
             )
