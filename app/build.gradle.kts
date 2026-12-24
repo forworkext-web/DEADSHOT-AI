@@ -86,7 +86,7 @@ val generateEngineForgeDependencyInventory by tasks.registering {
         require(coordinates.isNotEmpty()) {
             "Engine Forge cannot package an empty resolved Android runtime dependency inventory."
         }
-        val dependenciesJson = coordinates.joinToString(",\\n") { (group, artifact, version) ->
+        val dependenciesJson = coordinates.joinToString(",\n") { (group, artifact, version) ->
             """    {"group":"$group","artifact":"$artifact","version":"$version"}"""
         }
         val inventory = """{
