@@ -32,14 +32,14 @@ class WorkflowPublicDataGateTest {
         return WorkflowOrchestrator(TaskOrchestrator(registry), registry, listOf(profile))
     }
 
-    private fun plan(skillId: String) = WorkflowPlan(
+    private fun plan(skillId: String, instruction: String = "Inspect only the supplied public subject.") = WorkflowPlan(
         id = "privacy-test",
         title = "Privacy gate test",
         steps = listOf(
             WorkflowStepSpec(
                 id = "source",
                 skillId = skillId,
-                instruction = "Inspect only the supplied public subject.",
+                instruction = instruction,
                 actionKind = ActionKind.CREATE_LOCAL_DRAFT
             )
         )
@@ -66,7 +66,10 @@ class WorkflowPublicDataGateTest {
     @Test fun publicResearchConnectorCanRunForExplicitPublicWorkflowData() = runBlocking {
         val runner = orchestrator("research_verification")
         val result = runner.execute(
-            plan("research_verification"),
+            plan(
+                "research_verification",
+                instruction = "Research public sources for the supplied topic and attach source metadata."
+            ),
             sensitivity = DataSensitivity.PUBLIC
         )
         assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.single().status)
