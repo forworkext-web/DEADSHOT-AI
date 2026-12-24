@@ -67,11 +67,13 @@ class CreatorYouTubePublishJobStoreTest {
     @Test fun changedVideoCreatesUnapprovedDraft() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         store.saveDraft(job()); store.approve("youtube-job-001", approval())
-        val changed = job().copy(videoSha256 = "c".repeat(64))
+        val changed = job().copy(id = "youtube-job-changed", videoSha256 = "c".repeat(64))
         val draft = store.saveDraft(changed)
         assertEquals(CreatorYouTubeJobState.DRAFT, draft.state)
         assertNull(draft.approval)
-        try { store.beginUpload("youtube-job-001"); fail("Old approval must not be reusable.") }
+        assertEquals(CreatorYouTubeJobState.APPROVED, store.get("youtube-job-001")!!.state)
+        assertEquals("a".repeat(64), store.get("youtube-job-001")!!.videoSha256)
+        try { store.beginUpload("youtube-job-changed"); fail("Changed content must require its own approval.") }
         catch (_: IllegalArgumentException) { }
     }
 
