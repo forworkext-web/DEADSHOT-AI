@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -33,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +71,8 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelImage
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
@@ -93,6 +97,9 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.LiveScreenShareService
+import com.deadshot.ai.core.device.LiveScreenShareSession
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioUiStateStore
@@ -111,6 +118,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -156,6 +164,63 @@ fun AssistantChatScreen(
     var historyRestored by remember { mutableStateOf(false) }
     val scope = workflowScope
     val listState = rememberLazyListState()
+    val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
+    val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
+    val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
+    var allowGeminiScreenFrames by remember { mutableStateOf(false) }
+    var screenShareUiError by remember { mutableStateOf("") }
+    val screenProjectionManager = remember(context) {
+        context.getSystemService(MediaProjectionManager::class.java)
+    }
+    val liveScreenPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val permissionData = result.data
+        if (result.resultCode != android.app.Activity.RESULT_OK || permissionData == null) {
+            screenShareUiError = "Android screen-sharing permission was not granted."
+        } else {
+            val serviceIntent = Intent(context, LiveScreenShareService::class.java).apply {
+                action = LiveScreenShareService.ACTION_START
+                putExtra(LiveScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(LiveScreenShareService.EXTRA_RESULT_DATA, permissionData)
+            }
+            runCatching { context.startForegroundService(serviceIntent) }
+                .onSuccess { screenShareUiError = "" }
+                .onFailure { error ->
+                    screenShareUiError = "Could not start live screen sharing: ${error.message ?: "Android rejected the service."}"
+                    LiveScreenShareSession.markFailed(screenShareUiError)
+                }
+        }
+    }
+
+    DisposableEffect(context) {
+        LiveScreenShareSession.setFrameConsumer { frame ->
+            if (!liveScreenFrameProcessing.compareAndSet(false, true)) {
+                frame.fill(0)
+            } else {
+                scope.launch {
+                    try {
+                        val recognized = withContext(Dispatchers.IO) {
+                            liveScreenOcrEngine.recognize(frame)
+                        }
+                        LiveScreenShareSession.publishOcr(recognized.text)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
+                    } finally {
+                        frame.fill(0)
+                        liveScreenFrameProcessing.set(false)
+                    }
+                }
+            }
+        }
+        onDispose {
+            LiveScreenShareSession.setFrameConsumer(null)
+            context.stopService(Intent(context, LiveScreenShareService::class.java))
+            LiveScreenShareSession.markStopped("Chat closed; live screen sharing was stopped and frame data was cleared.")
+        }
+    }
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
@@ -286,7 +351,17 @@ fun AssistantChatScreen(
                     if (prompt.isBlank() || busy) return
                     draft = prompt
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
-                    val recentSessionContext = if (sensitivity == DataSensitivity.PERSONAL) {
+                    val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
+                    val screenShareActiveForTurn = liveShareSnapshotForTurn.active
+                    val requestSensitivity = when {
+                        sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
+                        screenShareActiveForTurn -> DataSensitivity.PERSONAL
+                        else -> sensitivity
+                    }
+                    val screenOcrForTurn = if (screenShareActiveForTurn) {
+                        liveShareSnapshotForTurn.lastOcrText.take(6_000)
+                    } else ""
+                    val recentSessionContext = if (requestSensitivity == DataSensitivity.PERSONAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
                                 ConversationContextEntry(
@@ -336,6 +411,19 @@ fun AssistantChatScreen(
                         )
                         return
                     }
+                    val cloudScreenFrame = if (
+                        screenShareActiveForTurn &&
+                        allowGeminiScreenFrames &&
+                        requestSensitivity != DataSensitivity.CONFIDENTIAL &&
+                        !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
+                    ) {
+                        LiveScreenShareSession.latestFrameCopy()
+                    } else null
+                    val requestProviderMode = when {
+                        cloudScreenFrame != null -> ProviderMode.CLOUD_ONLY
+                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
+                        else -> ProviderMode.AUTO
+                    }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
@@ -359,7 +447,7 @@ fun AssistantChatScreen(
                                 resumeProject = savedProject
                                 resumeCheckpoint = decodedCheckpoint
                             }
-                            val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
+                            val relevantMemory = if (requestSensitivity != DataSensitivity.PUBLIC) {
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
@@ -376,6 +464,15 @@ fun AssistantChatScreen(
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
+                                if (screenOcrForTurn.isNotBlank()) {
+                                    appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
+                                    appendLine(screenOcrForTurn)
+                                }
+                                if (cloudScreenFrame != null) {
+                                    appendLine("An owner-consented current JPEG screen frame is attached for Gemini visual analysis. Do not assume anything that is not visible in this frame.")
+                                } else if (screenShareActiveForTurn) {
+                                    appendLine("Live screen sharing is active, but image frames are local-only. Use only the supplied OCR text for screen-specific statements.")
+                                }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
                             if (resumeCheckpoint != null) {
@@ -384,7 +481,18 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                try {
+                                    brain.generate(
+                                        ModelRequest(
+                                            prompt = contextualPrompt,
+                                            sensitivity = requestSensitivity,
+                                            image = cloudScreenFrame?.let { ModelImage("image/jpeg", it) },
+                                            providerMode = requestProviderMode
+                                        )
+                                    ).getOrThrow()
+                                } finally {
+                                    cloudScreenFrame?.fill(0)
+                                }
                             }
                         }
 
@@ -982,6 +1090,98 @@ fun AssistantChatScreen(
                     fontSize = 8.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End
                 )
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = AiPanel),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (liveScreenShareState.active) Color(0xFF3B9B88) else Color(0xFF303846)
+                )
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("LIVE SCREEN SHARE", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (liveScreenShareState.active) "CONNECTED · ${liveScreenShareState.frameCount} local frames"
+                                else "OFF · Android permission required",
+                                color = if (liveScreenShareState.active) Color(0xFF83D7B7) else AiMuted,
+                                fontSize = 9.sp
+                            )
+                        }
+                        if (liveScreenShareState.active) {
+                            OutlinedButton(
+                                onClick = {
+                                    context.stopService(Intent(context, LiveScreenShareService::class.java))
+                                    LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
+                                    allowGeminiScreenFrames = false
+                                }
+                            ) { Text("STOP SHARE", fontSize = 9.sp) }
+                        } else {
+                            Button(
+                                enabled = screenProjectionManager != null,
+                                onClick = {
+                                    val manager = screenProjectionManager
+                                    if (manager == null) {
+                                        screenShareUiError = "Android MediaProjection is unavailable on this device."
+                                    } else {
+                                        screenShareUiError = ""
+                                        liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
+                                    }
+                                }
+                            ) { Text("SHARE SCREEN", fontSize = 9.sp) }
+                        }
+                    }
+                    Text(
+                        liveScreenShareState.status,
+                        color = AiMuted,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = allowGeminiScreenFrames,
+                            enabled = liveScreenShareState.active,
+                            onCheckedChange = { allowGeminiScreenFrames = it }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Allow Gemini visual understanding", color = AiText, fontSize = 10.sp)
+                            Text(
+                                "Off by default. When enabled, one latest JPEG frame is sent only when you send a chat message. Requires Gemini and personal-data access to be enabled.",
+                                color = AiMuted,
+                                fontSize = 8.sp,
+                                lineHeight = 12.sp
+                            )
+                        }
+                    }
+                    if (liveScreenShareState.lastOcrText.isNotBlank()) {
+                        Text(
+                            "LATEST LOCAL SCREEN TEXT",
+                            color = Color(0xFF83D7B7),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            liveScreenShareState.lastOcrText.take(500),
+                            color = AiText,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 5
+                        )
+                    }
+                    if (screenShareUiError.isNotBlank()) {
+                        Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 9.sp)
+                    }
+                }
             }
             if (!qwen3Runtime.isModelLoaded && qwen3Runtime.failureMessage != null) {
                 Text("LOCAL ENGINE ERROR: ${qwen3Runtime.failureMessage}", color = Color(0xFFFFC66D), fontSize = 9.sp, lineHeight = 12.sp)
