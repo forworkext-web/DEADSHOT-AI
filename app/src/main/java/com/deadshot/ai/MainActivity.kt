@@ -179,7 +179,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Home", "home", "⌂"),
         Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Tools", "security", "⚙")
+        Triple("Dashboard", "dashboard", "▦")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
@@ -244,6 +244,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") },
                     onOpenStudio = { nav.navigate("studio") }
+                )
+            }
+            composable("dashboard") {
+                DeadshotDashboardScreen(
+                    runtime = runtime,
+                    onOpenStudio = { nav.navigate("studio") },
+                    onOpenChat = { nav.navigate("chat") },
+                    onOpenSettings = { nav.navigate("security") }
                 )
             }
             composable("chat") {
