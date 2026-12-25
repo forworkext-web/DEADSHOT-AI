@@ -1,8 +1,8 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Privacy-aware routing. Local models can process personal and confidential data.
- * Cloud providers can process public data and only explicitly opted-in personal data.
+ * Qwen3 is the single assistant brain. AUTO is local-only; cloud inference is
+ * available only when a caller explicitly selects CLOUD_ONLY for a supplementary task.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -19,11 +19,7 @@ class ModelRouter(
         providers = next.toList()
     }
 
-    /**
-     * Returns every provider permitted to process this request, in preference order.
-     * Runtime order is Qwen3 local first until eligible providers have fresh,
-     * successful measurements. Cloud access never widens data-sensitivity permissions.
-     */
+    /** Returns only providers permitted by the explicit mode and data-sensitivity policy. */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
@@ -32,8 +28,8 @@ class ModelRouter(
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
-                    ProviderMode.AUTO -> request.image == null || provider.isLocal
+                    // AUTO always preserves Qwen3 as the sole default assistant brain.
+                    ProviderMode.AUTO -> provider.isLocal
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
@@ -78,6 +74,8 @@ class ModelRouter(
                         "Local Qwen3 is not loaded. Install and load Qwen3-1.7B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3-1.7B to process this message locally."
+                    request.providerMode == ProviderMode.AUTO && snapshot.any { !it.isLocal && it.isReady } ->
+                        "Automatic chat routing keeps Qwen3-1.7B as the Master Brain. Load the local model; cloud providers are available only for explicitly requested supplementary tasks."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->

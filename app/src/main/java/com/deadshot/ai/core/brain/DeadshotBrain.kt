@@ -8,6 +8,10 @@ import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicInteger
 
 data class BrainCallableTool(
     val skillId: String,
@@ -22,6 +26,10 @@ class DeadshotBrain(
     val modelRouter: ModelRouter = ModelRouter(),
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
+    private val activeToolExecutionCount = AtomicInteger(0)
+    private val mutableToolExecutionActive = MutableStateFlow(false)
+    val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
+
     val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
 
     /** Live tool inventory; unregistered catalogue entries are never advertised. */
@@ -139,11 +147,17 @@ class DeadshotBrain(
 
                     while (executedCount < MAX_TOOL_CALLS_PER_TURN) {
                         val toolCall = Qwen3OutputAdapter.parseSkillToolCall(toolResponse.text) ?: break
-                        val toolResult = executeSkillToolCall(
-                            skillId = toolCall.skillId,
-                            instruction = toolCall.instruction,
-                            sensitivity = request.sensitivity
-                        )
+                        activeToolExecutionCount.incrementAndGet()
+                        mutableToolExecutionActive.value = true
+                        val toolResult = try {
+                            executeSkillToolCall(
+                                skillId = toolCall.skillId,
+                                instruction = toolCall.instruction,
+                                sensitivity = request.sensitivity
+                            )
+                        } finally {
+                            mutableToolExecutionActive.value = activeToolExecutionCount.decrementAndGet() > 0
+                        }
                         completedTools += ToolExecutionSummary(
                             skillId = toolCall.skillId,
                             status = toolResult.status,

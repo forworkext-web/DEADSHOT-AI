@@ -143,6 +143,7 @@ fun AssistantChatScreen(
     onAutoStartVoiceConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val toolExecutionActive by brain.toolExecutionActive.collectAsState()
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwen3Runtime = remember(context) { Qwen3Runtime.getInstance(context.applicationContext) }
@@ -155,6 +156,7 @@ fun AssistantChatScreen(
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var workflowProcessing by remember { mutableStateOf(false) }
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
@@ -722,6 +724,7 @@ fun AssistantChatScreen(
                                             lines += ChatLine(nextId++, false, "PROJECT SAVE WARNING · ${error.message ?: "Local storage unavailable"}")
                                         }
                                     }
+                                    workflowProcessing = true
                                     val workflowResult = brain.workflowOrchestrator.execute(
                                         plan,
                                         sensitivity = sensitivity,
@@ -784,6 +787,7 @@ fun AssistantChatScreen(
                                         }
                                     }
                                     val workflowSummary = workflowResult.summary()
+                                    workflowProcessing = false
                                     lines += ChatLine(nextId++, false, workflowSummary)
                                     assistantTextForMemory += "\n$workflowSummary"
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
@@ -852,6 +856,7 @@ fun AssistantChatScreen(
                                 }
                             },
                             onFailure = { error ->
+                                workflowProcessing = false
                                 speakNextResponse = false
                                 val failureMessage = error.message ?: "Unknown provider error"
                                 lines += ChatLine(nextId++, false, "Request not completed: $failureMessage")
@@ -870,6 +875,7 @@ fun AssistantChatScreen(
                             }
                         )
                         busy = false
+                        workflowProcessing = false
                         AudioUiStateStore.thinkingFinished(
                             listeningAgain = AudioCaptureController.isActive
                         )
@@ -1096,8 +1102,9 @@ fun AssistantChatScreen(
                             sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
                             isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
                             isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                            workflowProcessing || toolExecutionActive -> "PROCESSING"
                             busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                            else -> "READY"
+                            else -> "IDLE"
                         },
                         compact = true
                     )

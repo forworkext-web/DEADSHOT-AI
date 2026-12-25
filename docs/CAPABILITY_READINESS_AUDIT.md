@@ -10,7 +10,7 @@ A capability is not marked ready merely because a screen, prompt, catalogue reco
 
 The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and the AI Orb. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
 
-The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 24 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
+The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 23 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
 
 The retrieved approved 42-Superpower blueprint explicitly identifies entries 28–42:
 
@@ -31,6 +31,26 @@ The retrieved approved 42-Superpower blueprint explicitly identifies entries 28�
 | 40 | Screen & UI Operator |
 | 41 | Universal Event Scheduler |
 | 42 | Intelligent Data Analyst |
+
+### Readiness of recovered approved entries 28–42
+
+| No. | Approved Superpower | Repository evidence | Current classification |
+|---:|---|---|---|
+| 28 | GitHub Repository Intelligence | Read-only GitHub metadata/tree inspection and compatibility signals; no arbitrary source execution. | PARTIALLY_IMPLEMENTED |
+| 29 | Autonomous Engine Forge | OSV dependency audit and registry foundations exist; the full secure build/install/attestation/rollback pipeline is not active in this candidate. | PARTIALLY_IMPLEMENTED |
+| 30 | Autonomous Coding Engineer | Keystore-backed GitHub App dispatch and bounded run monitoring are integrated; Qwen-driven patch generation and autonomous repair-to-PR are not integrated. | PARTIALLY_IMPLEMENTED |
+| 31 | Safe Code Execution Engine | Local patch worker enforces path allowlists, symlink/traversal checks, resource limits, offline Gradle and mandatory network namespace isolation. It is not a general-purpose arbitrary-code runner and is not yet integrated end-to-end with Qwen. | PARTIALLY_IMPLEMENTED |
+| 32 | Multimodal File Intelligence | No general-purpose file-intelligence tool for PDFs/Office and mixed file collections is registered. Screen OCR is a separate capability. | MISSING |
+| 33 | Intelligent Photo Studio | Local crop/resize/color operations and bounded image processing exist; semantic selection, generative fill and layer editing are absent. | PARTIALLY_IMPLEMENTED |
+| 34 | Image Restoration Guardian | A pinned EDSR x4 super-resolution path exists; a broader restoration/quality guardian with denoise, deblur and validated recovery is absent. | PARTIALLY_IMPLEMENTED |
+| 35 | Motion & Animation Director | Editable timelines and procedural Canvas motion render review previews; advanced 3D, motion capture and autonomous animation are absent. | PARTIALLY_IMPLEMENTED |
+| 36 | Real-time Editing Copilot | No real-time editing copilot adapter is registered. | MISSING |
+| 37 | Social Media Command Center | YouTube Data/Analytics API foundations exist; other social platforms and cross-platform command orchestration are absent. | PARTIALLY_IMPLEMENTED |
+| 38 | Community Intelligence | Bounded YouTube comment reading and approval-based replies exist; cross-platform community intelligence is absent. | PARTIALLY_IMPLEMENTED |
+| 39 | Real-time Voice Intelligence | Wake-word, ASR and Android platform TTS foundations exist; Tiny-Swara/Mithi native inference and full voice-loop acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
+| 40 | Screen & UI Operator | Android Accessibility, MediaProjection, local OCR and consent-gated single-frame analysis exist; full UI operation and target-device acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
+| 41 | Universal Event Scheduler | WorkManager jobs/checkpoints exist for selected workflows; a general event-trigger/scheduling engine is not registered. | PARTIALLY_IMPLEMENTED |
+| 42 | Intelligent Data Analyst | Deterministic local bounded CSV descriptive analysis is implemented and unit-tested; broader analytics and device acceptance are not established. | IMPLEMENTED (BOUNDED SCOPE) |
 
 The exact original names/order for entries 1–27 are not present in the repository's recovered blueprint or current conversation evidence. Do not invent replacements, infer them from the 15 Meta-Intelligence IDs, or substitute the 21 earlier U/A feature codes. Continue auditing and implementing all independently evidenced existing engines; keep the 1–27 mapping explicitly unresolved until the original approved source is recovered.
 
