@@ -305,8 +305,11 @@ class TinySwaraOnnxRuntime(
 
     override fun close() {
         stopRequested = true
-        sessionLifecycle.close { session.close() }
-        if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
+        try {
+            sessionLifecycle.close { session.close() }
+        } finally {
+            if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
+        }
     }
 
     private fun writePcm16Wav(file: File, samples: FloatArray) {
