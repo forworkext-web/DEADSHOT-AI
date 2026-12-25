@@ -36,6 +36,42 @@ MITHI_ONNX_FILES = [
     "onnx/spiece.model.gz", "onnx/voices.json", "onnx/word_encoder.onnx.gz",
     "onnx/writer_kv.onnx.gz", "onnx/writer_mem.onnx.gz",
 ]
+
+ESPEAK_DATA_REPO = "siva-sub/NekoSpeak"
+ESPEAK_DATA_REV = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+ESPEAK_DATA_FILES = [
+    ("phondata", "9d7167068bf8e0750d8078e52572cccfe3bac80f"),
+    ("phondata-manifest", "a61e414bd3caecc1f3ccbfc1f99f2893f80b98eb"),
+    ("phonindex", "1db4df211c7c364b45ed3831e95146964a0f81bf"),
+    ("phontab", "72576afffa04a78baf91f89af9e18e6cd40c6f88"),
+    ("intonations", "14d18fc65ca80789e05de18624e584f8aa33bb94"),
+    ("as_dict", "46108a85e4b6e7498a6091ba263819888b14b800"),
+    ("bn_dict", "627f13ecb8c98ca43087b8ac0a6d305185097176"),
+    ("en_dict", "e726faa27ff316b67c5c395a9f7156fec3cde1c0"),
+    ("gu_dict", "245afbb4773e89bba9436b300182615035bfdda6"),
+    ("hi_dict", "c612100bc5a6a59e0d6d00341093a9ddc7dd1d88"),
+    ("kn_dict", "6a41a8d58fc258e79eeea9e8e6d0e9bddfe98906"),
+    ("ml_dict", "e12f2227eaa41462dc68773a017848077aa53f8d"),
+    ("mr_dict", "2cbf14d5fdd463d6d462dcbdebe5cd8f0cc93756"),
+    ("or_dict", "ad2d1919f9fadaceaa17095988d133823de2106d"),
+    ("pa_dict", "08485ee87895c16e6f4296b325e1f2cc7c16338c"),
+    ("ta_dict", "7e51266d12d6c3d1f88fafb425964dc367e5234c"),
+    ("te_dict", "36167c225f507c2268d2db372b2197a75852cd4c"),
+    ("lang/inc/as", "23991ad7d3b0d0f31891290b5da62bb5ae2f1169"),
+    ("lang/inc/bn", "c79180269e431d6116bb97102f6301e881432e36"),
+    ("lang/inc/gu", "fcdacd21e9e98e4ca56adcea3a5c3b8ef61aa58b"),
+    ("lang/inc/hi", "16e5462959431fcb901c242525817669042a93f"),
+    ("lang/inc/mr", "d9181f908b6dd2a3767e0c89326d767bce3b5293"),
+    ("lang/inc/or", "95a990ecdc1f4fa0b267e03c32a6840ca0ecafa9"),
+    ("lang/inc/pa", "0e9552d33dcd14c7cd4f6aa244d1706c8ab2648e"),
+    ("lang/dra/kn", "a32732c4551286acc9203506d6651d2b12a93c46"),
+    ("lang/dra/ml", "92394bbcb29dcfa4f010467b9f7df9c46678380f"),
+    ("lang/dra/ta", "aae63348a624705561ec4800990168fbfe03a1e9"),
+    ("lang/dra/te", "8acbb1879d65664ef24b6ebe0d393250f7d62cee"),
+    ("lang/gmw/en", "f23fb53124eb2a927dd796154f3fdc41c38467fc"),
+    ("lang/gmw/en-US", "31db652b206219c5b66d6018144a4ff45fd663c9"),
+]
+
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
 BUFFER_BYTES = 128 * 1024
 USER_AGENT = "DEADSHOT-AI-TTS-AssetBundler/1.3"
