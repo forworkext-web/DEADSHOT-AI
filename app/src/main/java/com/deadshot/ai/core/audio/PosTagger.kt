@@ -4,7 +4,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
-import java.nio.ByteOrder
 
 /**
  * On-device port of the ONLY part of spaCy `en_core_web_sm` that upstream `misaki/en.py`
