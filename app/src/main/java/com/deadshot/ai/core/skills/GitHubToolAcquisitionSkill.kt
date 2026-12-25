@@ -105,7 +105,7 @@ class GitHubToolAcquisitionSkill(
                 appendLine("${index + 1}. ${candidate.repository}")
                 appendLine("   Stars: ${candidate.stars} · Licence: ${candidate.licenseSpdx ?: "UNRESOLVED"}")
                 appendLine("   Commit: ${candidate.pinnedCommitSha}")
-                appendLine("   Target: ${candidate.executionTarget} · Android compatible: ${candidate.compatible}")
+                appendLine("   Target: ${candidate.executionTarget} · Can stage on this device: ${candidate.compatible}")
                 candidate.warnings.forEach { appendLine("   Warning: $it") }
                 appendLine("   https://github.com/${candidate.repository}")
             }
@@ -146,8 +146,8 @@ class GitHubToolAcquisitionSkill(
         return Result.success(
             "Owner-approved background source installation queued for ${ids.size} tool(s). " +
                 "Work IDs: ${ids.joinToString()}. Exact pinned commits will be downloaded and safely extracted. " +
-                "Packages remain SOURCE_ONLY_INACTIVE: no untrusted code or build script executes automatically. " +
-                "A reviewed native adapter and app release are required before a staged tool can run."
+                "The installer probes only the declared AndroidX JavaScript sandbox adapter. A valid self-contained JavaScript manifest may become SANDBOX_READY; every unsupported Python, Node.js, Go, Docker, native or dependency-heavy package remains SOURCE_ONLY_INACTIVE. " +
+                "No repository build script or shell command is executed."
         )
     }
 
