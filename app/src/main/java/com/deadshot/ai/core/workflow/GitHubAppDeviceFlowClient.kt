@@ -155,3 +155,20 @@ private class GitHubAppDeviceFlowHttpTransport : GitHubAppDeviceFlowTransport {
         }
     }
 }
+
+
+/** Connects the device flow to the Android Keystore token provider used by the dispatcher. */
+class GitHubAppConnectionCoordinator(
+    private val deviceFlow: GitHubAppDeviceFlowClient,
+    private val tokenStore: AndroidKeystoreGitHubTokenStore
+) {
+    fun begin(): GitHubDeviceAuthorization = deviceFlow.beginAuthorization()
+
+    suspend fun complete(authorization: GitHubDeviceAuthorization): GitHubDeviceToken {
+        val token = deviceFlow.awaitAuthorization(authorization)
+        tokenStore.store(token.accessToken, token.expiresAtEpochMillis)
+        return token
+    }
+
+    fun disconnect() = tokenStore.clear()
+}
