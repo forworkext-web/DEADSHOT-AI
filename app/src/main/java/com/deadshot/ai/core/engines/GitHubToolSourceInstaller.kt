@@ -30,11 +30,11 @@ data class GitHubToolSourceReceipt(
 
 /**
  * Downloads a repository snapshot pinned to a full commit SHA and stages it as
- * an inert, app-private source bundle. It never runs Gradle, shell scripts,
- * binaries, Python, JavaScript or repository-provided build hooks.
- *
- * Source bundles are not executable Android plugins. Native/dependency
- * integration still requires a reviewed adapter and a signed app release.
+ * an app-private source bundle. It never runs Gradle, shell scripts, binaries,
+ * Python, Node.js or repository build hooks. A declared self-contained
+ * JavaScript entrypoint is probed only inside AndroidX's out-of-process,
+ * heap/time-bounded sandbox; unsupported bundles remain inert source only.
+ * Native/dependency integration still requires a reviewed adapter and signed app release.
  */
 class GitHubToolSourceInstaller(
     context: Context,
