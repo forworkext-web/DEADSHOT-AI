@@ -96,7 +96,11 @@ endif()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTS OFF CACHE BOOL "" FORCE)
-set(COMPILE_INTONATIONS OFF CACHE BOOL "" FORCE)
+# eSpeak's data compiler must run on the host, not the Android target.
+# The CI workflow builds a native host executable and this directory lets
+# upstream CMake use it while compiling the arm64 shared library.
+set(NativeBuild_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-native/src" CACHE PATH "" FORCE)
+set(COMPILE_INTONATIONS ON CACHE BOOL "" FORCE)
 set(USE_ASYNC OFF CACHE BOOL "" FORCE)
 set(USE_MBROLA OFF CACHE BOOL "" FORCE)
 set(USE_LIBSONIC OFF CACHE BOOL "" FORCE)
