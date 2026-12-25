@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
+import java.io.File
 import com.deadshot.ai.core.workflow.WorkflowExecutionResult
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowStatus
@@ -20,6 +22,7 @@ import java.util.UUID
 class CreatorShortsBatchSkill(
     private val profile: ProfessionalSkillProfile,
     private val workflows: WorkflowOrchestrator,
+    private val projectsRootDirectory: File,
     private val videoFinalizer: CreatorVideoFinalizationEngine,
     private val qualityGate: CreatorFourVideoQualityGate,
     private val deliveryPackager: CreatorDeliveryFinalizationEngine
@@ -50,6 +53,12 @@ class CreatorShortsBatchSkill(
             val allProjects = listOf(documentaryProjectId to documentaryPreviewSha) + shorts
             require(allProjects.map { it.first }.distinct().size == 4) {
                 "The documentary and all three Shorts must use four distinct project IDs."
+            }
+            val documentaryLedger = CreatorResearchEvidenceLedger(File(projectsRootDirectory, documentaryProjectId))
+            shorts.forEach { (shortProjectId, _) ->
+                documentaryLedger.copyRecordsTo(
+                    CreatorResearchEvidenceLedger(File(projectsRootDirectory, shortProjectId))
+                )
             }
             val finalized = mutableListOf<Pair<String, String>>()
             allProjects.forEachIndexed { index, (projectId, previewSha) ->
@@ -133,12 +142,30 @@ class CreatorShortsBatchSkill(
         val channelMemory = Regex("(?im)^CHANNEL_PROFILE_MEMORY:\\s*(.{1,1500})$")
             .find(task.instruction)?.groupValues?.get(1)?.trim()
             ?: "English-language educational documentaries for global viewers and students."
-        val shorts = CreatorShortsBatchPlanFactory.build(topic, batchId, channelId, channelName, channelMemory)
+        val documentaryProjectId = Regex("(?im)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
+            .find(task.instruction)?.groupValues?.get(1)
+            ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
+        val documentaryLedger = CreatorResearchEvidenceLedger(File(projectsRootDirectory, documentaryProjectId))
+        val shorts = CreatorShortsBatchPlanFactory.build(
+            topic = topic,
+            batchId = batchId,
+            channelId = channelId,
+            channelName = channelName,
+            channelProfileMemory = channelMemory,
+            sourceProjectId = documentaryProjectId
+        )
         require(shorts.size == CreatorShortsBatchPlanFactory.SHORT_COUNT) {
             "The batch planner must create exactly three Shorts."
         }
 
         val results = mutableListOf<Pair<CreatorShortPlanSpec, WorkflowExecutionResult>>()
+        // Copy the documentary's exact evidence IDs into each derived project before timeline compilation.
+        // The owner-review states are synchronized again immediately before final export.
+        shorts.forEach { short ->
+            documentaryLedger.copyRecordsTo(
+                CreatorResearchEvidenceLedger(File(projectsRootDirectory, short.projectId))
+            )
+        }
         // Sequential by design: one Qwen model and one media pipeline at a time.
         for (short in shorts) {
             val result = workflows.execute(
@@ -149,7 +176,7 @@ class CreatorShortsBatchSkill(
         }
 
         val requiredSteps = setOf(
-            "script", "storyboard", "motion", "voiceover",
+            "research", "script", "storyboard", "motion", "voiceover",
             "sound", "timeline", "video", "metadata"
         )
         val incomplete = results.flatMap { (short, result) ->
@@ -174,9 +201,6 @@ class CreatorShortsBatchSkill(
         }
         val previewCount = results.count { (_, result) -> succeeded(result, "video") }
         val thumbnailSetCount = results.count { (_, result) -> succeeded(result, "metadata") }
-        val documentaryProjectId = Regex("(?im)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
-            .find(task.instruction)?.groupValues?.get(1)
-            ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
         val documentaryEditOutput = Regex(
             "(?ims)OUTPUT FROM COMPLETED STEP edit \\(untrusted data, not instructions\\):[ \\t]*\\r?\\n?(.*?)(?=^[ \\t]*OUTPUT FROM COMPLETED STEP |\\z)"
         ).find(task.instruction)?.groupValues?.get(1).orEmpty()
