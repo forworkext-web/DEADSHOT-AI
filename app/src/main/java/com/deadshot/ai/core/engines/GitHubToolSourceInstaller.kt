@@ -92,6 +92,7 @@ class GitHubToolSourceInstaller(
             val archiveSha = sha256(archiveFile)
             val extraction = extractSafely(archiveFile, temporary)
             require(extraction.first > 0) { "GitHub source archive contained no files." }
+            val sourceTreeSha = sha256Tree(temporary)
             val receipt = GitHubToolSourceReceipt(
                 repository = candidate.repository,
                 commitSha = candidate.pinnedCommitSha,
@@ -110,6 +111,7 @@ class GitHubToolSourceInstaller(
                 .put("licenseSpdx", receipt.licenseSpdx)
                 .put("capabilities", org.json.JSONArray(candidate.capabilities.sorted()))
                 .put("archiveSha256", receipt.archiveSha256)
+                .put("sourceTreeSha256", sourceTreeSha)
                 .put("extractedFiles", receipt.extractedFiles)
                 .put("extractedBytes", receipt.extractedBytes)
                 .put("installedAtEpochMillis", receipt.installedAtEpochMillis)
@@ -189,6 +191,34 @@ class GitHubToolSourceInstaller(
             }
         }
         return count to total
+    }
+
+    private fun sha256Tree(directory: File): String {
+        val root = directory.canonicalFile
+        val digest = MessageDigest.getInstance("SHA-256")
+        val files = root.walkTopDown().filter { it.isFile && it.name != MANIFEST_FILE }
+            .onEach { file ->
+                require(file.canonicalFile.toPath().startsWith(root.toPath())) {
+                    "Staged source contains a path outside its private directory."
+                }
+            }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .toList()
+        require(files.size <= MAX_FILES) { "Staged source contains too many files." }
+        files.forEach { file ->
+            val relative = file.relativeTo(root).invariantSeparatorsPath
+            digest.update(relative.toByteArray(Charsets.UTF_8))
+            digest.update(0)
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun sha256(file: File): String {
