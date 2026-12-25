@@ -7,6 +7,7 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ import java.io.File
 import java.nio.file.Files
 
 class RealTimeEditingCopilotSkillTest {
-    @Test fun moveClipCreatesEncryptedRevisionAndUndoRestoresPreviousTiming() {
+    @Test fun moveClipCreatesEncryptedRevisionAndUndoRestoresPreviousTiming() = runBlocking {
         val directory = Files.createTempDirectory("deadshot-timeline-copilot").toFile()
         try {
             val store = CreatorTimelineProjectStore(directory, IdentityProtector)
@@ -43,7 +44,7 @@ class RealTimeEditingCopilotSkillTest {
         }
     }
 
-    @Test fun repeatedUndoConsumesHistoryInsteadOfTogglingBetweenRevisions() {
+    @Test fun repeatedUndoConsumesHistoryInsteadOfTogglingBetweenRevisions() = runBlocking {
         val directory = Files.createTempDirectory("deadshot-timeline-multi-undo").toFile()
         try {
             val store = CreatorTimelineProjectStore(directory, IdentityProtector)
@@ -80,7 +81,7 @@ class RealTimeEditingCopilotSkillTest {
         }
     }
 
-    @Test fun narrationClipsCannotBeModifiedByGraphicsEditor() {
+    @Test fun narrationClipsCannotBeModifiedByGraphicsEditor() = runBlocking {
         val directory = Files.createTempDirectory("deadshot-timeline-protect").toFile()
         try {
             val store = CreatorTimelineProjectStore(directory, IdentityProtector)
