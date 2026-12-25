@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
-          git checkout HEAD -- tools/ci tools/coding_engine
+          git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
