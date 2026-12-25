@@ -55,6 +55,8 @@ def main() -> None:
             fail(f"Mithi depth tensor {name}/{part} has an unsupported rank.")
         if part == "s" and len(shape) != 1:
             fail(f"Mithi depth scale tensor {name} must be rank one.")
+        if part == "q" and len(shape) != 2:
+            fail(f"Mithi quantized depth matrix {name} must be rank two.")
         if any(not isinstance(d, int) or d <= 0 or d > 1_000_000 for d in shape):
             fail(f"Mithi depth tensor {name}/{part} has an invalid dimension.")
         if not isinstance(offset, int) or offset < 0:
