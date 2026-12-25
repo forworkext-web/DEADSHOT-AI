@@ -280,15 +280,14 @@ class DeadshotRuntime(context: Context) {
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
         val previewArtifactStore = creatorPreviewArtifactStore
-        skillRegistry.register(
-            CreatorVideoEditorSkill(
-                profile = editorProfile,
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                timelineStore = timelineStore,
-                previewArtifactStore = previewArtifactStore,
-                approvalStore = creatorPreviewApprovalStore
-            )
+        val videoEditorSkill = CreatorVideoEditorSkill(
+            profile = editorProfile,
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            timelineStore = timelineStore,
+            previewArtifactStore = previewArtifactStore,
+            approvalStore = creatorPreviewApprovalStore
         )
+        skillRegistry.register(videoEditorSkill)
         val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
         skillRegistry.register(
             CreatorThumbnailSkill(
@@ -318,7 +317,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
-        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator))
+        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator, videoEditorSkill))
         val workflowProfile = professionalSkillProfiles.first { it.id == "workflow_orchestrator" }
         skillRegistry.register(WorkflowOrchestratorSkill(workflowProfile, brain.workflowOrchestrator))
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAnalyticsReadGateway(youtubeChannelManager)))
