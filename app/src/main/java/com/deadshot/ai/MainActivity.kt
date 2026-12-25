@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -300,6 +301,22 @@ private fun SecurityScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val youtubeQueueScope = rememberCoroutineScope()
+    var fileRoots by remember { mutableStateOf(runtime.fileIntelligenceEngine.listRoots()) }
+    var fileIntelligenceStatus by remember { mutableStateOf("") }
+    val fileTreePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            fileIntelligenceStatus = "Folder selection cancelled."
+        } else {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runtime.fileIntelligenceEngine.addRoot(uri)
+                fileRoots = runtime.fileIntelligenceEngine.listRoots()
+                fileIntelligenceStatus = "Folder access saved. Document searches still require owner approval."
+            } catch (error: Exception) {
+                fileIntelligenceStatus = "Could not save folder access: ${error.message ?: "permission unavailable"}"
+            }
+        }
+    }
     val githubConnectionPreferences = remember(context) {
         context.getSharedPreferences("deadshot_github_app_connection", android.content.Context.MODE_PRIVATE)
     }
@@ -1338,16 +1355,16 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
+            "DEADSHOT catalogs 23 specialist profiles with executable host adapters. Creator production, local OCR, timeline editing, scheduling and native TTS have CI-backed implementation; target-device and external-account acceptance gates remain."
         )
         SecurityNote(
-            "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
+            "OFFLINE BANGLA & MULTILINGUAL TTS",
             if (runtime.ttsAssets.isBundled) {
                 val models = runtime.ttsAssets.models().joinToString(" + ") { it.name }
                 val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
-                "$models · about $sizeMb MB bundled in this APK. These are model assets only; the native eSpeak/ONNX and Mithi Android inference adapters must pass validation before they are shown as active offline voices."
+                "$models · about $sizeMb MB bundled. Native adapter and payload checks pass in CI; actual voice quality, cold-start latency and memory use still require target-device acceptance."
             } else {
-                "tiny-swara and Mithi Tiny assets are not present in this APK build."
+                "Tiny-Swara and Mithi Tiny assets are not present in this APK build."
             }
         )
         SecurityNote(
@@ -1362,6 +1379,39 @@ private fun SecurityScreen(
             "NO ROOT",
             "DEADSHOT uses supported Android APIs and does not attempt to bypass the device's security boundaries."
         )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("LOCAL FILE INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text("Select only the folders DEADSHOT may search. Files are read on-device, never uploaded or modified; every content search asks for owner approval.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Button(
+                    onClick = { fileTreePicker.launch(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) { Text("ADD FOLDER") }
+                fileRoots.forEach { root ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(root.displayName, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (root.accessible) "READ ACCESS AVAILABLE" else "ACCESS REVOKED", color = Muted, fontSize = 8.sp)
+                        }
+                        TextButton(onClick = {
+                            runtime.fileIntelligenceEngine.removeRoot(root.uri)
+                            fileRoots = runtime.fileIntelligenceEngine.listRoots()
+                            fileIntelligenceStatus = "Folder removed."
+                        }) { Text("REMOVE", fontSize = 9.sp) }
+                    }
+                }
+                if (fileIntelligenceStatus.isNotBlank()) {
+                    Text(fileIntelligenceStatus, color = Muted, fontSize = 9.sp)
+                }
+            }
+        }
 
         Text("DEVICE STATUS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         DeviceInfoRow("Device", "${profile.manufacturer} ${profile.model}")
