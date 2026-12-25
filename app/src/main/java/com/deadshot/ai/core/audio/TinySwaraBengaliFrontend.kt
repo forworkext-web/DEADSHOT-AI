@@ -203,7 +203,7 @@ class TinySwaraBengaliFrontend internal constructor(
         private val STRESS_MARKS = mapOf('ˈ' to 1, 'ˌ' to 2)
         private val ABBREVIATIONS = setOf("mr", "mrs", "ms", "dr", "prof", "st", "jr", "sr", "vs", "etc")
         private val LATIN_RUN = Regex("[A-Za-z][A-Za-z']*")
-        private val LANGUAGE_TAG = Regex("\\\\((?:_?[a-z0-9]_?){2,3}(?:-(?:_?[a-z0-9]_?)+)*\\\\)")
+                private val LANGUAGE_TAG = Regex("""\((?:_?[a-z0-9]_?){2,3}(?:-(?:_?[a-z0-9]_?)+)*\)""")
 
         suspend fun create(context: Context): TinySwaraBengaliFrontend {
             EspeakNative.initialize(context)
