@@ -36,6 +36,8 @@ object MithiTinyAssetPolicy {
                 MithiTinyAssetKind.NATIVE_ONNX_GRAPH
             path.endsWith(".safetensors") ->
                 MithiTinyAssetKind.NATIVE_SAFETENSORS_REFERENCE_WEIGHT
+            path.startsWith("english-g2p/") && path.endsWith(".json.gzasset") ->
+                MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE
             path == "run.py" ->
                 MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE
             path == "onnx/depth.bin.gzasset" ||
