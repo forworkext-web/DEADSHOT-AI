@@ -46,7 +46,11 @@ class CreatorVideoEditorSkill(
             val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
                 ?: throw IllegalArgumentException("Creator workflow ID is missing from the video-editor task.")
             when (ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()) {
-                "APPROVE_PREVIEW" -> approveCurrentPreview(projectId)
+                "APPROVE_PREVIEW" -> approveCurrentPreview(
+                    projectId,
+                    PREVIEW_SHA256.find(task.instruction)?.groupValues?.get(1)
+                        ?: throw IllegalArgumentException("PREVIEW_SHA256 must bind approval to the exact rendered preview.")
+                )
                 "FINAL_EXPORT" -> exportApprovedFinal(projectId)
                 else -> Result.failure(IllegalArgumentException("Unsupported owner-approved video-editor action."))
             }
@@ -118,12 +122,16 @@ class CreatorVideoEditorSkill(
     }
 
 
-    private fun approveCurrentPreview(projectId: String): Result<String> {
+    private fun approveCurrentPreview(projectId: String, expectedPreviewSha256: String): Result<String> {
+        require(SHA256_PATTERN.matches(expectedPreviewSha256)) { "Expected preview SHA-256 is malformed." }
         val project = timelineStore.load(projectId)
             ?: throw IllegalStateException("The editable Creator timeline has not been saved.")
         val timelineHash = sha256(com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(project))
         val preview = previewArtifactStore.load(projectId, timelineHash)
             ?: throw IllegalStateException("No unchanged review preview exists for the current timeline. Render a new preview first.")
+        require(preview.sha256.equals(expectedPreviewSha256, true)) {
+            "The current review preview does not match the exact SHA-256 supplied for owner approval."
+        }
         val approval = approvalStore.save(CreatorPreviewApproval(
             projectId = projectId,
             timelineSha256 = timelineHash,
@@ -199,6 +207,8 @@ class CreatorVideoEditorSkill(
 
     private companion object {
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
+        val PREVIEW_SHA256 = Regex("(?im)^PREVIEW_SHA256:[ \\t]*([a-f0-9]{64})[ \\t]*$")
+        val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
     }
 }
