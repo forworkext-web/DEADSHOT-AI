@@ -82,12 +82,13 @@ object CharacterModeController {
         val previous = mutableMode.value
         val changed = previous != target
         if (changed) {
-            val persisted = context.applicationContext
+            // SharedPreferences.apply updates memory immediately and writes disk asynchronously;
+            // the active character and next response never wait for storage I/O.
+            context.applicationContext
                 .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ACTIVE_MODE, target.name)
-                .commit()
-            check(persisted) { "Could not persist the selected character mode." }
+                .apply()
             mutableMode.value = target
         }
         return CharacterModeTransition(previous, target, changed)
