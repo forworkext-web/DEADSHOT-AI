@@ -91,7 +91,11 @@ class CreatorQualityControllerSkill(
             val artifact = previewArtifacts.listFinalExports(projectIdToAudit)
                 .firstOrNull { expectedSha == null || it.sha256.equals(expectedSha, true) }
             if (artifact == null) {
-                blockers += "$label final MP4 or exact SHA-256 export receipt is missing."
+                blockers += when (label) {
+                    "Final documentary" -> "Final documentary MP4 with an authenticated independent-QA receipt is missing."
+                    "Final Short" -> "An owner-approved final Short MP4 with an authenticated QA receipt is missing."
+                    else -> "$label final MP4 or exact SHA-256 export receipt is missing."
+                }
                 return
             }
             val receipt = independentQa.inspectStandalone(artifact.file)
@@ -130,7 +134,7 @@ class CreatorQualityControllerSkill(
                 (1..REQUIRED_SHORTS).forEach { index ->
                     val file = File(shortsDirectory, "short-${index.toString().padStart(2, '0')}.mp4")
                     if (!file.isFile || !file.canRead() || file.length() <= MIN_MEDIA_BYTES) {
-                        blockers += "Short $index/3 is missing at the legacy single-project output path."
+                        blockers += "Short $index/3 is missing at the required project output path."
                     } else {
                         val receipt = independentQa.inspectStandalone(file)
                         if (receipt.passed && receipt.issues.isEmpty()) {
