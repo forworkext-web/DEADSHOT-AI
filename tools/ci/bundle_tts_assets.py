@@ -156,6 +156,46 @@ def fetch(
     return {"path": "", "size_bytes": total, "sha256": digest.hexdigest()}
 
 
+
+def git_blob_sha1(data: bytes) -> str:
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+
+def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
+                      remaining_bytes: int) -> dict:
+    url = (
+        f"https://raw.githubusercontent.com/{ESPEAK_DATA_REPO}/"
+        f"{ESPEAK_DATA_REV}/app/src/main/assets/espeak-ng-data/{relative}"
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    digest = hashlib.sha256()
+    payload = bytearray()
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            while True:
+                block = response.read(BUFFER_BYTES)
+                if not block:
+                    break
+                payload.extend(block)
+                if len(payload) > remaining_bytes or len(payload) > MAX_TOTAL_BYTES:
+                    raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
+        data = bytes(payload)
+        actual_blob = git_blob_sha1(data)
+        if actual_blob != expected_blob_sha1:
+            raise RuntimeError(
+                f"Git blob SHA-1 mismatch for {relative}: expected {expected_blob_sha1}, got {actual_blob}"
+            )
+        digest.update(data)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(data)
+        temporary.replace(destination)
+    except (OSError, urllib.error.URLError, RuntimeError) as exc:
+        temporary.unlink(missing_ok=True)
+        fail(f"Could not fetch pinned eSpeak NG data {relative}: {exc}")
+    return {"size_bytes": len(data), "sha256": digest.hexdigest()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-module", required=True, type=Path)
