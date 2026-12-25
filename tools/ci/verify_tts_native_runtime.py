@@ -66,6 +66,8 @@ MITHI_METADATA = (
     "mithi-tiny/onnx/depth.bin.gzasset",
     "mithi-tiny/english-g2p/us_gold.json.gzasset",
     "mithi-tiny/english-g2p/us_silver.json.gzasset",
+    "mithi-tiny/english-g2p/pos/en_pos_tagger.bin.gzasset",
+    "mithi-tiny/english-g2p/pos/en_pos_meta.json.gzasset",
 )
 
 
@@ -130,7 +132,7 @@ def main() -> None:
             fail("Mithi Tiny is not marked as a native dynamic ONNX runtime.")
         if runtime.get("espeak_ng") != "GPL_3_0_OR_LATER_NATIVE_PHONEMIZER":
             fail("eSpeak NG native phonemizer status is missing.")
-        if runtime.get("mithi_english_g2p") != "NATIVE_MISAKI_GOLD_SILVER_LEXICON":
+        if runtime.get("mithi_english_g2p") != "NATIVE_MISAKI_GOLD_SILVER_LEXICON_AND_POS_TAGGER":
             fail("Mithi Tiny Misaki English lexicon runtime status is missing.")
         lexicon_model = next((item for item in manifest.get("models", []) if item.get("id") == "mithi-english-g2p"), None)
         if not lexicon_model or lexicon_model.get("license") != "MIT":
@@ -156,6 +158,8 @@ def main() -> None:
             "mithi-tiny/onnx/depth.bin.gzasset",
             "mithi-tiny/english-g2p/us_gold.json.gzasset",
             "mithi-tiny/english-g2p/us_silver.json.gzasset",
+            "mithi-tiny/english-g2p/pos/en_pos_tagger.bin.gzasset",
+            "mithi-tiny/english-g2p/pos/en_pos_meta.json.gzasset",
         ):
             if not archive.read("assets/tts/" + relative).startswith(b"\x1f\x8b"):
                 fail(f"Mithi compressed runtime asset is not valid gzip data: {relative}")
