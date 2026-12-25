@@ -50,6 +50,8 @@ class CreatorSoundDesignerSkill(
             Result.success(CreatorProceduralSoundscapeRights.approve(
                 projectsRootDirectory, projectId, ownerApprovalConfirmed = true, approvalNote = note
             ))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             Result.failure(error)
         }
