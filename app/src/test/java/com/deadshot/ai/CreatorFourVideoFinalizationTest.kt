@@ -13,10 +13,15 @@ import org.junit.rules.TemporaryFolder
 
 class CreatorFourVideoFinalizationTest {
     @get:Rule val temporary = TemporaryFolder()
-    private class FakeVideoFinalizer : CreatorVideoFinalizationEngine {
+    private class FakeVideoFinalizer(private val projectsRoot: File? = null) : CreatorVideoFinalizationEngine {
         val approved = mutableListOf<Pair<String, String>>()
         val finalized = mutableListOf<String>()
+        val verifiedEvidenceProjects = mutableListOf<String>()
         override suspend fun approvePreview(projectId: String, previewSha256: String): Result<String> {
+            projectsRoot?.let { root ->
+                val verified = CreatorResearchEvidenceLedger(File(root, projectId)).verifiedClaimIds()
+                if ("claim_verified" in verified) verifiedEvidenceProjects += projectId
+            }
             approved += projectId to previewSha256
             return Result.success("[OWNER PREVIEW APPROVAL RECORDED] $projectId")
         }
@@ -76,13 +81,14 @@ class CreatorFourVideoFinalizationTest {
     private fun engine(
         video: FakeVideoFinalizer,
         quality: FakeQuality,
-        delivery: FakeDelivery
+        delivery: FakeDelivery,
+        projectsRoot: File
     ): CreatorShortsBatchSkill {
         val registry = SkillRegistry()
         return CreatorShortsBatchSkill(
             profile = ProfessionalSkillCatalog.find("creator_shorts_batch")!!,
             workflows = WorkflowOrchestrator(TaskOrchestrator(registry), registry, ProfessionalSkillCatalog.runtimeProfiles()),
-            projectsRootDirectory = temporary.newFolder(),
+            projectsRootDirectory = projectsRoot,
             videoFinalizer = video,
             qualityGate = quality,
             deliveryPackager = delivery
@@ -92,10 +98,23 @@ class CreatorFourVideoFinalizationTest {
     @Test
     fun finalizesDocumentaryAndThreeShortsThenPackagesSeparateFiles() = runBlocking {
         val events = mutableListOf<String>()
-        val video = FakeVideoFinalizer()
+        val projectsRoot = temporary.newFolder()
+        val sourceLedger = CreatorResearchEvidenceLedger(File(projectsRoot, "doc-project"))
+        val first = sourceLedger.savePending(
+            "claim_verified", "A supported factual claim.", "Publisher one",
+            "https://one.example.org/article", "First exact source excerpt with adequate context."
+        )
+        val second = sourceLedger.savePending(
+            "claim_verified", "A supported factual claim.", "Publisher two",
+            "https://two.example.net/article", "Second exact source excerpt with adequate context."
+        )
+        val reviewedAt = System.currentTimeMillis() - 10_000L
+        sourceLedger.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", reviewedAt, true)
+        sourceLedger.review(second.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", reviewedAt + 1, true)
+        val video = FakeVideoFinalizer(projectsRoot)
         val quality = FakeQuality(events)
         val delivery = FakeDelivery(events)
-        val result = engine(video, quality, delivery).executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
+        val result = engine(video, quality, delivery, projectsRoot).executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
 
         assertEquals(
             listOf("doc-project", "short-one", "short-two", "short-three"),
@@ -103,6 +122,7 @@ class CreatorFourVideoFinalizationTest {
         )
         assertEquals(video.approved.map { it.first }, video.finalized)
         assertEquals(4, video.approved.size)
+        assertEquals(setOf("doc-project", "short-one", "short-two", "short-three"), video.verifiedEvidenceProjects.toSet())
         assertEquals(listOf("doc-project" to "1".repeat(64), "short-one" to "2".repeat(64), "short-two" to "3".repeat(64), "short-three" to "4".repeat(64)), quality.audited)
         assertEquals(listOf("qa", "delivery"), events)
         val packageTask = delivery.request!!
@@ -119,13 +139,14 @@ class CreatorFourVideoFinalizationTest {
     @Test
     fun missingDocumentaryPreviewHashFailsBeforeAnyFinalExport() = runBlocking {
         val events = mutableListOf<String>()
-        val video = FakeVideoFinalizer()
+        val projectsRoot = temporary.newFolder()
+        val video = FakeVideoFinalizer(projectsRoot)
         val quality = FakeQuality(events)
         val delivery = FakeDelivery(events)
         val invalid = task().copy(instruction = task().instruction.replace(
             "DOCUMENTARY_PREVIEW_SHA256: ${"a".repeat(64)}", "DOCUMENTARY_PREVIEW_SHA256: missing"
         ))
-        val result = engine(video, quality, delivery).executeWithOwnerApproval(invalid, ownerApproved = true)
+        val result = engine(video, quality, delivery, projectsRoot).executeWithOwnerApproval(invalid, ownerApproved = true)
         assertTrue(result.isFailure)
         assertTrue(video.approved.isEmpty())
         assertNull(delivery.request)
@@ -134,10 +155,11 @@ class CreatorFourVideoFinalizationTest {
     @Test
     fun ownerApprovalIsMandatoryForAllFourFinalExports() = runBlocking {
         val events = mutableListOf<String>()
-        val video = FakeVideoFinalizer()
+        val projectsRoot = temporary.newFolder()
+        val video = FakeVideoFinalizer(projectsRoot)
         val quality = FakeQuality(events)
         val delivery = FakeDelivery(events)
-        val result = engine(video, quality, delivery).executeWithOwnerApproval(task(), ownerApproved = false)
+        val result = engine(video, quality, delivery, projectsRoot).executeWithOwnerApproval(task(), ownerApproved = false)
         assertTrue(result.isFailure)
         assertTrue(video.approved.isEmpty())
         assertNull(delivery.request)
