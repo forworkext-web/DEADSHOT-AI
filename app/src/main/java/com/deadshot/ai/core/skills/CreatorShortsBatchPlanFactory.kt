@@ -181,12 +181,12 @@ object CreatorShortsBatchPlanFactory {
                 val researchStep = WorkflowStepSpec(
                     id = "research",
                     skillId = "research_verification",
-                    instruction = "REUSE_PROJECT_LEDGER_FROM: $sourceProjectId\\nOWNER-SELECTED TOPIC: $cleanTopic"
+                    instruction = "REUSE_PROJECT_LEDGER_FROM: $sourceProjectId\nOWNER-SELECTED TOPIC: $cleanTopic"
                 )
                 basePlan.copy(steps = listOf(researchStep) + basePlan.steps.map { step ->
                     when (step.id) {
                         "script" -> step.copy(
-                            instruction = step.instruction + "\\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence.",
+                            instruction = step.instruction + "\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence.",
                             dependsOn = listOf("research")
                         )
                         "timeline" -> step.copy(dependsOn = step.dependsOn + "research")
