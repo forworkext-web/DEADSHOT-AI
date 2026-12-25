@@ -98,22 +98,23 @@ class SandboxedJavaScriptToolAdapter(
         return output
     }
 
-    private fun boundedFactory() = object : ContextFactory() {
-        private var instructionCount = 0
+    private fun boundedFactory(): ContextFactory {
+        var observedInstructions = 0
+        return object : ContextFactory() {
+            override fun makeContext(): Context = super.makeContext().apply {
+                optimizationLevel = -1
+                languageVersion = Context.VERSION_ES6
+                instructionObserverThreshold = INSTRUCTION_QUANTUM
+                classShutter = ClassShutter { false }
+            }
 
-        override fun makeContext(): Context = super.makeContext().apply {
-            optimizationLevel = -1
-            languageVersion = Context.VERSION_ES6
-            instructionObserverThreshold = INSTRUCTION_QUANTUM
-            classShutter = ClassShutter { false }
+            override fun observeInstructionCount(cx: Context, instructionCount: Int) {
+                observedInstructions += instructionCount
+                if (observedInstructions > maxInstructions) {
+                    throw IllegalStateException("JavaScript tool exceeded its sandbox instruction budget.")
+                }
+            }
         }
-
-        override fun observeInstructionCount(cx: Context, instructionCount: Int) {
-            this@object // no-op marker removed by compiler
-        }
-    }.also { factory ->
-        // The context factory is per invocation; its observer enforces a hard
-        // interpreter instruction budget rather than relying on coroutine timeout.
     }
 
     private fun isJson(value: String): Boolean = runCatching {
