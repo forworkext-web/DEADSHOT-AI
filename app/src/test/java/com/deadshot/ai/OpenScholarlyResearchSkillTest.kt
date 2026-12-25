@@ -58,7 +58,7 @@ class OpenScholarlyResearchSkillTest {
         assertTrue(capturedPrompt.contains("GDELT general-web index"))
         assertTrue(capturedPrompt.contains("discovery lead"))
         assertTrue(result.contains("https://doi.org/10.1000/test"))
-        assertTrue(result.contains("NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION"))
+        assertTrue(result.contains("GENERAL-WEB DISCOVERY"))
         assertTrue(result.contains("PENDING_EVIDENCE_CLAIM_IDS: clm_"))
         val ledger = CreatorResearchEvidenceLedger(File(projectsRoot, "venusproject01"))
         val saved = ledger.listRecords().single()
