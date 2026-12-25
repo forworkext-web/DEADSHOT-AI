@@ -72,9 +72,9 @@ class LocalFileIntelligenceEngine(
         val roots = preferences.getStringSet(ROOTS, emptySet()).orEmpty().toMutableSet()
         roots += uriValue
         val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().toMutableSet()
-        labels.removeAll { it.substringBefore('\\t') == uriValue }
+        labels.removeAll { it.substringBefore('|') == uriValue }
         val label = runCatching { queryDisplayName(treeUri) }.getOrNull()?.take(120) ?: "Selected folder"
-        labels += "$uriValue\\t$label"
+        labels += "$uriValue|$label"
         preferences.edit().putStringSet(ROOTS, roots).putStringSet(ROOT_LABELS, labels).apply()
     }
 
@@ -83,7 +83,7 @@ class LocalFileIntelligenceEngine(
         val roots = preferences.getStringSet(ROOTS, emptySet()).orEmpty().toMutableSet()
         roots.remove(uriValue)
         val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().toMutableSet()
-        labels.removeAll { it.substringBefore('\\t') == uriValue }
+        labels.removeAll { it.substringBefore('|') == uriValue }
         preferences.edit().putStringSet(ROOTS, roots).putStringSet(ROOT_LABELS, labels).apply()
         runCatching {
             resolver.releasePersistableUriPermission(treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -92,7 +92,7 @@ class LocalFileIntelligenceEngine(
 
     override fun listRoots(): List<FileIntelligenceRoot> {
         val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().mapNotNull { entry ->
-            val separator = entry.indexOf('\\t')
+            val separator = entry.indexOf('|')
             if (separator <= 0) null else entry.substring(0, separator) to entry.substring(separator + 1)
         }.toMap()
         return preferences.getStringSet(ROOTS, emptySet()).orEmpty().mapNotNull { raw ->
