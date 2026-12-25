@@ -364,7 +364,7 @@ jobs:
           ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
         run: |
           set -euo pipefail
-          PROJECT_ROOT="\${{ steps.prepare.outputs.project_root }}"
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
           ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
           mkdir -p "$ESPEAK_DIR"
           git -C "$ESPEAK_DIR" init
