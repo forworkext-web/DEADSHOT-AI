@@ -338,8 +338,8 @@ fun AssistantChatScreen(
     }
 
     /**
-     * Shared send path for owner-submitted messages and Creator Studio's
-     * already-selected project brief. A Studio start is submitted automatically
+     * Shared send path for owner-submitted messages and command-triggered
+     * background production briefs. A queued workflow starts automatically
      * so the owner does not need a second Send tap after choosing the topic.
      */
     fun submitPrompt(promptOverride: String? = null) {
@@ -1535,7 +1535,7 @@ fun ConversationHistoryScreen(
                 TextButton(onClick = { selectedMediaProject = null; mediaArtifacts = emptyList() }) { Text("CLOSE") }
             },
             dismissButton = {
-                TextButton(onClick = { onPreviewProject(projectId); selectedMediaProject = null }) { Text("OPEN STUDIO") }
+                TextButton(onClick = { onPreviewProject(projectId); selectedMediaProject = null }) { Text("OPEN PROJECT") }
             }
         )
     }
@@ -1617,7 +1617,7 @@ fun ConversationHistoryScreen(
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No Creator projects yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("Start a workflow in Creator Studio. Its text outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
+                    Text("Start a production workflow from Chat. Outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else {
