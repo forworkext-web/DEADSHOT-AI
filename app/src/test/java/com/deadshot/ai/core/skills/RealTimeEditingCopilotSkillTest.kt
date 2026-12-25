@@ -43,6 +43,43 @@ class RealTimeEditingCopilotSkillTest {
         }
     }
 
+    @Test fun repeatedUndoConsumesHistoryInsteadOfTogglingBetweenRevisions() {
+        val directory = Files.createTempDirectory("deadshot-timeline-multi-undo").toFile()
+        try {
+            val store = CreatorTimelineProjectStore(directory, IdentityProtector)
+            store.save(CreatorTimelineProjectCodec.decode(sampleProjectJson()))
+            val skill = RealTimeEditingCopilotSkill(store)
+            val registry = SkillRegistry().apply { register(skill) }
+            val orchestrator = TaskOrchestrator(registry)
+
+            fun edit(id: String, action: String) = BrainTask(
+                id = id,
+                instruction = "ACTION: MOVE_CLIP\\nPROJECT_ID: project-0001\\nCLIP_ID: visual-0001\\nSTART_FRAME: $action",
+                skillId = skill.id,
+                actionKind = ActionKind.EDIT_LOCAL_DRAFT
+            )
+            assertEquals(TaskStatus.SUCCEEDED, orchestrator.execute(edit("move-120", "120")).status)
+            assertEquals(TaskStatus.SUCCEEDED, orchestrator.execute(edit("move-240", "240")).status)
+            assertEquals(2, store.listVersions("project-0001").size)
+
+            val undoTask = BrainTask(
+                id = "undo-latest",
+                instruction = "ACTION: UNDO\\nPROJECT_ID: project-0001",
+                skillId = skill.id,
+                actionKind = ActionKind.EDIT_LOCAL_DRAFT
+            )
+            assertEquals(TaskStatus.SUCCEEDED, orchestrator.execute(undoTask).status)
+            assertEquals(120L, store.load("project-0001")!!.clips.single().startFrame)
+            assertEquals(1, store.listVersions("project-0001").size)
+
+            assertEquals(TaskStatus.SUCCEEDED, orchestrator.execute(undoTask.copy(id = "undo-earlier")).status)
+            assertEquals(0L, store.load("project-0001")!!.clips.single().startFrame)
+            assertTrue(store.listVersions("project-0001").isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun narrationClipsCannotBeModifiedByGraphicsEditor() {
         val directory = Files.createTempDirectory("deadshot-timeline-protect").toFile()
         try {
