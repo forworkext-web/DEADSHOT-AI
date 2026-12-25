@@ -1,7 +1,12 @@
 package com.deadshot.ai
 
 import android.content.Context
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +48,10 @@ import androidx.work.WorkManager
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
 import java.time.DayOfWeek
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +84,7 @@ fun DeadshotDashboardScreen(
 
     var projects by remember { mutableStateOf<List<CreatorProjectRecord>>(emptyList()) }
     var projectsLoading by remember { mutableStateOf(true) }
+    var publishJobs by remember { mutableStateOf<List<CreatorYouTubePublishJob>>(emptyList()) }
     var timeText by remember { mutableStateOf("09:00") }
     var weeklyDayText by remember { mutableStateOf("MONDAY") }
     var delayMinutesText by remember { mutableStateOf("60") }
@@ -90,6 +100,7 @@ fun DeadshotDashboardScreen(
     val deviceVerifiedCount = profiles.count { it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE }
 
     LaunchedEffect(runtime) {
+        publishJobs = runtime.youtubePublishJobStore.listAll()
         projectsLoading = true
         projects = withContext(Dispatchers.IO) {
             runtime.creatorProjectHistoryStore.list()
@@ -97,6 +108,8 @@ fun DeadshotDashboardScreen(
         }
         projectsLoading = false
     }
+
+    fun refreshPublishJobs() { publishJobs = runtime.youtubePublishJobStore.listAll() }
 
     fun refreshProjects() {
         scope.launch {
@@ -338,6 +351,85 @@ fun DeadshotDashboardScreen(
         }
         TextButton(onClick = { refreshProjects() }) { Text("REFRESH SAVED PROJECTS") }
 
+        SectionHeading("YOUTUBE PUBLISH CONSOLE", "প্রতিটি final video আলাদা draft, editable metadata, preview approval এবং resumable upload।")
+        val youtubeConnected by runtime.youtubeOAuthSession.connectedState
+        val youtubeStatus by runtime.youtubeOAuthSession.statusState
+        val activityResultLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult()
+        ) { result ->
+            val host = context.findActivity()
+            val connected = host?.let { runtime.youtubeOAuthSession.completeAuthorization(it, result.data) } ?: false
+            message = if (connected) "YouTube account connected." else "YouTube connection was not completed."
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = DashboardPanel),
+            shape = RoundedCornerShape(17.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Google / YouTube: $youtubeStatus", color = if (youtubeConnected) DashboardCyan else DashboardMuted, fontSize = 10.sp)
+                Button(
+                    onClick = {
+                        val host = context.findActivity()
+                        if (host == null) message = "Google authorization needs an Android Activity."
+                        else runtime.youtubeOAuthSession.beginAuthorization(host, activityResultLauncher)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (youtubeConnected) "RECONNECT YOUTUBE" else "CONNECT YOUTUBE ACCOUNT") }
+                Text(
+                    "Upload starts as PRIVATE. Title/description edits invalidate previous approval. UNLISTED or PUBLIC visibility is a separate owner action after upload.",
+                    color = DashboardMuted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+            }
+        }
+        if (projects.isNotEmpty()) {
+            projects.forEach { project ->
+                Button(
+                    onClick = {
+                        runCatching { runtime.createYouTubePrivateUploadDraft(project.id) }
+                            .onSuccess { refreshPublishJobs(); message = "Private upload draft created for ${project.title}." }
+                            .onFailure { message = "Draft not ready: ${it.message}" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF234B76))
+                ) { Text("CREATE YOUTUBE DRAFT · ${project.title.take(32)}") }
+            }
+        }
+        if (publishJobs.isEmpty()) {
+            Text("এখনো কোনো YouTube upload draft নেই। Owner-approved final export থাকলে project থেকে draft তৈরি করুন।", color = DashboardMuted, fontSize = 10.sp)
+        } else {
+            publishJobs.forEach { job ->
+                YouTubePublishDraftCard(
+                    job = job,
+                    onSave = { title, description ->
+                        runCatching {
+                            runtime.youtubePublishJobStore.updateDraftMetadata(
+                                job.id, job.metadata.copy(title = title, description = description)
+                            )
+                        }.onSuccess { refreshPublishJobs(); message = "Metadata draft saved; approval reset." }
+                            .onFailure { message = "Metadata save failed: ${it.message}" }
+                    },
+                    onApproveUpload = {
+                        runCatching {
+                            check(youtubeConnected) { "Connect YouTube before uploading." }
+                            runtime.approveYouTubePrivateUpload(job.id)
+                            BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                        }.onSuccess { refreshPublishJobs(); message = "Owner-approved PRIVATE upload queued." }
+                            .onFailure { message = "Upload was not queued: ${it.message}" }
+                    },
+                    onPublish = { visibility ->
+                        scope.launch {
+                            runCatching { runtime.publishYouTubeVisibility(job.id, visibility) }
+                                .onSuccess { refreshPublishJobs(); message = "YouTube visibility updated to $visibility." }
+                                .onFailure { message = "Visibility update failed: ${it.message}" }
+                        }
+                    }
+                )
+            }
+        }
+        TextButton(onClick = { refreshPublishJobs() }) { Text("REFRESH YOUTUBE JOBS") }
+
         SectionHeading("LIVE WORK QUEUE", "Persisted WorkManager state; foreground notification appears while a task executes.")
         if (workInfos.isEmpty()) {
             Text("এই মুহূর্তে কোনো task queue পাওয়া যায়নি।", color = DashboardMuted, fontSize = 11.sp)
@@ -384,6 +476,63 @@ fun DeadshotDashboardScreen(
         }
         Spacer(Modifier.height(18.dp))
     }
+}
+
+
+@Composable
+private fun YouTubePublishDraftCard(
+    job: CreatorYouTubePublishJob,
+    onSave: (String, String) -> Unit,
+    onApproveUpload: () -> Unit,
+    onPublish: (CreatorYouTubeVisibility) -> Unit
+) {
+    var title by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.title) }
+    var description by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.description) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = DashboardPanel),
+        shape = RoundedCornerShape(15.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(job.metadata.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Job: ${job.id} · ${job.state} · ${job.visibility}", color = DashboardMuted, fontSize = 9.sp)
+            Text("Video SHA-256: ${job.videoSha256.take(16)}…", color = DashboardMuted, fontSize = 8.sp)
+            if (job.state == CreatorYouTubeJobState.DRAFT) {
+                OutlinedTextField(value = title, onValueChange = { title = it.take(100) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("YouTube title (max 100)") })
+                OutlinedTextField(value = description, onValueChange = { description = it.take(5_000) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("YouTube description") }, minLines = 4)
+                Text("Tags: ${job.metadata.tags.joinToString(", ")}", color = DashboardMuted, fontSize = 8.sp)
+                Text("Thumbnail: ${job.metadata.thumbnailPath ?: "No thumbnail selected"}", color = DashboardMuted, fontSize = 8.sp)
+                Button(onClick = { onSave(title, description) }, modifier = Modifier.fillMaxWidth()) { Text("SAVE METADATA") }
+                Button(onClick = onApproveUpload, modifier = Modifier.fillMaxWidth(),
+                    enabled = title.isNotBlank() && description.isNotBlank()) {
+                    Text("APPROVE & UPLOAD PRIVATE")
+                }
+            } else {
+                Text("Title: ${job.metadata.title}", color = Color(0xFFDCE8F7), fontSize = 10.sp)
+                if (!job.youtubeVideoId.isNullOrBlank()) {
+                    Text("https://youtu.be/${job.youtubeVideoId}", color = DashboardCyan, fontSize = 10.sp)
+                }
+                if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
+                    Text("Private upload complete. Choose a separate visibility action:", color = DashboardMuted, fontSize = 9.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { onPublish(CreatorYouTubeVisibility.UNLISTED) }, modifier = Modifier.weight(1f)) { Text("UNLISTED") }
+                        Button(onClick = { onPublish(CreatorYouTubeVisibility.PUBLIC) }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8A3B43))) { Text("PUBLIC") }
+                    }
+                }
+                if (!job.lastError.isNullOrBlank()) Text(job.lastError, color = Color(0xFFFF9E9E), fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
