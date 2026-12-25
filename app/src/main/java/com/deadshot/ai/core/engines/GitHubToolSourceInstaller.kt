@@ -38,7 +38,10 @@ data class GitHubToolSourceReceipt(
 class GitHubToolSourceInstaller(
     context: Context,
     private val archiveTransport: GitHubArchiveTransport = HttpGitHubArchiveTransport(),
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val candidateVerifier: suspend (GitHubToolCandidate) -> Boolean = {
+        GitHubToolDiscoveryClient().revalidate(it)
+    }
 ) {
     private val root = File(context.applicationContext.filesDir, "github-tool-source").canonicalFile
 
@@ -53,6 +56,20 @@ class GitHubToolSourceInstaller(
             "Unknown or review-required licence cannot be installed automatically."
         }
         require(!candidate.archived) { "Archived repositories cannot be installed." }
+        val intake = EngineSourceIntakePolicy().assess(
+            EngineSourceIntakeRequest(
+                repositoryUrl = candidate.repositoryUrl,
+                commitSha = candidate.pinnedCommitSha,
+                declaredSpdxLicense = candidate.licenseSpdx!!,
+                maximumSourceBytes = MAX_ARCHIVE_BYTES
+            )
+        )
+        require(intake.accepted) {
+            "Engine Forge source-intake policy rejected this repository: ${intake.blockers.joinToString()}"
+        }
+        require(candidateVerifier(candidate)) {
+            "Repository, pinned commit or licence changed since discovery. Search again before installing."
+        }
 
         root.mkdirs()
         require(root.isDirectory && root.canonicalFile == root) { "Tool source storage is unavailable." }
