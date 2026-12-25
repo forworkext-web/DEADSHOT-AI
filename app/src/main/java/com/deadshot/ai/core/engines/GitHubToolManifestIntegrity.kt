@@ -27,8 +27,10 @@ object GitHubToolManifestIntegrity {
     fun verify(manifest: JSONObject): Boolean = runCatching {
         val supplied = manifest.optString("manifestHmacSha256")
         require(supplied.isNotBlank())
+        val key = loadExistingKey() ?: return false
         val expected = Base64.getDecoder().decode(supplied)
-        val actual = mac().doFinal(canonicalPayload(manifest).toByteArray(Charsets.UTF_8))
+        val actual = Mac.getInstance("HmacSHA256").apply { init(key) }
+            .doFinal(canonicalPayload(manifest).toByteArray(Charsets.UTF_8))
         MessageDigest.isEqual(expected, actual)
     }.getOrDefault(false)
 
@@ -61,6 +63,12 @@ object GitHubToolManifestIntegrity {
     private fun mac(): Mac {
         val key = loadOrCreateKey()
         return Mac.getInstance("HmacSHA256").apply { init(key) }
+    }
+
+    @Synchronized
+    private fun loadExistingKey(): SecretKey? {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
     }
 
     @Synchronized
