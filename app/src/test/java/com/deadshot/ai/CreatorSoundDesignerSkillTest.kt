@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -73,6 +74,21 @@ class CreatorSoundDesignerSkillTest {
         val generatedJson = JSONObject(generatedManifest.readText(Charsets.UTF_8))
         assertTrue(generatedJson.getBoolean("owner_review_required_before_final_export"))
         assertTrue(generatedJson.getString("rights_status") == "original_generated_pending_owner_review")
+        try {
+            CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId)
+            throw AssertionError("Pending procedural sound rights must block final QA.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("pending explicit owner rights review"))
+        }
+        val approval = skill.execute(
+            BrainTask(
+                id = "sound-rights-approval",
+                instruction = "WORKFLOW: $projectId\\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\\nOWNER_APPROVAL: YES\\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
+                skillId = "sound_designer"
+            )
+        ).getOrThrow()
+        assertTrue(approval.contains("Owner review recorded"))
+        assertTrue(CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId) != null)
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
         assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)
