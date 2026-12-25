@@ -220,13 +220,15 @@ class DeadshotRuntime(context: Context) {
             com.deadshot.ai.core.character.DualCharacterDebateSkill(
                 generate = { request -> brain.generateTextOnly(request) },
                 persistTranscript = { transcript ->
-                    com.deadshot.ai.core.memory.EncryptedMemoryStore(context.applicationContext)
-                        .saveBounded(
-                            text = transcript,
-                            category = "dual_character_debate",
-                            maxEntries = 24,
-                            maxEntryCharacters = 10_000
-                        )
+                    withContext(Dispatchers.IO) {
+                        com.deadshot.ai.core.memory.EncryptedMemoryStore(context.applicationContext)
+                            .saveBounded(
+                                text = transcript,
+                                category = "dual_character_debate",
+                                maxEntries = 24,
+                                maxEntryCharacters = 10_000
+                            )
+                    }
                 }
             )
         )
