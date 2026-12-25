@@ -1,5 +1,5 @@
 import unittest
-from bundle_tts_assets import apk_safe_asset_path
+from bundle_tts_assets import apk_safe_asset_path, asset_role
 
 class AaptSafeAssetPathTests(unittest.TestCase):
     def test_terminal_gz_is_replaced_without_changing_directory(self):
