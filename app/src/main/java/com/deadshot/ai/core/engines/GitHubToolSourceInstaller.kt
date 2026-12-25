@@ -104,6 +104,8 @@ class GitHubToolSourceInstaller(
     private fun extractSafely(bytes: ByteArray, destination: File): Pair<Int, Long> {
         var count = 0
         var total = 0L
+        var archiveRoot: String? = null
+        val seenEntries = mutableSetOf<String>()
         val canonicalRoot = destination.canonicalFile
         ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zip ->
             while (true) {
@@ -113,8 +115,10 @@ class GitHubToolSourceInstaller(
                     !rawName.split('/').any { it == ".." || it.isBlank() }) {
                     "Archive contains an unsafe path."
                 }
-                // GitHub archives have one top-level directory. Strip that prefix.
                 val parts = rawName.split('/')
+                val rootName = parts.first()
+                if (archiveRoot == null) archiveRoot = rootName
+                require(archiveRoot == rootName) { "Archive contains multiple top-level roots." }
                 if (parts.size <= 1) {
                     zip.closeEntry()
                     continue
@@ -124,22 +128,24 @@ class GitHubToolSourceInstaller(
                     zip.closeEntry()
                     continue
                 }
+                require(seenEntries.add(relative)) { "Archive contains duplicate file paths." }
                 val output = File(canonicalRoot, relative).canonicalFile
-                require(output.toPath().startsWith(canonicalRoot.toPath())) {
+                require(output.toPath().startsWith(canonicalRoot.toPath()) && output != canonicalRoot) {
                     "Archive entry escapes the private installation directory."
                 }
                 if (entry.isDirectory) {
-                    require(output == canonicalRoot || output.parentFile?.isDirectory == true ||
-                        output.mkdirs()) { "Could not create an archive directory." }
+                    require(output.mkdirs() || output.isDirectory) { "Could not create an archive directory." }
                     zip.closeEntry()
                     continue
                 }
                 count++
                 require(count <= MAX_FILES) { "Archive contains too many files." }
-                output.parentFile?.mkdirs()
-                require(output.parentFile?.canonicalFile?.toPath()?.startsWith(canonicalRoot.toPath()) == true) {
+                val parent = output.parentFile ?: throw IOException("Archive file has no parent directory.")
+                require(parent.mkdirs() || parent.isDirectory) { "Could not create an archive file parent." }
+                require(parent.canonicalFile.toPath().startsWith(canonicalRoot.toPath())) {
                     "Archive file parent escapes the private installation directory."
                 }
+                require(!output.exists()) { "Archive attempts to overwrite an existing staged path." }
                 FileOutputStream(output).use { stream ->
                     val buffer = ByteArray(16 * 1024)
                     var fileBytes = 0L
