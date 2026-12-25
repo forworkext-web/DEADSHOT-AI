@@ -3,7 +3,7 @@
 
 The worker accepts a unified diff on stdin, applies it to a detached temporary
 Git worktree, validates the changed paths, and runs a fixed Gradle task set
-inside a Linux network namespace. It never executes commands supplied by a model.
+inside a Docker container with networking disabled. It never executes commands supplied by a model.
 """
 from __future__ import annotations
 
