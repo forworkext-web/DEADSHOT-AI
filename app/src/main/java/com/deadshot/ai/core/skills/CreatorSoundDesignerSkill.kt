@@ -9,6 +9,8 @@ import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeEngine
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
 
@@ -120,7 +122,7 @@ class CreatorSoundDesignerSkill(
             }
             narration.chunks.mapIndexed { index, track ->
                 val repaired = File(repairedDirectory, "narration-${(index + 1).toString().padStart(3, '0')}.wav")
-                CreatorSpectralNoiseRepair().repair(track.file, noiseProfile, repaired)
+                CreatorSpectralNoiseRepair().repair(track.file, noiseProfile, repaired) { currentCoroutineContext().ensureActive() }
                 track.copy(file = repaired)
             }
         }
@@ -143,8 +145,8 @@ class CreatorSoundDesignerSkill(
             targetTruePeakDbtp = -1.0f,
             maxGainDb = 12.0f
         )
-        require(mastering.after.truePeakDbtpEstimate <= -0.85f) {
-            "Post-master inter-sample peak estimate exceeds the safety ceiling."
+        require(mastering.after.truePeakDbtp <= -0.85f) {
+            "Post-master ITU-R Annex 2 FIR true-peak measurement exceeds the safety ceiling."
         }
         val digest = sha256(masteredOutput)
         CreatorSoundtrackManifestLoader.writeMasterReceipt(
