@@ -1,13 +1,11 @@
 package com.deadshot.ai.core.audio
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class TinySwaraBengaliTextNormalizerTest {
-    @Test fun normalizesCanonicalUnicodeWithoutChangingBengaliMeaning() {
-        val decomposed = "কা\u09BEম"
-        assertEquals("কাম", TinySwaraBengaliTextNormalizer.normalize(decomposed))
+    @Test fun appliesNfcToMixedBengaliAndLatinText() {
+        assertEquals("বাংলা é", TinySwaraBengaliTextNormalizer.normalize("বাংলা e\u0301"))
     }
 
     @Test fun collapsesWhitespaceAndTrimsBoundaries() {
@@ -22,20 +20,22 @@ class TinySwaraBengaliTextNormalizerTest {
         assertEquals(text, TinySwaraBengaliTextNormalizer.normalize(text))
     }
 
-    @Test fun rejectsBlankText() {
-        assertThrows(IllegalArgumentException::class.java) {
-            TinySwaraBengaliTextNormalizer.normalize(" \n\t ")
-        }
+    @Test fun preservesBengaliCombiningMarks() {
+        val text = "ড়, য়, ক্ষ, জ্ঞ"
+        assertEquals(text, TinySwaraBengaliTextNormalizer.normalize(text))
     }
 
-    @Test fun rejectsNulAndUnsupportedControls() {
-        assertThrows(IllegalArgumentException::class.java) {
+    @Test fun rejectsBlankTextAndUnsupportedControls() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            TinySwaraBengaliTextNormalizer.normalize(" \n\t ")
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             TinySwaraBengaliTextNormalizer.normalize("বাংলা\u0000")
         }
     }
 
     @Test fun rejectsOverlongInputBeforeG2p() {
-        assertThrows(IllegalArgumentException::class.java) {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             TinySwaraBengaliTextNormalizer.normalize("ক".repeat(TinySwaraBengaliTextNormalizer.MAX_INPUT_CODE_POINTS + 1))
         }
     }
