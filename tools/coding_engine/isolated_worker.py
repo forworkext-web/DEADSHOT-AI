@@ -133,7 +133,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             # because the root Gradle wrapper is materialized from the preserved source.
             run_checked([sys.executable, "migration/restore_snapshot.py", "--repo-root", str(worktree)],
                         cwd=worktree, timeout=180)
-            run_checked(["git", "checkout", "HEAD", "--", "tools/ci", "tools/coding_engine"],
+            run_checked(["git", "checkout", "HEAD", "--", "app", "build.gradle.kts", "settings.gradle.kts", "gradle", ".github/workflows", "tools/ci", "tools/coding_engine"],
                         cwd=worktree, timeout=30)
             # Snapshot restoration can materialize additional tracked path components;
             # re-check them immediately before applying the candidate diff.
