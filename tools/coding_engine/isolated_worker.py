@@ -147,7 +147,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
                      if line.startswith("distributionUrl=")),
                     ""
                 )
-                version_match = re.search(r"gradle-([0-9]+(?:\\.[0-9]+){1,3})-(?:bin|all)\\.zip", wrapper_url)
+                version_match = re.search(r"gradle-([0-9]+(?:\.[0-9]+){1,3})-(?:bin|all)\.zip", wrapper_url)
                 if not version_match or not shutil.which("gradle"):
                     raise ValueError("pinned Gradle distribution or installed Gradle command is unavailable")
                 run_checked(
