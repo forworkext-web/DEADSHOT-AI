@@ -74,32 +74,42 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 throw IllegalStateException("Could not create the private narration output directory.")
             }
 
-            val generated = mutableListOf<CreatorNarrationChunk>()
-            textChunks.forEachIndexed { index, chunk ->
-                val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
-                val temporary = File.createTempFile(".narration-", ".part", outputDirectory)
-                try {
-                    synthesizeChunk(tts, chunk, temporary, "$runId-$index")
-                    validateWaveFile(temporary)
-                    if (!temporary.renameTo(finalFile)) {
-                        throw IllegalStateException("Could not commit generated narration chunk ${index + 1}.")
+            try {
+                val generated = mutableListOf<CreatorNarrationChunk>()
+                textChunks.forEachIndexed { index, chunk ->
+                    val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
+                    val temporary = File.createTempFile(".narration-", ".part", outputDirectory)
+                    try {
+                        synthesizeChunk(tts, chunk, temporary, "$runId-$index")
+                        validateWaveFile(temporary)
+                        if (!temporary.renameTo(finalFile)) {
+                            throw IllegalStateException("Could not commit generated narration chunk ${index + 1}.")
+                        }
+                        generated += CreatorNarrationChunk(
+                            index + 1, finalFile, chunk.length, finalFile.length(), sha256(finalFile)
+                        )
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
                     }
-                    generated += CreatorNarrationChunk(
-                        index + 1, finalFile, chunk.length, finalFile.length(), sha256(finalFile)
-                    )
-                } finally {
-                    if (temporary.exists()) temporary.delete()
                 }
+    
+                val manifest = File(outputDirectory, "narration-manifest.json")
+                writeManifest(
+                    manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
+                )
+                CreatorNarrationResult(
+                    projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
+                    outputDirectory, manifest, generated, generated.sumOf { it.bytes }
+                )
+            } catch (failure: Throwable) {
+                // A cancelled or failed multi-chunk run must not leave a partial
+                // narration directory that a later export could mistake as complete.
+                outputDirectory.listFiles()?.forEach { partial ->
+                    if (partial.isFile) runCatching { partial.delete() }
+                }
+                runCatching { outputDirectory.delete() }
+                throw failure
             }
-
-            val manifest = File(outputDirectory, "narration-manifest.json")
-            writeManifest(
-                manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
-            )
-            CreatorNarrationResult(
-                projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
-                outputDirectory, manifest, generated, generated.sumOf { it.bytes }
-            )
         } finally {
             withContext(Dispatchers.Main.immediate) {
                 runCatching { tts.stop() }
