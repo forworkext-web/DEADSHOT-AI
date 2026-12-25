@@ -73,6 +73,10 @@ jobs:
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
           git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
+          # The verified historical snapshot can leave obsolete, untracked Kotlin
+          # sources under app/. A checkout resets tracked files but does not remove
+          # these stale tests; purge them before compiling the active source tree.
+          git clean -fd -- app
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -325,19 +329,20 @@ jobs:
           git -C "$LLAMA_DIR" init
           git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
           FETCHED=false
-          for attempt in 1 2 3 4 5; do
-            if git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
               FETCHED=true
               break
             fi
-            if [ "$attempt" -lt 5 ]; then
+            if [ "$attempt" -lt 8 ]; then
               delay=$((5 * (2 ** (attempt - 1))))
-              echo "Transient llama.cpp fetch failure (attempt $attempt/5); retrying in ${delay}s."
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient llama.cpp fetch failure (attempt $attempt/8); retrying in ${delay}s."
               sleep "$delay"
             fi
           done
           if [ "$FETCHED" != "true" ]; then
-            echo "::error::Could not fetch the pinned llama.cpp commit after 5 attempts."
+            echo "::error::Could not fetch the pinned llama.cpp commit after 8 attempts."
             exit 1
           fi
           git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
@@ -355,7 +360,23 @@ jobs:
           mkdir -p "$ESPEAK_DIR"
           git -C "$ESPEAK_DIR" init
           git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
-          git -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient eSpeak NG fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch pinned eSpeak NG source after 8 attempts."
+            exit 1
+          fi
           git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
           test -f "$ESPEAK_DIR/COPYING"
           test -f "$ESPEAK_DIR/src/include/espeak-ng/speak_lib.h"
