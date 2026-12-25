@@ -191,10 +191,21 @@ class MithiTinyOnnxRuntime private constructor(
 
     override fun close() {
         stopRequested = true
-        sessionLifecycle.close {
-            initialized = false
-            sessions.values.forEach { runCatching { it.close() } }
-            sessions.clear()
+        try {
+            sessionLifecycle.close {
+                initialized = false
+                sessions.values.forEach { runCatching { it.close() } }
+                sessions.clear()
+            }
+        } finally {
+            phonemizer = null
+            depth = null
+            if (this::metadata.isInitialized) metadata = JSONObject()
+            if (this::voiceStyles.isInitialized) voiceStyles = JSONObject()
+            if (this::vocabulary.isInitialized) vocabulary = JSONObject()
+            if (this::languages.isInitialized) languages = emptyList()
+            if (this::speakers.isInitialized) speakers = emptyList()
+            if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
         }
     }
 
