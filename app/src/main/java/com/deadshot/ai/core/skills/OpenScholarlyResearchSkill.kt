@@ -46,9 +46,9 @@ class OpenScholarlyResearchSkill(
                 appendLine("Do not invent quotes, pages, authors, dates, source titles, URLs, metrics, facts or corroboration.")
                 appendLine("A proposed claim is NOT verified. All claims must remain pending until the owner reviews the source.")
                 appendLine("Return exactly one JSON object with this schema:")
-                appendLine("{\"summary\":\"concise research synthesis\",\"claims\":[{\"claimText\":\"bounded factual claim\",\"sourceIndex\":1,\"supportingExcerpt\":\"exact contiguous substring copied from that source abstract\"}]}")
-                appendLine("sourceIndex is a 1-based index from the supplied LIVE OPEN SCHOLARLY SEARCH list.")
-                appendLine("supportingExcerpt must be an exact contiguous substring from the selected source's supplied abstract excerpt, at least 25 characters and no more than 700 characters.")
+                appendLine("{\"summary\":\"concise research synthesis\",\"claims\":[{\"claimText\":\"bounded factual claim\",\"sources\":[{\"sourceIndex\":1,\"supportingExcerpt\":\"exact contiguous substring copied from that source abstract\"}]}]}")
+                appendLine("Each claim should include two or more distinct sourceIndex entries when retrieved records independently support it; use one only when no independent second source is available. sources[].sourceIndex is a 1-based index from the supplied LIVE OPEN SCHOLARLY SEARCH list.")
+                appendLine("Each sources[].supportingExcerpt must be an exact contiguous substring from that selected source's supplied abstract excerpt, at least 25 characters and no more than 700 characters.")
                 appendLine("Only include a claim when its wording is reasonably supported by that exact excerpt. If no suitable source exists, return an empty claims array.")
                 appendLine("Never output source URLs, titles, dates, reviewer identities or verification statuses; the host attaches provider metadata.")
                 appendLine("Do not claim independent verification, full-text review or general-web research.")
@@ -87,7 +87,7 @@ class OpenScholarlyResearchSkill(
                     if (workflowId == null) appendLine("Evidence intake unavailable: a valid WORKFLOW project ID was not supplied.")
                     // Keep this as the last marker: a model-generated summary cannot spoof the
                     // downstream allowlist, and the complete block stays below the 4k dependency cap.
-                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.joinToString(",") { it.claimId }}")
+                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.map { it.claimId }.distinct().joinToString(",")}")
                 }
             )
         } catch (cancelled: CancellationException) {
