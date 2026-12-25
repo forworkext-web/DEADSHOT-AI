@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -498,6 +499,18 @@ private fun YouTubePublishDraftCard(
         border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            AndroidView(
+                factory = { viewContext ->
+                    android.widget.VideoView(viewContext).apply {
+                        setVideoPath(job.videoPath)
+                        setOnPreparedListener { player ->
+                            player.isLooping = true
+                            start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(190.dp)
+            )
             Text(job.metadata.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text("Job: ${job.id} · ${job.state} · ${job.visibility}", color = DashboardMuted, fontSize = 9.sp)
             Text("Video SHA-256: ${job.videoSha256.take(16)}…", color = DashboardMuted, fontSize = 8.sp)
