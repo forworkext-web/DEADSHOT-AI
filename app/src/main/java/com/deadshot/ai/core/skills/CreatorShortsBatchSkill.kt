@@ -77,7 +77,7 @@ class CreatorShortsBatchSkill(
                 BrainTask(
                     id = "${task.id}.delivery",
                     instruction = packageInstruction,
-                    skillId = id.replace("creator_shorts_batch", "creator_delivery_packager")
+                    skillId = deliveryPackager.id
                 )
             ).getOrThrow()
             Result.success(buildString {
