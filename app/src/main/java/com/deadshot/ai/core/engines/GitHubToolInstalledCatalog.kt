@@ -43,12 +43,12 @@ class GitHubToolInstalledCatalog(context: Context) {
                 (commitSha == null || it.commitSha.equals(commitSha, ignoreCase = true))
         }
 
-    fun findRelevant(taskDescription: String, limit: Int = 8): List<InstalledGitHubToolBundle> {
+    fun findRelevant(taskDescription: String, limit: Int = 8, runnableOnly: Boolean = true): List<InstalledGitHubToolBundle> {
         require(limit in 1..20)
         val terms = taskDescription.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 3 }.toSet()
         if (terms.isEmpty()) return emptyList()
-        return all().filter { it.executionState == "SANDBOX_READY" }.mapNotNull { bundle ->
+        return all().filter { !runnableOnly || it.executionState == "SANDBOX_READY" }.mapNotNull { bundle ->
             val haystack = (bundle.repository + " " + bundle.capabilities.joinToString(" "))
                 .lowercase()
             val score = terms.count { term -> haystack.contains(term) }
