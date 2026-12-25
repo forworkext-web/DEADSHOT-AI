@@ -114,6 +114,7 @@ class CreatorSoundDesignerSkill(
                 }
             }
         }
+        val processingContext = currentCoroutineContext()
         val repairedNarration = if (noiseProfile == null) narration.chunks else {
             val repairedDirectory = File(outputDirectory, "spectral-repair").canonicalFile
             require(repairedDirectory.toPath().startsWith(projectRoot.toPath()))
@@ -122,7 +123,7 @@ class CreatorSoundDesignerSkill(
             }
             narration.chunks.mapIndexed { index, track ->
                 val repaired = File(repairedDirectory, "narration-${(index + 1).toString().padStart(3, '0')}.wav")
-                CreatorSpectralNoiseRepair().repair(track.file, noiseProfile, repaired) { currentCoroutineContext().ensureActive() }
+                CreatorSpectralNoiseRepair().repair(track.file, noiseProfile, repaired) { processingContext.ensureActive() }
                 track.copy(file = repaired)
             }
         }
