@@ -145,7 +145,6 @@ class CreatorShortsBatchSkill(
         val documentaryProjectId = Regex("(?im)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
             .find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
-        val documentaryLedger = CreatorResearchEvidenceLedger(File(projectsRootDirectory, documentaryProjectId))
         val shorts = CreatorShortsBatchPlanFactory.build(
             topic = topic,
             batchId = batchId,
@@ -159,13 +158,8 @@ class CreatorShortsBatchSkill(
         }
 
         val results = mutableListOf<Pair<CreatorShortPlanSpec, WorkflowExecutionResult>>()
-        // Copy the documentary's exact evidence IDs into each derived project before timeline compilation.
-        // The owner-review states are synchronized again immediately before final export.
-        shorts.forEach { short ->
-            documentaryLedger.copyRecordsTo(
-                CreatorResearchEvidenceLedger(File(projectsRootDirectory, short.projectId))
-            )
-        }
+        // The first research step in each derived plan relays the source ledger before
+        // script/timeline compilation. Review states are synchronized again before final export.
         // Sequential by design: one Qwen model and one media pipeline at a time.
         for (short in shorts) {
             val result = workflows.execute(
