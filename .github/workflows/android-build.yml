@@ -204,6 +204,12 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_screen_ocr_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
+      - name: Prepare SHA-256-pinned ONNX Runtime Android 1.27.1 AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
       - name: Test current repository CI helper scripts
         shell: bash
         run: |
