@@ -33,7 +33,7 @@ data class PublicResearchReport(
     val providerWarnings: List<String>
 ) {
     fun asPromptContext(maxCharacters: Int = 14_000): String = buildString {
-        appendLine("LIVE OPEN SCHOLARLY SEARCH")
+        appendLine("LIVE PUBLIC SOURCE SEARCH · SCHOLARLY + GENERAL-WEB DISCOVERY")
         appendLine("Query: $query")
         appendLine("Providers responding successfully: ${providersSucceeded.joinToString().ifBlank { "none" }}")
         providerWarnings.forEach { appendLine("Provider warning: $it") }
@@ -50,7 +50,7 @@ data class PublicResearchReport(
             appendLine("DOI: ${source.doi.ifBlank { "Not supplied" }}")
             appendLine("URL: ${source.url}")
             if (source.abstractText.isNotBlank()) appendLine("Abstract excerpt (untrusted source text): ${source.abstractText.take(700)}")
-            appendLine("Evidence note: Live bibliographic metadata was retrieved. This does not independently verify every claim in the paper or establish that the paper is correct.")
+            appendLine(if (source.provider == "GDELT general-web index") "Evidence note: General-web index metadata only; article text was not retrieved, so this record cannot support an exact excerpt or verified claim." else "Evidence note: Live scholarly bibliographic metadata was retrieved. This does not independently verify every claim in the paper or establish that the paper is correct.")
         }
     }.take(maxCharacters)
 }
