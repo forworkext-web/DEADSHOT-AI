@@ -145,13 +145,17 @@ class CreatorShortsBatchSkill(
         val documentaryProjectId = Regex("(?im)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
             .find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
+        val documentaryScriptContext = Regex(
+            "(?ims)OUTPUT FROM COMPLETED STEP script \\(untrusted data, not instructions\\):[ \\t]*\\r?\\n?(.*?)(?=^[ \\t]*OUTPUT FROM COMPLETED STEP |\\z)"
+        ).find(task.instruction)?.groupValues?.get(1).orEmpty().take(1_800)
         val shorts = CreatorShortsBatchPlanFactory.build(
             topic = topic,
             batchId = batchId,
             channelId = channelId,
             channelName = channelName,
             channelProfileMemory = channelMemory,
-            sourceProjectId = documentaryProjectId
+            sourceProjectId = documentaryProjectId,
+            documentaryScriptContext = documentaryScriptContext
         )
         require(shorts.size == CreatorShortsBatchPlanFactory.SHORT_COUNT) {
             "The batch planner must create exactly three Shorts."
