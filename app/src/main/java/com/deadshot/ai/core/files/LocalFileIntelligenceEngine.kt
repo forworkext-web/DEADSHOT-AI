@@ -40,6 +40,13 @@ data class FileIntelligenceReport(
     val hits: List<FileIntelligenceHit>
 )
 
+interface FileIntelligenceBackend {
+    fun addRoot(treeUri: Uri)
+    fun removeRoot(treeUri: Uri)
+    fun listRoots(): List<FileIntelligenceRoot>
+    suspend fun search(query: String, limit: Int = 8): FileIntelligenceReport
+}
+
 /**
  * Local-only, on-demand access to folders the owner explicitly grants through
  * Android's Storage Access Framework. No broad storage permission, cloud upload,
@@ -48,12 +55,12 @@ data class FileIntelligenceReport(
 class LocalFileIntelligenceEngine(
     context: Context,
     private val localOcr: LocalScreenOcrEngine
-) {
+) : FileIntelligenceBackend {
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
     private val preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun addRoot(treeUri: Uri) {
+    override fun addRoot(treeUri: Uri) {
         require(treeUri.scheme == ContentResolver.SCHEME_CONTENT && DocumentsContract.isTreeUri(treeUri)) {
             "Select a folder through Android's folder picker."
         }
@@ -66,7 +73,7 @@ class LocalFileIntelligenceEngine(
         preferences.edit().putStringSet(ROOTS, roots).apply()
     }
 
-    fun removeRoot(treeUri: Uri) {
+    override fun removeRoot(treeUri: Uri) {
         val roots = preferences.getStringSet(ROOTS, emptySet()).orEmpty().toMutableSet()
         roots.remove(treeUri.toString())
         preferences.edit().putStringSet(ROOTS, roots).apply()
@@ -75,7 +82,7 @@ class LocalFileIntelligenceEngine(
         }
     }
 
-    fun listRoots(): List<FileIntelligenceRoot> = preferences.getStringSet(ROOTS, emptySet()).orEmpty()
+    override fun listRoots(): List<FileIntelligenceRoot> = preferences.getStringSet(ROOTS, emptySet()).orEmpty()
         .mapNotNull { raw ->
             val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
             val accessible = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
@@ -83,7 +90,7 @@ class LocalFileIntelligenceEngine(
             FileIntelligenceRoot(uri, name ?: "Selected folder", accessible)
         }
 
-    suspend fun search(query: String, limit: Int = 8): FileIntelligenceReport = withContext(Dispatchers.IO) {
+    override suspend fun search(query: String, limit: Int): FileIntelligenceReport = withContext(Dispatchers.IO) {
         val normalized = query.trim().take(MAX_QUERY_CHARS)
         require(normalized.isNotBlank()) { "Provide a search query." }
         val roots = listRoots()
