@@ -40,7 +40,26 @@ class CreatorSoundDesignerSkill(
         val soundtrack = CreatorSoundtrackManifestLoader.load(
             projectsRootDirectory, projectId, OUTPUT_SAMPLE_RATE
         )
-        val mixTracks = narration.chunks + soundtrack?.tracks.orEmpty()
+        val narrationDurationMillis = narration.chunks.sumOf { chunk ->
+            val format = com.deadshot.ai.core.media.CreatorPcmWavReader.inspect(chunk.file)
+            format.frameCount * 1_000L / format.sampleRate
+        }
+        require(narrationDurationMillis in 1_000L..(30L * 60L * 1_000L)) {
+            "Automatic procedural sound design supports narration up to 30 minutes per project; split longer documentaries into reels."
+        }
+        // If the owner has not supplied an owner-reviewed soundtrack manifest,
+        // create original deterministic music, ambience and transition SFX.
+        // These stems are marked pending owner review and remain blocked by the
+        // existing final-export rights gate until the owner reviews them.
+        val generatedSoundscape = if (soundtrack == null) {
+            CreatorProceduralSoundscapeEngine(projectsRootDirectory).generate(
+                projectId = projectId,
+                durationMillis = narrationDurationMillis,
+                seedText = projectId + ":" + narration.manifestFile.name
+            )
+        } else null
+        val soundTracks = soundtrack?.tracks ?: generatedSoundscape?.tracks.orEmpty()
+        val mixTracks = narration.chunks + soundTracks
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/audio").canonicalFile
         val projectRoot = projectsRootDirectory.canonicalFile
         require(outputDirectory.toPath().startsWith(projectRoot.toPath())) {
@@ -87,11 +106,17 @@ class CreatorSoundDesignerSkill(
                 appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("Narration chunks: ${narration.chunks.size}")
-                appendLine("Imported music / ambience / SFX stems: ${soundtrack?.tracks?.size ?: 0}")
-                if (soundtrack == null) appendLine("No optional soundtrack manifest was supplied; output contains narration only.")
-                else {
-                    soundtrack.rightsBasisByFile.forEach { (name, evidence) -> appendLine("Rights declaration · $name: $evidence") }
-                    appendLine("Rights note: owner-declared references are recorded; independent licence review remains required before final export.")
+                appendLine("Owner-reviewed imported soundtrack stems: ${soundtrack?.tracks?.size ?: 0}")
+                appendLine("Original procedural music / ambience / transition SFX stems: ${generatedSoundscape?.generatedTrackCount ?: 0}")
+                generatedSoundscape?.let {
+                    appendLine("Procedural soundscape manifest: ${it.manifest.absolutePath}")
+                    appendLine("Generated audio is original deterministic synthesis; rights status remains pending owner review before final export.")
+                }
+                soundtrack?.rightsBasisByFile?.forEach { (name, evidence) ->
+                    appendLine("Owner-declared rights · $name: $evidence")
+                }
+                if (soundtrack != null) {
+                    appendLine("External soundtrack rights declarations are recorded; independent licence review remains required before final export.")
                 }
                 append("The exact master is hash-receipted for the MP4 preview renderer. Peak mastering is not LUFS/true-peak mastering.")
             }
