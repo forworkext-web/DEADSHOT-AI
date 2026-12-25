@@ -8,14 +8,12 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.Xml
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
@@ -234,7 +232,8 @@ class LocalFileIntelligenceEngine(
         val bytes = resolver.openInputStream(document.uri)?.use { readBounded(it, MAX_FILE_BYTES.toInt()) }
             ?: throw IllegalArgumentException("Android could not open this Office document.")
         val xmlParts = linkedMapOf<String, ByteArray>()
-        var total = 0
+        var totalXmlBytes = 0
+        var totalUncompressedBytes = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entries = 0
             while (true) {
@@ -245,14 +244,23 @@ class LocalFileIntelligenceEngine(
                 require(!path.startsWith("/") && path.split('/').none { it == ".." }) {
                     "Office document contains an unsafe archive path."
                 }
-                val relevant = path == "word/document.xml" || path.startsWith("word/header") ||
-                    path.startsWith("word/footer") || path.startsWith("ppt/slides/slide") ||
-                    path == "xl/sharedStrings.xml" || path.startsWith("xl/worksheets/sheet")
-                if (relevant && !entry.isDirectory) {
-                    val part = readBounded(zip, MAX_OFFICE_XML_BYTES)
-                    total += part.size
-                    require(total <= MAX_OFFICE_TOTAL_XML_BYTES) { "Office document text exceeds the extraction limit." }
-                    xmlParts[path] = part
+                if (!entry.isDirectory) {
+                    val relevant = path == "word/document.xml" || path.startsWith("word/header") ||
+                        path.startsWith("word/footer") || path.startsWith("ppt/slides/slide") ||
+                        path == "xl/sharedStrings.xml" || path.startsWith("xl/worksheets/sheet")
+                    val remaining = (MAX_OFFICE_TOTAL_UNCOMPRESSED_BYTES - totalUncompressedBytes).coerceAtLeast(0)
+                    require(remaining > 0) { "Office archive exceeds the total extraction limit." }
+                    if (relevant) {
+                        val part = readBounded(zip, minOf(MAX_OFFICE_XML_BYTES, remaining))
+                        totalXmlBytes += part.size
+                        totalUncompressedBytes += part.size
+                        require(totalXmlBytes <= MAX_OFFICE_TOTAL_XML_BYTES) {
+                            "Office document text exceeds the extraction limit."
+                        }
+                        xmlParts[path] = part
+                    } else {
+                        totalUncompressedBytes += drainBounded(zip, remaining)
+                    }
                 }
                 zip.closeEntry()
             }
@@ -337,6 +345,18 @@ class LocalFileIntelligenceEngine(
         }
     }
 
+    private fun drainBounded(input: InputStream, maximum: Int): Int {
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        var count = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            count += read
+            require(count <= maximum) { "Office archive exceeds the total extraction limit." }
+        }
+        return count
+    }
+
     private fun readBounded(input: InputStream, maximum: Int): ByteArray {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(COPY_BUFFER_BYTES)
@@ -385,6 +405,7 @@ class LocalFileIntelligenceEngine(
         const val MAX_ZIP_ENTRIES = 256
         const val MAX_OFFICE_XML_BYTES = 2 * 1024 * 1024
         const val MAX_OFFICE_TOTAL_XML_BYTES = 5 * 1024 * 1024
+        const val MAX_OFFICE_TOTAL_UNCOMPRESSED_BYTES = 8 * 1024 * 1024
         const val COPY_BUFFER_BYTES = 64 * 1024
     }
 }
