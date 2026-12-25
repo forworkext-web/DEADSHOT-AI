@@ -114,6 +114,30 @@ class CreatorResearchEvidenceLedgerTest {
     }
 
     @Test
+    fun malformedEvidencePolarityFailsClosed() {
+        val root = Files.createTempDirectory("deadshot-evidence-malformed-polarity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val record = ledger.savePending(
+                "claim_bad_polarity",
+                "A factual claim.",
+                "Source",
+                "https://example.org/report",
+                "An exact source excerpt with enough text."
+            )
+            val file = File(root, "research-evidence/${record.evidenceRecordId}.properties")
+            file.writeText(
+                file.readText(Charsets.ISO_8859_1).replace("supportsClaim=true", "supportsClaim=unknown"),
+                Charsets.ISO_8859_1
+            )
+            assertTrue(runCatching { ledger.listRecords() }.isFailure)
+            assertFalse(ledger.verifiedClaimIds().contains("claim_bad_polarity"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectedEvidenceNeverEntersVerifiedClaimSet() {
         val root = Files.createTempDirectory("deadshot-evidence").toFile()
         try {
