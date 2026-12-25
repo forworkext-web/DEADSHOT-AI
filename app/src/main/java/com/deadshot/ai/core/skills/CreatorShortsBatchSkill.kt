@@ -20,8 +20,8 @@ import java.util.UUID
 class CreatorShortsBatchSkill(
     private val profile: ProfessionalSkillProfile,
     private val workflows: WorkflowOrchestrator,
-    private val videoEditor: CreatorVideoEditorSkill,
-    private val deliveryPackager: CreatorDeliveryPackagingSkill
+    private val videoFinalizer: CreatorVideoFinalizationEngine,
+    private val deliveryPackager: CreatorDeliveryFinalizationEngine
 ) : ApprovalAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
