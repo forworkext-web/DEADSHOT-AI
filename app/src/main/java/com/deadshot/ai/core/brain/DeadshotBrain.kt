@@ -438,7 +438,7 @@ internal fun explicitlyApprovesGitHubToolInstall(
     val promptPairs = pairPattern.findAll(prompt).map {
         it.groupValues[1].lowercase() to it.groupValues[2].lowercase()
     }.toList()
-    val exactPairsPresent = selected.all { pair -> pair in promptPairs }
+    val exactPairsPresent = selected.all { (repository, sha) -> (repository to sha) in promptPairs }
     val conflictingPins = promptPairs.any { (repository, sha) ->
         selected[repository]?.let { approvedSha -> approvedSha != sha } == true
     }
