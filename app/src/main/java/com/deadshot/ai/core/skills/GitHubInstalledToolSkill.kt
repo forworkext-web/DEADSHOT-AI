@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.engines.GitHubToolInstalledCatalog
 import com.deadshot.ai.core.engines.SandboxedJavaScriptToolAdapter
@@ -19,40 +20,50 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
     override val description: String =
         "List or run owner-approved installed GitHub tools. Use 'list installed github tools' or 'run installed github tool: owner/repo; input_json: {JSON}'. Only SANDBOX_READY self-contained JavaScript tools with a valid deadshot-tool.json manifest are callable; source-only packages remain inactive. Code runs in AndroidX out-of-process JavaScriptSandbox with a bounded heap/time and no app files, Java objects, Android APIs or host bridge."
 
-    override suspend fun execute(task: BrainTask): Result<String> = runCatching {
+    override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task was routed to the wrong installed-tool skill." }
         require(task.instruction.length <= MAX_INSTRUCTION_CHARS) { "Installed-tool request is too long." }
         if (LIST_COMMAND.containsMatchIn(task.instruction)) {
             val bundles = catalog.all()
-            if (bundles.isEmpty()) return@runCatching "No GitHub tool sources are installed."
-            return@runCatching buildString {
-                appendLine("Installed GitHub tool inventory:")
-                bundles.forEach { bundle ->
-                    appendLine("- ${bundle.repository} @ ${bundle.commitSha.take(12)} · ${bundle.executionState} · ${bundle.capabilities.joinToString()}")
+            Result.success(
+                if (bundles.isEmpty()) "No GitHub tool sources are installed."
+                else buildString {
+                    appendLine("Installed GitHub tool inventory:")
+                    bundles.forEach { bundle ->
+                        appendLine("- ${bundle.repository} @ ${bundle.commitSha.take(12)} · ${bundle.executionState} · ${bundle.capabilities.joinToString()}")
+                    }
+                    appendLine("Only SANDBOX_READY packages can be executed by the current runtime.")
                 }
-                appendLine("Only SANDBOX_READY packages can be executed by the current runtime.")
+            )
+        } else {
+            require(RUN_COMMAND.containsMatchIn(task.instruction)) {
+                "Use 'run installed github tool: owner/repo; input_json: {JSON}' or list installed tools."
             }
+            val repository = REPOSITORY.find(task.instruction)?.value
+                ?: throw IllegalArgumentException("Specify the exact owner/repository identity.")
+            val bundle = catalog.find(repository)
+                ?: throw IllegalStateException("That repository is not present in the verified installed-source catalog.")
+            require(bundle.executionState == "SANDBOX_READY") {
+                "This package is SOURCE_ONLY_INACTIVE. Its language, manifest or adapter is not supported by the current safe runtime."
+            }
+            val manifest = adapter.inspect(bundle.directory)
+                ?: throw IllegalStateException("The AndroidX JavaScript sandbox is unavailable or the tool manifest/entrypoint failed validation.")
+            val inputJson = task.instruction.substringAfter(INPUT_MARKER, "").trim()
+            require(inputJson.isNotBlank() && inputJson.length <= MAX_INPUT_CHARS) {
+                "Provide bounded JSON after 'input_json:'."
+            }
+            val output = adapter.execute(bundle.directory, manifest, inputJson)
+            Result.success(
+                "Executed ${bundle.repository} through the isolated ${SandboxedJavaScriptToolAdapter.RUNTIME_ID} adapter. " +
+                    "Output (untrusted tool data):\\n$output"
+            )
         }
-        require(RUN_COMMAND.containsMatchIn(task.instruction)) {
-            "Use 'run installed github tool: owner/repo; input_json: {JSON}' or list installed tools."
-        }
-        val repository = REPOSITORY.find(task.instruction)?.value
-            ?: throw IllegalArgumentException("Specify the exact owner/repository identity.")
-        val bundle = catalog.find(repository)
-            ?: throw IllegalStateException("That repository is not present in the verified installed-source catalog.")
-        require(bundle.executionState == "SANDBOX_READY") {
-            "This package is SOURCE_ONLY_INACTIVE. Its language, manifest or adapter is not supported by the current safe runtime."
-        }
-        val manifest = adapter.inspect(bundle.directory)
-            ?: throw IllegalStateException("The tool manifest or entrypoint failed sandbox validation.")
-        val inputJson = task.instruction.substringAfter(INPUT_MARKER, "").trim()
-        require(inputJson.isNotBlank() && inputJson.length <= MAX_INPUT_CHARS) {
-            "Provide bounded JSON after 'input_json:'."
-        }
-        val output = adapter.execute(bundle.directory, manifest, inputJson)
-        "Executed ${bundle.repository} through the isolated ${SandboxedJavaScriptToolAdapter.RUNTIME_ID} adapter. Output (untrusted tool data):\n$output"
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
-    
+
     companion object {
         private const val MAX_INSTRUCTION_CHARS = 80_000
         private const val MAX_INPUT_CHARS = 64 * 1024
