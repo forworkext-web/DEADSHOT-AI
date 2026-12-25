@@ -92,7 +92,7 @@ class DualCharacterDebateSkill(
         } catch (error: Exception) {
             return Result.failure(error)
         } finally {
-            if (sessionStarted) DualCharacterDebateSessionController.finish()
+            if (sessionStarted) DualCharacterDebateSessionController.finish(sessionJob)
         }
     }
 
