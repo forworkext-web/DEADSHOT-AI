@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import com.deadshot.ai.core.workflow.CreatorDeliveryInput
 import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
@@ -47,6 +48,12 @@ class CreatorQualityControllerSkill(
 
         val blockers = mutableListOf<String>()
         val passed = mutableListOf<String>()
+        try {
+            CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRootDirectory, projectId)
+                ?.let { passed += it }
+        } catch (rightsError: Exception) {
+            blockers += rightsError.message ?: "Generated procedural sound rights review failed."
+        }
         val primaryFinal = previewArtifacts.listFinalExports(projectId).firstOrNull()?.file
         if (primaryFinal == null) {
             blockers += if (isSingleShortProject) {
