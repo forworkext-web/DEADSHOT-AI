@@ -42,8 +42,7 @@ class AndroidKeystoreGitHubTokenStore(
         check(committed) { "Could not securely persist the GitHub access token." }
     }
 
-    @Synchronized
-    override suspend fun accessToken(): String? {
+    override suspend fun accessToken(): String? = synchronized(this) {
         val expiry = preferences.getLong(KEY_EXPIRY, 0L)
         if (!isGitHubTokenFresh(expiry, now())) {
             clearStoredValue()
