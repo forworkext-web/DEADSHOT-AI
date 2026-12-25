@@ -196,6 +196,30 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
+    /** Returns every decryptable owner job for the Dashboard; malformed entries are omitted, never rewritten. */
+    @Synchronized fun listAll(): List<CreatorYouTubePublishJob> =
+        directory.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "json" && it.nameWithoutExtension.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
+            .mapNotNull { file -> get(file.nameWithoutExtension) }
+            .sortedByDescending { it.updatedAtEpochMillis }
+
+    /** Metadata is editable only while a job is an unstarted draft; any edit invalidates approval. */
+    @Synchronized fun updateDraftMetadata(id: String, metadata: CreatorYouTubeMetadata): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.DRAFT) {
+            "Metadata can only be edited before approval/upload. Create a new draft to change an active job."
+        }
+        require(metadata.validate().isEmpty()) { metadata.validate().joinToString(" ") }
+        val updated = job.copy(
+            metadata = metadata,
+            metadataSha256 = metadata.sha256(),
+            approval = null,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        write(updated)
+        return updated
+    }
+
     @Synchronized fun get(id: String): CreatorYouTubePublishJob? = runCatching {
         validateId(id)
         val file = File(directory, id + ".json")
