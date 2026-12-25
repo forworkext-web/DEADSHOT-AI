@@ -73,6 +73,10 @@ jobs:
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
           git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
+          # The verified historical snapshot can leave obsolete, untracked Kotlin
+          # sources under app/. A checkout resets tracked files but does not remove
+          # these stale tests; purge them before compiling the active source tree.
+          git clean -fd -- app
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
