@@ -29,7 +29,10 @@ object RequestSensitivityClassifier {
         val explicitGitHubToolLookup = Regex(
             "(?i)(search|find|discover|look up|খুঁজে).{0,50}(github|গিটহাব).{0,50}(tool|repository|repo|টুল|রিপোজিটরি)"
         ).containsMatchIn(prompt)
-        if (explicitGitHubToolLookup) return DataSensitivity.PUBLIC
+        val explicitGitHubToolApproval = Regex(
+            "(?i)(approve|approved|go\\s+ahead|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমতি দিচ্ছি).{0,100}[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}"
+        ).containsMatchIn(prompt)
+        if (explicitGitHubToolLookup || explicitGitHubToolApproval) return DataSensitivity.PUBLIC
         if (explicitPublicLookupPattern.containsMatchIn(prompt) &&
             !personalContextPattern.containsMatchIn(prompt)
         ) {
