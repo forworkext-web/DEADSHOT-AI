@@ -1,6 +1,8 @@
 # Tiny-Swara and Mithi Tiny — Android native TTS implementation
 
-> **Release status: validation pending.** The code paths and instrumented tests in this branch are implementation candidates, not proof of production readiness. Keep automatic narration routing disabled until the exact PR head passes CI, model-graph compatibility and licence review, and physical Infinix HOT 11S / Android 11 audio, memory, latency and cancellation acceptance.
+> **Release status: validation pending.** The runtime code supports language-based engine selection and explicit engine selection; this is not yet a release acceptance claim. A runtime initialization, graph-contract, phoneme-vocabulary or synthesis failure must remain a hard failure rather than silently substituting Android TTS. Release readiness still requires exact-head CI, model-graph and licence review, and physical Infinix HOT 11S / Android 11 audio, memory, latency and cancellation acceptance.
+>
+> The latest implementation also validates every Mithi phoneme against the pinned vocabulary (unknown symbols are rejected, never dropped), checks ONNX input/output tensor types against the tensors actually fed by the Kotlin runtime, and restores the current CI tools after legacy snapshot verification so asset checks run against the active bundler.
 
 ## Runtime architecture
 
