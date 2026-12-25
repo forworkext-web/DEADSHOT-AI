@@ -113,6 +113,10 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
                         cwd=worktree, timeout=180)
             run_checked(["git", "checkout", "HEAD", "--", "tools/ci", "tools/coding_engine"],
                         cwd=worktree, timeout=30)
+            # Snapshot restoration can materialize additional tracked path components;
+            # re-check them immediately before applying the candidate diff.
+            for name in paths:
+                _reject_symlink_components(worktree, name)
 
             proc = subprocess.run(["git", "apply", "--index", "--check", "--"],
                                   cwd=worktree, input=diff, text=True,
