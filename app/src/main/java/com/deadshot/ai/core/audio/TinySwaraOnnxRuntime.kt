@@ -118,19 +118,68 @@ class TinySwaraOnnxRuntime(
         require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
             "Tiny-Swara voice controls are outside the supported safe range."
         }
-        val sequence = phonemizer.phonemize(normalizedText)
+
+        // The checkpoint accepts at most 512 phoneme tokens per graph call.
+        // Split long scripts at sentence/word boundaries, then concatenate the
+        // independently synthesized waveforms into one deterministic WAV.
+        val textSegments = CreatorNarrationText.chunk(normalizedText, MAX_TEXT_SEGMENT_CHARS)
+        val waveforms = mutableListOf<FloatArray>()
+        textSegments.forEach { segment ->
+            currentCoroutineContext().ensureActive()
+            check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
+            val sequence = phonemizer.phonemize(segment)
+            require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
+                "Tiny-Swara text segment exceeds the 512-token graph limit."
+            }
+            waveforms += synthesizeSequence(sequence, voice, speed, pitchShift, pitchRange)
+        }
+        val silenceSamples = if (waveforms.size > 1) SILENCE_SAMPLES else 0
+        val totalSamples = waveforms.sumOf { it.size } + silenceSamples * (waveforms.size - 1).coerceAtLeast(0)
+        require(totalSamples in 1..MAX_COMBINED_OUTPUT_SAMPLES) {
+            "Tiny-Swara combined narration exceeds the supported output duration."
+        }
+        val waveform = FloatArray(totalSamples)
+        var offset = 0
+        waveforms.forEachIndexed { index, part ->
+            part.copyInto(waveform, offset)
+            offset += part.size
+            if (index != waveforms.lastIndex) offset += silenceSamples
+        }
         currentCoroutineContext().ensureActive()
         check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS)
+        val wav = File(appContext.cacheDir, "tiny-swara-\${System.nanoTime()}.wav")
+        try {
+            writePcm16Wav(wav, waveform)
+            currentCoroutineContext().ensureActive()
+            TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
+        } catch (failure: Throwable) {
+            wav.delete()
+            throw failure
+        }
+    }
+
+    private suspend fun synthesizeSequence(
+        sequence: TinySwaraPhonemeSequence,
+        voice: TinySwaraVoice,
+        speed: Float,
+        pitchShift: Float,
+        pitchRange: Float
+    ): FloatArray {
+        currentCoroutineContext().ensureActive()
+        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
+        val tokenIds = sequence.tokenIds
+        val stress = sequence.stress
         val tensors = linkedMapOf<String, OnnxTensor>()
         try {
             tensors["tokens"] = OnnxTensor.createTensor(
-                env, LongBuffer.wrap(sequence.tokenIds), longArrayOf(1, sequence.tokenIds.size.toLong())
+                env, LongBuffer.wrap(tokenIds), longArrayOf(1, tokenIds.size.toLong())
             )
             tensors["stress"] = OnnxTensor.createTensor(
-                env, LongBuffer.wrap(sequence.stress), longArrayOf(1, sequence.stress.size.toLong())
+                env, LongBuffer.wrap(stress), longArrayOf(1, stress.size.toLong())
             )
-            tensors["voice"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(voice.graphIndex)), longArrayOf(1))
+            tensors["voice"] = OnnxTensor.createTensor(
+                env, LongBuffer.wrap(longArrayOf(voice.graphIndex)), longArrayOf(1)
+            )
             tensors["speed"] = floatTensor(speed)
             tensors["pitch_shift"] = floatTensor(pitchShift)
             tensors["pitch_range"] = floatTensor(pitchRange)
@@ -142,14 +191,14 @@ class TinySwaraOnnxRuntime(
                     val durationOutput = result.get("durations").orElseThrow {
                         IllegalStateException("Tiny-Swara returned no token-duration output.")
                     }
-                    val waveform = (audioOutput.value as? Array<FloatArray>)?.firstOrNull()?.copyOf()
+                    val audio = (audioOutput.value as? Array<FloatArray>)?.firstOrNull()?.copyOf()
                         ?: throw IllegalStateException("Tiny-Swara returned an unsupported waveform tensor.")
-                    val durations = (durationOutput.value as? Array<LongArray>)?.firstOrNull()?.copyOf()
+                    val durationValues = (durationOutput.value as? Array<LongArray>)?.firstOrNull()?.copyOf()
                         ?: throw IllegalStateException("Tiny-Swara returned unsupported token durations.")
-                    waveform to durations
+                    audio to durationValues
                 }
             }
-            require(durations.size == sequence.tokenIds.size && durations.all { it >= 0L }) {
+            require(durations.size == tokenIds.size && durations.all { it >= 0L }) {
                 "Tiny-Swara returned token durations that do not match the input sequence."
             }
             require(waveform.isNotEmpty() && waveform.size <= MAX_OUTPUT_SAMPLES) {
@@ -160,15 +209,7 @@ class TinySwaraOnnxRuntime(
             }
             currentCoroutineContext().ensureActive()
             check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-            val wav = File(appContext.cacheDir, "tiny-swara-${System.nanoTime()}.wav")
-            try {
-                writePcm16Wav(wav, waveform)
-                currentCoroutineContext().ensureActive()
-                TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
-            } catch (failure: Throwable) {
-                wav.delete()
-                throw failure
-            }
+            return waveform
         } finally {
             tensors.values.forEach { runCatching { it.close() } }
         }
@@ -288,5 +329,8 @@ class TinySwaraOnnxRuntime(
         const val SAMPLE_RATE_HZ = 24_000
         private const val MIN_MODEL_BYTES = 1024L
         private const val MAX_OUTPUT_SAMPLES = SAMPLE_RATE_HZ * 32
+        private const val MAX_TEXT_SEGMENT_CHARS = 100
+        private const val MAX_COMBINED_OUTPUT_SAMPLES = SAMPLE_RATE_HZ * 300
+        private const val SILENCE_SAMPLES = SAMPLE_RATE_HZ / 20
     }
 }
