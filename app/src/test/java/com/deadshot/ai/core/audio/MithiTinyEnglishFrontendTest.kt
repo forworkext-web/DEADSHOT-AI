@@ -56,4 +56,26 @@ class MithiTinyEnglishFrontendTest {
         assertTrue(year.contains("six") || year.contains("sˈɪks"))
         assertTrue(frontend.phonemize("1st").contains("fˈɜɹst"))
     }
+    @Test fun usesContextualPennTagsForEnglishHeteronyms() {
+        val frontend = MithiTinyEnglishFrontend.forTesting(
+            gold = JSONObject()
+                .put("read", JSONObject().put("VB", "ɹˈid").put("VBD", "ɹˈɛd").put("DEFAULT", "ɹˈɛd"))
+                .put("it", "ɪt"),
+            silver = JSONObject(),
+            espeak = EspeakPhonemizer { _, _ -> "ə" },
+            posTagger = MithiTinyPosTagger { tokens ->
+                tokens.map { token ->
+                    when (token.text) {
+                        "I" -> "PRP"
+                        "read" -> "VBD"
+                        "it" -> "PRP"
+                        else -> "NN"
+                    }
+                }
+            }
+        )
+
+        assertEquals("ˌI ɹˈɛd ɪt", frontend.phonemize("I read it"))
+    }
+
 }
