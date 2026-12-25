@@ -64,8 +64,8 @@ class CreatorEditorialArtifactSkill(
         val jsonFile = File(outputDirectory, "$id.json")
         writeAtomically(jsonFile, (normalized.toString(2) + "\n").toByteArray(Charsets.UTF_8))
         val digest = sha256(jsonFile)
-        val scriptOutput = if (id == SCRIPTWRITER_ID) {
-            val spoken = normalized.getJSONArray("chapters").let { chapters ->
+        val scriptNarration = if (id == SCRIPTWRITER_ID) {
+            normalized.getJSONArray("chapters").let { chapters ->
                 buildString {
                     for (index in 0 until chapters.length()) {
                         val chapter = chapters.getJSONObject(index)
@@ -73,12 +73,14 @@ class CreatorEditorialArtifactSkill(
                     }
                 }.trim()
             }
+        } else null
+        val scriptOutput = scriptNarration?.let { spoken ->
             val marked = CreatorNarrationScriptExtractor.START_MARKER + "\n" +
                 spoken + "\n" + CreatorNarrationScriptExtractor.END_MARKER
             File(outputDirectory, "narration-script.txt").also {
                 writeAtomically(it, marked.toByteArray(Charsets.UTF_8))
             }
-        } else null
+        }
         Result.success(buildString {
             appendLine("[STRUCTURED EDITORIAL PRODUCTION ARTEFACT CREATED]")
             appendLine("Role: $id")
@@ -90,7 +92,7 @@ class CreatorEditorialArtifactSkill(
                 appendLine("Narration SHA-256: ${sha256(scriptOutput)}")
                 appendLine("Exact spoken narration follows between the markers below for the offline voice engine.")
                 appendLine(CreatorNarrationScriptExtractor.START_MARKER)
-                appendLine(spoken)
+                appendLine(scriptNarration.orEmpty())
                 appendLine(CreatorNarrationScriptExtractor.END_MARKER)
             }
             appendLine("Validated schema: $id")
