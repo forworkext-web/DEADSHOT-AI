@@ -24,7 +24,7 @@ repairable source error.
 `isolated_worker.py` validates the patch against the file allowlist, rejects
 symlink escapes and oversized/unsafe changes, applies the patch in a disposable
 Git worktree, and executes only the fixed offline Gradle task list under a
-network namespace. It does not commit, push, merge, publish or receive secrets.
+Docker `--network none` sandbox. It does not commit, push, merge, publish or receive secrets.
 
 ## CI smoke provider
 
