@@ -45,8 +45,13 @@ class CreatorNarrationTextTest {
         val supplementary = "A".repeat(99) + "😀" + " word.".repeat(40)
         val unicodeChunks = CreatorNarrationText.chunk(supplementary, 100)
         assertTrue(unicodeChunks.all { chunk ->
-            chunk.none { Character.isHighSurrogate(it) } ||
-                chunk.lastOrNull()?.let { !Character.isHighSurrogate(it) } == true
+            chunk.indices.all { index ->
+                val current = chunk[index]
+                (!Character.isHighSurrogate(current) ||
+                    (index + 1 < chunk.length && Character.isLowSurrogate(chunk[index + 1]))) &&
+                    (!Character.isLowSurrogate(current) ||
+                        (index > 0 && Character.isHighSurrogate(chunk[index - 1])))
+            }
         })
         assertEquals(supplementary.trim(), unicodeChunks.joinToString(" "))
     }
