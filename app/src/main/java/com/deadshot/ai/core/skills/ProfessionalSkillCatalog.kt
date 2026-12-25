@@ -137,12 +137,12 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "research_verification", "Scholarly Research & Evidence Intake",
-            "Retrieve Crossref and Europe PMC scholarly records plus GDELT general-web discovery metadata, preserve supporting/contradicting evidence, and require independent source-host corroboration plus owner review. GDELT entries are discovery-only until exact article text is independently retrieved and reviewed.",
+            "Retrieve Crossref and Europe PMC scholarly records plus GDELT general-web discovery metadata, preserve supporting/contradicting evidence, and require independent source-host corroboration plus owner review. GDELT results provide bounded publisher-host excerpts where available; each excerpt remains pending until independent source-host corroboration and owner review.",
             listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "multi_source_claim_evidence_verifier", "pending_evidence_ledger", "general_web_research_connector"),
             listOf("source metadata ledger", "pending claim evidence map", "owner-review queue"),
             listOf(
                 g("claim_coverage", "Every material claim maps to a claim-ledger entry."),
-                g("source_scope", "Crossref and Europe PMC supply scholarly records; GDELT supplies general-web discovery metadata only, never article-text evidence."),
+                g("source_scope", "Crossref and Europe PMC supply scholarly abstracts; GDELT supplies general-web article excerpts where publisher retrieval succeeds, with discovery-only fallback when it does not."),
                 g("independent_corroboration", "Two distinct publisher/source hosts are required and verified contradictions keep the claim contested."),
                 g("owner_review", "No claim is verified until an explicit owner review is recorded."),
                 g("date_context", "Provider publication year is retained when available."),
