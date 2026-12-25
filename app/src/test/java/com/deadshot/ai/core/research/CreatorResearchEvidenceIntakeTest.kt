@@ -56,6 +56,43 @@ class CreatorResearchEvidenceIntakeTest {
         }
     }
 
+    @Test fun unknownEvidenceDirectionIsRejectedInsteadOfTrustedAsSupporting() {
+        val project = Files.createTempDirectory("deadshot-evidence-direction").toFile()
+        try {
+            val excerpt = "A retrieved source excerpt with enough exact supporting text."
+            val report = PublicResearchReport(
+                "topic",
+                listOf(
+                    PublicResearchSource(
+                        "Crossref", "Source", "", "", "2024", "",
+                        "https://crossref.example.org/record", excerpt
+                    )
+                ),
+                listOf("Crossref"),
+                emptyList()
+            )
+            val payload = JSONObject().put(
+                "claims",
+                JSONArray().put(
+                    JSONObject().put("claimText", "A factual claim.").put(
+                        "sources",
+                        JSONArray().put(
+                            JSONObject().put("sourceIndex", 1)
+                                .put("direction", "MAYBE")
+                                .put("supportingExcerpt", excerpt)
+                        )
+                    )
+                )
+            )
+            val result = CreatorResearchEvidenceIntake(CreatorResearchEvidenceLedger(project))
+                .savePending(report, payload)
+            assertTrue(result.records.isEmpty())
+            assertTrue(result.rejectedClaims > 0)
+        } finally {
+            project.deleteRecursively()
+        }
+    }
+
     @Test fun inventedOrNonMatchingSourceExcerptIsRejected() {
         val project = Files.createTempDirectory("deadshot-evidence-reject").toFile()
         try {
