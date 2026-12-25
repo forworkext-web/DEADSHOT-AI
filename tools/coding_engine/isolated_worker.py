@@ -58,6 +58,68 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_NPROC, (128, 128))
 
 
+class SandboxInfrastructureError(RuntimeError):
+    """The required no-network container runtime is unavailable."""
+
+
+def _build_docker_command(repo: Path, worktree: Path, env: dict[str, str]) -> tuple[list[str], str]:
+    docker = shutil.which("docker")
+    if not docker:
+        raise SandboxInfrastructureError("Docker CLI is unavailable; refusing an unisolated build.")
+    image = env.get("DEADSHOT_WORKER_IMAGE", "deadshot-android-worker:latest")
+    sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
+    java = env.get("JAVA_HOME")
+    gradle_home = env.get("GRADLE_USER_HOME") or str(Path.home() / ".gradle")
+    for label, value in (("Android SDK", sdk), ("JDK", java), ("Gradle cache", gradle_home)):
+        if not value or not Path(value).is_dir():
+            raise SandboxInfrastructureError(f"{label} path is unavailable for the isolated worker.")
+    git_dir = repo / ".git"
+    if not git_dir.exists():
+        raise SandboxInfrastructureError("Repository Git metadata is unavailable for the isolated worker.")
+    Path(gradle_home).mkdir(parents=True, exist_ok=True)
+
+    cmake_bins = sorted((Path(sdk) / "cmake").glob("*/bin"))
+    path_entries = [str(Path(java) / "bin"), str(Path(sdk) / "platform-tools")]
+    path_entries.extend(str(item) for item in cmake_bins)
+    path_entries.extend(("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"))
+    container_env = {
+        "ANDROID_HOME": sdk,
+        "ANDROID_SDK_ROOT": sdk,
+        "JAVA_HOME": java,
+        "GRADLE_USER_HOME": str(gradle_home),
+        "HOME": "/tmp/deadshot-home",
+        "PATH": ":".join(path_entries),
+        "GRADLE_OPTS": "-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false",
+        "CI": "true",
+    }
+
+    command = [
+        docker, "run", "--rm",
+        "--network", "none",
+        "--read-only",
+        "--tmpfs", "/tmp:rw,nosuid,nodev,size=2g",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=256",
+        "--memory=6g",
+        "--cpus=2",
+        "--user", f"{os.getuid()}:{os.getgid()}",
+        "--volume", f"{worktree}:{worktree}:rw",
+        "--volume", f"{git_dir}:{git_dir}:ro",
+        "--volume", f"{sdk}:{sdk}:ro",
+        "--volume", f"{java}:{java}:ro",
+        "--volume", f"{gradle_home}:{gradle_home}:rw",
+        "--workdir", str(worktree),
+    ]
+    for key, value in container_env.items():
+        command.extend(("--env", f"{key}={value}"))
+    command.extend((
+        image, "bash", "-lc",
+        "mkdir -p /tmp/deadshot-home && ./gradlew --offline --no-daemon --max-workers=1 testDebugUnitTest assembleDebug",
+    ))
+    return command, image
+
+
 def _copy_prepared_build_inputs(repo: Path, worktree: Path) -> None:
     """Copy only build inputs already fetched and verified by the trusted workflow."""
     required = (
@@ -186,24 +248,36 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             # prepared by the trusted workflow; the patch cannot provide binaries.
             _copy_prepared_build_inputs(repo, worktree)
 
-            # unshare --net is mandatory. If the kernel/container disallows it,
-            # the worker fails closed instead of silently running with networking.
-            gradle = ["unshare", "--net", "--", "./gradlew", "--offline",
-                      "--no-daemon", "--max-workers=1", *FIXED_TASKS]
-            env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
-                   "JAVA_HOME": os.environ.get("JAVA_HOME", ""),
-                   "ANDROID_HOME": os.environ.get("ANDROID_HOME", ""),
-                   "ANDROID_SDK_ROOT": os.environ.get("ANDROID_SDK_ROOT", ""),
-                   "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(Path.home()/".gradle")),
-                   "CI": "true"}
-            result = subprocess.run(gradle, cwd=worktree, text=True, capture_output=True,
+            # Docker's network=none isolation is used because hosted runners may
+            # prohibit unshare(2). No unisolated fallback is permitted.
+            env = os.environ.copy()
+            docker, image = _build_docker_command(repo, worktree, env)
+            inspect = subprocess.run(
+                [shutil.which("docker"), "image", "inspect", image],
+                cwd=repo, text=True, capture_output=True, timeout=30, env=env,
+            )
+            if inspect.returncode != 0:
+                raise SandboxInfrastructureError(
+                    f"Required isolated worker image is not prepared: {image}. "
+                    "Build tools/coding_engine/Dockerfile.sandbox before running the worker."
+                )
+            result = subprocess.run(docker, cwd=repo, text=True, capture_output=True,
                                     timeout=45*60, env=env, preexec_fn=_limits)
             if result.returncode:
-                return {"ok": False, "phase": "isolated_build", "exit_code": result.returncode,
-                        "changed_files": paths, "stdout": result.stdout[-6000:],
-                        "stderr": result.stderr[-6000:]}
+                stderr = result.stderr[-6000:]
+                infrastructure_markers = (
+                    "cannot connect to the docker daemon",
+                    "permission denied while trying to connect",
+                    "error during connect",
+                    "no such image",
+                    "failed to create shim task",
+                    "failed to create task",
+                )
+                phase = "sandbox" if any(marker in stderr.lower() for marker in infrastructure_markers) else "isolated_build"
+                return {"ok": False, "phase": phase, "exit_code": result.returncode,
+                        "changed_files": paths, "stdout": result.stdout[-6000:], "stderr": stderr}
             return {"ok": True, "phase": "isolated_build", "changed_files": paths,
-                    "tasks": list(FIXED_TASKS), "network": "unshare --net",
+                    "tasks": list(FIXED_TASKS), "network": "docker --network none",
                     "stdout": result.stdout[-6000:]}
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(worktree)],
@@ -220,6 +294,8 @@ def main() -> int:
         return 2
     try:
         report = execute(Path(args.repo).resolve(), args.base, sys.stdin.buffer.read())
+    except SandboxInfrastructureError as exc:
+        report = {"ok": False, "phase": "sandbox", "error": str(exc)}
     except Exception as exc:
         report = {"ok": False, "error": str(exc)}
     print(json.dumps(report, indent=2))
