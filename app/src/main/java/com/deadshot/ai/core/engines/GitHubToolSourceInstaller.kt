@@ -50,7 +50,8 @@ class GitHubToolSourceInstaller(
         require(candidate.compatible) { "This repository is not compatible with the current Android runtime." }
         require(candidate.executionTarget in setOf(
             GitHubToolExecutionTarget.ANDROID_NATIVE,
-            GitHubToolExecutionTarget.ANDROID_NDK
+            GitHubToolExecutionTarget.ANDROID_NDK,
+            GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX
         )) { "Only Android-native source bundles can be staged by this installer." }
         require(isAutoInstallLicense(candidate.licenseSpdx)) {
             "Unknown or review-required licence cannot be installed automatically."
@@ -92,6 +93,11 @@ class GitHubToolSourceInstaller(
             val archiveSha = sha256(archiveFile)
             val extraction = extractSafely(archiveFile, temporary)
             require(extraction.first > 0) { "GitHub source archive contained no files." }
+            val runtimeManifest = if (candidate.executionTarget == GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX) {
+                SandboxedJavaScriptToolAdapter().inspect(temporary)
+            } else null
+            val executionState = if (runtimeManifest != null) "SANDBOX_READY" else "SOURCE_ONLY_INACTIVE"
+            val installedCapabilities = runtimeManifest?.let { setOf(it.capability) } ?: candidate.capabilities
             val sourceTreeSha = sha256Tree(temporary)
             val receipt = GitHubToolSourceReceipt(
                 repository = candidate.repository,
@@ -109,14 +115,17 @@ class GitHubToolSourceInstaller(
                 .put("sourceUrl", candidate.repositoryUrl)
                 .put("commitSha", receipt.commitSha)
                 .put("licenseSpdx", receipt.licenseSpdx)
-                .put("capabilities", org.json.JSONArray(candidate.capabilities.sorted()))
+                .put("capabilities", org.json.JSONArray(installedCapabilities.sorted()))
                 .put("archiveSha256", receipt.archiveSha256)
                 .put("sourceTreeSha256", sourceTreeSha)
                 .put("extractedFiles", receipt.extractedFiles)
                 .put("extractedBytes", receipt.extractedBytes)
                 .put("installedAtEpochMillis", receipt.installedAtEpochMillis)
-                .put("executionState", "SOURCE_ONLY_INACTIVE")
-                .put("executionNotice", "Source was staged but no repository code or build hook was executed.")
+                .put("executionState", executionState)
+                .put("runtimeAdapter", if (runtimeManifest != null) SandboxedJavaScriptToolAdapter.RUNTIME_ID else JSONObject.NULL)
+                .put("runtimeCapability", runtimeManifest?.capability ?: JSONObject.NULL)
+                .put("runtimeEntryPoint", runtimeManifest?.entrypoint ?: JSONObject.NULL)
+                .put("executionNotice", if (runtimeManifest != null) "Manifest validated; execution is restricted to the no-host-access JavaScript interpreter." else "Source was staged but no repository code or build hook was executed.")
             File(temporary, MANIFEST_FILE).writeText(manifest.toString(2), Charsets.UTF_8)
             check(temporary.renameTo(finalDirectory)) { "Could not atomically commit staged source bundle." }
             receipt.copy(installDirectory = finalDirectory.absolutePath)
