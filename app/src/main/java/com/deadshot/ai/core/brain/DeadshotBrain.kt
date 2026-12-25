@@ -421,19 +421,22 @@ internal fun explicitlyApprovesGitHubToolInstall(
     toolInstruction: String
 ): Boolean {
     if (skillId != "github_tool_acquisition") return false
-    if (!Regex("(?i)\\binstall\\s+(?:the\\s+)?github\\s+tools?\\s*:").containsMatchIn(toolInstruction)) return false
-    val selected = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
-        .findAll(toolInstruction).map { it.value.lowercase() }.toSet()
-    if (selected.isEmpty()) return false
+    if (!Regex("(?i)\\\\binstall\\\\s+(?:the\\\\s+)?github\\\\s+tools?\\\\s*:").containsMatchIn(toolInstruction)) return false
+    val pairPattern = Regex("(?i)(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})@([a-f0-9]{40})(?![A-Za-z0-9])")
+    val selected = pairPattern.findAll(toolInstruction).associate {
+        it.groupValues[1].lowercase() to it.groupValues[2].lowercase()
+    }
+    if (selected.isEmpty() || selected.size > 8) return false
     val prompt = originalUserPrompt.trim()
     if (prompt.isBlank() || prompt.length > 8_000) return false
     val affirmative = Regex(
-        "(?i)(\\bapprove\\b|\\bapproved\\b|\\bi\\s+agree\\b|\\bgo\\s+ahead\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমতি দিচ্ছি|ইনস্টল করতে অনুমতি)"
+        "(?i)(\\\\bapprove\\\\b|\\\\bapproved\\\\b|\\\\bi\\\\s+agree\\\\b|\\\\bgo\\\\s+ahead\\\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমতি দিচ্ছি|ইনস্টল করতে অনুমতি)"
     ).containsMatchIn(prompt)
-    val exactSelection = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
-        .findAll(prompt).map { it.value.lowercase() }.toSet()
+    val approvedPairs = pairPattern.findAll(prompt).associate {
+        it.groupValues[1].lowercase() to it.groupValues[2].lowercase()
+    }
     val negated = Regex(
-        "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|\\bdo not install\\b|\\bdon't install\\b|অনুমোদন করো না|অনুমতি দিচ্ছি না|ইনস্টল করো না)"
+        "(?i)(\\\\bdo not approve\\\\b|\\\\bdon't approve\\\\b|\\\\bnot approved\\\\b|\\\\bdo not install\\\\b|\\\\bdon't install\\\\b|অনুমোদন করো না|অনুমতি দিচ্ছি না|ইনস্টল করো না)"
     ).containsMatchIn(prompt)
-    return affirmative && selected.all { it in exactSelection } && !negated
+    return affirmative && selected.all { (repository, sha) -> approvedPairs[repository] == sha } && !negated
 }
