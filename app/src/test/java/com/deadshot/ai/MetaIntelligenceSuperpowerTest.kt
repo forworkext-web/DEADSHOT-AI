@@ -82,7 +82,7 @@ class MetaIntelligenceSuperpowerTest {
     @Test fun truthAuditorIgnoresUnverifiedModelSuppliedSources() = runBlocking {
         val evidence = listOf(
             ClaimEvidence("claim-1", "src-a", "https://example.org/a", true, 0.9),
-            ClaimEvidence("claim-1", "src-b", "https://example.org/b", true, 0.9)
+            ClaimEvidence("claim-1", "src-b", "https://example.net/b", true, 0.9)
         )
         val untrustedEngine = IndependentTruthAuditorEngine(ClaimEvidenceVerifier { false })
         val pending = untrustedEngine.execute(SuperpowerContext(), SuperpowerRequest("truth-pend-1", claimId = "claim-1", evidence = evidence))
