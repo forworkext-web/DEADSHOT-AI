@@ -34,20 +34,18 @@ object AudioSpeechOutput {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val playbackMutex = Mutex()
 
-    @Volatile private var appContext: Context? = null
     private var currentJob: Job? = null
 
+    @Suppress("UNUSED_PARAMETER")
     fun initialize(context: Context) {
-        // Keep the application context only. Neural runtimes are loaded on the
-        // first spoken response, avoiding model RAM use while voice is idle.
-        appContext = context.applicationContext
+        // Neural runtimes are loaded on the first spoken response, avoiding
+        // model RAM use while voice is idle.
     }
 
     fun speak(context: Context, text: String) {
         val response = text.trim().take(MAX_SPOKEN_CHARACTERS)
         if (response.isBlank()) return
         val application = context.applicationContext
-        initialize(application)
         mainHandler.post {
             currentJob?.cancel()
             currentJob = scope.launch {
@@ -96,8 +94,11 @@ object AudioSpeechOutput {
         val player = MediaPlayer()
         try {
             player.setOnPreparedListener { prepared ->
-                AudioUiStateStore.speaking()
-                prepared.start()
+                if (completion.isActive) {
+                    AudioUiStateStore.speaking()
+                    runCatching { prepared.start() }
+                        .onFailure { completion.completeExceptionally(it) }
+                }
             }
             player.setOnCompletionListener { completion.complete(Unit) }
             player.setOnErrorListener { _, what, extra ->
@@ -110,9 +111,11 @@ object AudioSpeechOutput {
             player.prepareAsync()
             completion.await()
         } catch (cancelled: CancellationException) {
+            completion.cancel(cancelled)
             runCatching { player.stop() }
             throw cancelled
         } finally {
+            completion.cancel()
             runCatching { player.release() }
         }
     }
