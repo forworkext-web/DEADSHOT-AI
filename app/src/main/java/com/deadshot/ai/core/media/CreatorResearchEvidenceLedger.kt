@@ -148,13 +148,18 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         require(stagedDirectory.mkdirs()) { "Could not create staged research ledger." }
         val marker = File(root, SYNC_MARKER)
         try {
-            CreatorResearchEvidenceLedger(stagedDirectory).importRecords(records)
+            val stagedLedger = CreatorResearchEvidenceLedger(stagedDirectory)
+            stagedLedger.importRecords(records)
+            val stagedRecordsDirectory = File(stagedDirectory, "research-evidence")
+            require(stagedRecordsDirectory.isDirectory) {
+                "Staged research evidence ledger was not created."
+            }
             require(root.isDirectory || root.mkdirs()) { "Could not create destination research ledger." }
             require(marker.exists() || marker.createNewFile()) {
                 "Could not mark research ledger synchronization in progress."
             }
             val expectedNames = records.map { "${it.evidenceRecordId}.properties" }.toSet()
-            stagedDirectory.listFiles()
+            stagedRecordsDirectory.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".properties") }
                 ?.forEach { staged ->
                     val target = File(root, staged.name)
