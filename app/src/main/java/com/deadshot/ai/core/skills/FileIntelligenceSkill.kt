@@ -15,7 +15,7 @@ class FileIntelligenceSkill(
     override val description: String = profile.mission
     override val actionKind: ActionKind = ActionKind.READ_LOCAL_FILE
     override val executionReadiness: String =
-        "INTEGRATED_NOT_DEVICE_VERIFIED · SAF folder grants required · local-only · read-only"
+        "ENGINE_INTEGRATION_IN_PROGRESS · SAF folder grants required · local-only · read-only"
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() != "LIST_ROOTS"
