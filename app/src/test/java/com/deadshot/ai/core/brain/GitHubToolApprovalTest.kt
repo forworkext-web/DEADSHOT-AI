@@ -66,6 +66,17 @@ class GitHubToolApprovalTest {
     }
 
     @Test
+    fun rejectsMixedApprovalWhenOneSelectedRepositoryIsNegated() {
+        assertFalse(
+            explicitlyApprovesGitHubToolInstall(
+                "I approve installation of sample/pdf-tool@$pdfSha but not sample/ocr-tool@$ocrSha",
+                "github_tool_acquisition",
+                instruction
+            )
+        )
+    }
+
+    @Test
     fun explicitPublicGitHubToolSearchIsClassifiedPublicUnlessSensitive() {
         assertEquals(
             DataSensitivity.PUBLIC,
