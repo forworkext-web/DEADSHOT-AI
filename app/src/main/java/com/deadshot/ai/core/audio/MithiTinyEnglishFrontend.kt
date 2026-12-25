@@ -9,31 +9,56 @@ fun interface MithiTinyEnglishPhonemizer {
 }
 
 /**
- * Lexicon-first Misaki US English frontend for Mithi Tiny's Latin runs.
+ * Misaki US English frontend for Mithi Tiny's Latin runs.
  *
- * Uses the pinned gold/silver dictionaries and Misaki number normalizer; only
- * out-of-lexicon words fall back to the shared eSpeak NG IPA mapper.
+ * Uses the pinned gold/silver pronunciation lexicons, neural spaCy-style POS
+ * tagger and number normalizer. Only out-of-lexicon words use eSpeak fallback.
  */
 class MithiTinyEnglishFrontend private constructor(
     private val gold: JSONObject,
     private val silver: JSONObject,
-    private val espeak: EspeakPhonemizer
+    private val espeak: EspeakPhonemizer,
+    private val posTagger: MithiTinyPosTagger?
 ) : MithiTinyEnglishPhonemizer {
     private val numbers = EnglishNumberDetector()
 
     override fun phonemize(text: String): String {
         require(text.isNotBlank()) { "Mithi Tiny English text is empty." }
         val normalized = numbers.detectAndConvert(text)
-        val tokens = TOKEN.findAll(normalized).map { it.value }.filter { it.isNotBlank() }.toList()
+        val tokens = TOKEN.findAll(normalized).map { it.value }.toList()
+        val tagTokens = tokens.mapIndexed { index, token ->
+            val isSpace = token.all(Char::isWhitespace)
+            val hasSpace = tokens.getOrNull(index + 1)?.all(Char::isWhitespace) == true
+            PosTagger.TagToken(token, hasSpace = hasSpace, isSpace = isSpace)
+        }
+        val tags = posTagger?.tag(tagTokens) ?: tagTokens.map { heuristicTag(it.text) }
+        val phoneCache = mutableMapOf<Int, String>()
+
+        fun basePhones(index: Int): String {
+            return phoneCache.getOrPut(index) {
+                val word = tokens[index]
+                val tag = tags.getOrNull(index)
+                lookup(word, tag)
+                    ?: lookupMorphology(word)
+                    ?: spellOutInitialism(word, tag)
+                    ?: fallback(word)
+            }
+        }
+
         val output = ArrayList<String>(tokens.size)
-        tokens.forEachIndexed { index, token ->
+        tokens.indices.forEach { index ->
+            val token = tokens[index]
+            if (token.isBlank()) return@forEach
             if (token.first().isLetter()) {
-                val nextWord = tokens.drop(index + 1).firstOrNull { it.firstOrNull()?.isLetter() == true }
-                val phones = specialCase(token, nextWord)
-                    ?: lookup(token, if (token.equals("used", ignoreCase = true) && nextWord?.equals("to", ignoreCase = true) == true) "VBD" else null)
-                    ?: lookupMorphology(token)
-                    ?: spellOutInitialism(token)
-                    ?: fallback(token)
+                val nextIndex = (index + 1 until tokens.size)
+                    .firstOrNull { tokens[it].firstOrNull()?.isLetter() == true }
+                val nextWord = nextIndex?.let { tokens[it] }
+                val nextPhones = nextIndex?.let(::basePhones)
+                val firstNextPhone = nextPhones?.firstOrNull { it !in STRESS_MARKS }
+                val futureVowel = firstNextPhone != null && firstNextPhone in VOWELS
+                val tag = tags.getOrNull(index) ?: "NN"
+                val phones = specialCase(token, tag, futureVowel)
+                    ?: basePhones(index)
                 if (phones.isNotBlank()) output += phones
             } else {
                 output += token
@@ -45,19 +70,27 @@ class MithiTinyEnglishFrontend private constructor(
             .trim()
     }
 
-    private fun specialCase(word: String, nextWord: String?): String? {
+    private fun heuristicTag(word: String): String = when (word.lowercase(Locale.ROOT)) {
+        "a", "an", "the" -> "DT"
+        "to" -> "TO"
+        "in" -> "IN"
+        "i" -> "PRP"
+        "by" -> "IN"
+        else -> "NN"
+    }
+
+    private fun specialCase(word: String, tag: String, futureVowel: Boolean): String? {
         val lower = word.lowercase(Locale.ROOT)
-        val nextFirst = nextWord?.firstOrNull()?.lowercaseChar()
-        val nextStartsVowel = nextFirst != null && nextFirst in setOf('a', 'e', 'i', 'o', 'u')
-        return when (lower) {
-            "a" -> "ɐ"
-            "an" -> "ɐn"
-            "the" -> if (nextStartsVowel) "ði" else "ðə"
-            "to" -> if (nextStartsVowel) "tʊ" else "tə"
-            "in" -> "ˈɪn"
-            "am" -> lookup("am")
-            "by" -> lookup("by") ?: "bˈI"
-            else -> if (word == "I") "ˌI" else null
+        return when {
+            lower == "a" && tag == "DT" -> "ɐ"
+            lower == "an" && tag == "DT" -> "ɐn"
+            lower == "the" && tag == "DT" -> if (futureVowel) "ði" else "ðə"
+            lower == "to" && tag == "TO" -> if (futureVowel) "tʊ" else "tə"
+            lower == "in" && tag == "IN" -> "ɪn"
+            lower == "am" && tag == "VBP" && futureVowel -> "ɐm"
+            lower == "by" && tag == "RB" -> "bˈI"
+            word == "I" && tag == "PRP" -> "ˌI"
+            else -> null
         }
     }
 
@@ -71,7 +104,8 @@ class MithiTinyEnglishFrontend private constructor(
         return when (value) {
             is String -> value.takeIf(String::isNotBlank)
             is JSONObject -> {
-                val preferred = listOfNotNull(preferredTag) + listOf("DEFAULT", "None", "NN", "NOUN", "VBP", "VB", "VBD", "JJ")
+                val preferred = listOfNotNull(preferredTag) +
+                    listOf("DEFAULT", "None", "NN", "NOUN", "VBP", "VB", "VBD", "JJ")
                 preferred.firstNotNullOfOrNull { tag ->
                     value.optString(tag).takeIf { it.isNotBlank() && it != "null" }
                 } ?: run {
@@ -93,13 +127,15 @@ class MithiTinyEnglishFrontend private constructor(
         if (word.endsWith("ies") && word.length > 4) {
             lookup(word.dropLast(3) + "y")?.let { return applyPlural(it) }
         }
+        if (word.endsWith("ied") && word.length > 4) {
+            lookup(word.dropLast(3) + "y")?.let { return applyEd(it) }
+        }
         if (word.endsWith("ing") && word.length > 5) {
             val stem = word.dropLast(3)
+            val doubledConsonant = Regex("""([bcdgklmnprstvxz])\1ing$|cking$""").containsMatchIn(word)
             val base = lookup(stem)
                 ?: lookup(stem + "e")
-                ?: if (Regex("([bcdgklmnprstvxz])\\1ing$|cking$").containsMatchIn(word)) {
-                    lookup(word.dropLast(4))
-                } else null
+                ?: if (doubledConsonant) lookup(word.dropLast(4)) else null
             if (base != null) return applyIng(base)
         }
         if (word.endsWith("ed") && word.length > 4) {
@@ -144,8 +180,8 @@ class MithiTinyEnglishFrontend private constructor(
         return phones + "ɪŋ"
     }
 
-    private fun spellOutInitialism(word: String): String? {
-        if (word.length < 2 || word != word.uppercase(Locale.ROOT)) return null
+    private fun spellOutInitialism(word: String, tag: String?): String? {
+        if (word.length < 2 || (word != word.uppercase(Locale.ROOT) && tag != "NNP")) return null
         val letters = word.map { lookup(it.toString()) ?: return null }
         val joined = letters.joinToString("")
         if (joined.isBlank()) return null
@@ -160,27 +196,32 @@ class MithiTinyEnglishFrontend private constructor(
     }
 
     companion object {
-        private val TOKEN = Regex("""[A-Za-z]+(?:['’][A-Za-z]+)*|\d+(?:[.,]\d+)*|[^A-Za-z0-9\s]""")
+        private val TOKEN = Regex("""\s+|[A-Za-z]+(?:['’][A-Za-z]+)*|\d+(?:[.,]\d+)*|[^A-Za-z0-9\s]""")
         private val US_TAUS = "AIOWYiuæɑəɛɪɹʊʌ".toSet()
         private val VOWELS = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ".toSet()
+        private val STRESS_MARKS = setOf('ˈ', 'ˌ')
 
         fun fromFiles(directory: File, espeak: EspeakPhonemizer): MithiTinyEnglishFrontend {
             val goldFile = File(directory, "us_gold.json")
             val silverFile = File(directory, "us_silver.json")
-            require(goldFile.isFile && silverFile.isFile) {
-                "Pinned Mithi Tiny English G2P dictionaries are missing."
+            val posBin = File(directory, "en_pos_tagger.bin")
+            val posMeta = File(directory, "en_pos_meta.json")
+            require(goldFile.isFile && silverFile.isFile && posBin.isFile && posMeta.isFile) {
+                "Pinned Mithi Tiny English G2P lexicons or POS model are missing."
             }
             return MithiTinyEnglishFrontend(
                 JSONObject(goldFile.readText(Charsets.UTF_8)),
                 JSONObject(silverFile.readText(Charsets.UTF_8)),
-                espeak
+                espeak,
+                PosTagger.loadFromFiles(posBin, posMeta)
             )
         }
 
         internal fun forTesting(
             gold: JSONObject,
             silver: JSONObject,
-            espeak: EspeakPhonemizer
-        ) = MithiTinyEnglishFrontend(gold, silver, espeak)
+            espeak: EspeakPhonemizer,
+            posTagger: MithiTinyPosTagger? = null
+        ) = MithiTinyEnglishFrontend(gold, silver, espeak, posTagger)
     }
 }
