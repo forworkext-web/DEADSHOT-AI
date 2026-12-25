@@ -44,7 +44,7 @@ class CreatorCopyrightLicensingAuditSkillTest {
 
             val approvalTask = BrainTask(
                 id = "asset-rights-approval",
-                instruction = "WORKFLOW: $projectId\\nACTION: APPROVE_ASSET_RIGHTS\\nASSET_ID: asset_001\\nASSET_SHA256: ${library.record("asset_001").sha256}\\nLICENSE_EVIDENCE: Owner reviewed the exact licence terms and attribution for the intended commercial edit.",
+                instruction = "WORKFLOW: $projectId\nACTION: APPROVE_ASSET_RIGHTS\nASSET_ID: asset_001\nASSET_SHA256: ${library.record("asset_001").sha256}\nLICENSE_EVIDENCE: Owner reviewed the exact licence terms and attribution for the intended commercial edit.",
                 skillId = profile.id,
                 actionKind = ActionKind.CREATE_LOCAL_DRAFT
             )
