@@ -342,7 +342,9 @@ class MithiTinyOnnxRuntime private constructor(
         cancelled: () -> Boolean
     ): FloatArray {
         check(!cancelled()) { "Mithi Tiny generation was stopped." }
-        val phones = phonemizer.phonemize(text, language)
+        val activePhonemizer = phonemizer ?: error("Mithi Tiny frontend has been released.")
+        val activeDepth = depth ?: error("Mithi Tiny depth model has been released.")
+        val phones = activePhonemizer.phonemize(text, language)
         val ids = (listOf(0) + phones.mapNotNull { character ->
             vocabulary.optInt(character.toString(), -1).takeIf { it >= 0 }
         } + listOf(0))
@@ -425,7 +427,7 @@ class MithiTinyOnnxRuntime private constructor(
             )
             pastKey = newKey
             pastValue = newValue
-            val row = depth.sampleCodes(
+            val row = activeDepth.sampleCodes(
                 hiddenRow,
                 token in pauseIds && token != breathId && queue.isNotEmpty(),
                 previousPitch,
@@ -450,7 +452,7 @@ class MithiTinyOnnxRuntime private constructor(
         }
         val frames = durations.sum()
         require(frames in 1..MAX_OUTPUT_FRAMES) { "Mithi Tiny duration prediction exceeded its frame limit." }
-        val (f0, energy) = depth.prosody(rows, durations)
+        val (f0, energy) = activeDepth.prosody(rows, durations)
         val alignment = FloatArray(rows.size * frames)
         var position = 0
         for (index in durations.indices) {
