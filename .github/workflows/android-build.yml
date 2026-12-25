@@ -358,6 +358,31 @@ jobs:
           test -f "$LLAMA_DIR/CMakeLists.txt"
           echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
 
+      - name: Fetch pinned eSpeak NG source and include GPL license notice
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="\${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          mkdir -p "$ESPEAK_DIR"
+          git -C "$ESPEAK_DIR" init
+          git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
+          git -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"
+          git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
+          test -f "$ESPEAK_DIR/COPYING"
+          test -f "$ESPEAK_DIR/src/include/espeak-ng/speak_lib.h"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$ESPEAK_DIR/COPYING" "$LICENSE_DIR/ESPEAK-NG-GPL-3.0.txt"
+          cat > "$LICENSE_DIR/ESPEAK-NG-SOURCE.txt" <<EOF
+          eSpeak NG 1.52.0, GPL-3.0-or-later.
+          Exact source commit: $ESPEAK_NG_SHA
+          Corresponding source: https://github.com/espeak-ng/espeak-ng/tree/$ESPEAK_NG_SHA
+          The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
+          EOF
+
       - name: Validate Android project and Knowledge Foundation JSON
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
