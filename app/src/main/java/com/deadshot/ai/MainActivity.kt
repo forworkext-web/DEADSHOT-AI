@@ -751,6 +751,8 @@ private fun SecurityScreen(
     var githubSourceSha by remember { mutableStateOf("") }
     var githubDispatchStatus by remember { mutableStateOf("WORKER NOT DISPATCHED") }
     var githubDispatchBusy by remember { mutableStateOf(false) }
+    var githubRunStatus by remember { mutableStateOf<com.deadshot.ai.core.workflow.CodingEngineRunStatus?>(null) }
+    var githubRunLookupBusy by remember { mutableStateOf(false) }
     var pendingCodingDispatchSha by remember { mutableStateOf<String?>(null) }
     val githubTokenStore = remember(context) {
         com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore(context)
@@ -1102,6 +1104,45 @@ private fun SecurityScreen(
                     enabled = !githubDispatchBusy
                 )
                 Text(githubDispatchStatus, color = if (githubDispatchStatus.startsWith("ACCEPTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
+                githubRunStatus?.let { run ->
+                    Text(
+                        "WORKER ${run.state.name.replace('_', ' ')} · ${run.conclusion ?: "WAITING"} · RUN #${run.runId}",
+                        color = if (run.isSuccessful) Color(0xFF75D49B) else Muted,
+                        fontSize = 9.sp
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("OPEN WORKER RUN / BUILD EVIDENCE") }
+                }
+                OutlinedButton(
+                    onClick = {
+                        githubRunLookupBusy = true
+                        youtubeQueueScope.launch {
+                            try {
+                                val run = withContext(Dispatchers.IO) {
+                                    com.deadshot.ai.core.workflow.CodingEngineRunMonitor(githubTokenStore)
+                                        .latest(githubSourceSha.trim().lowercase())
+                                }
+                                githubRunStatus = run
+                                githubDispatchStatus = when {
+                                    run == null -> "DISPATCH ACCEPTED · GITHUB HAS NOT CREATED A RUN YET"
+                                    run.isSuccessful -> "WORKER COMPLETED SUCCESSFULLY · RUN #${run.runId}"
+                                    run.isTerminal -> "WORKER FINISHED · ${run.conclusion ?: "NO CONCLUSION"} · RUN #${run.runId}"
+                                    else -> "WORKER ${run.state.name} · RUN #${run.runId}"
+                                }
+                            } catch (error: Exception) {
+                                githubDispatchStatus = "WORKER STATUS CHECK FAILED: ${error.message ?: "unknown error"}"
+                            } finally {
+                                githubRunLookupBusy = false
+                            }
+                        }
+                    },
+                    enabled = !githubRunLookupBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (githubRunLookupBusy) "CHECKING WORKER…" else "CHECK WORKER RESULT") }
                 Button(
                     onClick = { pendingCodingDispatchSha = githubSourceSha.lowercase() },
                     enabled = !githubDispatchBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
