@@ -50,7 +50,7 @@ data class PublicResearchReport(
             appendLine("DOI: ${source.doi.ifBlank { "Not supplied" }}")
             appendLine("URL: ${source.url}")
             if (source.abstractText.isNotBlank()) appendLine("Abstract excerpt (untrusted source text): ${source.abstractText.take(700)}")
-            appendLine(if (source.provider == "GDELT general-web index") "Evidence note: General-web index metadata only; article text was not retrieved, so this record cannot support an exact excerpt or verified claim." else "Evidence note: Live scholarly bibliographic metadata was retrieved. This does not independently verify every claim in the paper or establish that the paper is correct.")
+            appendLine(if (source.provider == "GDELT general-web index" && source.abstractText.isBlank()) "Evidence note: General-web index metadata only; article text could not be retrieved, so this record cannot support an exact excerpt or verified claim." else if (source.provider == "GDELT general-web index") "Evidence note: General-web article text was retrieved from the publisher host; quoted excerpts remain provisional and require independent corroboration and owner review." else "Evidence note: Live scholarly bibliographic metadata was retrieved. This does not independently verify every claim in the paper or establish that the paper is correct.")
         }
     }.take(maxCharacters)
 }
@@ -60,7 +60,8 @@ data class PublicResearchReport(
  * arbitrary URL, so model or user text cannot turn this connector into an SSRF client.
  */
 class OpenScholarlyResearchRepository(
-    private val getJson: (String) -> JSONObject = ::httpGetJson
+    private val getJson: (String) -> JSONObject = ::httpGetJson,
+    private val getArticleText: (String, String) -> String = ::httpGetArticleText
 ) {
     suspend fun search(query: String): PublicResearchReport {
         val normalized = query.trim().replace(Regex("\\s+"), " ").take(MAX_QUERY_CHARS)
@@ -200,7 +201,7 @@ class OpenScholarlyResearchRepository(
                     year = year,
                     doi = "",
                     url = uri.toASCIIString(),
-                    abstractText = ""
+                    abstractText = getArticleText(uri.toASCIIString(), domain).take(MAX_ABSTRACT_CHARS)
                 ))
             }
         }.distinctBy { it.url }.take(GENERAL_WEB_RESULTS)
@@ -271,6 +272,70 @@ class OpenScholarlyResearchRepository(
     }
 }
 
+/**
+ * Retrieves bounded public article text only for HTTPS publisher URLs returned by
+ * GDELT. Redirects, embedded credentials, private/link-local DNS results and
+ * non-HTML responses are rejected; the caller never supplies an arbitrary URL.
+ */
+private fun httpGetArticleText(rawUrl: String, expectedDomain: String): String {
+    val uri = java.net.URI(rawUrl)
+    val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
+    require(uri.scheme == "https" && uri.userInfo == null &&
+        (host == expectedDomain || host.endsWith(".$expectedDomain"))) {
+        "General-web article URL is outside its indexed publisher domain."
+    }
+    val addresses = java.net.InetAddress.getAllByName(host)
+    require(addresses.isNotEmpty() && addresses.all {
+        !it.isAnyLocalAddress && !it.isLoopbackAddress && !it.isLinkLocalAddress &&
+            !it.isSiteLocalAddress && !it.isMulticastAddress
+    }) { "General-web article host resolved to a non-public address." }
+    val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        connectTimeout = CONNECT_TIMEOUT_MS
+        readTimeout = READ_TIMEOUT_MS
+        requestMethod = "GET"
+        useCaches = false
+        setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        setRequestProperty("User-Agent", "DEADSHOT-AI/1.0 (public research reader)")
+    }
+    try {
+        val status = connection.responseCode
+        if (status !in 200..299) return ""
+        val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
+        if (!contentType.contains("text/html") && !contentType.contains("application/xhtml+xml")) return ""
+        val output = ByteArrayOutputStream()
+        connection.inputStream.use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_ARTICLE_BYTES) throw IOException("General-web article exceeded the size limit.")
+                output.write(buffer, 0, read)
+            }
+        }
+        val html = String(output.toByteArray(), StandardCharsets.UTF_8)
+        val body = html.substringAfter("<body", html).substringAfter('>')
+            .substringBeforeLast("</body>", html)
+        return body
+            .replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\\1>"), " ")
+            .replace(Regex("(?s)<!--.*?-->"), " ")
+            .replace(Regex("(?s)<[^>]+>"), " ")
+            .replace("&nbsp;", " ", true)
+            .replace("&amp;", "&", true)
+            .replace("&quot;", "\"", true)
+            .replace("&#39;", "'", true)
+            .replace("&lt;", "<", true)
+            .replace("&gt;", ">", true)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(MAX_ARTICLE_TEXT_CHARS)
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private fun httpGetJson(url: String): JSONObject {
     require(url.startsWith("https://api.crossref.org/") ||
         url.startsWith("https://www.ebi.ac.uk/europepmc/") ||
@@ -310,3 +375,5 @@ private fun httpGetJson(url: String): JSONObject {
 private const val CONNECT_TIMEOUT_MS = 8_000
 private const val READ_TIMEOUT_MS = 12_000
 private const val MAX_RESPONSE_BYTES = 1_200_000
+private const val MAX_ARTICLE_BYTES = 2_000_000
+private const val MAX_ARTICLE_TEXT_CHARS = 3_000
