@@ -9,6 +9,7 @@ interface CreatorVideoFinalizationEngine {
 }
 
 /** Separate-file delivery bridge; implementation must independently verify all final artifacts. */
-fun interface CreatorDeliveryFinalizationEngine {
+interface CreatorDeliveryFinalizationEngine {
+    val id: String
     suspend fun packageFinalized(task: BrainTask): Result<String>
 }
