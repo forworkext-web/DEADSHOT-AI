@@ -7,7 +7,7 @@ from typing import Callable
 
 MAX_ITERATIONS = 4
 MAX_PATCH_BYTES = 2 * 1024 * 1024
-INFRASTRUCTURE_MARKERS = ("unshare", "network namespace", "operation not permitted", "android_home", "android sdk")
+INFRASTRUCTURE_MARKERS = ("docker", "network none", "operation not permitted", "android_home", "android sdk")
 
 def parse_provider_response(raw: str) -> str:
     if len(raw.encode("utf-8")) > MAX_PATCH_BYTES + 16384:
@@ -89,7 +89,7 @@ def run_repair_loop(*, base: str, task: str, provider: Callable[[dict], str],
             if (
                 result.get("phase") != "isolated_build"
                 or result.get("tasks") != ["testDebugUnitTest", "assembleDebug"]
-                or result.get("network") != "unshare --net"
+                or result.get("network") != "docker --network none"
                 or not isinstance(changed_files, list)
                 or not changed_files
                 or any(not isinstance(name, str) or not name for name in changed_files)
@@ -97,7 +97,7 @@ def run_repair_loop(*, base: str, task: str, provider: Callable[[dict], str],
                 result = {
                     "ok": False,
                     "phase": "worker_protocol",
-                    "error": "worker success must prove isolated fixed Gradle tasks, unshare --net and at least one changed path",
+                    "error": "worker success must prove isolated fixed Gradle tasks, docker --network none and at least one changed path",
                 }
         entry = {
             "attempt": number, "ok": result.get("ok") is True,
