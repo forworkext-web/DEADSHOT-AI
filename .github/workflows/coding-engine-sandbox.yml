@@ -1,4 +1,5 @@
 name: DEADSHOT AI - Coding Engineer Isolated Validation
+run-name: Coding Engineer source ${{ inputs.source_ref }}
 
 on:
   workflow_dispatch:
