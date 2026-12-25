@@ -6,7 +6,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** The two presentation identities share one Master Brain and one conversation context. */
-enum class CharacterMode { NORMAL, DARK }
+data class CharacterVoicePlaybackProfile(
+    val speed: Float,
+    val pitch: Float,
+    val styleName: String
+)
+
+enum class CharacterMode {
+    NORMAL, DARK;
+
+    val voicePlaybackProfile: CharacterVoicePlaybackProfile
+        get() = when (this) {
+            NORMAL -> CharacterVoicePlaybackProfile(speed = 1.0f, pitch = 1.04f, styleName = "soft-natural")
+            DARK -> CharacterVoicePlaybackProfile(speed = 0.94f, pitch = 0.82f, styleName = "deep-dark")
+        }
+}
 
 data class CharacterModeTransition(
     val previous: CharacterMode,
