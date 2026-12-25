@@ -119,7 +119,7 @@ class CreatorQualityControllerSkillTest {
             )
             val result = skill.execute(BrainTask(
                 id = "retired-package",
-                instruction = "WORKFLOW: quality-doc-03\\nACTION: PACKAGE",
+                instruction = "WORKFLOW: quality-doc-03\nACTION: PACKAGE",
                 skillId = skill.id
             ))
             assertTrue(result.isFailure)
