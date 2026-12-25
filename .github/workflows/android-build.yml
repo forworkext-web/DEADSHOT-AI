@@ -484,7 +484,7 @@ jobs:
       - name: Run real Android four-video MediaCodec integration tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ steps.sdk-config.outputs.compile_sdk }}
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
