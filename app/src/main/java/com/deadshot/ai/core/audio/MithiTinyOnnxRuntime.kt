@@ -50,7 +50,7 @@ class MithiTinyOnnxRuntime private constructor(
     private val espeakLeaseAcquired = AtomicBoolean(false)
     private val initializeMutex = Mutex()
     private val generationMutex = Mutex()
-    private lateinit var phonemizer: MithiTinyPhonemizer
+    private var phonemizer: MithiTinyPhonemizer? = null
 
     @Volatile private var initialized = false
     @Volatile private var stopRequested = false
@@ -58,7 +58,7 @@ class MithiTinyOnnxRuntime private constructor(
     private lateinit var metadata: JSONObject
     private lateinit var voiceStyles: JSONObject
     private lateinit var vocabulary: JSONObject
-    private lateinit var depth: MithiTinyDepth
+    private var depth: MithiTinyDepth? = null
     private lateinit var languages: List<String>
     private lateinit var speakers: List<String>
 
