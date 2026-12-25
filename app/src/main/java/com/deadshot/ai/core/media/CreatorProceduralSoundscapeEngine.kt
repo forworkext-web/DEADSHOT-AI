@@ -248,7 +248,7 @@ object CreatorProceduralSoundscapeRights {
             .put("owner_approved_at_epoch_ms", System.currentTimeMillis())
             .put("owner_approval_note", approvalNote.trim())
             .put("approved_track_hashes", hashes)
-        atomicWrite(manifest, (json.toString(2) + "\\n").toByteArray(Charsets.UTF_8))
+        atomicWrite(manifest, (json.toString(2) + "\n").toByteArray(Charsets.UTF_8))
         return "Owner review recorded for ${hashes.length()} original procedural stems in project $projectId."
     }
 
