@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.media.EvidenceSourceHost
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -432,9 +433,11 @@ class IndependentTruthAuditorEngine(
         val claimId = request.claimId ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Claim ID is required.")
         val valid = request.evidence.filter {
             it.claimId == claimId && it.reference.isNotBlank() && it.sourceId.isNotBlank() &&
-                it.authorityScore in 0.0..1.0 && runCatching { verifier.verifies(it) }.getOrDefault(false)
+                it.authorityScore in 0.0..1.0 && independentSourceHost(it.reference) != null &&
+                runCatching { verifier.verifies(it) }.getOrDefault(false)
         }
-        val groups = valid.groupBy { it.sourceId }
+        // Different article titles/URLs on one host are not independent sources.
+        val groups = valid.groupBy { independentSourceHost(it.reference)!! }
         val support = groups.values.count { group -> group.any { it.supportsClaim } }
         val refutation = groups.values.count { group -> group.any { !it.supportsClaim } }
         val verdict = when {
@@ -447,6 +450,9 @@ class IndependentTruthAuditorEngine(
             "Evidence assessment: $verdict. This is source corroboration, not a guarantee of absolute truth.",
             mapOf("verdict" to verdict, "independent_support_sources" to support.toString(), "independent_refutation_sources" to refutation.toString(), "verified_evidence_count" to valid.size.toString()))
     }
+
+    private fun independentSourceHost(reference: String): String? =
+        EvidenceSourceHost.fromUrl(reference)
 }
 
 class AdaptiveResourceIntelligenceEngine : SuperpowerEngine {
