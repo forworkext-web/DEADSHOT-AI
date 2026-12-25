@@ -151,8 +151,7 @@ def prepare(repo_root: Path, archive_path: Path | None = None) -> Path:
                 fail("Reconstructed AAR is missing required entries: " + ", ".join(missing_aar))
         shutil.copy2(temporary_aar, aar_path)
 
-    pom_path.write_text(
-        f"""<?xml version="1.0" encoding="UTF-8"?>
+    pom_content = f"""<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -165,10 +164,15 @@ def prepare(repo_root: Path, archive_path: Path | None = None) -> Path:
   <description>Android AAR reconstructed from the SHA-256-pinned upstream ORT Android release archive.</description>
   <licenses><license><name>MIT License</name><url>https://opensource.org/licenses/MIT</url></license></licenses>
 </project>
-""",
-        encoding="utf-8",
-    )
-    print(f"Prepared {aar_path} (SHA-256 {sha256_file(aar_path)})")
+"""
+    # Write and verify Maven metadata explicitly: Gradle's Maven resolver will
+    # ignore a bare AAR and report the module as missing without this POM.
+    temporary_pom = pom_path.with_suffix(".pom.tmp")
+    temporary_pom.write_text(pom_content, encoding="utf-8")
+    temporary_pom.replace(pom_path)
+    if not aar_path.is_file() or not pom_path.is_file() or pom_path.stat().st_size == 0:
+        fail("Local Maven ONNX Runtime module is incomplete; both AAR and POM are required.")
+    print(f"Prepared local Maven module: {aar_path} + {pom_path} (AAR SHA-256 {sha256_file(aar_path)})")
     return aar_path
 
 
