@@ -13,3 +13,12 @@ interface CreatorDeliveryFinalizationEngine {
     val id: String
     suspend fun packageFinalized(task: BrainTask): Result<String>
 }
+
+/** Independent four-project post-render QA gate; must pass before separate-file delivery. */
+interface CreatorFourVideoQualityGate {
+    suspend fun auditFourVideos(
+        documentaryProjectId: String,
+        documentarySha256: String,
+        shorts: List<Pair<String, String>>
+    ): Result<String>
+}
