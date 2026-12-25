@@ -43,6 +43,7 @@ class MithiTinyAssetPolicyTest {
             MithiTinyAssetPolicy.classify("mithi-tiny/english-g2p/us_gold.json.gzasset")
         )
         MithiTinyAssetPolicy.requireNativeReference("mithi-tiny/english-g2p/us_silver.json.gzasset")
+        MithiTinyAssetPolicy.requireNativeReference("mithi-tiny/english-g2p/pos/en_pos_tagger.bin.gzasset")
     }
 
     @Test fun pathTraversalIsRejected() {
