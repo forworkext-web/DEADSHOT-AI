@@ -69,3 +69,11 @@ must exist on the repository default branch: GitHub's workflow-dispatch API cann
 run a workflow that exists only on an unmerged feature branch. PR #28 must therefore
 be reviewed and merged before the app can dispatch its isolated workflow from
 `main`; this is not an instruction to merge without review.
+
+
+## Stacked PR validation
+
+The Android CI pull-request branch filter now includes the integration branch
+`work/deadshot-unified-final-2026-12-24`, so this stacked Coding Engineer PR can
+receive its own Android unit-test/lint/APK validation without retargeting it to
+`main` or bypassing the integration dependency.
