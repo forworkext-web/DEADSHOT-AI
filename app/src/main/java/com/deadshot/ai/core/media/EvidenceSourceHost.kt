@@ -21,9 +21,11 @@ internal object EvidenceSourceHost {
     )
 
     fun fromUrl(raw: String): String? = runCatching {
+        if (raw.length > 2_048) return null
         val uri = URI(raw)
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) return null
         val host = uri.host?.trimEnd('.')?.lowercase(Locale.ROOT)
-            ?.takeIf { it.isNotBlank() } ?: return null
+            ?.takeIf { it.isNotBlank() && it.length <= 253 } ?: return null
         if (host == "doi.org" || host == "dx.doi.org") {
             val doiPrefix = uri.path.orEmpty().removePrefix("/").substringBefore('/')
             if (Regex("10\\.[0-9]{4,9}").matches(doiPrefix)) {
