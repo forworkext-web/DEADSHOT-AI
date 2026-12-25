@@ -34,6 +34,7 @@ import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
 import com.deadshot.ai.core.skills.WorkflowOrchestratorSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.RealTimeEditingCopilotSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailSkill
@@ -280,6 +281,8 @@ class DeadshotRuntime(context: Context) {
                 previewArtifactStore = previewArtifactStore
             )
         )
+        // Reversible timeline edits are exposed as a backend Qwen tool; no separate Studio tab is added.
+        skillRegistry.register(RealTimeEditingCopilotSkill(timelineStore))
         val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
         skillRegistry.register(
             CreatorThumbnailSkill(
