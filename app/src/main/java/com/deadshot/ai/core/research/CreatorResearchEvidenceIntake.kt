@@ -37,11 +37,17 @@ class CreatorResearchEvidenceIntake(
             val entries = if (sourceArray != null) {
                 (0 until minOf(sourceArray.length(), MAX_SOURCES_PER_CLAIM)).mapNotNull { sourceOffset ->
                     sourceArray.optJSONObject(sourceOffset)?.let { source ->
-                        Triple(
-                            source.opt("sourceIndex"),
-                            source.optString("supportingExcerpt").trim(),
-                            !source.optString("direction", "SUPPORTS").equals("CONTRADICTS", ignoreCase = true)
-                        )
+                        val direction = source.optString("direction", "SUPPORTS").trim().uppercase()
+                        if (direction !in setOf("SUPPORTS", "CONTRADICTS")) {
+                            rejected++
+                            null
+                        } else {
+                            Triple(
+                                source.opt("sourceIndex"),
+                                source.optString("supportingExcerpt").trim(),
+                                direction == "SUPPORTS"
+                            )
+                        }
                     }
                 }.also {
                     if (sourceArray.length() > MAX_SOURCES_PER_CLAIM) {
