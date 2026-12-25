@@ -271,7 +271,7 @@ class MithiTinyOnnxRuntime private constructor(
                         "Mithi Tiny graph '$name' returned a non-tensor '$outputName' output."
                     )
                     val buffer = tensor.floatBuffer
-                    FloatArray(buffer.remaining()).also(buffer::get)
+                    FloatArray(buffer.remaining()).also { buffer.get(it) }
                 }
             }
         } finally {
