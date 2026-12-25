@@ -139,7 +139,7 @@ class GitHubToolInstallWorker(
             GitHubToolAcquisitionPolicy.validateDecision(request, decision)
             require(decision.approved) { "Rejected GitHub tool request cannot be enqueued." }
             val selected = request.candidates.filter {
-                it.canonicalRepository in decision.selectedRepositories.map(String::lowercase).toSet()
+                it.canonicalRepository in decision.selectedRepositories.map { value -> value.lowercase() }.toSet()
             }
             require(selected.isNotEmpty())
             val manager = WorkManager.getInstance(context.applicationContext)
