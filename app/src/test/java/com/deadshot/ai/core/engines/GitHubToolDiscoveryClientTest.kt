@@ -78,8 +78,9 @@ class GitHubToolDiscoveryClientTest {
             """{"items":[]}"""
         }
         GitHubToolDiscoveryClient(transport).discover("বাংলা OCR টুল")
-        assertTrue(searchUrl.contains("%E0%A6%AC"))
-        assertTrue(searchUrl.contains("in%3Aname%2Cdescription%2Creadme"))
+        val decodedQuery = java.net.URLDecoder.decode(searchUrl.substringAfter("q=").substringBefore("&"), "UTF-8")
+        assertTrue(decodedQuery.contains("বাংলা OCR টুল"))
+        assertTrue(decodedQuery.contains("in:name,description,readme"))
     }
 
 }
