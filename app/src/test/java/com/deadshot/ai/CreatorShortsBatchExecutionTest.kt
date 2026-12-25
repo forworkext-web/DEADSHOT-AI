@@ -97,6 +97,7 @@ class CreatorShortsBatchExecutionTest {
         assertTrue(result.contains("DOCUMENTARY_PROJECT_ID: documentary-project"))
         assertTrue(result.contains("DOCUMENTARY_PREVIEW_SHA256: $documentaryPreviewSha"))
         assertTrue(result.contains("FINALIZATION ACTION: FINALIZE_FOUR_VIDEOS"))
+        assertTrue(result.contains("PENDING_EVIDENCE_CLAIM_IDS: clm_test_claim"))
         assertEquals(3, Regex("(?m)^SHORT_[1-3]_PROJECT_ID:").findAll(result).count())
         assertEquals(3, Regex("(?m)^SHORT_[1-3]_PREVIEW_SHA256:").findAll(result).count())
         assertTrue(result.contains("No upload or publication is performed by this batch."))
