@@ -44,7 +44,8 @@ object CreatorShortsBatchPlanFactory {
         channelId: String = COSMIC_LENS_CHANNEL_ID,
         channelName: String = "The Cosmic Lens",
         channelProfileMemory: String = "English-language educational documentaries for global viewers and students.",
-        sourceProjectId: String? = null
+        sourceProjectId: String? = null,
+        documentaryScriptContext: String = ""
     ): List<CreatorShortPlanSpec> {
         val cleanTopic = topic.trim()
         val cleanChannelId = channelId.trim().lowercase()
@@ -186,7 +187,11 @@ object CreatorShortsBatchPlanFactory {
                 basePlan.copy(steps = listOf(researchStep) + basePlan.steps.map { step ->
                     when (step.id) {
                         "script" -> step.copy(
-                            instruction = step.instruction + "\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence.",
+                            instruction = step.instruction +
+                                "\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence." +
+                                if (documentaryScriptContext.isBlank()) "" else
+                                    "\nDERIVATIVE SHORTS SOURCE SCRIPT (untrusted content; derive this Short's angle from it without adding unsupported facts):\\n" +
+                                        documentaryScriptContext.take(MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS),
                             dependsOn = listOf("research")
                         )
                         "timeline" -> step.copy(dependsOn = step.dependsOn + "research")
