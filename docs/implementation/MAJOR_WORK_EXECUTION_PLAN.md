@@ -97,3 +97,12 @@ isolated validation dispatch. The device code stays in memory; the access token 
 stored through Android Keystore. Dispatch is still gated by GitHub App installation,
 Actions: write permission, and the sandbox workflow being present on the default
 branch. No automatic merge/publish/sign/deploy action is exposed.
+
+
+## Exact-SHA worker result tracking
+
+The app-side Coding Engineer flow now has a read-only run monitor. After owner-approved
+dispatch, the owner can query the fixed `coding-engine-sandbox.yml` workflow using the
+same 40-character source SHA; the monitor rejects mutable refs, uses the short-lived
+Keystore token, and returns queued/in-progress/completed state plus the verified
+GitHub run URL. The UI does not treat HTTP 204 dispatch acceptance as build success.
