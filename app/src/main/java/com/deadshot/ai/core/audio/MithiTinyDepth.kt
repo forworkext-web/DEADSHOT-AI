@@ -87,10 +87,22 @@ internal class MithiTinyDepth(dir: File, val meta: JSONObject) {
                 "Mithi depth tensor ranges overlap."
             }
         }
-        val ts =
-            descriptors
-                .groupBy { it.getString("name") }
-                .mapValues { (_, parts) -> Mat(bin, parts.associateBy { it.getString("part") }) }
+        val grouped = descriptors.groupBy { it.getString("name") }
+        grouped.forEach { (name, parts) ->
+            val partNames = parts.map { it.getString("part") }
+            require(partNames.size == partNames.toSet().size) {
+                "Mithi depth tensor '$name' contains duplicate part descriptors."
+            }
+            require(("q" in partNames) xor ("f" in partNames)) {
+                "Mithi depth tensor '$name' must contain exactly one quantized or floating weight part."
+            }
+            require("q" !in partNames || "s" in partNames) {
+                "Quantized Mithi depth tensor '$name' is missing its per-row scale tensor."
+            }
+        }
+        val ts = grouped.mapValues { (_, parts) ->
+            Mat(bin, parts.associateBy { it.getString("part") })
+        }
         heads =
             List(13) { k -> listOf("w1", "b1", "w2", "b2", "emb").map { ts.getValue("${it}_$k") } }
     }
