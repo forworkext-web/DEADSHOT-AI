@@ -94,6 +94,29 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
+def urlopen_with_retry(request, *, timeout: int, attempts: int = 5):
+    """Retry transient GitHub/raw-content throttling without weakening pin checks."""
+    retryable_statuses = {429, 500, 502, 503, 504}
+    for attempt in range(attempts):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in retryable_statuses or attempt + 1 >= attempts:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = float(retry_after) if retry_after else min(30.0, 2.0 ** attempt)
+            except (TypeError, ValueError):
+                delay = min(30.0, 2.0 ** attempt)
+            exc.close()
+            time.sleep(max(0.0, min(30.0, delay)))
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt + 1 >= attempts:
+                raise
+            time.sleep(min(30.0, 2.0 ** attempt))
+    raise RuntimeError("Pinned asset download retry budget was exhausted.")
+
+
 def apk_safe_asset_path(source_path: str) -> str:
     """AAPT strips terminal .gz; .gzasset preserves the exact gzip bytes."""
     return source_path[:-3] + ".gzasset" if source_path.endswith(".gz") else source_path
@@ -252,7 +275,7 @@ def fetch_github_gzip_data(relative: str, expected_blob_sha1: str, destination: 
     temporary = destination.with_suffix(destination.suffix + ".part")
     payload = bytearray()
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
+        with urlopen_with_retry(request, timeout=90) as response:
             while True:
                 block = response.read(BUFFER_BYTES)
                 if not block:
