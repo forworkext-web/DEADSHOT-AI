@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -33,7 +36,6 @@ object AudioSpeechOutput {
 
     @Volatile private var appContext: Context? = null
     private var currentJob: Job? = null
-    private var currentPlayer: MediaPlayer? = null
 
     fun initialize(context: Context) {
         // Keep the application context only. Neural runtimes are loaded on the
@@ -60,7 +62,7 @@ object AudioSpeechOutput {
                                 projectId = ASSISTANT_PROJECT_ID,
                                 script = response,
                                 languageTag = languageTag,
-                                channelId = "assistant-$language",
+                                channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
                                 engineId = "auto"
                             )
                         }
@@ -78,7 +80,7 @@ object AudioSpeechOutput {
                         )
                     } finally {
                         generated?.outputDirectory?.let { directory ->
-                            withContext(Dispatchers.IO) { directory.deleteRecursively() }
+                            withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
                         }
                     }
                 }
@@ -92,7 +94,6 @@ object AudioSpeechOutput {
         }
         val completion = CompletableDeferred<Unit>()
         val player = MediaPlayer()
-        currentPlayer = player
         try {
             player.setOnPreparedListener { prepared ->
                 AudioUiStateStore.speaking()
@@ -112,7 +113,6 @@ object AudioSpeechOutput {
             runCatching { player.stop() }
             throw cancelled
         } finally {
-            if (currentPlayer === player) currentPlayer = null
             runCatching { player.release() }
         }
     }
@@ -121,12 +121,6 @@ object AudioSpeechOutput {
         mainHandler.post {
             currentJob?.cancel()
             currentJob = null
-            val player = currentPlayer
-            currentPlayer = null
-            if (player != null) {
-                runCatching { player.stop() }
-                runCatching { player.release() }
-            }
         }
     }
 
