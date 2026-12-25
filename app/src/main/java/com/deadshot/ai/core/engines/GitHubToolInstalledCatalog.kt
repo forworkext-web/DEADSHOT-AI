@@ -45,7 +45,7 @@ class GitHubToolInstalledCatalog(context: Context) {
 
     fun findRelevant(taskDescription: String, limit: Int = 8): List<InstalledGitHubToolBundle> {
         require(limit in 1..20)
-        val terms = taskDescription.lowercase().split(Regex("[^a-z0-9]+"))
+        val terms = taskDescription.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 3 }.toSet()
         if (terms.isEmpty()) return emptyList()
         return all().mapNotNull { bundle ->
@@ -93,7 +93,7 @@ class GitHubToolInstalledCatalog(context: Context) {
             extractedBytes = json.getLong("extractedBytes").also { require(it in 1..MAX_EXPANDED_BYTES) },
             directory = canonical,
             installedAtEpochMillis = json.getLong("installedAtEpochMillis").also { require(it > 0) },
-            executionState = json.getString("executionState").also { require(it == "SOURCE_ONLY_INACTIVE") }
+            executionState = json.getString("executionState").also { require(it in setOf("SOURCE_ONLY_INACTIVE", "SANDBOX_READY")) }
         )
     }.getOrNull()
 
