@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.media.EvidenceSourceHost
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -451,9 +452,8 @@ class IndependentTruthAuditorEngine(
             mapOf("verdict" to verdict, "independent_support_sources" to support.toString(), "independent_refutation_sources" to refutation.toString(), "verified_evidence_count" to valid.size.toString()))
     }
 
-    private fun independentSourceHost(reference: String): String? = runCatching {
-        URI(reference).host?.lowercase()?.takeIf { it.isNotBlank() }
-    }.getOrNull()
+    private fun independentSourceHost(reference: String): String? =
+        EvidenceSourceHost.fromUrl(reference)
 }
 
 class AdaptiveResourceIntelligenceEngine : SuperpowerEngine {
