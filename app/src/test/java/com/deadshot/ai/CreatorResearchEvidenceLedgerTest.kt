@@ -131,7 +131,7 @@ class CreatorResearchEvidenceLedgerTest {
                 Charsets.ISO_8859_1
             )
             assertTrue(runCatching { ledger.listRecords() }.isFailure)
-            assertFalse(ledger.verifiedClaimIds().contains("claim_bad_polarity"))
+            assertTrue(runCatching { ledger.verifiedClaimIds() }.isFailure)
         } finally {
             root.deleteRecursively()
         }
