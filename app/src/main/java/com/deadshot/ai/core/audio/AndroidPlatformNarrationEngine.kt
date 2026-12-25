@@ -14,6 +14,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.text.Normalizer
 import java.util.UUID
 
 data class CreatorNarrationChunk(val index: Int, val file: File, val characters: Int, val bytes: Long, val sha256: String)
@@ -322,7 +323,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
 object CreatorNarrationText {
     fun normalize(raw: String): String {
         if (raw.isBlank()) return ""
-        return raw
+        return Normalizer.normalize(raw, Normalizer.Form.NFC)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace(Regex("(?m)^[ \\t]{0,3}#{1,6}[ \\t]+"), "")
@@ -347,13 +348,19 @@ object CreatorNarrationText {
             val boundary = rest.substring(0, limit + 1)
                 .indexOfLast { it in charArrayOf('.', '?', '!', '।', '\n') }
             val minimumUsefulBoundary = (maxCharacters * 0.55f).toInt()
-            val splitAt = when {
+            var splitAt = when {
                 boundary >= minimumUsefulBoundary -> boundary + 1
                 else -> {
                     val whitespace = rest.lastIndexOf(' ', limit)
                     if (whitespace >= minimumUsefulBoundary) whitespace else limit
                 }
             }.coerceIn(1, limit)
+            // Kotlin String indexes UTF-16 code units. Never cut between a
+            // supplementary character's high and low surrogate.
+            if (splitAt in 1 until rest.length &&
+                Character.isHighSurrogate(rest[splitAt - 1]) &&
+                Character.isLowSurrogate(rest[splitAt])
+            ) splitAt--
             val part = rest.substring(0, splitAt).trim()
             require(part.isNotBlank()) { "Could not split narration at a safe boundary." }
             result += part
