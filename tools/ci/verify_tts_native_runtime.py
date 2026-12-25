@@ -73,7 +73,7 @@ def main() -> None:
                 fail(f"APK is missing required native TTS payload: {required}")
 
         native = archive.read(native_path)
-        if len(native) < 64 or native[:4] != b"\\x7fELF":
+        if len(native) < 64 or native[:4] != b"\x7fELF":
             fail("libdeadshot_espeak.so is not a valid ELF shared library.")
         if struct.unpack_from("<H", native, 18)[0] != 183:
             fail("libdeadshot_espeak.so is not compiled for arm64-v8a.")
@@ -117,7 +117,7 @@ def main() -> None:
                 fail(f"TTS asset SHA-256 mismatch: {relative}")
 
         for relative in MITHI_GRAPHS + ("mithi-tiny/onnx/depth.bin.gzasset",):
-            if not archive.read("assets/tts/" + relative).startswith(b"\\x1f\\x8b"):
+            if not archive.read("assets/tts/" + relative).startswith(b"\x1f\x8b"):
                 fail(f"Mithi compressed runtime asset is not valid gzip data: {relative}")
 
         config = json.loads(archive.read("assets/tts/tiny-swara/config.json"))
