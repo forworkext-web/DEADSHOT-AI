@@ -1355,7 +1355,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "DEADSHOT catalogs 23 specialist profiles with executable host adapters. Creator production, local OCR, timeline editing, scheduling and native TTS have CI-backed implementation; target-device and external-account acceptance gates remain."
+            "DEADSHOT catalogs 23 Creator specialist profiles plus local File Intelligence and other backend tools. Creator production, local OCR, timeline editing, scheduling and native TTS have CI-backed implementation; target-device and external-account acceptance gates remain."
         )
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS",
