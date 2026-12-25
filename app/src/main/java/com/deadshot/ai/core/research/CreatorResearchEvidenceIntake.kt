@@ -72,7 +72,6 @@ class CreatorResearchEvidenceIntake(
                 if (source.title.isBlank() || source.url.isBlank() ||
                     source.abstractText.isBlank() || !source.abstractText.contains(excerpt)
                 ) {
-                    rejected++
                     return@forEach
                 }
                 val record = runCatching {
