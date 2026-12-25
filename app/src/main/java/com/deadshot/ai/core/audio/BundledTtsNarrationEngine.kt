@@ -291,15 +291,34 @@ class BundledTtsNarrationEngine(context: Context) {
     }
 
     private fun validateWaveFile(file: File) {
-        require(file.isFile && file.length() >= 44L) { "Bundled TTS produced an empty or truncated WAV file." }
-        val header = ByteArray(12)
-        FileInputStream(file).use { input ->
-            require(input.read(header) == header.size) { "Bundled TTS WAV header is incomplete." }
-        }
+        require(file.isFile && file.length() >= 46L) { "Bundled TTS produced an empty or truncated WAV file." }
+        val header = ByteArray(44)
+        FileInputStream(file).use { input -> input.readFully(header) }
+        fun leInt(offset: Int): Long =
+            (header[offset].toLong() and 0xffL) or
+                ((header[offset + 1].toLong() and 0xffL) shl 8) or
+                ((header[offset + 2].toLong() and 0xffL) shl 16) or
+                ((header[offset + 3].toLong() and 0xffL) shl 24)
+        fun leShort(offset: Int): Int =
+            (header[offset].toInt() and 0xff) or ((header[offset + 1].toInt() and 0xff) shl 8)
+
+        val dataBytes = file.length() - 44L
         require(
             String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-                String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
-        ) { "Bundled TTS did not produce a valid WAV file." }
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE" &&
+                String(header, 12, 4, Charsets.US_ASCII) == "fmt " &&
+                leInt(4) == file.length() - 8L &&
+                leInt(16) == 16L &&
+                leShort(20) == 1 &&
+                leShort(22) == 1 &&
+                leInt(24) == SAMPLE_RATE_HZ.toLong() &&
+                leInt(28) == (SAMPLE_RATE_HZ * 2).toLong() &&
+                leShort(32) == 2 &&
+                leShort(34) == 16 &&
+                String(header, 36, 4, Charsets.US_ASCII) == "data" &&
+                dataBytes > 0L && dataBytes % 2L == 0L &&
+                leInt(40) == dataBytes
+        ) { "Bundled TTS output does not satisfy the 24 kHz mono PCM16 WAV contract." }
     }
 
     private fun sha256(file: File): String {
