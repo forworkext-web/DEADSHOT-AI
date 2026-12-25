@@ -16,7 +16,7 @@ Status: media workflow is integrated for owner-review output, not a fully automa
 ## Explicit limits
 - The review video renderer is not a generative footage model and does not claim live-action stock footage is automatically created.
 - Chart and map treatments remain placeholders until structured source data is provided.
-- Sound design is narration-only unless trusted, licensed audio stems are imported. Music/ambience/SFX sourcing and professional LUFS/true-peak mastering are incomplete.
+- Original procedural underscore, ambience and transition accents are now generated locally without sampled recordings. They are production assets for review, not substitutes for a human sound designer or licensed cinematic libraries. Imported external stems still require owner rights evidence; LUFS/true-peak mastering and target-device listening acceptance remain incomplete.
 - Thumbnail graphics are procedural, not generated photographs; there is no validated CTR prediction or competitor benchmarking.
 - Three-Short batch creates review assets and metadata; it is not yet orchestrated through the final approved package/export/publishing pipeline.
 - Final owner-approved documentary delivery and full asset-rights verification remain incomplete.
