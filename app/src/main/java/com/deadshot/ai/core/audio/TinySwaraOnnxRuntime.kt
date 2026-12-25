@@ -3,6 +3,8 @@ package com.deadshot.ai.core.audio
 import android.content.Context
 import android.media.MediaPlayer
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxJavaType
+import ai.onnxruntime.TensorInfo
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.Dispatchers
@@ -257,12 +259,34 @@ class TinySwaraOnnxRuntime(
         val inputs = candidate.inputInfo.keys
         val required = setOf("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range")
         check(inputs.containsAll(required)) {
-            "Tiny-Swara graph input contract mismatch. Missing: ${required - inputs}."
+            "Tiny-Swara graph input contract mismatch. Missing: " + (required - inputs).joinToString()
         }
         val outputs = candidate.outputInfo.keys
         val requiredOutputs = setOf("audio", "durations")
         check(outputs.containsAll(requiredOutputs)) {
-            "Tiny-Swara graph output contract mismatch. Missing: ${requiredOutputs - outputs}."
+            "Tiny-Swara graph output contract mismatch. Missing: " + (requiredOutputs - outputs).joinToString()
+        }
+        fun input(name: String): TensorInfo =
+            candidate.inputInfo[name]?.info as? TensorInfo
+                ?: error("Tiny-Swara input '" + name + "' is not a tensor.")
+        fun output(name: String): TensorInfo =
+            candidate.outputInfo[name]?.info as? TensorInfo
+                ?: error("Tiny-Swara output '" + name + "' is not a tensor.")
+        check(input("tokens").type == OnnxJavaType.INT64 && input("stress").type == OnnxJavaType.INT64)
+        check(input("voice").type == OnnxJavaType.INT64)
+        check(listOf("speed", "pitch_shift", "pitch_range").all { input(it).type == OnnxJavaType.FLOAT })
+        check(output("audio").type == OnnxJavaType.FLOAT && output("durations").type == OnnxJavaType.INT64)
+        listOf("tokens", "stress").forEach { name ->
+            val shape = input(name).shape
+            check(shape.size == 2 && shape[0] == 1L && shape[1] == -1L) {
+                "Tiny-Swara '" + name + "' input must have a dynamic [1,N] token axis."
+            }
+        }
+        listOf("audio", "durations").forEach { name ->
+            val shape = output(name).shape
+            check(shape.size == 2 && shape[0] == 1L && shape[1] == -1L) {
+                "Tiny-Swara '" + name + "' output must have a dynamic [1,N] axis."
+            }
         }
     }
 
