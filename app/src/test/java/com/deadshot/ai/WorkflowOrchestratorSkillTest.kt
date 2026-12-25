@@ -65,7 +65,7 @@ class WorkflowOrchestratorSkillTest {
         assertEquals(expectedPlan.steps.map { it.skillId }, called.map { it.skillId })
         assertTrue(called.all { it.instruction.contains("OWNER-SELECTED TOPIC: $topic") })
         assertTrue(called.all { it.instruction.contains("CHANNEL_PROFILE_MEMORY: $profileMemory") })
-        assertTrue(result.contains("WORKFLOW_STATUS: ${WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS}"))
+        assertTrue(result.contains("WORKFLOW_STATUS: ${WorkflowStatus.COMPLETED}"))
         assertTrue(result.contains("Only registered local adapters were invoked"))
     }
 
