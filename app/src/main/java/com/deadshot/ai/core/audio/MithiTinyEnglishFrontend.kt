@@ -46,7 +46,8 @@ class MithiTinyEnglishFrontend private constructor(
 
     private fun specialCase(word: String, nextWord: String?): String? {
         val lower = word.lowercase(Locale.ROOT)
-        val nextStartsVowel = nextWord?.firstOrNull()?.lowercaseChar() in setOf('a', 'e', 'i', 'o', 'u')
+        val nextFirst = nextWord?.firstOrNull()?.lowercaseChar()
+        val nextStartsVowel = nextFirst != null && nextFirst in setOf('a', 'e', 'i', 'o', 'u')
         return when (lower) {
             "a" -> "ɐ"
             "an" -> "ɐn"
