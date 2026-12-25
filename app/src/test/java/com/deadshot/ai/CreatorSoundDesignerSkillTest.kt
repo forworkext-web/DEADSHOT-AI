@@ -102,7 +102,7 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)
         assertTrue(result.contains("LUFS/true-peak staged master:"))
         assertTrue(result.contains("Integrated loudness before/after:"))
-        assertTrue(result.contains("inter-sample peak estimate before/after:"))
+        assertTrue(result.contains("ITU-R BS.1770-5 Annex 2 4-phase FIR true-peak measurement before/after:"))
         assertTrue(result.contains("SHA-256:"))
     }
 
