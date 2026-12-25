@@ -35,7 +35,7 @@ class OpenScholarlyResearchRepositoryTest {
 
     @Test
     fun deduplicatesMatchingDoiAcrossProviders() {
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"DOI":"10.1000/shared","title":["Shared record"],"published":{"date-parts":[[2022]]}}]}}""")
             } else {
@@ -50,7 +50,7 @@ class OpenScholarlyResearchRepositoryTest {
 
     @Test
     fun oneProviderFailureStillReturnsPartialResultsAndWarning() {
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"title":["A source without DOI"]}]}}""")
             } else throw IllegalStateException("service unavailable")
