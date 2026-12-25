@@ -141,8 +141,9 @@ class TinySwaraOnnxRuntime(
         try {
             player.setDataSource(audio.file.absolutePath)
             player.prepare()
-            player.start()
             kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
+                // Install callbacks before start(): short utterances can otherwise finish
+                // before the completion listener exists, leaving the coroutine suspended.
                 player.setOnCompletionListener {
                     if (continuation.isActive) continuation.resume(Unit)
                 }
@@ -152,7 +153,14 @@ class TinySwaraOnnxRuntime(
                     )
                     true
                 }
-                continuation.invokeOnCancellation { runCatching { player.stop() } }
+                continuation.invokeOnCancellation {
+                    runCatching { if (player.isPlaying) player.stop() }
+                }
+                try {
+                    player.start()
+                } catch (failure: Throwable) {
+                    if (continuation.isActive) continuation.resumeWith(Result.failure(failure))
+                }
             }
         } finally {
             player.release()
