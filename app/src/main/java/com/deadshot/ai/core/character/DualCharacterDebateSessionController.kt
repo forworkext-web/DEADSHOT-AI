@@ -92,18 +92,20 @@ object DualCharacterDebateSessionController {
     /** Returns a response only for explicit control verbs; unrelated debate discussion is ignored. */
     fun handleVoiceCommand(transcript: String): String? {
         val text = transcript.lowercase(Locale.ROOT)
-        val refersToDebate = listOf("debate", "বিতর্ক", "আলোচনা").any(text::contains)
+        val refersToDebate = listOf("debate", "ডিবেট", "বিতর্ক", "আলোচনা").any(text::contains)
         if (!refersToDebate) return null
         return when {
             listOf("pause", "পজ", "থামিয়ে রাখ", "বিরতি").any(text::contains) -> pauseByVoice()
-            listOf("resume", "চালিয়ে যাও", "আবার শুরু", "continue").any(text::contains) -> resumeByVoice()
+            listOf("resume", "রিজিউম", "চালিয়ে যাও", "আবার শুরু", "আবার চালু", "continue").any(text::contains) -> resumeByVoice()
             listOf("stop", "বন্ধ কর", "থামাও", "cancel").any(text::contains) -> stopByVoice()
             else -> null
         }
     }
 
     @Synchronized
-    fun finish() {
+    fun finish(job: Job) {
+        // A cancelled older session must never clear a newer debate started immediately after Stop.
+        if (activeJob !== job) return
         val topic = mutableState.value.topic
         if (mutableState.value.state != DebateSessionState.STOPPED) publish(DebateSessionState.IDLE, topic)
         activeJob = null
