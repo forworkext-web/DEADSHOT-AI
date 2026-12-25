@@ -75,17 +75,54 @@ class GitHubToolSourceInstaller(
         }
         // WorkManager may retry after the atomic directory rename but before it
         // records success. Reuse only a fully authenticated, integrity-checked bundle.
-        GitHubToolInstalledCatalog(appContext).find(candidate.repository, candidate.pinnedCommitSha)?.let { existing ->
+        val existing = GitHubToolInstalledCatalog(appContext).find(candidate.repository, candidate.pinnedCommitSha)
+        if (existing != null) {
+            var reusable = existing
+            if (existing.executionState == "SOURCE_ONLY_INACTIVE" &&
+                candidate.executionTarget == GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX
+            ) {
+                val runtimeManifest = SandboxedJavaScriptToolAdapter(appContext).inspect(existing.directory)
+                if (runtimeManifest != null) {
+                    val metadataFile = File(existing.directory, MANIFEST_FILE)
+                    val metadata = JSONObject(metadataFile.readText(Charsets.UTF_8))
+                        .put("capabilities", org.json.JSONArray(listOf(runtimeManifest.capability)))
+                        .put("executionState", "SANDBOX_READY")
+                        .put("runtimeAdapter", SandboxedJavaScriptToolAdapter.RUNTIME_ID)
+                        .put("runtimeCapability", runtimeManifest.capability)
+                        .put("runtimeEntryPoint", runtimeManifest.entrypoint)
+                        .put("executionNotice", "Revalidated and activated through AndroidX out-of-process JavaScript sandbox.")
+                    GitHubToolManifestIntegrity.sign(metadata)
+                    val replacementFile = File.createTempFile(".manifest-upgrade-", ".tmp", root)
+                    try {
+                        FileOutputStream(replacementFile).use { stream ->
+                            stream.write(metadata.toString(2).toByteArray(Charsets.UTF_8))
+                            stream.fd.sync()
+                        }
+                        java.nio.file.Files.move(
+                            replacementFile.toPath(),
+                            metadataFile.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } finally {
+                        replacementFile.delete()
+                    }
+                    reusable = GitHubToolInstalledCatalog(appContext).find(
+                        candidate.repository,
+                        candidate.pinnedCommitSha
+                    ) ?: throw IllegalStateException("Reactivated tool failed its post-upgrade integrity check.")
+                }
+            }
             return@withContext GitHubToolSourceReceipt(
-                repository = existing.repository,
-                commitSha = existing.commitSha,
-                licenseSpdx = existing.licenseSpdx,
-                archiveSha256 = existing.archiveSha256,
-                extractedFiles = existing.extractedFiles,
-                extractedBytes = existing.extractedBytes,
-                installDirectory = existing.directory.absolutePath,
-                installedAtEpochMillis = existing.installedAtEpochMillis,
-                executionState = existing.executionState
+                repository = reusable.repository,
+                commitSha = reusable.commitSha,
+                licenseSpdx = reusable.licenseSpdx,
+                archiveSha256 = reusable.archiveSha256,
+                extractedFiles = reusable.extractedFiles,
+                extractedBytes = reusable.extractedBytes,
+                installDirectory = reusable.directory.absolutePath,
+                installedAtEpochMillis = reusable.installedAtEpochMillis,
+                executionState = reusable.executionState
             )
         }
 
