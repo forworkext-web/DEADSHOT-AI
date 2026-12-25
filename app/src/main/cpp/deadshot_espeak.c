@@ -88,7 +88,9 @@ Java_com_deadshot_ai_core_audio_EspeakNative_nativePhonemize(
   if (voice_result == EE_OK) {
     const void *cursor = text;
     size_t used = 0;
-    while (cursor != NULL) {
+    size_t iterations = 0;
+    const size_t max_iterations = text_len * 4 + 32;
+    while (cursor != NULL && iterations++ < max_iterations) {
       int mode = espeakPHONEMES_IPA;
       if (tie == JNI_TRUE) mode |= espeakPHONEMES_TIE | ('^' << 8);
       const char *chunk = espeak_TextToPhonemes(&cursor, espeakCHARS_UTF8, mode);
@@ -109,6 +111,10 @@ Java_com_deadshot_ai_core_audio_EspeakNative_nativePhonemize(
       memcpy(output + used, chunk, chunk_len);
       used += chunk_len;
       output[used] = '\0';
+    }
+    if (cursor != NULL && iterations >= max_iterations) {
+      LOGE("eSpeak NG phonemizer exceeded its progress bound");
+      output[0] = '\\0';
     }
   } else {
     LOGE("Could not select eSpeak voice '%s' (status=%d)", lang, voice_result);
