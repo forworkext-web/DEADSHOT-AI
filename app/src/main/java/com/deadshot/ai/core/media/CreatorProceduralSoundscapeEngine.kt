@@ -58,10 +58,11 @@ class CreatorProceduralSoundscapeEngine(
                 currentCoroutineContext().ensureActive()
                 val accent = File(output, "procedural-transition-%02d.wav".format(index + 1))
                 writeChime(accent, index)
-                val start = if (accentCount == 1) frames / 2 else frames * (index + 1L) / (accentCount + 1L)
+                val mixFrames = durationMillis * MIX_SAMPLE_RATE / 1_000L
+                val start = if (accentCount == 1) mixFrames / 2 else mixFrames * (index + 1L) / (accentCount + 1L)
                 tracks += CreatorAudioMixTrack(accent, CreatorAudioRole.SOUND_EFFECT,
-                    startFrame = start, gain = 0.24f, fadeInFrames = sampleRate / 20L,
-                    fadeOutFrames = sampleRate.toLong() * 2)
+                    startFrame = start, gain = 0.24f, fadeInFrames = MIX_SAMPLE_RATE / 20L,
+                    fadeOutFrames = MIX_SAMPLE_RATE.toLong() * 2)
                 files += accent to "SOUND_EFFECT"
             }
             val entries = JSONArray()
@@ -220,6 +221,7 @@ class CreatorProceduralSoundscapeEngine(
 
     private companion object {
         const val SAMPLE_RATE = 24_000
+        const val MIX_SAMPLE_RATE = 48_000
         const val MIN_DURATION_MS = 1_000L
         const val MAX_DURATION_MS = 30L * 60L * 1_000L
     }
