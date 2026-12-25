@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmLoudnessMaster
+import com.deadshot.ai.core.media.CreatorSpectralNoiseRepair
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeEngine
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
@@ -90,7 +91,6 @@ class CreatorSoundDesignerSkill(
             )
         } else null
         val soundTracks = soundtrack?.tracks ?: generatedSoundscape?.tracks.orEmpty()
-        val mixTracks = narration.chunks + soundTracks
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/audio").canonicalFile
         val projectRoot = projectsRootDirectory.canonicalFile
         require(outputDirectory.toPath().startsWith(projectRoot.toPath())) {
@@ -99,6 +99,32 @@ class CreatorSoundDesignerSkill(
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private sound-design output directory.")
         }
+        val projectDirectory = File(projectRoot, projectId).canonicalFile
+        val noiseProfileRelative = NOISE_PROFILE.find(task.instruction)?.groupValues?.get(1)
+        val noiseProfile = noiseProfileRelative?.let { relative ->
+            require(!relative.startsWith("/") && !relative.contains("\\") &&
+                relative.split("/").none { it == ".." || it.isBlank() }) {
+                "Noise-profile path must be a safe project-relative path."
+            }
+            File(projectDirectory, relative).canonicalFile.also { file ->
+                require(file.toPath().startsWith(projectDirectory.toPath()) && file.isFile && file.canRead()) {
+                    "Selected noise-only profile is missing or escapes the Creator project."
+                }
+            }
+        }
+        val repairedNarration = if (noiseProfile == null) narration.chunks else {
+            val repairedDirectory = File(outputDirectory, "spectral-repair").canonicalFile
+            require(repairedDirectory.toPath().startsWith(projectRoot.toPath()))
+            if (!repairedDirectory.exists() && !repairedDirectory.mkdirs()) {
+                throw IllegalStateException("Could not create the private spectral-repair directory.")
+            }
+            narration.chunks.mapIndexed { index, track ->
+                val repaired = File(repairedDirectory, "narration-${(index + 1).toString().padStart(3, '0')}.wav")
+                CreatorSpectralNoiseRepair().repair(track.file, noiseProfile, repaired)
+                track.copy(file = repaired)
+            }
+        }
+        val mixTracks = repairedNarration + soundTracks
         val output = File(outputDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
             tracks = mixTracks,
@@ -139,6 +165,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Applied gain: ${mastering.appliedGainDb} dB; peak-limited: ${mastering.peakLimited}")
                 appendLine("Sample peak after mastering: ${mastering.after.samplePeakDbfs} dBFS; frames: ${mastering.after.frameCount}; duration: ${mastering.after.durationMillis} ms")
                 appendLine("Narration chunks: ${narration.chunks.size}")
+                appendLine("Spectral noise repair: ${if (noiseProfile == null) "not requested (no noise-only profile selected)" else "applied using owner-selected profile " + noiseProfile.relativeTo(projectDirectory)}")
                 appendLine("Owner-reviewed imported soundtrack stems: ${soundtrack?.tracks?.size ?: 0}")
                 appendLine("Original procedural music / ambience / transition SFX stems: ${generatedSoundscape?.generatedTrackCount ?: 0}")
                 generatedSoundscape?.let {
@@ -178,5 +205,6 @@ class CreatorSoundDesignerSkill(
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
         val APPROVAL_NOTE = Regex("(?im)^APPROVAL_NOTE:[ \\t]*(.{1,500})$")
+        val NOISE_PROFILE = Regex("(?im)^NOISE_PROFILE:[ \\t]*([A-Za-z0-9._/-]{1,180})[ \\t]*$")
     }
 }
