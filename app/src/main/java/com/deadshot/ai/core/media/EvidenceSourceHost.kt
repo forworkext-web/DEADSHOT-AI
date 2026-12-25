@@ -1,0 +1,32 @@
+package com.deadshot.ai.core.media
+
+import java.net.URI
+
+/**
+ * Conservative eTLD+1 grouping for source independence checks. This prevents
+ * sibling subdomains of one publisher from masquerading as independent sources.
+ * The suffix list covers common multi-label public suffixes used by scholarly hosts.
+ */
+internal object EvidenceSourceHost {
+    private val multiLabelPublicSuffixes = setOf(
+        "ac.uk", "co.uk", "gov.uk", "org.uk",
+        "com.au", "edu.au", "net.au", "org.au",
+        "ac.nz", "co.nz", "org.nz",
+        "co.in", "firm.in", "net.in", "org.in",
+        "com.bd", "com.br", "com.cn", "com.hk", "com.my",
+        "com.ph", "com.pk", "com.sg", "com.tr", "com.tw",
+        "com.za", "co.jp", "co.kr", "co.za", "org.za",
+        "ne.jp", "or.jp"
+    )
+
+    fun fromUrl(raw: String): String? = runCatching {
+        val host = URI(raw).host?.trimEnd('.')?.lowercase()
+            ?.takeIf { it.isNotBlank() } ?: return null
+        if (host.contains(':') || host.matches(Regex("[0-9.]+"))) return host
+        val labels = host.split('.')
+        if (labels.size <= 2) return host
+        val suffix = labels.takeLast(2).joinToString(".")
+        val registrableLabelCount = if (suffix in multiLabelPublicSuffixes) 3 else 2
+        labels.takeLast(minOf(labels.size, registrableLabelCount + 1)).joinToString(".")
+    }.getOrNull()
+}
