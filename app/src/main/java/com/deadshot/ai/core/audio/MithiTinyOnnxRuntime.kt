@@ -5,6 +5,7 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -209,6 +210,30 @@ class MithiTinyOnnxRuntime private constructor(
             val missingOutputs = contract.second - session.outputInfo.keys
             check(missingInputs.isEmpty() && missingOutputs.isEmpty()) {
                 "Mithi Tiny graph '$name' contract mismatch. Missing inputs=$missingInputs outputs=$missingOutputs."
+            }
+        }
+        // The writer KV cache and decoder alignment must be truly dynamic.
+        // A fixed-length browser/demo export would pass name checks but fail
+        // after the first autoregressive token or when sentence length varies.
+        listOf(
+            Triple("word_encoder", "chars", 1),
+            Triple("word_encoder", "chars", 2),
+            Triple("word_encoder", "word_mask", 1),
+            Triple("reader", "enc_ids", 1),
+            Triple("reader", "word_vec", 1),
+            Triple("reader", "has_word", 1),
+            Triple("writer_kv", "past_k", 3),
+            Triple("writer_kv", "past_v", 3),
+            Triple("writer_kv", "mem_k", 3),
+            Triple("writer_kv", "mem_v", 3),
+            Triple("decoder", "ids", 1),
+            Triple("decoder", "aln", 1),
+            Triple("decoder", "aln", 2)
+        ).forEach { (graph, input, axis) ->
+            val info = sessions.getValue(graph).inputInfo[input]?.info as? TensorInfo
+                ?: error("Mithi Tiny graph '$graph' input '$input' is not a tensor.")
+            check(info.shape.getOrNull(axis) == -1L) {
+                "Mithi Tiny graph '$graph' input '$input' axis $axis must be dynamic for variable-length inference."
             }
         }
     }
