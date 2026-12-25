@@ -37,6 +37,14 @@ class MithiTinyAssetPolicyTest {
         }
     }
 
+    @Test fun pinnedEnglishG2pLexiconsAreNativePreprocessingInputs() {
+        assertEquals(
+            MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE,
+            MithiTinyAssetPolicy.classify("mithi-tiny/english-g2p/us_gold.json.gzasset")
+        )
+        MithiTinyAssetPolicy.requireNativeReference("mithi-tiny/english-g2p/us_silver.json.gzasset")
+    }
+
     @Test fun pathTraversalIsRejected() {
         assertEquals(MithiTinyAssetKind.UNKNOWN, MithiTinyAssetPolicy.classify("../decoder.safetensors"))
     }
