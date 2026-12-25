@@ -261,10 +261,26 @@ class LocalFileIntelligenceEngine(
     }
 
     private suspend fun extractImage(document: DocumentRef): ExtractedDocument {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(document.uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: throw IllegalArgumentException("Image could not be inspected.")
+        require(bounds.outWidth in 1..MAX_SOURCE_IMAGE_SIDE && bounds.outHeight in 1..MAX_SOURCE_IMAGE_SIDE) {
+            "Image dimensions exceed the local document-processing limit."
+        }
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_IMAGE_SIDE) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
         val bitmap = resolver.openInputStream(document.uri)?.use { input ->
-            BitmapFactory.decodeStream(input)
+            BitmapFactory.decodeStream(input, null, options)
         } ?: throw IllegalArgumentException("Image could not be decoded.")
-        return bitmap.useBitmapOcr()
+        val extracted = bitmap.useBitmapOcr()
+        return extracted.copy(sourceBytes = document.sizeBytes.coerceAtLeast(0))
     }
 
     private suspend fun extractPdf(document: DocumentRef): ExtractedDocument {
@@ -363,6 +379,7 @@ class LocalFileIntelligenceEngine(
         const val MAX_TOTAL_BYTES = 24L * 1024L * 1024L
         const val MAX_PDF_PAGES = 12
         const val MAX_IMAGE_SIDE = 1_280
+        const val MAX_SOURCE_IMAGE_SIDE = 12_000
         const val MAX_OCR_JPEG_BYTES = 2 * 1024 * 1024
         const val MAX_EXTRACTED_TEXT_CHARS = 24_000
         const val MAX_ZIP_ENTRIES = 256
