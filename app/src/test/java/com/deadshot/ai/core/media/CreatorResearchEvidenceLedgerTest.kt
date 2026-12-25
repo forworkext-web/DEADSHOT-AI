@@ -31,6 +31,29 @@ class CreatorResearchEvidenceLedgerTest {
         }
     }
 
+    @Test fun sameSourceCanBeRecordedWithOppositeEvidencePolarity() {
+        val project = Files.createTempDirectory("deadshot-evidence-polarity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(project)
+            val supporting = ledger.savePending(
+                "claim_0003", "A disputed factual claim.", "Same source",
+                "https://source.example.org/report", "The exact excerpt is retained unchanged.",
+                supportsClaim = true
+            )
+            val contradicting = ledger.savePending(
+                "claim_0003", "A disputed factual claim.", "Same source",
+                "https://source.example.org/report", "The exact excerpt is retained unchanged.",
+                supportsClaim = false
+            )
+            assertTrue(supporting.evidenceRecordId != contradicting.evidenceRecordId)
+            assertEquals(2, ledger.listRecords().size)
+            assertTrue(ledger.load(supporting.evidenceRecordId).supportsClaim)
+            assertFalse(ledger.load(contradicting.evidenceRecordId).supportsClaim)
+        } finally {
+            project.deleteRecursively()
+        }
+    }
+
     @Test fun twoIndependentOwnerVerifiedSupportingHostsUnlockTimelineTrust() {
         val project = Files.createTempDirectory("deadshot-evidence-support").toFile()
         try {
