@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+import tempfile
 from pathlib import Path
 
 MODULE = Path(__file__).parents[1] / "coding_engine" / "isolated_worker.py"
@@ -42,10 +43,26 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
             ])
 
     def test_rejects_symlinked_parent_components(self):
-        # The path policy is lexical; execute() additionally checks every
-        # materialized component in the detached worktree before building.
-        self.assertTrue(hasattr(worker.Path, "parts"))
-        self.assertIn("current.is_symlink()", worker.execute.__code__.co_consts)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "worktree"
+            root.mkdir()
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            (root / "app").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink path component"):
+                worker._reject_symlink_components(
+                    root, "app/src/main/java/com/deadshot/ai/Unsafe.kt"
+                )
+
+    def test_allows_normal_materialized_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "worktree"
+            target = root / "app/src/main/java/com/deadshot/ai"
+            target.mkdir(parents=True)
+            (target / "Safe.kt").write_text("package test", encoding="utf-8")
+            worker._reject_symlink_components(
+                root, "app/src/main/java/com/deadshot/ai/Safe.kt"
+            )
 
 
 if __name__ == "__main__":
