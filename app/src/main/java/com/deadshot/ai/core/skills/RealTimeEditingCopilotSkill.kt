@@ -173,7 +173,7 @@ class RealTimeEditingCopilotSkill(
         val updated = CreatorTimelineProjectCodec.decode(root.toString())
         validateStructure(updated)
         val checksum = projectStore.save(updated)
-        Result.success(
+        return Result.success(
             "TIMELINE EDIT SAVED · action=$action · project=$projectId · clip=$clipId · " +
                 "revision_sha256=$checksum · previous revision retained for UNDO. " +
                 "Final export remains subject to independent claim and asset-rights gates."
