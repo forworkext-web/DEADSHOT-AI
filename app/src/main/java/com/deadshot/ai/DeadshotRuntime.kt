@@ -36,6 +36,9 @@ import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
 import com.deadshot.ai.core.skills.WorkflowOrchestratorSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.RealTimeEditingCopilotSkill
+import com.deadshot.ai.core.skills.UniversalEventSchedulerSkill
+import com.deadshot.ai.core.skills.WorkManagerEventScheduleGateway
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailSkill
 import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
@@ -94,13 +97,15 @@ import com.deadshot.ai.core.superpowers.ScientificResearchProvider
 import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
-import com.deadshot.ai.core.superpowers.LiveScreenShareGeminiAnalyzer
+import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
+    private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
     private companion object {
         const val MAX_MODEL_PROBES = 3
     }
@@ -220,6 +225,8 @@ class DeadshotRuntime(context: Context) {
         )
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
+        // Qwen-callable schedules are stored durably and every mutation requires owner approval.
+        skillRegistry.register(UniversalEventSchedulerSkill(creatorProjectHistoryStore::get, WorkManagerEventScheduleGateway(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
         skillRegistry.register(
             CreatorYouTubePublishSkill(
@@ -308,6 +315,8 @@ class DeadshotRuntime(context: Context) {
             approvalStore = creatorPreviewApprovalStore
         )
         skillRegistry.register(videoEditorSkill)
+        // Reversible timeline edits remain backend tools; no standalone Creator/Studio destination.
+        skillRegistry.register(RealTimeEditingCopilotSkill(timelineStore))
         val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
         skillRegistry.register(
             CreatorThumbnailSkill(
@@ -372,11 +381,13 @@ class DeadshotRuntime(context: Context) {
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
-            multimodalAnalyzer = LiveScreenShareGeminiAnalyzer(
+            multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },
                 isSharing = { LiveScreenShareSession.state.value.active },
-                cloudConsent = { LiveScreenShareSession.isCloudVisionConsentGranted },
+                recognize = { frame -> localScreenOcrEngine.recognize(frame) },
                 generate = { request -> brain.generateTextOnly(request) },
+                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
                 frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
