@@ -53,7 +53,7 @@ class OpenScholarlyResearchSkill(
                 val imported = sourceLedger.copyRecordsTo(
                     CreatorResearchEvidenceLedger(File(projectsRootDirectory, targetId))
                 )
-                val claimIds = sourceRecords.map { it.claimId }.distinct()
+                val claimIds = sourceRecords.filter { it.status != com.deadshot.ai.core.media.CreatorClaimReviewStatus.REJECTED }.map { it.claimId }.distinct()
                 return Result.success(buildString {
                     appendLine("[DOCUMENTARY RESEARCH LEDGER REUSED]")
                     appendLine("Source documentary project: $sourceProjectId")
