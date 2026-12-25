@@ -11,11 +11,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Local multi-track sound stage. Hash-verified narration is mandatory. Optional
- * music/ambience/SFX must be inside the project's private assets folder and carry
- * an explicit owner-reviewed rights manifest. Music is automatically ducked
- * under narration by the streaming PCM mixer. This does not invent or download
- * stems and does not claim external licence metadata has been legally verified.
+ * Local multi-track sound stage. Hash-verified narration is mandatory. It uses
+ * owner-reviewed imported stems when supplied; otherwise it synthesizes original
+ * procedural music, ambience and transition accents. Generated stems are
+ * provenance-hashed and remain pending owner review before final export.
  */
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
