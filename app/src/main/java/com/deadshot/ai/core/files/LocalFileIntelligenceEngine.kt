@@ -181,14 +181,14 @@ class LocalFileIntelligenceEngine(
             val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val sizeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
-            val modifiedColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
             while (cursor.moveToNext() && budget.discovered < MAX_FILES) {
                 val id = cursor.getString(idColumn) ?: continue
                 val name = cursor.getString(nameColumn).orEmpty().take(240)
                 val mime = cursor.getString(mimeColumn).orEmpty().lowercase(Locale.ROOT)
-                val size = if (cursor.isNull(sizeColumn)) -1L else cursor.getLong(sizeColumn)
-                val modified = if (cursor.isNull(modifiedColumn)) 0L else cursor.getLong(modifiedColumn)
+                val size = if (sizeColumn < 0 || cursor.isNull(sizeColumn)) -1L else cursor.getLong(sizeColumn)
+                val modified = if (modifiedColumn < 0 || cursor.isNull(modifiedColumn)) 0L else cursor.getLong(modifiedColumn)
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                     output += collectFiles(treeUri, id, depth + 1, budget)
                 } else if (isSupported(name, mime)) {
