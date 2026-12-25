@@ -427,6 +427,7 @@ class CreatorTimelineMaterializerSkill(
         const val MAX_MOTION_CHARS = 2_000
         const val MAX_DEPENDENCY_CHARS = 6_000
         const val MAX_MODEL_PROMPT_CHARS = 20_000
+        const val MAX_RESEARCH_CONTEXT_CHARS = 3_600
         const val MAX_MODEL_OUTPUT_CHARS = 10_000
         const val MAX_CLAIM_IDS_PER_SCENE = 4
         const val MAX_PENDING_CLAIM_IDS = 64
