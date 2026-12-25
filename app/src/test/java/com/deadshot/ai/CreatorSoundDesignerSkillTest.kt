@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
@@ -86,7 +87,8 @@ class CreatorSoundDesignerSkillTest {
         val approvalTask = BrainTask(
             id = "sound-rights-approval",
             instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
-            skillId = "sound_designer"
+            skillId = "sound_designer",
+            actionKind = ActionKind.CREATE_LOCAL_DRAFT
         )
         val orchestrator = TaskOrchestrator(SkillRegistry().apply { register(skill) })
         val pendingApproval = orchestrator.execute(approvalTask, ownerApproved = false)
