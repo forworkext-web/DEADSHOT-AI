@@ -20,3 +20,14 @@
 - Voice data is pinned by Git blob SHA-1 and independently recorded with SHA-256 in `tts/asset-manifest.json`.
 
 eSpeak NG is copyleft software. Distributors must preserve the GPL notice and make the exact corresponding source available under GPL-3.0-or-later. The project repository and the pinned upstream source URL are provided for that purpose.
+
+
+## Misaki English G2P data and number normalization
+
+Mithi Tiny's English and code-mixed Latin runs use the pinned Misaki US gold
+and silver pronunciation lexicons from the MIT-licensed NekoSpeak repository
+at commit 758a327e60f99e5849eeaf5910432c73e964a1fc. The lexicon JSON assets are
+stored gzip-compressed in the APK and SHA-256 verified before installation.
+The English number detector and number-to-words implementation are adapted
+from the same MIT-licensed NekoSpeak source. Preserve the included
+NEKOSPEAK-MIT.txt notice and immutable source revision.
