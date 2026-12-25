@@ -114,7 +114,7 @@ def _build_docker_command(repo: Path, worktree: Path, env: dict[str, str]) -> tu
     for key, value in container_env.items():
         command.extend(("--env", f"{key}={value}"))
     command.extend((
-        image, "bash", "-lc",
+        image, "bash", "-c",
         "mkdir -p /tmp/deadshot-home && ./gradlew --offline --no-daemon --max-workers=1 testDebugUnitTest assembleDebug",
     ))
     return command, image
