@@ -99,6 +99,8 @@ import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.files.LocalFileIntelligenceEngine
+import com.deadshot.ai.core.skills.FileIntelligenceSkill
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
@@ -106,6 +108,7 @@ enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIE
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
+    val fileIntelligenceEngine = LocalFileIntelligenceEngine(context.applicationContext, localScreenOcrEngine)
     private companion object {
         const val MAX_MODEL_PROBES = 3
     }
@@ -215,6 +218,7 @@ class DeadshotRuntime(context: Context) {
 
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
+        skillRegistry.register(FileIntelligenceSkill(professionalSkillProfiles.first { it.id == "file_intelligence" }, fileIntelligenceEngine))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
