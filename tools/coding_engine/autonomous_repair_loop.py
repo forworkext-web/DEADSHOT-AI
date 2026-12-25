@@ -84,8 +84,8 @@ def run_repair_loop(*, base: str, task: str, provider: Callable[[dict], str],
             }
         if not isinstance(result, dict):
             result = {"ok": False, "phase": "worker_protocol", "error": "worker returned a non-object"}
+        changed_files = result.get("changed_files", [])
         if result.get("ok") is True:
-            changed_files = result.get("changed_files", [])
             if (
                 result.get("phase") != "isolated_build"
                 or result.get("tasks") != ["testDebugUnitTest", "assembleDebug"]
