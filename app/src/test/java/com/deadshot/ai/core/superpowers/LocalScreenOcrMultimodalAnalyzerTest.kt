@@ -93,6 +93,26 @@ class LocalScreenOcrMultimodalAnalyzerTest {
     }
 
     @Test
+    fun doesNotPublishOcrIfScreenSharingStopsDuringRecognition() = runBlocking {
+        val frame = byteArrayOf(2, 3, 4)
+        var sharing = true
+        var published = false
+        val local = LocalScreenOcrMultimodalAnalyzer(
+            latestFrame = { frame },
+            isSharing = { sharing },
+            recognize = {
+                sharing = false
+                LocalScreenOcrResult("private text", 90, "eng")
+            },
+            generate = { Result.success(ModelResponse("unused", "local-qwen3-1.7b")) },
+            publishOcr = { published = true }
+        )
+        assertFalse(local.analyzeSafely().isSuccess)
+        assertFalse(published)
+        assertTrue(frame.all { it.toInt() == 0 })
+    }
+
+    @Test
     fun refusesUnexpectedProviderIdentityAndClearsTheFrame() = runBlocking {
         val frame = byteArrayOf(4, 5, 6)
         val wrongProvider = LocalScreenOcrMultimodalAnalyzer(
