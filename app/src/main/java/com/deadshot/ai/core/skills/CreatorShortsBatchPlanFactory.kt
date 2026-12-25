@@ -204,5 +204,6 @@ object CreatorShortsBatchPlanFactory {
     }
 
     private const val MAX_TOPIC_CHARS = 500
+    private const val MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS = 1_800
     private val BATCH_ID = Regex("^[A-Za-z0-9._-]{4,56}$")
 }
