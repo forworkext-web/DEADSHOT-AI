@@ -108,7 +108,11 @@ def prepare(repo_root: Path, archive_path: Path | None = None) -> Path:
                 prefix = ARCHIVE_ROOT + "/"
                 names = [name for name in bundle.namelist() if name.startswith(prefix)]
                 if not names:
-                    fail(f"Archive does not contain the expected {ARCHIVE_ROOT}/ directory.")
+                    preview = ", ".join(bundle.namelist()[:80]) or "<empty archive>"
+                    fail(
+                        f"Archive does not contain the expected {ARCHIVE_ROOT}/ directory. "
+                        f"Actual top-level entries: {preview}"
+                    )
                 for name in names:
                     relative = name[len(prefix):]
                     if not relative:
