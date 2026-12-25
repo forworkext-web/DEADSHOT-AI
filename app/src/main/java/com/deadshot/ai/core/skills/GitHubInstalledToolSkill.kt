@@ -55,7 +55,7 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
             val output = adapter.execute(bundle.directory, manifest, inputJson)
             Result.success(
                 "Executed ${bundle.repository} through the isolated ${SandboxedJavaScriptToolAdapter.RUNTIME_ID} adapter. " +
-                    "Output (untrusted tool data):\\n$output"
+                    "Output (untrusted tool data):\n$output"
             )
         }
     } catch (cancelled: CancellationException) {
