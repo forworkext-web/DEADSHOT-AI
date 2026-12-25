@@ -179,13 +179,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
         )
     }
+    // The owner-facing shell is intentionally limited to Chat, History and Content Studio.
+    // Production specialists, Shorts packaging and delivery remain command-driven backend work.
     val navItems = listOf(
-        Triple("Home", "home", "⌂"),
         Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Dashboard", "dashboard", "▦")
+        Triple("Content Studio", "studio", "✦")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
         else -> currentRoute
@@ -237,7 +238,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "home",
+            startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
             composable("home") {
@@ -401,7 +402,9 @@ private fun CreatorStudioScreen(
     var ideaMessage by remember { mutableStateOf("") }
     var loadingIdeas by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Three YouTube Shorts", "Research & Script")
+    // A batch of three Shorts is started by a natural-language command in Chat,
+    // not exposed as a separate front-end production/packaging screen.
+    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
 
     Column(
         Modifier.fillMaxSize()
