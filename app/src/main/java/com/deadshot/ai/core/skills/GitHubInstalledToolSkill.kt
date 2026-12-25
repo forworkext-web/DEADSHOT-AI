@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
     private val catalog = GitHubToolInstalledCatalog(context.applicationContext)
-    private val adapter = SandboxedJavaScriptToolAdapter()
+    private val adapter = SandboxedJavaScriptToolAdapter(context.applicationContext)
 
     override val id: String = "installed_github_tools"
     override val displayName: String = "Installed GitHub Tools"
