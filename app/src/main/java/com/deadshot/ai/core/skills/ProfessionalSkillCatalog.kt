@@ -454,17 +454,20 @@ object ProfessionalSkillCatalog {
      *   scene timeline, but does not verify external claims or clear asset rights.
      * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
      *   final export still needs explicit owner approval and trusted claim/rights records.
-     * - sound_designer creates a hash-verified stereo PCM narration master with the
-     *   local mixer; licensed music/ambience/SFX sourcing and mastering remain incomplete.
+     * - sound_designer creates original procedural music/ambience/transition stems,
+     *   mixes them with verified narration and requires host-bound owner approval
+     *   of exact stem hashes before final QA/export; LUFS/true-peak mastering and
+     *   target-device listening remain unverified.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
             "github_repository_intelligence",
-            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
+            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor",
+            "sound_designer", "youtube_channel_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "sound_designer", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst",
+            "creator_shorts_batch", "workflow_orchestrator",
             "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader",
             "creator_delivery_packager" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
