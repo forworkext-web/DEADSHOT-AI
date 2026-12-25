@@ -11,7 +11,7 @@ import org.json.JSONObject
  * Mithi Tiny autoregressive duration/prosody decoder.
  * Algorithm adapted from NekoSpeak (MIT); see THIRD_PARTY_NOTICES.md.
  */
-internal class MithiDepth(dir: File, val meta: JSONObject) {
+internal class MithiTinyDepth(dir: File, val meta: JSONObject) {
     private class Mat(val bytes: ByteArray, parts: Map<String, JSONObject>) {
         val p = parts["q"] ?: parts.getValue("f")
         val shape = p.getJSONArray("shape")
