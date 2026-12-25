@@ -97,6 +97,24 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
             self.assertNotIn("unshare", command)
             self.assertIn("testDebugUnitTest assembleDebug", command[-1])
 
+    def test_copies_pinned_sonic_source_into_network_isolated_worktree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            worktree = Path(tmp) / "worktree"
+            repo.mkdir()
+            worktree.mkdir()
+            required = (
+                ".ci/maven", ".ci/llama.cpp", ".ci/espeak-ng",
+                ".ci/espeak-ng-native", ".ci/sonic", "app/src/main/assets",
+            )
+            for relative in required:
+                (repo / relative).mkdir(parents=True)
+            (repo / ".ci/sonic/sonic.c").write_text("int sonic(void) { return 0; }", encoding="utf-8")
+            (repo / ".ci/sonic/sonic.h").write_text("int sonic(void);", encoding="utf-8")
+            worker._copy_prepared_build_inputs(repo, worktree)
+            self.assertTrue((worktree / ".ci/sonic/sonic.c").is_file())
+            self.assertTrue((worktree / ".ci/sonic/sonic.h").is_file())
+
     def test_fails_closed_when_docker_is_unavailable(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
