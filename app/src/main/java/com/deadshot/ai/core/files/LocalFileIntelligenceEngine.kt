@@ -241,10 +241,14 @@ class LocalFileIntelligenceEngine(
             else -> {
                 val bytes = resolver.openInputStream(document.uri)?.use { readBounded(it, MAX_FILE_BYTES.toInt()) }
                     ?: throw IllegalArgumentException("Android could not open this document.")
-                ExtractedDocument(
-                    text = FileIntelligenceTextExtractor.cleanText(String(bytes, Charsets.UTF_8)),
-                    sourceBytes = bytes.size.toLong()
-                )
+                val text = when {
+                    document.mimeType == "text/html" || extension in setOf("html", "htm") ->
+                        FileIntelligenceTextExtractor.cleanHtml(String(bytes, Charsets.UTF_8))
+                    document.mimeType in setOf("application/xml", "text/xml") || extension == "xml" ->
+                        FileIntelligenceTextExtractor.extractXmlText(bytes)
+                    else -> FileIntelligenceTextExtractor.cleanText(String(bytes, Charsets.UTF_8))
+                }
+                ExtractedDocument(text = text, sourceBytes = bytes.size.toLong())
             }
         }
     }
@@ -434,32 +438,37 @@ class LocalFileIntelligenceEngine(
 /** Pure text operations are independently unit-testable without Android storage. */
 object FileIntelligenceTextExtractor {
     fun cleanText(raw: String): String = raw
-        .replace('\u0000', ' ')
-        .replace(Regex("(?is)<script[^>]*>.*?</script>|<style[^>]*>.*?</style>"), " ")
-        .replace(Regex("(?s)<[^>]+>"), " ")
+        .replace('\\u0000', ' ')
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
         .replace("&lt;", "<", ignoreCase = true)
         .replace("&gt;", ">", ignoreCase = true)
         .replace(Regex("[\\t\\r ]+"), " ")
-        .replace(Regex("\\n{3,}"), "\n\n")
+        .replace(Regex("\\n{3,}"), "\\n\\n")
         .trim()
         .take(24_000)
 
-    fun extractOfficeXml(parts: Map<String, ByteArray>): String {
+    fun cleanHtml(raw: String): String = cleanText(
+        raw.replace(Regex("(?is)<script[^>]*>.*?</script>|<style[^>]*>.*?</style>"), " ")
+            .replace(Regex("(?s)<[^>]+>"), " ")
+    )
+
+    fun extractXmlText(bytes: ByteArray): String = extractXmlNodes(bytes)
+
+    fun extractOfficeXml(parts: Map<String, ByteArray>): String =
+        cleanText(parts.toSortedMap().values.joinToString(" ") { extractXmlNodes(it) })
+
+    private fun extractXmlNodes(bytes: ByteArray): String {
         val output = StringBuilder()
-        parts.toSortedMap().forEach { (name, bytes) ->
-            val parser = Xml.newPullParser()
-            parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT && output.length < 24_000) {
-                if (event == XmlPullParser.TEXT) {
-                    val text = parser.text?.trim().orEmpty()
-                    if (text.isNotBlank()) output.append(text).append(' ')
-                }
-                event = parser.next()
+        val parser = Xml.newPullParser()
+        parser.setInput(ByteArrayInputStream(bytes), "UTF-8")
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT && output.length < 24_000) {
+            if (event == XmlPullParser.TEXT) {
+                val text = parser.text?.trim().orEmpty()
+                if (text.isNotBlank()) output.append(text).append(' ')
             }
-            if (output.length < 24_000) output.append(' ')
+            event = parser.next()
         }
         return cleanText(output.toString())
     }
@@ -487,6 +496,6 @@ object FileIntelligenceTextExtractor {
     }
 
     private fun tokens(text: String): List<String> = text.lowercase(Locale.ROOT)
-        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .split(Regex("[^\\\\p{L}\\\\p{N}]+"))
         .filter { it.length > 1 }
 }
