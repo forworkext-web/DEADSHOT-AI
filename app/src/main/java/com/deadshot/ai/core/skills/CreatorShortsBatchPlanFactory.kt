@@ -194,7 +194,7 @@ object CreatorShortsBatchPlanFactory {
                                         documentaryScriptContext.take(MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS),
                             dependsOn = listOf("research")
                         )
-                        "timeline" -> step.copy(dependsOn = step.dependsOn + "research")
+                        "timeline" -> step.copy(dependsOn = listOf("research") + step.dependsOn)
                         else -> step
                     }
                 })
