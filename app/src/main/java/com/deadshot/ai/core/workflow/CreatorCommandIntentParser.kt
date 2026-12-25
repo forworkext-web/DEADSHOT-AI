@@ -27,6 +27,8 @@ object CreatorCommandIntentParser {
     fun parse(command: String): CreatorCommandIntent? {
         val normalized = command.replace(Regex("\\s+"), " ").trim()
         if (normalized.isBlank() || normalized.length > 4_000) return null
+        // Questions and how-to requests must never enqueue autonomous production.
+        if (Regex("""(?i)^(?:how\s+(?:do|can|could|would|should)\s+i|what|why|when|where|which|who|কীভাবে|কেন|কখন)\b""").containsMatchIn(normalized)) return null
         if (!creationVerb.containsMatchIn(normalized)) return null
         val cleanedBengaliCommand = normalized
             .replace(creationVerb, " ")
@@ -36,7 +38,7 @@ object CreatorCommandIntentParser {
             .replace(Regex("\\s+"), " ")
             .trim()
         val topic = englishTopicMarker.find(normalized)?.groupValues?.getOrNull(1)
-            ?.trim()
+            ?.trim()?.trimEnd('.', '!', '?', '।')
             ?: bengaliTopicMarker.find(cleanedBengaliCommand)?.groupValues?.getOrNull(1)?.trim()
             ?.trimEnd('.', '!', '?', '।')
             ?.take(300)
