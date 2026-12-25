@@ -37,7 +37,11 @@ class CreatorResearchEvidenceIntake(
             val entries = if (sourceArray != null) {
                 (0 until minOf(sourceArray.length(), MAX_SOURCES_PER_CLAIM)).mapNotNull { sourceOffset ->
                     sourceArray.optJSONObject(sourceOffset)?.let { source ->
-                        source.opt("sourceIndex") to source.optString("supportingExcerpt").trim()
+                        Triple(
+                            source.opt("sourceIndex"),
+                            source.optString("supportingExcerpt").trim(),
+                            !source.optString("direction", "SUPPORTS").equals("CONTRADICTS", ignoreCase = true)
+                        )
                     }
                 }.also {
                     if (sourceArray.length() > MAX_SOURCES_PER_CLAIM) {
@@ -45,14 +49,14 @@ class CreatorResearchEvidenceIntake(
                     }
                 }
             } else {
-                listOf(item.opt("sourceIndex") to item.optString("supportingExcerpt").trim())
+                listOf(Triple(item.opt("sourceIndex"), item.optString("supportingExcerpt").trim(), true))
             }
             if (entries.isEmpty()) {
                 rejected++
                 continue
             }
             var savedForClaim = 0
-            entries.forEach { (sourceIndexValue, excerpt) ->
+            entries.forEach { (sourceIndexValue, excerpt, supportsClaim) ->
                 val sourceIndex = (sourceIndexValue as? Number)?.toInt() ?: -1
                 if (excerpt.length !in MIN_EXCERPT_CHARS..MAX_EXCERPT_CHARS ||
                     sourceIndex !in 1..report.sources.size
@@ -74,7 +78,8 @@ class CreatorResearchEvidenceIntake(
                         sourceTitle = source.title,
                         sourceUrl = source.url,
                         excerpt = excerpt,
-                        publishedDate = source.year.takeIf { it.isNotBlank() }
+                        publishedDate = source.year.takeIf { it.isNotBlank() },
+                        supportsClaim = supportsClaim
                     )
                 }.getOrNull()
                 if (record == null) rejected++ else {
