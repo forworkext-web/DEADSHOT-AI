@@ -112,6 +112,6 @@ class CreatorAndroidAssetFrameProvider(
     }
 
     private companion object {
-        const val MAX_SOURCE_DIMENSION = 1_920
+        const val MAX_SOURCE_DIMENSION = 2_560
     }
 }
