@@ -475,8 +475,7 @@ object ProfessionalSkillCatalog {
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             // The seven audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
-            "research_verification", "professional_video_editor", "sound_designer" ->
-                profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
+            "research_verification", "professional_video_editor", "sound_designer",
             "creator_shorts_batch", "creator_delivery_packager",
             "youtube_private_upload_executor", "youtube_community_reader",
             "workflow_orchestrator", "engine_forge_dependency_audit" ->
