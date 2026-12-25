@@ -214,6 +214,12 @@ class DeadshotRuntime(context: Context) {
     )
 
     init {
+        // Voice- and chat-callable debate tool; all rounds remain on the single local Master Brain.
+        skillRegistry.register(
+            com.deadshot.ai.core.character.DualCharacterDebateSkill { request ->
+                brain.generateTextOnly(request)
+            }
+        )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
