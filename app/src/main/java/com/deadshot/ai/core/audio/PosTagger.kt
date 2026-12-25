@@ -298,6 +298,30 @@ internal class PosTagger private constructor(
                 }
                 TensorMeta(tensor.getString("name"), tensor.getLong("offset"), shape)
             }
+            val expectedShapes = buildMap<String, List<Int>> {
+                put("embed0", listOf(5000, 96))
+                put("embed1", listOf(1000, 96))
+                put("embed2", listOf(2500, 96))
+                put("embed3", listOf(2500, 96))
+                put("embed4", listOf(50, 96))
+                put("embed5", listOf(50, 96))
+                put("embedMaxoutW", listOf(96, 3, 576))
+                put("embedMaxoutB", listOf(96, 3))
+                put("embedLnG", listOf(96))
+                put("embedLnB", listOf(96))
+                for (layer in 0 until 4) {
+                    put("cnn${layer}W", listOf(96, 3, 288))
+                    put("cnn${layer}B", listOf(96, 3))
+                    put("cnn${layer}G", listOf(96))
+                    put("cnn${layer}b", listOf(96))
+                }
+                put("tagW", listOf(50, 96))
+                put("tagB", listOf(50))
+            }
+            require(descriptors.size == expectedShapes.size &&
+                descriptors.all { expectedShapes[it.name] == it.shape }) {
+                "Misaki POS tensor shapes do not match the pinned Android inference contract."
+            }
             val ranges = descriptors.map { tensor ->
                 val count = tensor.shape.fold(1L) { acc, dimension -> Math.multiplyExact(acc, dimension.toLong()) }
                 val end = Math.addExact(tensor.offset, Math.multiplyExact(count, 4L))
