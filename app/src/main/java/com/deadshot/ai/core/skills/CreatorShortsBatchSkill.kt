@@ -29,7 +29,7 @@ class CreatorShortsBatchSkill(
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() in
-            setOf("FINALIZE_FOUR_VIDEOS", "FINALIZE_THREE_SHORTS")
+            setOf("FINALIZE_FOUR_VIDEOS")
 
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
         if (!requiresOwnerApproval(task)) return execute(task)
