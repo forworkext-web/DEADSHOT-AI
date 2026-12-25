@@ -23,7 +23,7 @@ class OpenScholarlyResearchSkillTest {
         runBlocking {
         var capturedPrompt = ""
         val profile = ProfessionalSkillCatalog.find("research_verification")!!
-        val repo = OpenScholarlyResearchRepository { url ->
+        val repo = OpenScholarlyResearchRepository(getJson = { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"DOI":"10.1000/test","title":["Research title"],"published":{"date-parts":[[2024]]},"abstract":"Venus has an atmosphere composed mostly of carbon dioxide."}]}}""")
             } else if (url.startsWith("https://www.ebi.ac.uk/europepmc/")) {
@@ -31,7 +31,7 @@ class OpenScholarlyResearchSkillTest {
             } else {
                 JSONObject("""{"articles":[{"title":"Independent general web report","url":"https://example.org/report","domain":"example.org","seendate":"20261225000000"}]}""")
             }
-        }
+        }, getArticleText = { _, _ -> "A general web article contains a separate factual report with exact text for later review." })
         val projectsRoot = Files.createTempDirectory("deadshot-research-skill-").toFile()
         val skill = OpenScholarlyResearchSkill(profile, repo, projectsRoot) { request ->
             capturedPrompt = request.prompt
@@ -56,7 +56,8 @@ class OpenScholarlyResearchSkillTest {
         assertTrue(capturedPrompt.contains("Research title"))
         assertTrue(capturedPrompt.contains("Independent general web report"))
         assertTrue(capturedPrompt.contains("GDELT general-web index"))
-        assertTrue(capturedPrompt.contains("discovery lead"))
+        assertTrue(capturedPrompt.contains("general web article contains a separate factual report"))
+        assertTrue(capturedPrompt.contains("General-web article text was retrieved"))
         assertTrue(result.contains("https://doi.org/10.1000/test"))
         assertTrue(result.contains("GENERAL-WEB DISCOVERY"))
         assertTrue(result.contains("PENDING_EVIDENCE_CLAIM_IDS: clm_"))
@@ -76,7 +77,7 @@ class OpenScholarlyResearchSkillTest {
         val projectsRoot = Files.createTempDirectory("deadshot-private-research-").toFile()
         val skill = OpenScholarlyResearchSkill(
             profile,
-            OpenScholarlyResearchRepository { JSONObject() },
+            OpenScholarlyResearchRepository(getJson = { JSONObject() }, getArticleText = { _, _ -> "" }),
             projectsRoot
         ) {
             modelCalled = true
