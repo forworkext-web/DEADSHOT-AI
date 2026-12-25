@@ -37,6 +37,7 @@ data class FileIntelligenceReport(
     val filesVisited: Int,
     val filesRead: Int,
     val filesSkipped: Int,
+    val scanTruncated: Boolean,
     val hits: List<FileIntelligenceHit>
 )
 
@@ -160,6 +161,7 @@ class LocalFileIntelligenceEngine(
             filesVisited = budget.visited,
             filesRead = budget.read,
             filesSkipped = budget.skipped,
+            scanTruncated = budget.scanTruncated,
             hits = hits.sortedWith(compareByDescending<FileIntelligenceHit> { it.score }.thenBy { it.displayName.lowercase(Locale.ROOT) })
                 .take(limit.coerceIn(1, MAX_RESULTS))
         )
@@ -197,7 +199,12 @@ class LocalFileIntelligenceEngine(
             val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
             val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
             val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-            while (cursor.moveToNext() && budget.discovered < MAX_FILES) {
+            while (cursor.moveToNext()) {
+                if (budget.discovered >= MAX_FILES || budget.entriesVisited >= MAX_DIRECTORY_ENTRIES) {
+                    budget.scanTruncated = true
+                    break
+                }
+                budget.entriesVisited += 1
                 val id = cursor.getString(idColumn) ?: continue
                 val name = cursor.getString(nameColumn).orEmpty().take(240)
                 val mime = cursor.getString(mimeColumn).orEmpty().lowercase(Locale.ROOT)
@@ -409,6 +416,8 @@ class LocalFileIntelligenceEngine(
         var visited = 0
         var read = 0
         var skipped = 0
+        var entriesVisited = 0
+        var scanTruncated = false
         var bytesRead = 0L
     }
 
@@ -419,6 +428,7 @@ class LocalFileIntelligenceEngine(
         const val MAX_QUERY_CHARS = 240
         const val MAX_RESULTS = 12
         const val MAX_FILES = 80
+        const val MAX_DIRECTORY_ENTRIES = 1_000
         const val MAX_DEPTH = 5
         const val MAX_FILE_BYTES = 3L * 1024L * 1024L
         const val MAX_TOTAL_BYTES = 16L * 1024L * 1024L
