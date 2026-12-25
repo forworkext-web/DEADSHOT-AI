@@ -24,7 +24,13 @@ class CodingRepairLoopTests(unittest.TestCase):
         def worker(patch):
             worker_calls.append(patch)
             if len(worker_calls) == 1: return {"ok": False, "phase": "isolated_build", "stderr": "Kotlin compile error"}
-            return {"ok": True, "phase": "isolated_build", "changed_files": ["app/src/main/java/com/deadshot/ai/B.kt"]}
+            return {
+                "ok": True,
+                "phase": "isolated_build",
+                "changed_files": ["app/src/main/java/com/deadshot/ai/B.kt"],
+                "tasks": ["testDebugUnitTest", "assembleDebug"],
+                "network": "unshare --net",
+            }
         with tempfile.TemporaryDirectory() as directory:
             result = repair.run_repair_loop(base="a"*40, task="repair compile", provider=provider,
                 worker=worker, output_dir=Path(directory), max_iterations=3)
@@ -45,6 +51,41 @@ class CodingRepairLoopTests(unittest.TestCase):
         self.assertEqual("not_validated", result["status"])
         self.assertEqual(1, len(calls))
         self.assertEqual("isolated_worker_infrastructure_blocker", result["attempts"][0]["stopped_early"])
+
+    def test_worker_success_without_isolation_evidence_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = repair.run_repair_loop(
+                base="d"*40, task="repair",
+                provider=lambda _: json.dumps({"patch":
+                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"}),
+                worker=lambda _: {
+                    "ok": True, "phase": "isolated_build",
+                    "changed_files": ["app/src/main/java/com/deadshot/ai/A.kt"],
+                    "tasks": ["testDebugUnitTest", "assembleDebug"],
+                    "network": "network enabled",
+                },
+                output_dir=Path(directory), max_iterations=1,
+            )
+        self.assertEqual("not_validated", report["status"])
+        self.assertEqual("worker_protocol", report["attempts"][0]["phase"])
+        self.assertFalse((Path(directory) / "validated.patch").exists())
+
+    def test_worker_success_with_no_changed_paths_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = repair.run_repair_loop(
+                base="e"*40, task="repair",
+                provider=lambda _: json.dumps({"patch":
+                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"}),
+                worker=lambda _: {
+                    "ok": True, "phase": "isolated_build", "changed_files": [],
+                    "tasks": ["testDebugUnitTest", "assembleDebug"],
+                    "network": "unshare --net",
+                },
+                output_dir=Path(directory), max_iterations=1,
+            )
+        self.assertEqual("not_validated", report["status"])
+        self.assertEqual("worker_protocol", report["attempts"][0]["phase"])
+        self.assertFalse((Path(directory) / "validated.patch").exists())
 
     def test_iteration_limit_is_hard_capped(self):
         with tempfile.TemporaryDirectory() as directory:
