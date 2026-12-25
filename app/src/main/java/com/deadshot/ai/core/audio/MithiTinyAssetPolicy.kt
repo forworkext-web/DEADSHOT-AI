@@ -19,7 +19,7 @@ object MithiTinyAssetPolicy {
         // Treat asset names as portable relative paths. Reject Windows separators,
         // drive-qualified paths, NULs and dot segments before stripping the model root.
         if (normalizedInput.isBlank() ||
-            normalizedInput.contains('\\\\') ||
+            normalizedInput.contains('\\') ||
             normalizedInput.contains('\u0000') ||
             normalizedInput.startsWith("/") ||
             Regex("^[A-Za-z]:").containsMatchIn(normalizedInput)
