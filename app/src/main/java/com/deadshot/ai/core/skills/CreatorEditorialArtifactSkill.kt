@@ -31,7 +31,9 @@ class CreatorEditorialArtifactSkill(
         }
         val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("Provide WORKFLOW: with the exact Creator project ID.")
-        val schema = schemaFor(id)
+        val shortForm = task.instruction.contains("short", ignoreCase = true) ||
+            task.instruction.contains("45-60", ignoreCase = true)
+        val schema = schemaFor(id, shortForm)
         val prompt = buildString {
             appendLine("DEADSHOT STRUCTURED EDITORIAL PRODUCTION ENGINE")
             appendLine("ROLE: ${profile.displayName} (${profile.id})")
@@ -50,7 +52,7 @@ class CreatorEditorialArtifactSkill(
             "Master Brain returned an empty or oversized editorial artefact."
         }
         val json = JSONObject(response.text.trim())
-        val normalized = validateAndNormalize(id, json)
+        val normalized = validateAndNormalize(id, json, shortForm)
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/specialists").canonicalFile
         val root = projectsRootDirectory.canonicalFile
         require(outputDirectory.toPath().startsWith(root.toPath()) && outputDirectory != root) {
@@ -86,7 +88,10 @@ class CreatorEditorialArtifactSkill(
             if (scriptOutput != null) {
                 appendLine("Narration TXT: ${scriptOutput.absolutePath}")
                 appendLine("Narration SHA-256: ${sha256(scriptOutput)}")
-                appendLine("Exact spoken narration is bounded by DEADSHOT_NARRATION markers for the offline voice engine.")
+                appendLine("Exact spoken narration follows between the markers below for the offline voice engine.")
+                appendLine(CreatorNarrationScriptExtractor.START_MARKER)
+                appendLine(spoken)
+                appendLine(CreatorNarrationScriptExtractor.END_MARKER)
             }
             appendLine("Validated schema: $id")
             append("This is a structured editorial artefact, not a rendered video, licensed asset or independent factual/visual QA pass.")
@@ -99,14 +104,14 @@ class CreatorEditorialArtifactSkill(
         Result.failure(error)
     }
 
-    private fun schemaFor(role: String): String = when (role) {
+    private fun schemaFor(role: String, shortForm: Boolean): String = when (role) {
         STORY_ARCHITECT_ID -> """
             {"central_question":"string","audience_promise":"string","hook":"string","chapters":[{"title":"string","purpose":"string","evidence_claim_ids":["string"],"retention_payoff":"string"}]}
             Requirements: 4-12 chapters; each title/purpose/retention_payoff is non-empty; hook <= 1200 chars.
         """.trimIndent()
         SCRIPTWRITER_ID -> """
             {"title":"string","language":"en-US","narrator_voice_notes":"string","chapters":[{"title":"string","spoken_narration":"string","pronunciation_notes":"string"}]}
-            Requirements: 1-16 chapters; spoken_narration total 800-30000 chars; no camera directions or visual descriptions in spoken_narration.
+            Requirements: 1-16 chapters; spoken_narration total ${if (shortForm) "200-2500" else "800-30000"} chars; no camera directions or visual descriptions in spoken_narration.
         """.trimIndent()
         STORYBOARD_ID -> """
             {"scenes":[{"scene_id":"string","narration_excerpt":"string","visual_treatment":"MOVING_FOOTAGE|ANIMATED_GRAPHIC|ANIMATED_CHART|ANIMATED_MAP|SCIENTIFIC_SIMULATION|SPLIT_SCREEN","visual_description":"string","motion_direction":"string","asset_search_query":"string","claim_ids":["string"]}]}
@@ -119,7 +124,7 @@ class CreatorEditorialArtifactSkill(
         else -> throw IllegalArgumentException("No structured editorial schema exists for $role.")
     }
 
-    private fun validateAndNormalize(role: String, json: JSONObject): JSONObject {
+    private fun validateAndNormalize(role: String, json: JSONObject, shortForm: Boolean): JSONObject {
         when (role) {
             STORY_ARCHITECT_ID -> {
                 requireKeys(json, setOf("central_question", "audience_promise", "hook", "chapters"))
@@ -153,7 +158,10 @@ class CreatorEditorialArtifactSkill(
                     requireText(chapter, "pronunciation_notes", 500, allowBlank = true)
                     total += chapter.getString("spoken_narration").length
                 }
-                require(total in 800..30_000) { "Spoken narration must contain 800-30,000 characters." }
+                val allowed = if (shortForm) 200..2_500 else 800..30_000
+                require(total in allowed) {
+                    "Spoken narration must contain ${allowed.first}-${allowed.last} characters for this format."
+                }
             }
             STORYBOARD_ID -> {
                 requireKeys(json, setOf("scenes"))
