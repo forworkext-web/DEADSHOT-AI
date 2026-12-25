@@ -15,7 +15,7 @@ class MithiTinyPhonemizerTest {
             "a^ɪ"
         })
         val phones = frontend.phonemize("Hello, বাংলা!", "bn")
-        assertEquals(listOf(Call("Hello", "en-us"), Call("«বাংলা»", "bn")), calls)
+        assertEquals(listOf(Call("Hello", "en-us"), Call("বাংলা", "bn")), calls)
         assertTrue(phones.contains("I"))
         assertTrue(phones.contains(","))
         assertTrue(phones.contains("!"))
