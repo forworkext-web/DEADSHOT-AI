@@ -26,7 +26,7 @@ internal object EvidenceSourceHost {
             ?.takeIf { it.isNotBlank() } ?: return null
         if (host == "doi.org" || host == "dx.doi.org") {
             val doiPrefix = uri.path.orEmpty().removePrefix("/").substringBefore('/')
-            if (Regex("10\\\\.[0-9]{4,9}").matches(doiPrefix)) {
+            if (Regex("10\\.[0-9]{4,9}").matches(doiPrefix)) {
                 return "doi-prefix:$doiPrefix"
             }
             return null
