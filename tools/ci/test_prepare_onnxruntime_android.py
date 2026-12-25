@@ -18,7 +18,7 @@ SPEC.loader.exec_module(MODULE)
 
 class PrepareOnnxRuntimeAndroidTest(unittest.TestCase):
     def make_archive(self, path: Path) -> str:
-        prefix = MODULE.ARCHIVE_ROOT + "/"
+        prefix = "unusual-upstream-layout/onnxruntime-aar/"
         entries = {
             "classes.jar": b"jar-placeholder",
             "AndroidManifest.xml": b"<manifest/>",
