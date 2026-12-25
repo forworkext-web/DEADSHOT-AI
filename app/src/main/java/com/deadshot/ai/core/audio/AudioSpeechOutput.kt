@@ -2,6 +2,9 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CancellationException
@@ -64,9 +67,10 @@ object AudioSpeechOutput {
                                 engineId = "auto"
                             )
                         }
+                        val characterMode = CharacterModeController.mode.value
                         generated.chunks.forEach { chunk ->
                             currentCoroutineContext().ensureActive()
-                            playWaveFile(chunk.file)
+                            playWaveFile(chunk.file, characterMode)
                         }
                         if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                         else AudioUiStateStore.idle("Voice response finished.")
@@ -86,7 +90,7 @@ object AudioSpeechOutput {
         }
     }
 
-    private suspend fun playWaveFile(file: File) {
+    private suspend fun playWaveFile(file: File, characterMode: CharacterMode) {
         require(file.isFile && file.length() >= 46L) {
             "The native voice engine produced a missing or empty WAV file."
         }
@@ -108,6 +112,14 @@ object AudioSpeechOutput {
                 true
             }
             player.setDataSource(file.absolutePath)
+            // The bundled Bengali neural voice is shared; playback shaping gives Dark
+            // a lower, slower delivery without loading a second TTS model.
+            val voiceProfile = characterMode.voicePlaybackProfile
+            player.setPlaybackParams(
+                PlaybackParams()
+                    .setSpeed(voiceProfile.speed)
+                    .setPitch(voiceProfile.pitch)
+            )
             player.prepareAsync()
             completion.await()
         } catch (cancelled: CancellationException) {
