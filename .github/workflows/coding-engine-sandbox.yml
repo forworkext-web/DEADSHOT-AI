@@ -420,6 +420,12 @@ jobs:
           fi
           chmod +x ./gradlew
           echo "Only testDebugUnitTest and assembleDebug can execute in the isolated worker."
+      - name: Warm Gradle dependency cache for isolated worker
+        if: github.event_name == 'push'
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: ./gradlew --no-daemon --max-workers=2 testDebugUnitTest assembleDebug
+
       - name: Run lint and unit tests
         if: github.event_name == 'pull_request' || inputs.profile == 'full'
         shell: bash
@@ -432,9 +438,14 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.project_root }}
         run: ./gradlew --no-daemon --max-workers=2 assembleDebug
 
+      - name: Build network-isolated Android worker image
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.profile == 'full'
+        shell: bash
+        run: docker build --pull -f tools/coding_engine/Dockerfile.sandbox -t deadshot-android-worker:latest tools/coding_engine
+
       # Exercise the real orchestrator and disposable Git worktree worker.
       # The deterministic fixture provider is test-only; it does not claim to
-      # be Qwen-generated. The worker must enforce --offline and unshare --net.
+      # be Qwen-generated. The worker must enforce --offline and Docker --network none.
       - name: Execute isolated autonomous repair-loop smoke test
         if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.profile == 'full'
         shell: bash
@@ -456,7 +467,7 @@ jobs:
               report = json.load(stream)
           assert report.get("status") == "validated", report
           assert report.get("attempts_used") == 1, report
-          assert report["attempts"][0]["worker_report"].get("network") == "unshare --net", report
+          assert report["attempts"][0]["worker_report"].get("network") == "docker --network none", report
           print("Real repair-loop orchestration and isolated Gradle worker validated.")
           PY
 
