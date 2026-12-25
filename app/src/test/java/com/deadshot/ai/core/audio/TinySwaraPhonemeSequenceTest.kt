@@ -14,6 +14,30 @@ class TinySwaraPhonemeSequenceTest {
         assertEquals(sequence.tokenIds.size, sequence.stress.size)
     }
 
+    @Test fun snapshotsMutableInputArrays() {
+        val tokens = longArrayOf(1, 62, 2)
+        val stress = longArrayOf(0, 1, 0)
+        val sequence = TinySwaraPhonemeSequence(tokens, stress)
+
+        tokens[1] = 77
+        stress[1] = 9
+
+        assertEquals(listOf(1L, 62L, 2L), sequence.tokenIds.toList())
+        assertEquals(listOf(0L, 1L, 0L), sequence.stress.toList())
+    }
+
+    @Test fun doesNotExposeMutableInternalArrays() {
+        val sequence = TinySwaraPhonemeSequence(
+            tokenIds = longArrayOf(1, 62, 2),
+            stress = longArrayOf(0, 1, 0)
+        )
+        sequence.tokenIds[1] = 77
+        sequence.stress[1] = 9
+
+        assertEquals(listOf(1L, 62L, 2L), sequence.tokenIds.toList())
+        assertEquals(listOf(0L, 1L, 0L), sequence.stress.toList())
+    }
+
     @Test fun rejectsMismatchedStressLength() {
         assertThrows(IllegalArgumentException::class.java) {
             TinySwaraPhonemeSequence(longArrayOf(1, 2), longArrayOf(0))
