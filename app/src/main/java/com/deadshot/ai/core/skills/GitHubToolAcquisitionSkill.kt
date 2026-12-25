@@ -62,15 +62,25 @@ class GitHubToolAcquisitionSkill(
             .trim()
             .ifBlank { instruction.trim() }
             .take(MAX_QUERY_CHARS)
-        val candidates = discovery.discover(
+        val discovered = discovery.discover(
             taskDescription = query,
             platform = GitHubToolExecutionTarget.ANDROID_NATIVE,
             limit = GitHubToolDiscoveryClient.DEFAULT_LIMIT
         )
-        if (candidates.isEmpty()) return Result.success(
-            "GitHub search found no independently verifiable Android-compatible candidates for: $query. " +
-                "No source was downloaded or installed. Try a more specific technical description."
-        )
+        val previouslyStaged = installedCatalog.findRelevant(query)
+        val candidates = discovered.filterNot { candidate ->
+            installedCatalog.find(candidate.repository, candidate.pinnedCommitSha) != null
+        }
+        if (candidates.isEmpty()) {
+            val stagedMessage = if (previouslyStaged.isEmpty()) {
+                "GitHub search found no independently verifiable candidates for: $query."
+            } else {
+                "Matching GitHub source bundles are already staged: " +
+                    previouslyStaged.joinToString { "${it.repository}@${it.commitSha.take(12)}" } +
+                    ". They remain SOURCE_ONLY_INACTIVE until a reviewed runtime adapter is integrated."
+            }
+            return Result.success("$stagedMessage No duplicate download was queued.")
+        }
 
         val request = GitHubToolAcquisitionPolicy.createApprovalRequest(
             requestId = UUID.randomUUID().toString().replace("-", "_"),
@@ -79,7 +89,6 @@ class GitHubToolAcquisitionSkill(
             nowEpochMillis = now()
         )
         pendingStore.save(request)
-        val previouslyStaged = installedCatalog.findRelevant(query)
         val output = buildString {
             appendLine("GITHUB TOOL OPTIONS · OWNER DECISION REQUIRED")
             if (previouslyStaged.isNotEmpty()) {
