@@ -456,7 +456,7 @@ class DeadshotRuntime(context: Context) {
         }
         val metadata = CreatorYouTubeMetadataDraftFactory.create(
             project = timeline,
-            evidence = emptyList(),
+            evidence = CreatorResearchEvidenceLedger(File(creatorProjectsRootDirectory, projectId)).listRecords(),
             language = "en",
             categoryId = "27",
             madeForKids = false
