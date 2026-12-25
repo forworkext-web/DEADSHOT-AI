@@ -40,6 +40,11 @@ added.
 - **Audio outputs:** both bundled engines produce verified 24 kHz mono PCM16
   WAV chunks and a SHA-256 indexed narration manifest. Tiny-Swara uses BF;
   Mithi Tiny uses Charvi by default, with Satvik available through the runtime.
+- **Artifact/identity gates:** the bundled path checks RIFF/data sizes, PCM
+  format, mono channel count, 24 kHz sample rate, 16-bit alignment and
+  non-empty sample data. A channel's new bundled or Android-platform narrator
+  identity is committed only after all audio chunks and the manifest are
+  generated; failed/cancelled runs do not permanently lock the channel.
 
 ## Tiny-Swara implementation
 
