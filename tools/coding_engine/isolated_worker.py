@@ -40,6 +40,17 @@ def validate_paths(paths: list[str]) -> None:
             raise ValueError(f"binary or signing material is not patchable: {name}")
 
 
+def _reject_symlink_components(worktree: Path, name: str) -> None:
+    target = worktree / name
+    current = worktree
+    for component in Path(name).parts:
+        current = current / component
+        if current.is_symlink():
+            raise ValueError(f"symlink path component rejected: {name}")
+    if not target.resolve(strict=False).is_relative_to(worktree.resolve()):
+        raise ValueError(f"path escape rejected: {name}")
+
+
 def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (45 * 60, 45 * 60))
     resource.setrlimit(resource.RLIMIT_FSIZE, (1024**3, 1024**3))
@@ -80,18 +91,9 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             paths = [p for p in names if p]
             validate_paths(paths)
             for name in paths:
-                target = worktree / name
                 # Reject symlinks at every existing path component, not just the
-                # leaf. A trusted-base directory symlink could otherwise redirect
-                # an allowed-looking Kotlin path outside the disposable worktree.
-                current = worktree
-                for component in Path(name).parts:
-                    current = current / component
-                    if current.is_symlink():
-                        raise ValueError(f"symlink path component rejected: {name}")
-                resolved = target.resolve(strict=False)
-                if not resolved.is_relative_to(worktree.resolve()):
-                    raise ValueError(f"path escape rejected: {name}")
+                # leaf, so an allowed-looking path cannot escape via a parent link.
+                _reject_symlink_components(worktree, name)
 
             # unshare --net is mandatory. If the kernel/container disallows it,
             # the worker fails closed instead of silently running with networking.
