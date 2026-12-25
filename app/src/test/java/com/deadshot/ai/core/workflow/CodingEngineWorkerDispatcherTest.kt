@@ -62,6 +62,7 @@ class CodingEngineWorkerDispatcherTest {
         assertThrows(IOException::class.java) {
             runBlocking { dispatcher.dispatch(sha, CodingEngineValidationProfile.FAST, true) }
         }
+        Unit
     }
 
     @Test fun githubPermissionFailureIsReportedWithoutLeakingToken() = runBlocking {

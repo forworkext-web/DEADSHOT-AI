@@ -72,5 +72,6 @@ class CodingEngineRunMonitorTest {
             CodingEngineRunStatusTransport { _, _ -> throw AssertionError("must not call transport") }
         )
         assertThrows(IOException::class.java) { runBlocking { monitor.latest(sha) } }
+        Unit
     }
 }
