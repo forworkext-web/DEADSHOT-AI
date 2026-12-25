@@ -73,7 +73,7 @@ class CreatorFourVideoMediaPipelineInstrumentedTest {
                 )
                 assertTrue(preview.file.isFile && preview.file.length() > 1_024L)
                 val approval = preview.approveByOwner()
-                val exportDirectory = File(projectRoot, "generated/exports").apply { assertTrue(mkdirs()) }
+                val exportDirectory = File(projectRoot, "render").apply { assertTrue(mkdirs()) }
                 val finalFile = File(exportDirectory, "final-${index + 1}.mp4")
                 val final = CreatorMp4ExportPipeline().exportFinal(
                     project = timeline,
