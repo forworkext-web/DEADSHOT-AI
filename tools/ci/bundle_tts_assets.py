@@ -365,7 +365,7 @@ def main() -> None:
         files.append({
             "path": destination_relative,
             **record,
-            "model": "mithi-tiny",
+            "model": "mithi-english-g2p",
             "role": asset_role("mithi-tiny", f"english-g2p/{relative}.gzasset"),
             "source": (
                 f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
@@ -386,7 +386,7 @@ def main() -> None:
         files.append({
             "path": destination_relative,
             **record,
-            "model": "mithi-tiny",
+            "model": "mithi-english-g2p",
             "role": asset_role("mithi-tiny", f"english-g2p/pos/{relative}.gzasset"),
             "source": (
                 f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
