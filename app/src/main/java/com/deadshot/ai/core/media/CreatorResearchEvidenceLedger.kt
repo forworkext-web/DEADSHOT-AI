@@ -39,7 +39,8 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         sourceTitle: String,
         sourceUrl: String,
         excerpt: String,
-        publishedDate: String? = null
+        publishedDate: String? = null,
+        supportsClaim: Boolean = true
     ): CreatorResearchEvidence {
         validateId(claimId)
         val normalizedClaim = claimText.trim()
@@ -79,7 +80,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             reviewedAtEpochMillis = null,
             status = CreatorClaimReviewStatus.PENDING,
             evidenceRecordId = recordId,
-            supportsClaim = true
+            supportsClaim = supportsClaim
         )
         write(record)
         return record
@@ -146,27 +147,33 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
                     it.status == CreatorClaimReviewStatus.PENDING ||
                         it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES
                 }
-                val verified = records.filter {
-                    it.status == CreatorClaimReviewStatus.VERIFIED &&
-                        !it.reviewedBy.isNullOrBlank() &&
-                        it.reviewedAtEpochMillis != null &&
-                        it.reviewedAtEpochMillis > 0L &&
-                        isSafeHttpsSource(it.sourceUrl) &&
-                        it.supportingExcerpt.isNotBlank()
+                val verifiedRecords = records.filter { it.status == CreatorClaimReviewStatus.VERIFIED }
+                val invalidVerified = verifiedRecords.any {
+                    it.reviewedBy.isNullOrBlank() ||
+                        it.reviewedAtEpochMillis == null ||
+                        it.reviewedAtEpochMillis <= 0L ||
+                        !isSafeHttpsSource(it.sourceUrl) ||
+                        it.supportingExcerpt.isBlank()
                 }
-                val contradicted = verified.any { !it.supportsClaim }
-                val supportingHosts = verified.filter { it.supportsClaim }
-                    .mapNotNull { sourceHost(it.sourceUrl) }
-                    .distinct()
-                !unresolved && !contradicted && supportingHosts.size >= MIN_INDEPENDENT_SOURCE_HOSTS
+                val contradicted = verifiedRecords.any { !it.supportsClaim }
+                val supportingHosts = verifiedRecords.filter { it.supportsClaim && !it.reviewedBy.isNullOrBlank() &&
+                    it.reviewedAtEpochMillis != null && it.reviewedAtEpochMillis > 0L &&
+                    isSafeHttpsSource(it.sourceUrl) && it.supportingExcerpt.isNotBlank()
+                }.mapNotNull { sourceHost(it.sourceUrl) }.distinct()
+                !unresolved && !invalidVerified && !contradicted &&
+                    supportingHosts.size >= MIN_INDEPENDENT_SOURCE_HOSTS
             }.keys
 
     private fun readRecord(file: File): CreatorResearchEvidence {
         val fileId = file.name.removeSuffix(".properties")
         validateId(fileId)
         val p = Properties().apply { FileInputStream(file).use { load(it) } }
+        val recordId = p.getProperty("evidenceRecordId").ifEmptyNull() ?: fileId
+        require(recordId == fileId) { "Evidence record ID does not match its stored filename." }
+        val claimId = p.required("claimId")
+        validateId(claimId)
         return CreatorResearchEvidence(
-            claimId = p.required("claimId"),
+            claimId = claimId,
             claimText = p.required("claimText"),
             sourceTitle = p.required("sourceTitle"),
             sourceUrl = p.required("sourceUrl"),
@@ -175,7 +182,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             reviewedBy = p.getProperty("reviewedBy").ifEmptyNull(),
             reviewedAtEpochMillis = p.getProperty("reviewedAtEpochMillis")?.toLongOrNull(),
             status = CreatorClaimReviewStatus.valueOf(p.required("status")),
-            evidenceRecordId = p.getProperty("evidenceRecordId").ifEmptyNull() ?: fileId,
+            evidenceRecordId = recordId,
             supportsClaim = p.getProperty("supportsClaim")?.toBooleanStrictOrNull() ?: true
         )
     }
