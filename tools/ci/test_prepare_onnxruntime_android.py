@@ -65,8 +65,13 @@ class PrepareOnnxRuntimeAndroidTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive = root / "fixture.zip"
+            prefix = "unusual-upstream-layout/onnxruntime-aar/"
             with zipfile.ZipFile(archive, "w") as bundle:
-                bundle.writestr(MODULE.ARCHIVE_ROOT + "/../../outside.txt", b"bad")
+                bundle.writestr(prefix + "AndroidManifest.xml", b"<manifest/>")
+                bundle.writestr(prefix + "classes.jar", b"jar-placeholder")
+                bundle.writestr(prefix + "jni/arm64-v8a/libonnxruntime.so", b"ort-native")
+                bundle.writestr(prefix + "jni/arm64-v8a/libonnxruntime4j_jni.so", b"ort-jni")
+                bundle.writestr(prefix + "../../outside.txt", b"bad")
             old_sha = MODULE.SHA256
             try:
                 MODULE.SHA256 = hashlib.sha256(archive.read_bytes()).hexdigest()
