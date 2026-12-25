@@ -461,15 +461,19 @@ object ProfessionalSkillCatalog {
      * - sound_designer creates procedural stems, mixes verified narration, optionally
      *   applies profile-driven STFT spectral repair, and measures LUFS plus Annex 2 FIR
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
-     * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
-     *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - copyright_licensing_auditor has deterministic hash/provenance checks and a
+     *   hash-bound owner approval gate; it is not a legal opinion.
+     * - story, script, storyboard and motion roles now persist schema-validated
+     *   project artefacts through dedicated Master-Brain-backed production adapters.
+     * - the remaining roles outside those listed above still have bounded
+     *   model-assisted text/planning adapters; do not claim their missing engines.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
             "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
-            "youtube_channel_analyst", "copyright_licensing_auditor" ->
+            "youtube_channel_analyst", "copyright_licensing_auditor",
+            "documentary_story_architect", "documentary_scriptwriter",
+            "cinematic_storyboard_director", "motion_graphics_typography" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             // The seven audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
