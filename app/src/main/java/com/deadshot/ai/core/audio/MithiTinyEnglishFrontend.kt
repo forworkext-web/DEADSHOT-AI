@@ -198,7 +198,7 @@ class MithiTinyEnglishFrontend private constructor(
     companion object {
         private val TOKEN = Regex("""\s+|[A-Za-z]+(?:['’][A-Za-z]+)*|\d+(?:[.,]\d+)*|[^A-Za-z0-9\s]""")
         private val US_TAUS = "AIOWYiuæɑəɛɪɹʊʌ".toSet()
-        private val VOWELS = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ".toSet()
+        private val VOWELS = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐɨɘɵɯʉɤɞɶɚɝ".toSet()
         private val STRESS_MARKS = setOf('ˈ', 'ˌ')
 
         fun fromFiles(directory: File, espeak: EspeakPhonemizer): MithiTinyEnglishFrontend {
