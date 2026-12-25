@@ -29,7 +29,7 @@ class CodingRepairLoopTests(unittest.TestCase):
                 "phase": "isolated_build",
                 "changed_files": ["app/src/main/java/com/deadshot/ai/B.kt"],
                 "tasks": ["testDebugUnitTest", "assembleDebug"],
-                "network": "unshare --net",
+                "network": "docker --network none",
             }
         with tempfile.TemporaryDirectory() as directory:
             result = repair.run_repair_loop(base="a"*40, task="repair compile", provider=provider,
@@ -46,7 +46,7 @@ class CodingRepairLoopTests(unittest.TestCase):
             return json.dumps({"patch": "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"})
         with tempfile.TemporaryDirectory() as directory:
             result = repair.run_repair_loop(base="b"*40, task="repair", provider=provider,
-                worker=lambda _: {"ok": False, "phase": "sandbox", "error": "unshare: Operation not permitted"},
+                worker=lambda _: {"ok": False, "phase": "sandbox", "error": "Docker daemon unavailable"},
                 output_dir=Path(directory), max_iterations=4)
         self.assertEqual("not_validated", result["status"])
         self.assertEqual(1, len(calls))
@@ -79,7 +79,7 @@ class CodingRepairLoopTests(unittest.TestCase):
                 worker=lambda _: {
                     "ok": True, "phase": "isolated_build", "changed_files": [],
                     "tasks": ["testDebugUnitTest", "assembleDebug"],
-                    "network": "unshare --net",
+                    "network": "docker --network none",
                 },
                 output_dir=Path(directory), max_iterations=1,
             )
