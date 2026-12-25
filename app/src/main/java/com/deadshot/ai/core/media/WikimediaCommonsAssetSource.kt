@@ -257,7 +257,7 @@ class WikimediaCommonsAssetSource(
         val bytes = ByteArray(16).also { buffer -> file.inputStream().use { input -> input.read(buffer) } }
         return when (mime) {
             "video/webm" -> bytes.size >= 4 &&
-                bytes.sliceArray(0..3).contentEquals(byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte()))
+                bytes.sliceArray(0..3).contentEquals(byteArrayOf(0x1a.toByte(), 0x45.toByte(), 0xdf.toByte(), 0xa3.toByte()))
             "video/mp4" -> bytes.size >= 8 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp"
             else -> false
         }
