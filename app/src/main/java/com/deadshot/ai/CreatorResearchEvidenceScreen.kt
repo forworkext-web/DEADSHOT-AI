@@ -151,8 +151,8 @@ fun CreatorResearchEvidenceScreen(onBack: () -> Unit) {
                         Text("SOURCE EXCERPT", color = Color(0xFF929CAB), fontSize = 9.sp)
                         Text(evidence.supportingExcerpt, color = Color(0xFFCBD3DF), fontSize = 11.sp)
                         Text(
-                            "EVIDENCE DIRECTION · ${if (evidence.supportsClaim) "SUPPORTS CLAIM" else "CONTRADICTS CLAIM"}",
-                            color = if (evidence.supportsClaim) Color(0xFF75D49B) else Color(0xFFFF8999),
+                            "EVIDENCE DIRECTION · ${if (supportsClaim) "SUPPORTS CLAIM" else "CONTRADICTS CLAIM"}",
+                            color = if (supportsClaim) Color(0xFF75D49B) else Color(0xFFFF8999),
                             fontSize = 10.sp
                         )
                         Text("STATUS · ${evidence.status.name}", color = Color(0xFFFFC66D), fontSize = 10.sp)
