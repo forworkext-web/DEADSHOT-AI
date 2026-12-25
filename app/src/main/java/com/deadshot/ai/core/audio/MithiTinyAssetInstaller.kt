@@ -40,7 +40,8 @@ class MithiTinyAssetInstaller(context: Context) {
         }
         val required = listOf(
             "config.json", "mithi.json", "voices.json", "depth.json", "depth.bin",
-            "reader.onnx", "word_encoder.onnx", "writer_mem.onnx", "writer_kv.onnx", "decoder.onnx"
+            "reader.onnx", "word_encoder.onnx", "writer_mem.onnx", "writer_kv.onnx", "decoder.onnx",
+            "us_gold.json", "us_silver.json"
         )
         val missing = required.filterNot { File(runtimeDir, it).isFile && File(runtimeDir, it).length() > 0L }
         check(missing.isEmpty()) { "Mithi Tiny runtime is missing required files: \${missing.joinToString()}" }
