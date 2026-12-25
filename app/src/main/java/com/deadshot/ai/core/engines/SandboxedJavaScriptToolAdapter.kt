@@ -3,6 +3,7 @@ package com.deadshot.ai.core.engines
 import android.content.Context
 import androidx.javascriptengine.IsolateStartupParameters
 import androidx.javascriptengine.JavaScriptSandbox
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,12 +63,16 @@ class SandboxedJavaScriptToolAdapter(context: Context) {
 
     suspend fun inspect(bundleDirectory: File): GitHubToolRuntimeManifest? {
         val manifest = GitHubToolRuntimeManifestParser.parse(bundleDirectory) ?: return null
-        return runCatching {
+        return try {
             val source = readSource(bundleDirectory, manifest)
             val expression = source + "\n;typeof " + manifest.functionName
             val result = evaluateIsolated(expression)
             if (result == "function") manifest else null
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun execute(
