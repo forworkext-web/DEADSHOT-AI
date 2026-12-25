@@ -53,12 +53,12 @@ class TtsDownloadRetryTests(unittest.TestCase):
         with patch.object(
             bundler.urllib.request,
             "urlopen",
-            side_effect=[http_error(503) for _ in range(5)],
+            side_effect=[http_error(503) for _ in range(8)],
         ) as urlopen, patch.object(bundler.time, "sleep") as sleep:
             with self.assertRaises(urllib.error.HTTPError):
                 bundler.open_url_with_retries(request, timeout=5)
-        self.assertEqual(5, urlopen.call_count)
-        self.assertEqual(4, sleep.call_count)
+        self.assertEqual(8, urlopen.call_count)
+        self.assertEqual(7, sleep.call_count)
 
 
 if __name__ == "__main__":
