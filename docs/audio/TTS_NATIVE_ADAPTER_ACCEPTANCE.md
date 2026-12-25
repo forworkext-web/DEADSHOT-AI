@@ -180,3 +180,14 @@ It does not load or dequantize weight payloads and does not execute inference.
 The next native-port step is to run this against the four pinned Mithi weight
 files and compare every tensor descriptor with the exact upstream reference
 pipeline before selecting a graph/execution backend.
+
+A third research candidate was reviewed: `neurlang/goruut` declares an MIT
+repository licence and includes Bengali, Bengali Dhaka and Bengali Rahr
+phonemizer data. Its core is a Go service/library with a trained transformer
+and embedded dictionary assets, not a ready-made Android/Kotlin dependency.
+Its repository-level MIT declaration does not by itself settle provenance
+and redistribution terms for every embedded language-data artifact. Its IPA
+output, word segmentation and stress conventions have not been compared with
+Tiny-Swara's exact 77-token training vocabulary. Do not vendor or enable it
+until the data/licence audit, Android packaging/footprint study and golden
+corpus comparison pass.
