@@ -69,8 +69,10 @@ class MithiTinyOnnxRuntime private constructor(
         if (isInitialized) return@withLock
         check(!sessionLifecycle.isClosed) { "Mithi Tiny runtime has already been closed." }
         withContext(Dispatchers.IO) {
-            EspeakNative.initialize(appContext)
-            espeakLeaseAcquired.set(true)
+            if (!espeakLeaseAcquired.get()) {
+                EspeakNative.initialize(appContext)
+                espeakLeaseAcquired.set(true)
+            }
             check(modelDirectory.isDirectory) { "Mithi Tiny runtime assets are missing." }
             val config = readJson("config.json")
             metadata = readJson("mithi.json")
