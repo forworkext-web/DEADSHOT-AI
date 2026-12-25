@@ -160,15 +160,6 @@ class CreatorVideoEditorSkill(
         require(preview.sha256.equals(approval.previewSha256, true)) {
             "The current preview is not the exact owner-approved preview."
         }
-        previewArtifactStore.loadFinal(projectId, timelineHash, preview.sha256)?.let { existing ->
-            return Result.success(
-                "[EXISTING INDEPENDENTLY QA-VERIFIED 2K FINAL EXPORT REUSED]\\n" +
-                    "Project: $projectId\\nOutput: ${existing.file.absolutePath}\\n" +
-                    "Dimensions: ${existing.width}x${existing.height}\\n" +
-                    "Duration: ${existing.durationMillis} ms\\nSHA-256: ${existing.sha256}\\n" +
-                    "The exact timeline and owner-approved preview hashes already have a valid immutable final-export receipt; no duplicate render was started."
-            )
-        }
         val narration = CreatorNarrationManifestLoader.loadLatest(projectsRootDirectory, projectId)
             ?: throw IllegalStateException("A hash-verified narration manifest is required for final export.")
         val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
@@ -191,6 +182,15 @@ class CreatorVideoEditorSkill(
         val masterTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRootDirectory, projectId)
             ?: throw IllegalStateException("A hash-verified 48 kHz stereo soundtrack master receipt is required for final export.")
         val audioTracks = listOf(masterTrack)
+        previewArtifactStore.loadFinal(projectId, timelineHash, preview.sha256)?.let { existing ->
+            return Result.success(
+                "[EXISTING INDEPENDENTLY QA-VERIFIED 2K FINAL EXPORT REUSED]\\n" +
+                    "Project: $projectId\\nOutput: ${existing.file.absolutePath}\\n" +
+                    "Dimensions: ${existing.width}x${existing.height}\\n" +
+                    "Duration: ${existing.durationMillis} ms\\nSHA-256: ${existing.sha256}\\n" +
+                    "The exact timeline and owner-approved preview hashes already have a valid immutable final-export receipt; no duplicate render was started."
+            )
+        }
         val renderDirectory = File(projectsRootDirectory, "$projectId/render").canonicalFile
         require(renderDirectory.toPath().startsWith(projectsRootDirectory.canonicalFile.toPath()))
         if (!renderDirectory.exists() && !renderDirectory.mkdirs()) {
