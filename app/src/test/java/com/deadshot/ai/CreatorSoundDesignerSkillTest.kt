@@ -83,7 +83,7 @@ class CreatorSoundDesignerSkillTest {
         val approval = skill.execute(
             BrainTask(
                 id = "sound-rights-approval",
-                instruction = "WORKFLOW: $projectId\\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\\nOWNER_APPROVAL: YES\\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
+                instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\nOWNER_APPROVAL: YES\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
                 skillId = "sound_designer"
             )
         ).getOrThrow()
