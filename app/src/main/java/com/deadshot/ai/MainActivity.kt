@@ -1045,7 +1045,7 @@ private fun SecurityScreen(
                             }
                         }
                     },
-                    enabled = !githubConnectionBusy && githubAppClientId.matches(Regex("[A-Za-z0-9]{10,100}")),
+                    enabled = !githubConnectionBusy && githubAppClientId.matches(Regex("^(?:Iv1\\.[A-Za-z0-9]{8,96}|[A-Za-z0-9]{10,100})$")),
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) { Text(if (githubConnectionBusy) "PLEASE WAIT…" else "START GITHUB CONNECTION") }
