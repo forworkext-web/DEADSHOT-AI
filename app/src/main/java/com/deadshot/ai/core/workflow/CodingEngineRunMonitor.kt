@@ -42,7 +42,7 @@ class CodingEngineRunMonitor(
 
 private class GitHubActionsRunStatusTransport : CodingEngineRunStatusTransport {
     override fun latestRun(token: String, sourceCommitSha: String): CodingEngineRunStatus? {
-        val query = "head_sha=${URLEncoder.encode(sourceCommitSha, "UTF-8")}&event=workflow_dispatch&per_page=20"
+        val query = "branch=main&event=workflow_dispatch&per_page=100"
         val endpoint = URL(
             "https://api.github.com/repos/forworkext-web/DEADSHOT-AI/actions/workflows/" +
                 "coding-engine-sandbox.yml/runs?$query"
@@ -71,7 +71,10 @@ private class GitHubActionsRunStatusTransport : CodingEngineRunStatusTransport {
                 ?: return null
             (0 until runs.length())
                 .mapNotNull { runs.optJSONObject(it) }
-                .firstOrNull { it.optString("head_sha").equals(sourceCommitSha, ignoreCase = true) }
+                .firstOrNull { run ->
+                    val title = run.optString("display_title").ifBlank { run.optString("run_name") }
+                    title.contains(sourceCommitSha, ignoreCase = true)
+                }
                 ?.let { run ->
                     val state = when (run.optString("status")) {
                         "queued", "waiting", "requested" -> CodingEngineRunState.QUEUED
@@ -86,7 +89,7 @@ private class GitHubActionsRunStatusTransport : CodingEngineRunStatusTransport {
                         conclusion = run.optString("conclusion").takeIf(String::isNotBlank),
                         htmlUrl = run.optString("html_url").takeIf { it.startsWith("https://github.com/") }
                             ?: throw IOException("GitHub returned an invalid workflow run URL."),
-                        sourceCommitSha = run.optString("head_sha").lowercase()
+                        sourceCommitSha = sourceCommitSha
                     )
                 }
         } finally {
