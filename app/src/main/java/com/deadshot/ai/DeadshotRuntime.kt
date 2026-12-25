@@ -236,6 +236,18 @@ class DeadshotRuntime(context: Context) {
                 activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value }
             )
         )
+        skillRegistry.register(
+            com.deadshot.ai.core.character.DarkCapabilityBridgeSkill(
+                activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
+                delegate = { skillId, instruction ->
+                    brain.executeSkillToolCall(
+                        skillId = skillId,
+                        instruction = instruction,
+                        sensitivity = DataSensitivity.PUBLIC
+                    ).message
+                }
+            )
+        )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
