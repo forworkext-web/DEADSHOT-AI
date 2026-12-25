@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
@@ -102,7 +103,7 @@ class TinySwaraOnnxRuntime(
             tensors["pitch_shift"] = floatTensor(pitchShift)
             tensors["pitch_range"] = floatTensor(pitchRange)
             session.run(tensors).use { result ->
-                val waveform = (result[0].value as? Array<FloatArray>)?.firstOrNull()
+                val waveform = (result.get("audio").value as? Array<FloatArray>)?.firstOrNull()
                     ?: throw IllegalStateException("Tiny-Swara returned an unsupported waveform tensor.")
                 require(waveform.isNotEmpty() && waveform.size <= MAX_OUTPUT_SAMPLES) {
                     "Tiny-Swara returned an empty or oversized waveform."
@@ -128,7 +129,7 @@ class TinySwaraOnnxRuntime(
             player.start()
             kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
                 player.setOnCompletionListener {
-                    if (continuation.isActive) continuation.resume(Unit) {}
+                    if (continuation.isActive) continuation.resume(Unit)
                 }
                 player.setOnErrorListener { _, what, extra ->
                     if (continuation.isActive) continuation.resumeWith(
@@ -152,7 +153,7 @@ class TinySwaraOnnxRuntime(
         check(inputs.containsAll(required)) {
             "Tiny-Swara graph input contract mismatch. Missing: ${required - inputs}."
         }
-        check(session.outputNames.isNotEmpty()) { "Tiny-Swara graph has no outputs." }
+        check(session.outputInfo.containsKey("audio")) { "Tiny-Swara graph is missing its required audio output." }
     }
 
     override fun close() {
