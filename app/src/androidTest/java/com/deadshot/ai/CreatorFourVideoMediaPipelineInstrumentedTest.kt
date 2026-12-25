@@ -137,7 +137,7 @@ class CreatorFourVideoMediaPipelineInstrumentedTest {
                 shorts = finals.drop(1).map { it.projectId to it.sha256 }
             ).getOrThrow()
             assertTrue(qualityReport.contains("Status: PASS"))
-            assertTrue(qualityReport.contains("Short 3 independently passed"))
+            assertTrue(qualityReport.contains("Short 3 reopened and passed independent"))
 
             val delivery = CreatorDeliveryArtifactStore(projectsRoot).create(
                 projectId = "fixture-documentary",
