@@ -293,7 +293,14 @@ class BundledTtsNarrationEngine(context: Context) {
     private fun validateWaveFile(file: File) {
         require(file.isFile && file.length() >= 46L) { "Bundled TTS produced an empty or truncated WAV file." }
         val header = ByteArray(44)
-        FileInputStream(file).use { input -> input.readFully(header) }
+        FileInputStream(file).use { input ->
+            var offset = 0
+            while (offset < header.size) {
+                val count = input.read(header, offset, header.size - offset)
+                require(count > 0) { "Bundled TTS WAV header is incomplete." }
+                offset += count
+            }
+        }
         fun leInt(offset: Int): Long =
             (header[offset].toLong() and 0xffL) or
                 ((header[offset + 1].toLong() and 0xffL) shl 8) or
