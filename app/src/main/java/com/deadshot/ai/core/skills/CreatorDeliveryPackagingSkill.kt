@@ -1,14 +1,12 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
-import com.deadshot.ai.core.media.CreatorDeliveryPackageRequest
-import com.deadshot.ai.core.media.CreatorDeliveryPackager
+import com.deadshot.ai.core.media.CreatorDeliveryArtifactStore
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 data class CreatorDeliveryPackagingRequest(
     val documentaryProjectId: String,
@@ -46,15 +44,21 @@ internal fun parseCreatorDeliveryPackagingRequest(instruction: String): CreatorD
     }
 
     val metadataPath = field("METADATA_PATH")
-    require(safeRelativeCreatorPath(metadataPath) && metadataPath.endsWith(".txt", true)) {
-        "METADATA_PATH must be a safe relative TXT path."
+    require(metadataPath.equals("AUTO", true) ||
+        (safeRelativeCreatorPath(metadataPath) && metadataPath.endsWith(".txt", true))) {
+        "METADATA_PATH must be AUTO or a safe relative TXT path."
     }
-    val thumbnails = (1..5).mapNotNull { index ->
-        Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
-            .find(instruction)?.groupValues?.get(1)?.trim()
+    val autoThumbnails = Regex("(?im)^THUMBNAILS:[ \\t]*AUTO[ \\t]*$").containsMatchIn(instruction)
+    val thumbnails = if (autoThumbnails) {
+        (1..3).map { index -> "$documentaryId/generated/thumbnails/thumbnail-${index.toString().padStart(2, '0')}.png" }
+    } else {
+        (1..5).mapNotNull { index ->
+            Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
+                .find(instruction)?.groupValues?.get(1)?.trim()
+        }
     }
     require(thumbnails.size == 3 || thumbnails.size == 5) {
-        "Provide exactly THUMBNAIL_1_PATH through _3_PATH or _5_PATH."
+        "Provide THUMBNAILS: AUTO for the documentary's three generated thumbnails, or exactly three/five THUMBNAIL_n_PATH values."
     }
     require(thumbnails.all {
         safeRelativeCreatorPath(it) &&
@@ -77,18 +81,19 @@ private fun safeRelativeCreatorPath(path: String): Boolean =
         path.matches(Regex("^[A-Za-z0-9._/-]+$"))
 
 /**
- * Qwen-callable final delivery ZIP builder. It accepts only exact final-export
+ * Qwen-callable separate-file delivery builder. It accepts only exact final-export
  * artifacts already persisted by independent QA and owner approval.
  */
 class CreatorDeliveryPackagingSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val previewArtifactStore: CreatorPreviewArtifactStore,
-    private val packager: CreatorDeliveryPackager = CreatorDeliveryPackager(),
     private val independentQa: CreatorIndependentMediaQa = CreatorIndependentMediaQa()
-) : DeadshotSkill {
+) : DeadshotSkill, CreatorDeliveryFinalizationEngine {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+
+    override suspend fun packageFinalized(task: BrainTask): Result<String> = execute(task)
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the Creator delivery packager." }
@@ -128,8 +133,18 @@ class CreatorDeliveryPackagingSkill(
         val shorts = request.shortProjectIds.zip(request.shortSha256).mapIndexed { index, pair ->
             finalVideo(pair.first, pair.second, "Short ${index + 1}")
         }
-        val metadata = privateFile(request.metadataRelativePath, "Metadata TXT")
-            .readText(Charsets.UTF_8)
+        val destinationDirectory = File(root, "deliveries/${request.documentaryProjectId}").canonicalFile
+        require(destinationDirectory.toPath().startsWith(root.toPath())) {
+            "Delivery output directory escaped private Creator storage."
+        }
+        if (!destinationDirectory.exists() && !destinationDirectory.mkdirs()) {
+            throw IllegalStateException("Could not create private delivery output directory.")
+        }
+        val metadata = if (request.metadataRelativePath.equals("AUTO", true)) {
+            composeMetadata(root, request, destinationDirectory)
+        } else {
+            privateFile(request.metadataRelativePath, "Metadata TXT").readText(Charsets.UTF_8)
+        }
         require(metadata.length in 1..200_000) {
             "Metadata TXT is empty or exceeds 200,000 characters."
         }
@@ -141,29 +156,16 @@ class CreatorDeliveryPackagingSkill(
             "At least one final video failed standalone independent MP4 QA."
         }
 
-        val destinationDirectory = File(root, "deliveries/${request.documentaryProjectId}").canonicalFile
-        require(destinationDirectory.toPath().startsWith(root.toPath())) {
-            "Delivery output directory escaped private Creator storage."
-        }
-        if (!destinationDirectory.exists() && !destinationDirectory.mkdirs()) {
-            throw IllegalStateException("Could not create private delivery output directory.")
-        }
-        val destination = File(destinationDirectory, "deadshot-final-delivery.zip")
-        val packageReceipt = withContext(Dispatchers.IO) {
-            packager.packageFinal(
-                CreatorDeliveryPackageRequest(
-                    finalDocumentary = documentary,
-                    shorts = shorts,
-                    metadataText = metadata,
-                    thumbnailOptions = thumbnails,
-                    videoQaReceipts = receipts
-                ),
-                destination
-            )
-        }
+        val receipt = CreatorDeliveryArtifactStore(root).create(
+            projectId = request.documentaryProjectId,
+            documentary = documentary,
+            shorts = shorts,
+            metadataText = metadata,
+            thumbnails = thumbnails
+        )
         Result.success(
             buildString {
-                appendLine("[FINAL CREATOR DELIVERY ZIP GENERATED]")
+                appendLine("[SEPARATE CREATOR DELIVERY FILES GENERATED]")
                 appendLine("Documentary project: ${request.documentaryProjectId}")
                 appendLine("Documentary SHA-256: ${request.documentarySha256}")
                 appendLine("Independently verified Shorts: 3")
@@ -171,18 +173,78 @@ class CreatorDeliveryPackagingSkill(
                     appendLine("Short ${index + 1}: ${pair.first} · ${pair.second}")
                 }
                 appendLine("Thumbnail options: ${thumbnails.size}")
-                appendLine("Metadata: main documentary + 3 Shorts + references")
-                appendLine("Archive: ${packageReceipt.archive.absolutePath}")
-                appendLine("Archive bytes: ${packageReceipt.byteCount}")
-                appendLine("Archive SHA-256: ${packageReceipt.sha256}")
-                appendLine("Entries:")
-                packageReceipt.entryNames.forEach { appendLine("- $it") }
-                append("This packages already-approved artifacts only. It does not upload or publish to YouTube.")
+                appendLine("Metadata: documentary + 3 Shorts + references")
+                appendLine("Delivery folder: ${receipt.directory.absolutePath}")
+                receipt.artifacts.forEach { item ->
+                    appendLine("${item.kind}: ${item.file.absolutePath}")
+                    appendLine("  SHA-256: ${item.sha256} · ${item.byteCount} bytes")
+                }
+                appendLine("METADATA_AND_REFERENCES: ${File(receipt.directory, "metadata/Creator-Metadata.txt").absolutePath}")
+                appendLine("Manifest: ${receipt.manifest.absolutePath}")
+                append("All files are independent deliverables; no ZIP/archive is created. YouTube upload remains a separate owner-approved Dashboard action.")
             }
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    private fun composeMetadata(
+        root: File,
+        request: CreatorDeliveryPackagingRequest,
+        destinationDirectory: File
+    ): String {
+        val projectIds = listOf(request.documentaryProjectId) + request.shortProjectIds
+        val sections = projectIds.mapIndexed { index, projectId ->
+            val file = File(root, "$projectId/generated/delivery/Creator-Metadata.txt").canonicalFile
+            require(file.toPath().startsWith(root.toPath()) && file.isFile && file.canRead()) {
+                "Generated metadata for ${if (index == 0) "the documentary" else "Short $index"} is missing."
+            }
+            val content = file.readText(Charsets.UTF_8)
+            require(content.isNotBlank() && content.length <= 20_000) {
+                "Generated metadata for project $projectId is empty or oversized."
+            }
+            (if (index == 0) "MAIN DOCUMENTARY" else "SHORT $index") to content
+        }
+        val evidence = projectIds.flatMap { projectId ->
+            CreatorResearchEvidenceLedger(File(root, projectId)).listRecords()
+        }.distinctBy { it.sourceUrl to it.sourceTitle }
+        val metadata = buildString {
+            sections.forEach { (heading, content) ->
+                appendLine("===== $heading =====")
+                appendLine(content)
+                appendLine()
+            }
+            appendLine("===== REFERENCES =====")
+            if (evidence.isEmpty()) {
+                appendLine("No research evidence records were stored for these projects. Claims remain unverified; no sources are asserted.")
+            } else {
+                evidence.forEachIndexed { index, record ->
+                    appendLine("[${index + 1}] ${record.sourceTitle}")
+                    appendLine("URL: ${record.sourceUrl}")
+                    appendLine("Published: ${record.publishedDate ?: "not supplied"}")
+                    appendLine("Review: ${record.status} · supports claim: ${record.supportsClaim}")
+                    appendLine("Claim: ${record.claimText.take(500)}")
+                    appendLine()
+                }
+            }
+            appendLine("Evidence status is preserved exactly as stored. PENDING, NEEDS_MORE_SOURCES or REJECTED records are not represented as verified facts.")
+        }
+        require(metadata.length <= 200_000) { "Composed metadata/references exceeded the delivery size limit." }
+        val output = File(destinationDirectory, "metadata-and-references.txt")
+        val temporary = File.createTempFile(".delivery-metadata-", ".part", destinationDirectory)
+        try {
+            temporary.writeText(metadata, Charsets.UTF_8)
+            if (!temporary.renameTo(output)) {
+                java.nio.file.Files.move(
+                    temporary.toPath(), output.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            temporary.delete()
+        }
+        return metadata
     }
 }
