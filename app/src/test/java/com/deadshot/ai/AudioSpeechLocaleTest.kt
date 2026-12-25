@@ -1,25 +1,29 @@
 package com.deadshot.ai
 
-import com.deadshot.ai.core.audio.resolveAudioSpeechLocale
+import com.deadshot.ai.core.audio.AssistantSpeechLanguageRouter
+import com.deadshot.ai.core.audio.CreatorNarrationEngineRouter
 import java.util.Locale
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AudioSpeechLocaleTest {
     @Test
-    fun supportedBengaliVoiceKeepsRequestedBengaliLocale() {
-        val requested = Locale("bn", "BD")
-        assertEquals(requested, resolveAudioSpeechLocale(requested, true))
+    fun BengaliRepliesAlwaysUseNativeTinySwara() {
+        val languageTag = AssistantSpeechLanguageRouter.resolve("বাংলায় উত্তর দাও।", Locale.US)
+        assertEquals("bn-BD", languageTag)
+        assertEquals("tiny-swara", CreatorNarrationEngineRouter.resolve("auto", Locale.forLanguageTag(languageTag).language))
     }
 
     @Test
-    fun missingBengaliVoiceDoesNotFallBackToEnglishPronunciation() {
-        assertNull(resolveAudioSpeechLocale(Locale("bn", "BD"), false))
+    fun EnglishRepliesOnBengaliDeviceUseMithiEnglish() {
+        val languageTag = AssistantSpeechLanguageRouter.resolve("Hello, your task is complete.", Locale("bn", "BD"))
+        assertEquals("en-US", languageTag)
+        assertEquals("mithi-tiny", CreatorNarrationEngineRouter.resolve("auto", Locale.forLanguageTag(languageTag).language))
     }
 
     @Test
-    fun unsupportedNonBengaliLocaleUsesExplicitUsEnglishFallback() {
-        assertEquals(Locale.US, resolveAudioSpeechLocale(Locale("fr", "FR"), false))
+    fun unsupportedFrenchLocaleIsPreservedForExplicitPlatformFallback() {
+        assertEquals("fr-FR", AssistantSpeechLanguageRouter.resolve("Bonjour, votre tâche est terminée.", Locale("fr", "FR")))
+        assertEquals(null, CreatorNarrationEngineRouter.resolve("auto", "fr"))
     }
 }
