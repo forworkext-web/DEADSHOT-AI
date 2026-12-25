@@ -1,0 +1,55 @@
+# DEADSHOT AI — Remaining Major Work Execution Plan
+
+This is an execution and acceptance plan, not a claim that the listed work is complete.
+The Mermaid diagrams render directly in GitHub Markdown.
+
+## Execution order and dependencies
+
+```mermaid
+flowchart TD
+    A["Baseline: review PR #28 and current main; preserve backups"] --> B["Coding Engineer: OAuth grant + Keystore wiring + app dispatch"]
+    B --> C["Coding Engineer: isolated worker end-to-end repair/PR acceptance"]
+    C --> D["Tiny-Swara + Mithi Tiny: identify model formats, licenses and runtime contracts"]
+    D --> E["Implement Android-native inference adapters"]
+    E --> F["Adapter tests: model load, Bengali/English synthesis, cancellation, memory"]
+    F --> G["Creator Studio: research and source verification"]
+    G --> H["Script and claim-to-scene mapping"]
+    H --> I["Visual assets, narration, sound and timeline"]
+    I --> J["Render, QC, resume and approval gate"]
+    J --> K["YouTube OAuth, private upload and post-upload verification"]
+    K --> L["Superpower execution audit: wire every registered engine to real tools"]
+    L --> M["Real-ESRGAN and generative inpainting implementation or documented blocker"]
+    M --> N["Integrated regression, APK build and artifact"]
+    N --> O["Physical acceptance on Infinix HOT 11S"]
+```
+
+## Work packages and completion gates
+
+| Work package | Required implementation | Acceptance gate |
+|---|---|---|
+| Coding Engineer | OAuth consent/grant, least-privilege Actions permission, Keystore token lifecycle, app dispatch, isolated worker result retrieval and bounded repair loop | App dispatches only after explicit approval; worker validates immutable SHA; tests/build pass; no automatic merge or publish |
+| Tiny-Swara + Mithi Tiny | Confirm actual model formats and runtime compatibility; implement model-specific Android inference adapters, asset verification and lifecycle | Both models load and synthesize through the app adapter; cancellation/error paths and memory limits tested |
+| Creator Studio | Connect research, source verification, script, visual planning/generation, voice, editing/render, QC and approval | A real sample project completes end-to-end and produces a playable render plus source/asset metadata |
+| Image engines | Integrate genuine Real-ESRGAN and generative inpainting runtimes; do not label EDSR or deterministic fill as equivalent | Model/runtime provenance, real inference test images, bounded memory and failure behavior |
+| YouTube | OAuth consent, secure token lifecycle, resumable private upload, metadata, processing-state polling and verification | Test channel upload is private and retrievable; public publishing remains behind explicit approval |
+| Existing Superpowers | Audit all currently registered engines; connect each to an executable tool/action; remove placeholder success paths | Per-engine integration test demonstrates real execution, outputs and failure handling |
+| Device release | Build APK, install and test on target hardware | Infinix HOT 11S Android 11: install, startup, model loading, voice, background work, storage/RAM and crash checks pass |
+
+## Execution rules
+
+1. Work on feature branches and reviewable pull requests; do not overwrite `main` or source backups.
+2. Do not add new Superpowers while existing registered engines remain placeholders or untested.
+3. Never claim a model/runtime is integrated based only on model files being present.
+4. Never claim Creator Studio or YouTube is complete without a real end-to-end acceptance run.
+5. Keep device acceptance open until the APK is physically tested on the Infinix HOT 11S.
+6. Report each work package as **implemented**, **CI-verified**, **end-to-end verified**, or **device-verified**. These states are not interchangeable.
+
+## Mermaid release-state overview
+
+```mermaid
+flowchart LR
+    I["Implemented"] --> C["CI verified"]
+    C --> E["End-to-end verified"]
+    E --> D["Device verified"]
+    I -. "not enough to claim complete" .-> D
+```
