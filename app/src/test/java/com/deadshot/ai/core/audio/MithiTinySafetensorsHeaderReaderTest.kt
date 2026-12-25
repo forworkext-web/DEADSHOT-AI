@@ -65,6 +65,52 @@ class MithiTinySafetensorsHeaderReaderTest {
         }
     }
 
+    @Test fun rejectsTensorShapeAndDtypeByteLengthMismatch() {
+        val file = safetensorsFile(
+            """{"weight":{"dtype":"F32","shape":[2],"data_offsets":[0,4]}}""",
+            ByteArray(4)
+        )
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                MithiTinySafetensorsHeaderReader.read(file)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun rejectsUnindexedPayloadGapsAndTrailingBytes() {
+        val gap = safetensorsFile(
+            """{"a":{"dtype":"I8","shape":[1],"data_offsets":[1,2]}}""",
+            ByteArray(2)
+        )
+        val trailing = safetensorsFile(
+            """{"a":{"dtype":"I8","shape":[1],"data_offsets":[0,1]}}""",
+            ByteArray(2)
+        )
+        try {
+            assertThrows(IllegalArgumentException::class.java) { MithiTinySafetensorsHeaderReader.read(gap) }
+            assertThrows(IllegalArgumentException::class.java) { MithiTinySafetensorsHeaderReader.read(trailing) }
+        } finally {
+            gap.delete()
+            trailing.delete()
+        }
+    }
+
+    @Test fun rejectsUnsupportedDtype() {
+        val file = safetensorsFile(
+            """{"weight":{"dtype":"INT4","shape":[2],"data_offsets":[0,1]}}""",
+            ByteArray(1)
+        )
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                MithiTinySafetensorsHeaderReader.read(file)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun rejectsNegativeDimensionsAndExcessiveRank() {
         val negative = safetensorsFile(
             """{"weight":{"dtype":"F32","shape":[-1],"data_offsets":[0,0]}}""",
