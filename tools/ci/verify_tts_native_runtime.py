@@ -67,6 +67,8 @@ def main() -> None:
             "assets/licenses/ESPEAK-NG-GPL-3.0.txt",
             "assets/licenses/ESPEAK-NG-SOURCE.txt",
             "assets/licenses/NEKOSPEAK-MIT.txt",
+            "assets/licenses/TINY-SWARA-APACHE-2.0.txt",
+            "assets/tts/mithi-tiny/LICENSE",
             "assets/tts/asset-manifest.json",
         ):
             if required not in names:
@@ -84,6 +86,12 @@ def main() -> None:
             fail("The eSpeak NG GPL-3.0 license text is missing or invalid.")
         if "4870adfa25b1a32b4361592f1be8a40337c58d6c" not in source_notice:
             fail("The exact eSpeak NG corresponding-source commit is not disclosed.")
+        tiny_license = archive.read("assets/licenses/TINY-SWARA-APACHE-2.0.txt").decode("utf-8", "replace")
+        mithi_license = archive.read("assets/tts/mithi-tiny/LICENSE").decode("utf-8", "replace")
+        if "Apache License" not in tiny_license or "Version 2.0" not in tiny_license:
+            fail("Tiny-Swara Apache-2.0 license notice is missing.")
+        if "Apache License" not in mithi_license or "Version 2.0" not in mithi_license:
+            fail("Mithi Tiny Apache-2.0 license notice is missing.")
 
         manifest_path = "assets/tts/asset-manifest.json"
         manifest = json.loads(archive.read(manifest_path))
