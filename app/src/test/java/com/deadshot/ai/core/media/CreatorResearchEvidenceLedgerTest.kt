@@ -98,6 +98,26 @@ class CreatorResearchEvidenceLedgerTest {
         }
     }
 
+    @Test fun aClaimIdCannotBeReusedForDifferentClaimText() {
+        val project = Files.createTempDirectory("deadshot-claim-id-stability").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(project)
+            ledger.savePending(
+                "claim_stable", "The original factual claim.", "Publisher",
+                "https://stable.example.org/article", "Exact excerpt supporting the original claim."
+            )
+            val failure = runCatching {
+                ledger.savePending(
+                    "claim_stable", "A different factual claim.", "Publisher two",
+                    "https://stable-two.example.net/article", "An excerpt supporting a different claim."
+                )
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+        } finally {
+            project.deleteRecursively()
+        }
+    }
+
     @Test fun derivedShortLedgerReceivesExactEvidenceAndLaterOwnerReviewDecisions() {
         val sourceProject = Files.createTempDirectory("deadshot-evidence-source").toFile()
         val shortProject = Files.createTempDirectory("deadshot-evidence-derived").toFile()
