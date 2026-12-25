@@ -34,7 +34,7 @@ class MithiTinyAssetInstaller(context: Context) {
                 MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE,
                 MithiTinyAssetKind.NATIVE_TOKENIZER_OR_CONFIG ->
                     MithiTinyAssetPolicy.requireNativeReference(item.source)
-                else -> error("Mithi installer received an asset that is not runtime input: \${item.source}")
+                else -> error("Mithi installer received an asset that is not runtime input: ${item.source}")
             }
             installOne(item)
         }
@@ -44,7 +44,7 @@ class MithiTinyAssetInstaller(context: Context) {
             "us_gold.json", "us_silver.json"
         )
         val missing = required.filterNot { File(runtimeDir, it).isFile && File(runtimeDir, it).length() > 0L }
-        check(missing.isEmpty()) { "Mithi Tiny runtime is missing required files: \${missing.joinToString()}" }
+        check(missing.isEmpty()) { "Mithi Tiny runtime is missing required files: ${missing.joinToString()}" }
         runtimeDir
     }
 
@@ -52,7 +52,7 @@ class MithiTinyAssetInstaller(context: Context) {
         val source = assets.materializeVerified(item.source)
         val sourceHash = sha256(source)
         val destination = File(runtimeDir, item.destination)
-        val marker = File(runtimeDir, "\${item.destination}.verified")
+        val marker = File(runtimeDir, "${item.destination}.verified")
         if (destination.isFile && marker.isFile) {
             val fields = marker.readText().trim().split(':')
             if (fields.size == 2 && fields[0] == sourceHash &&
@@ -61,8 +61,8 @@ class MithiTinyAssetInstaller(context: Context) {
             ) return
         }
 
-        val temporary = File.createTempFile(".\${destination.name}.", ".part", runtimeDir)
-        val markerTemporary = File.createTempFile(".\${destination.name}.", ".verified.part", runtimeDir)
+        val temporary = File.createTempFile(".${destination.name}.", ".part", runtimeDir)
+        val markerTemporary = File.createTempFile(".${destination.name}.", ".verified.part", runtimeDir)
         try {
             source.inputStream().buffered().use { raw ->
                 val input = if (item.gzip) GZIPInputStream(raw) else raw
@@ -76,12 +76,12 @@ class MithiTinyAssetInstaller(context: Context) {
                             if (count < 0) break
                             copied += count
                             require(copied <= MAX_EXPANDED_FILE_BYTES) {
-                                "Mithi Tiny expanded asset exceeded its safety bound: \${item.destination}"
+                                "Mithi Tiny expanded asset exceeded its safety bound: ${item.destination}"
                             }
                             output.write(buffer, 0, count)
                         }
                         output.fd.sync()
-                        require(copied > 0L) { "Mithi Tiny expanded asset is empty: \${item.destination}" }
+                        require(copied > 0L) { "Mithi Tiny expanded asset is empty: ${item.destination}" }
                     }
                 }
             }
