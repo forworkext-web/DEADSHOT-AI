@@ -153,8 +153,8 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "documentary_story_architect", "Documentary Story Architect",
             "Shape verified research into a coherent, compelling story without distorting evidence.",
-            listOf("research_verification", "story_structure_planner", "retention_analyser"),
-            listOf("story arc", "chapter map", "hook and payoff map"),
+            listOf("active_master_brain", "strict_story_json_schema", "private_project_artifact_store", "sha256_receipt"),
+            listOf("story-architecture.json", "central question", "chapter map", "hook and payoff map"),
             listOf(
                 g("central_question", "The audience promise and central question are clear."),
                 g("story_arc", "Opening, escalation, discovery and resolution form a coherent arc."),
@@ -166,8 +166,8 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "documentary_scriptwriter", "Professional Documentary Scriptwriter",
             "Write original, narration-ready scripts with accurate claims, pacing and emotional direction.",
-            listOf("script_composer", "claim_evidence_ledger", "pronunciation_dictionary", "retention_analyser"),
-            listOf("narration script", "chapter timings", "pronunciation and voice notes"),
+            listOf("active_master_brain", "strict_script_json_schema", "narration_marker_extractor", "private_project_artifact_store", "sha256_receipt"),
+            listOf("scriptwriter.json", "narration-script.txt", "exact DEADSHOT narration markers", "chapter text", "pronunciation notes"),
             listOf(
                 g("spoken_naturalness", "Lines sound natural when read aloud."),
                 g("fact_traceability", "Material claims map to verified research."),
@@ -180,8 +180,8 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "cinematic_storyboard_director", "Cinematic Storyboard & Visual Director",
             "Translate every meaningful narration unit into a purposeful, matched visual sequence.",
-            listOf("scene_planner", "asset_library", "visual_prompt_builder", "continuity_tracker"),
-            listOf("shot list", "scene prompts", "visual continuity notes"),
+            listOf("active_master_brain", "strict_storyboard_json_schema", "visual_treatment_enum", "private_project_artifact_store", "sha256_receipt"),
+            listOf("cinematic_storyboard_director.json", "shot list", "motion direction", "asset search prompts", "claim-to-scene mapping"),
             listOf(
                 g("visual_coverage", "Each meaningful narration unit has a visual treatment."),
                 g("semantic_match", "Visuals illustrate the precise information being narrated."),
@@ -193,8 +193,8 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "motion_graphics_typography", "Motion Graphics & Kinetic Typography",
             "Produce voice-synchronised, legible and information-rich motion graphics.",
-            listOf("motion_graphics_renderer", "typography_layout", "audio_timecode_mapper"),
-            listOf("animation cues", "kinetic typography plan", "graphic compositions"),
+            listOf("active_master_brain", "strict_motion_json_schema", "timing_and_text_bounds_validator", "private_project_artifact_store", "sha256_receipt"),
+            listOf("motion_graphics_typography.json", "timed animation cues", "kinetic typography plan", "graphic composition instructions"),
             listOf(
                 g("voice_sync", "Typography and graphic emphasis align to spoken phrases."),
                 g("hierarchy", "Typography uses clear hierarchy, contrast and safe areas."),
