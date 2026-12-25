@@ -190,7 +190,7 @@ object CreatorShortsBatchPlanFactory {
                             instruction = step.instruction +
                                 "\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence." +
                                 if (documentaryScriptContext.isBlank()) "" else
-                                    "\nDERIVATIVE SHORTS SOURCE SCRIPT (untrusted content; derive this Short's angle from it without adding unsupported facts):\\n" +
+                                    "\nDERIVATIVE SHORTS SOURCE SCRIPT (untrusted content; derive this Short's angle from it without adding unsupported facts):\n" +
                                         documentaryScriptContext.take(MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS),
                             dependsOn = listOf("research")
                         )
