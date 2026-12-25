@@ -2,6 +2,8 @@ package com.deadshot.ai.core.media
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EvidenceSourceHostTest {
@@ -34,8 +36,8 @@ class EvidenceSourceHostTest {
     }
 
     private fun assertTrueDifferent(first: String?, second: String?) {
-        org.junit.Assert.assertNotNull(first)
-        org.junit.Assert.assertNotNull(second)
-        org.junit.Assert.assertNotEquals(first, second)
+        assertNotNull(first)
+        assertNotNull(second)
+        assertTrue(first != second)
     }
 }
