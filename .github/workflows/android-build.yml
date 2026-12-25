@@ -398,6 +398,31 @@ jobs:
           The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
           EOF
 
+      - name: Build host-native eSpeak NG data compiler for Android cross-compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          HOST_BUILD="$PROJECT_ROOT/.ci/espeak-ng-native"
+          # eSpeak's CMake data rules execute espeak-ng to compile intonation,
+          # phoneme and dictionary assets. An Android arm64 executable cannot
+          # run on the x86_64 GitHub runner; build the exact same pinned source
+          # natively and let the Android cross-build call this host tool.
+          cmake -S "$ESPEAK_DIR" -B "$HOST_BUILD" \
+            -DCOMPILE_INTONATIONS=OFF \
+            -DENABLE_TESTS=OFF \
+            -DUSE_ASYNC=OFF \
+            -DUSE_MBROLA=OFF \
+            -DUSE_LIBSONIC=OFF \
+            -DUSE_LIBPCAUDIO=OFF \
+            -DUSE_SPEECHPLAYER=OFF
+          cmake --build "$HOST_BUILD" --target espeak-ng-bin --parallel 2
+          test -x "$HOST_BUILD/src/espeak-ng"
+          file "$HOST_BUILD/src/espeak-ng"
+          "$HOST_BUILD/src/espeak-ng" --version
+          echo "Host eSpeak compiler ready: $HOST_BUILD/src/espeak-ng"
+
       - name: Validate Android project and Knowledge Foundation JSON
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
