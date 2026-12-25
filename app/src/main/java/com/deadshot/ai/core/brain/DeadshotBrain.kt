@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class BrainCallableTool(
@@ -28,7 +27,7 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
     private val activeToolExecutionCount = AtomicInteger(0)
-    private val activeProviderCalls = ConcurrentHashMap<ModelProvider, AtomicInteger>()
+    private val activeProviderCalls = mutableMapOf<ModelProvider, Int>()
     private val mutableToolExecutionActive = MutableStateFlow(false)
     val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
 
@@ -98,20 +97,23 @@ class DeadshotBrain(
 
     /** Stop the currently active model provider without unloading its model. */
     fun cancelCurrentGeneration() {
-        activeProviderCalls.keys.toList().forEach { provider ->
+        val activeProviders = synchronized(activeProviderCalls) { activeProviderCalls.keys.toList() }
+        activeProviders.forEach { provider ->
             runCatching { provider.cancelCurrentGeneration() }
         }
     }
 
     private fun registerActiveProvider(provider: ModelProvider) {
-        activeProviderCalls.compute(provider) { _, count ->
-            (count ?: AtomicInteger()).also { it.incrementAndGet() }
+        synchronized(activeProviderCalls) {
+            activeProviderCalls[provider] = (activeProviderCalls[provider] ?: 0) + 1
         }
     }
 
     private fun unregisterActiveProvider(provider: ModelProvider) {
-        activeProviderCalls.computeIfPresent(provider) { _, count ->
-            if (count.decrementAndGet() <= 0) null else count
+        synchronized(activeProviderCalls) {
+            val activeCount = activeProviderCalls[provider] ?: return
+            if (activeCount <= 1) activeProviderCalls.remove(provider)
+            else activeProviderCalls[provider] = activeCount - 1
         }
     }
 
