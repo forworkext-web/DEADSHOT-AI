@@ -29,6 +29,29 @@ class CreatorNarrationTextTest {
     }
 
     @Test
+    fun normalizesUnicodeToCanonicalNfc() {
+        val decomposed = "Cafe\\u0301"
+        assertEquals("Café", CreatorNarrationText.normalize(decomposed))
+    }
+
+    @Test
+    fun chunksBengaliAtDandaAndNeverSplitSurrogatePairs() {
+        val bengali = "বাংলা বাক্য সম্পূর্ণ। ".repeat(30)
+        val chunks = CreatorNarrationText.chunk(bengali, 120)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.length <= 120 })
+        assertEquals(bengali.trim(), chunks.joinToString(" "))
+
+        val supplementary = "A".repeat(99) + "😀" + " word.".repeat(40)
+        val unicodeChunks = CreatorNarrationText.chunk(supplementary, 100)
+        assertTrue(unicodeChunks.all { chunk ->
+            chunk.none { Character.isHighSurrogate(it) } ||
+                chunk.lastOrNull()?.let { !Character.isHighSurrogate(it) } == true
+        })
+        assertEquals(supplementary.trim(), unicodeChunks.joinToString(" "))
+    }
+
+    @Test
     fun emptyTextProducesNoChunksAndInvalidChunkSizeIsRejected() {
         assertTrue(CreatorNarrationText.chunk("  ", 300).isEmpty())
         try {
