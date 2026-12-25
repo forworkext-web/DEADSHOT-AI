@@ -1,11 +1,14 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,14 +83,17 @@ class CreatorSoundDesignerSkillTest {
         } catch (expected: IllegalArgumentException) {
             assertTrue(expected.message.orEmpty().contains("pending explicit owner rights review"))
         }
-        val approval = skill.execute(
-            BrainTask(
-                id = "sound-rights-approval",
-                instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\nOWNER_APPROVAL: YES\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
-                skillId = "sound_designer"
-            )
-        ).getOrThrow()
-        assertTrue(approval.contains("Owner review recorded"))
+        val approvalTask = BrainTask(
+            id = "sound-rights-approval",
+            instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
+            skillId = "sound_designer"
+        )
+        val orchestrator = TaskOrchestrator(SkillRegistry().apply { register(skill) })
+        val pendingApproval = orchestrator.execute(approvalTask, ownerApproved = false)
+        assertTrue(pendingApproval.status == TaskStatus.NEEDS_APPROVAL)
+        val approved = orchestrator.execute(approvalTask, ownerApproved = true)
+        assertTrue(approved.status == TaskStatus.SUCCEEDED)
+        assertTrue(approved.message.contains("Owner review recorded"))
         assertTrue(CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId) != null)
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
