@@ -20,18 +20,27 @@ import kotlin.math.abs
  * tokens/stress [1,N] int64; voice [1] int64; speed/pitch_shift/pitch_range [1] float32.
  * The ONNX graph returns float32 mono waveform at 24 kHz and token durations.
  */
-data class TinySwaraPhonemeSequence(
-    val tokenIds: LongArray,
-    val stress: LongArray
+class TinySwaraPhonemeSequence(
+    tokenIds: LongArray,
+    stress: LongArray
 ) {
+    // LongArray is mutable: snapshot constructor inputs and never expose the
+    // internal buffers, otherwise a caller could mutate IDs after validation.
+    private val tokenIdValues = tokenIds.copyOf()
+    private val stressValues = stress.copyOf()
+
+    val tokenIds: LongArray get() = tokenIdValues.copyOf()
+    val stress: LongArray get() = stressValues.copyOf()
+
     init {
-        require(tokenIds.isNotEmpty() && tokenIds.size == stress.size)
-        require(tokenIds.size <= MAX_TOKENS)
-        require(tokenIds.all { it in 0L until VOCAB_SIZE.toLong() }) {
+        require(tokenIdValues.isNotEmpty() && tokenIdValues.size == stressValues.size)
+        require(tokenIdValues.size <= MAX_TOKENS)
+        require(tokenIdValues.all { it in 0L until VOCAB_SIZE.toLong() }) {
             "Tiny-Swara token IDs must be within the pinned 77-entry training vocabulary."
         }
-        require(stress.all { it in 0L..2L }) { "Tiny-Swara stress values must be 0, 1 or 2." }
+        require(stressValues.all { it in 0L..2L }) { "Tiny-Swara stress values must be 0, 1 or 2." }
     }
+
     companion object {
         const val MAX_TOKENS = 512
         const val VOCAB_SIZE = 77
