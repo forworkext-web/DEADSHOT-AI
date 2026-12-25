@@ -263,8 +263,8 @@ class MithiTinyOnnxRuntime private constructor(
         mapOf(
             "word_encoder" to mapOf("chars" to OnnxJavaType.INT64, "word_mask" to OnnxJavaType.BOOL, "lang" to OnnxJavaType.INT64),
             "reader" to mapOf("enc_ids" to OnnxJavaType.INT64, "word_vec" to OnnxJavaType.FLOAT, "has_word" to OnnxJavaType.BOOL, "spk" to OnnxJavaType.INT64, "lang" to OnnxJavaType.INT64),
-            "writer_mem" to mapOf("H" to OnnxJavaType.FLOAT, "lang" to OnnxJavaType.INT64),
-            "writer_kv" to mapOf("hrow" to OnnxJavaType.FLOAT, "dec_id" to OnnxJavaType.INT64, "prev" to OnnxJavaType.INT64, "first" to OnnxJavaType.BOOL, "past_k" to OnnxJavaType.FLOAT, "past_v" to OnnxJavaType.FLOAT, "mem_k" to OnnxJavaType.FLOAT, "mem_v" to OnnxJavaType.FLOAT),
+            "writer_mem" to mapOf("H" to OnnxJavaType.FLOAT),
+            "writer_kv" to mapOf("hrow" to OnnxJavaType.FLOAT, "dec_id" to OnnxJavaType.INT64, "prev" to OnnxJavaType.INT64, "first" to OnnxJavaType.FLOAT, "past_k" to OnnxJavaType.FLOAT, "past_v" to OnnxJavaType.FLOAT, "mem_k" to OnnxJavaType.FLOAT, "mem_v" to OnnxJavaType.FLOAT),
             "decoder" to mapOf("ids" to OnnxJavaType.INT64, "aln" to OnnxJavaType.FLOAT, "f0" to OnnxJavaType.FLOAT, "en" to OnnxJavaType.FLOAT, "style" to OnnxJavaType.FLOAT)
         ).forEach { (graph, inputs) -> inputs.forEach { (name, type) -> tensorType(graph, name, type) } }
         contracts.forEach { (graph, contract) ->
