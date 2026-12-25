@@ -31,6 +31,21 @@ import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 /**
+ * Encodes every model phoneme as one vocabulary code point. Unknown symbols
+ * must fail closed: silently dropping them changes pronunciation and can make
+ * a malformed frontend look like successful but incorrect synthesis.
+ */
+internal fun encodeMithiPhonemes(phones: String, vocabulary: JSONObject): IntArray {
+    require(phones.isNotBlank()) { "Mithi Tiny phonemizer returned no phones." }
+    val symbols = phones.codePoints().toArray().map { String(Character.toChars(it)) }
+    val missing = symbols.distinct().filterNot(vocabulary::has)
+    require(missing.isEmpty()) {
+        "Mithi Tiny phonemizer emitted symbols absent from the pinned vocabulary: ${missing.joinToString()}"
+    }
+    return (listOf(0) + symbols.map(vocabulary::getInt) + listOf(0)).toIntArray()
+}
+
+/**
  * Mithi Tiny Android inference engine.
  *
  * Uses the publisher's five modular ONNX graphs with dynamic sequence lengths:
@@ -381,9 +396,7 @@ class MithiTinyOnnxRuntime private constructor(
         val activePhonemizer = phonemizer ?: error("Mithi Tiny frontend has been released.")
         val activeDepth = depth ?: error("Mithi Tiny depth model has been released.")
         val phones = activePhonemizer.phonemize(text, language)
-        val ids = (listOf(0) + phones.mapNotNull { character ->
-            vocabulary.optInt(character.toString(), -1).takeIf { it >= 0 }
-        } + listOf(0))
+        val ids = encodeMithiPhonemes(phones, vocabulary).toList()
         require(ids.size in 3..404) { "Mithi Tiny text produced no usable phonemes or is too long." }
 
         val wordList = words(text)
