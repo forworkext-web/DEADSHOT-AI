@@ -64,7 +64,7 @@ class SandboxedJavaScriptToolAdapter(context: Context) {
         val manifest = GitHubToolRuntimeManifestParser.parse(bundleDirectory) ?: return null
         return runCatching {
             val source = readSource(bundleDirectory, manifest)
-            val expression = source + "\\n;typeof " + manifest.functionName
+            val expression = source + "\n;typeof " + manifest.functionName
             val result = evaluateIsolated(expression)
             if (result == "function") manifest else null
         }.getOrNull()
@@ -84,7 +84,7 @@ class SandboxedJavaScriptToolAdapter(context: Context) {
         // receives parsed JSON, not a host object or a reference to app memory.
         val inputLiteral = JSONObject.quote(inputJson)
         val expression = source +
-            "\\n;JSON.stringify((function(){var __input=JSON.parse(" + inputLiteral + ");" +
+            "\n;JSON.stringify((function(){var __input=JSON.parse(" + inputLiteral + ");" +
             "var __result=" + manifest.functionName + "(__input);" +
             "return __result;})())"
         val output = evaluateIsolated(expression)
