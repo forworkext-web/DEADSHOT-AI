@@ -63,6 +63,8 @@ class BundledTtsNarrationEngine(context: Context) {
         require(locale.language.isNotBlank() && locale.language != "und")
         val voiceName = if (engineId == ENGINE_TINY_SWARA) "BF" else "mithi:" + locale.language + ":charvi"
         val enginePackage = if (engineId == ENGINE_TINY_SWARA) PACKAGE_TINY_SWARA else PACKAGE_MITHI_TINY
+        // Reject a conflicting channel identity before spending time or RAM on synthesis.
+        lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag(), persist = false)
         val runId = UUID.randomUUID().toString().replace("-", "").take(12)
         val outputDirectory = File(appContext.filesDir, "creator-projects/" + projectId + "/generated/narration/" + runId)
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
@@ -79,7 +81,7 @@ class BundledTtsNarrationEngine(context: Context) {
             writeManifest(manifest, projectId, channelId, locale.toLanguageTag(), voiceName, enginePackage, engineId, generated)
             // Persist the channel's exact narrator only after synthesis and manifest
             // validation succeed; failed runs must not permanently lock a channel.
-            lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag())
+            lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag(), persist = true)
             CreatorNarrationResult(
                 projectId, locale.toLanguageTag(), voiceName, enginePackage,
                 outputDirectory, manifest, generated, generated.sumOf { it.bytes }
@@ -156,7 +158,13 @@ class BundledTtsNarrationEngine(context: Context) {
         }
     }
 
-    private fun lockNarrator(channelId: String, enginePackage: String, voiceName: String, languageTag: String) = synchronized(CreatorNarratorIdentityLock.monitor) {
+    private fun lockNarrator(
+        channelId: String,
+        enginePackage: String,
+        voiceName: String,
+        languageTag: String,
+        persist: Boolean
+    ) = synchronized(CreatorNarratorIdentityLock.monitor) {
         val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
         val prefix = channelId.lowercase(Locale.ROOT)
         val voiceKey = prefix + ".voice_name"
@@ -174,6 +182,7 @@ class BundledTtsNarrationEngine(context: Context) {
             }
             return
         }
+        if (!persist) return
         val saved = preferences.edit()
             .putString(voiceKey, voiceName)
             .putString(engineKey, enginePackage)
