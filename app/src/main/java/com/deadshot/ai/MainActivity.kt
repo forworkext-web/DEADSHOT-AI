@@ -183,7 +183,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
-        Triple("Content Studio", "studio", "✦"),
         Triple("History", "history", "▤")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
