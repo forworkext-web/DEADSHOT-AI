@@ -45,6 +45,7 @@ import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -128,6 +129,10 @@ class DeadshotRuntime(context: Context) {
         AndroidKeystoreCreatorProjectDataProtector()
     )
     val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+        creatorProjectsRootDirectory,
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
+    val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRootDirectory,
         AndroidKeystoreCreatorProjectDataProtector()
     )
@@ -280,7 +285,8 @@ class DeadshotRuntime(context: Context) {
                 profile = editorProfile,
                 projectsRootDirectory = creatorProjectsRootDirectory,
                 timelineStore = timelineStore,
-                previewArtifactStore = previewArtifactStore
+                previewArtifactStore = previewArtifactStore,
+                approvalStore = creatorPreviewApprovalStore
             )
         )
         val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
