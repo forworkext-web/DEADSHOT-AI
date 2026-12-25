@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.engines
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -39,24 +40,36 @@ class GitHubToolDiscoveryClient(
             val item = items.optJSONObject(index) ?: continue
             val fullName = item.optString("full_name")
             if (!REPOSITORY.matches(fullName)) continue
-            val detail = runCatching {
+            val detail = try {
                 transport.getJson("https://api.github.com/repos/$fullName")
-            }.getOrNull() ?: continue
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
             val repo = runCatching { JSONObject(detail) }.getOrNull() ?: continue
             if (repo.optBoolean("archived", false) || repo.optBoolean("disabled", false)) continue
             val defaultBranch = repo.optString("default_branch")
             if (defaultBranch.isBlank() || defaultBranch.length > 128) continue
-            val head = runCatching {
+            val head = try {
                 JSONObject(transport.getJson(
                     "https://api.github.com/repos/$fullName/commits/${encodePath(defaultBranch)}"
-                )).optString("sha")
-            }.getOrNull().orEmpty().lowercase()
+                )).optString("sha").lowercase()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
             if (!FULL_SHA.matches(head)) continue
 
-            val license = runCatching {
+            val license = try {
                 JSONObject(transport.getJson("https://api.github.com/repos/$fullName/license?ref=$head"))
                     .optJSONObject("license")?.optString("spdx_id")
-            }.getOrNull()?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
             val language = repo.optString("language").lowercase()
             val topics = repo.optJSONArray("topics").asStringList()
             val detected = detectTarget(language, topics, platform)
@@ -101,21 +114,33 @@ class GitHubToolDiscoveryClient(
     /** Re-checks repository status, exact commit existence and licence immediately before install. */
     suspend fun revalidate(candidate: GitHubToolCandidate): Boolean {
         candidate.validate()
-        val repo = runCatching {
+        val repo = try {
             JSONObject(transport.getJson("https://api.github.com/repos/${candidate.repository}"))
-        }.getOrNull() ?: return false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
         if (repo.optBoolean("archived", false) || repo.optBoolean("disabled", false)) return false
-        val commit = runCatching {
+        val commit = try {
             JSONObject(transport.getJson(
                 "https://api.github.com/repos/${candidate.repository}/commits/${candidate.pinnedCommitSha}"
             )).optString("sha").lowercase()
-        }.getOrNull() ?: return false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
         if (commit != candidate.pinnedCommitSha.lowercase()) return false
-        val license = runCatching {
+        val license = try {
             JSONObject(transport.getJson(
                 "https://api.github.com/repos/${candidate.repository}/license?ref=${candidate.pinnedCommitSha}"
             )).optJSONObject("license")?.optString("spdx_id")
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != "NOASSERTION" } ?: return false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }?.takeIf { it.isNotBlank() && it != "NOASSERTION" } ?: return false
         return license.equals(candidate.licenseSpdx, ignoreCase = true)
     }
 
