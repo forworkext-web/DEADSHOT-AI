@@ -17,15 +17,26 @@ class FileIntelligenceSkill(
     override val executionReadiness: String =
         "INTEGRATED_NOT_DEVICE_VERIFIED · SAF folder grants required · local-only · read-only"
 
-    override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() != "LIST_ROOTS"
 
     override suspend fun execute(task: BrainTask): Result<String> =
-        Result.failure(SecurityException("Owner approval is required before DEADSHOT reads selected personal documents."))
+        if (requiresOwnerApproval(task)) {
+            Result.failure(SecurityException("Owner approval is required before DEADSHOT reads selected personal documents."))
+        } else {
+            runTask(task)
+        }
 
-    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = try {
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
+        if (!ownerApproved) {
+            return Result.failure(SecurityException("The owner did not approve this local document read."))
+        }
+        return runTask(task)
+    }
+
+    private suspend fun runTask(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match File Intelligence." }
         require(task.instruction.length in 1..MAX_INPUT_CHARS) { "File Intelligence request is empty or too large." }
-        if (!ownerApproved) throw SecurityException("The owner did not approve this local document read.")
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: "SEARCH"
         val output = when (action) {
             "LIST_ROOTS" -> {
@@ -34,7 +45,7 @@ class FileIntelligenceSkill(
                     appendLine("[LOCAL FILE INTELLIGENCE · SELECTED FOLDERS]")
                     if (roots.isEmpty()) appendLine("No folders selected. Open Security → Local File Intelligence → Add Folder.")
                     roots.forEachIndexed { index, root ->
-                        appendLine("\${index + 1}. \${root.displayName} · \${if (root.accessible) "READ ACCESS AVAILABLE" else "ACCESS REVOKED"}")
+                        appendLine("${index + 1}. ${root.displayName} · ${if (root.accessible) "READ ACCESS AVAILABLE" else "ACCESS REVOKED"}")
                     }
                     append("No file contents were read for this list operation.")
                 }
@@ -45,15 +56,15 @@ class FileIntelligenceSkill(
                 val report = engine.search(query)
                 buildString {
                     appendLine("[LOCAL FILE INTELLIGENCE · SEARCH]")
-                    appendLine("Folders scanned: \${report.rootsScanned}")
-                    appendLine("Files visited: \${report.filesVisited} · read: \${report.filesRead} · skipped: \${report.filesSkipped}")
+                    appendLine("Folders scanned: ${report.rootsScanned}")
+                    appendLine("Files visited: ${report.filesVisited} · read: ${report.filesRead} · skipped: ${report.filesSkipped}")
                     appendLine("Search ran on this device. Document contents were not uploaded or persistently copied.")
                     if (report.hits.isEmpty()) appendLine("No matching text found in the selected folders.")
                     report.hits.forEachIndexed { index, hit ->
                         appendLine()
-                        appendLine("\${index + 1}. \${hit.displayName}")
-                        appendLine("Type: \${hit.mimeType} · size: \${hit.sizeBytes} bytes · modified: \${hit.modifiedAtEpochMillis}")
-                        appendLine("Relevance: \${hit.score}")
+                        appendLine("${index + 1}. ${hit.displayName}")
+                        appendLine("Type: ${hit.mimeType} · size: ${hit.sizeBytes} bytes · modified: ${hit.modifiedAtEpochMillis}")
+                        appendLine("Relevance: ${hit.score}")
                         appendLine(hit.excerpt)
                     }
                 }.take(MAX_OUTPUT_CHARS)
