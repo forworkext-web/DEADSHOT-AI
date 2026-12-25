@@ -23,14 +23,14 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         .orEmpty().toSet()
     @Volatile private var tokenExpiresAtMillis: Long = 0L
 
+    val connectedState = androidx.compose.runtime.mutableStateOf(false)
+    val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
+
     init {
         connected = SCOPE_YOUTUBE_READ in scopes
         connectedState.value = connected
         statusState.value = if (connected) "CONSENT RESTORED · TOKEN WILL BE REACQUIRED" else "NOT CONNECTED"
     }
-
-    val connectedState = androidx.compose.runtime.mutableStateOf(false)
-    val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
 
     fun beginAuthorization(activity: Activity, launcher: ActivityResultLauncher<IntentSenderRequest>) {
         statusState.value = "REQUESTING GOOGLE PERMISSION"
