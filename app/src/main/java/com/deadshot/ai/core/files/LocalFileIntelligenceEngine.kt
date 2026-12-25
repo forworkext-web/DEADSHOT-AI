@@ -301,11 +301,10 @@ class LocalFileIntelligenceEngine(
     private suspend fun extractPdf(document: DocumentRef): ExtractedDocument {
         val descriptor = resolver.openFileDescriptor(document.uri, "r")
             ?: throw IllegalArgumentException("PDF file descriptor is unavailable.")
-        var pageCount = 0
         val text = StringBuilder()
         descriptor.use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                pageCount = minOf(renderer.pageCount, MAX_PDF_PAGES)
+                val pageCount = minOf(renderer.pageCount, MAX_PDF_PAGES)
                 for (index in 0 until pageCount) {
                     renderer.openPage(index).use { page ->
                         val scale = minOf(1.0f, MAX_IMAGE_SIDE.toFloat() / maxOf(page.width, page.height))
@@ -400,11 +399,11 @@ class LocalFileIntelligenceEngine(
         const val ROOTS = "selected_tree_uris"
         const val MAX_QUERY_CHARS = 240
         const val MAX_RESULTS = 12
-        const val MAX_FILES = 120
+        const val MAX_FILES = 80
         const val MAX_DEPTH = 5
         const val MAX_FILE_BYTES = 3L * 1024L * 1024L
-        const val MAX_TOTAL_BYTES = 24L * 1024L * 1024L
-        const val MAX_PDF_PAGES = 12
+        const val MAX_TOTAL_BYTES = 16L * 1024L * 1024L
+        const val MAX_PDF_PAGES = 6
         const val MAX_IMAGE_SIDE = 1_280
         const val MAX_SOURCE_IMAGE_SIDE = 12_000
         const val MAX_OCR_JPEG_BYTES = 2 * 1024 * 1024
