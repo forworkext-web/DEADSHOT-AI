@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.engines.GitHubToolInstalledCatalog
+import com.deadshot.ai.core.engines.GitHubToolRuntimeManifestParser
 import com.deadshot.ai.core.engines.SandboxedJavaScriptToolAdapter
 
 /**
