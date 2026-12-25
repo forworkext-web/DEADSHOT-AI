@@ -307,13 +307,18 @@ private fun SecurityScreen(
         if (uri == null) {
             fileIntelligenceStatus = "Folder selection cancelled."
         } else {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                runtime.fileIntelligenceEngine.addRoot(uri)
-                fileRoots = runtime.fileIntelligenceEngine.listRoots()
-                fileIntelligenceStatus = "Folder access saved. Document searches still require owner approval."
-            } catch (error: Exception) {
-                fileIntelligenceStatus = "Could not save folder access: ${error.message ?: "permission unavailable"}"
+            fileIntelligenceStatus = "SAVING FOLDER ACCESS"
+            youtubeQueueScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        runtime.fileIntelligenceEngine.addRoot(uri)
+                    }
+                    fileRoots = withContext(Dispatchers.IO) { runtime.fileIntelligenceEngine.listRoots() }
+                    fileIntelligenceStatus = "Folder access saved. Document searches still require owner approval."
+                } catch (error: Exception) {
+                    fileIntelligenceStatus = "Could not save folder access: ${error.message ?: "permission unavailable"}"
+                }
             }
         }
     }
@@ -1401,9 +1406,11 @@ private fun SecurityScreen(
                             Text(if (root.accessible) "READ ACCESS AVAILABLE" else "ACCESS REVOKED", color = Muted, fontSize = 8.sp)
                         }
                         TextButton(onClick = {
-                            runtime.fileIntelligenceEngine.removeRoot(root.uri)
-                            fileRoots = runtime.fileIntelligenceEngine.listRoots()
-                            fileIntelligenceStatus = "Folder removed."
+                            youtubeQueueScope.launch {
+                                withContext(Dispatchers.IO) { runtime.fileIntelligenceEngine.removeRoot(root.uri) }
+                                fileRoots = withContext(Dispatchers.IO) { runtime.fileIntelligenceEngine.listRoots() }
+                                fileIntelligenceStatus = "Folder removed."
+                            }
                         }) { Text("REMOVE", fontSize = 9.sp) }
                     }
                 }
