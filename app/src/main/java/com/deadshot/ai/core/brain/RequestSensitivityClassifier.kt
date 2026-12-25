@@ -19,7 +19,7 @@ object RequestSensitivityClassifier {
         """(?i)\b(?:my|mine|me|myself|our|ours|we|us|i|আমার|আমাকে|আমাদের|নিজের)\b"""
     )
     private val explicitPublicLookupPattern = Regex(
-        """(?i)\b(?:START AUTONOMOUS CONTENT WORKFLOW|research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স)\b"""
+        """(?i)\b(?:START AUTONOMOUS CONTENT WORKFLOW|research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স|search github tools|find github tools|github repository tools|গিটহাব থেকে টুল খুঁজে|গিটহাব টুল খুঁজে)\b"""
     )
 
     fun classify(prompt: String): DataSensitivity {
