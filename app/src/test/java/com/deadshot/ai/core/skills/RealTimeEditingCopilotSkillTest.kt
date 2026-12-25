@@ -81,6 +81,36 @@ class RealTimeEditingCopilotSkillTest {
         }
     }
 
+    @Test fun corruptUndoSnapshotCannotReplaceCurrentTimelineAndIsRestoredToHistory() = runBlocking {
+        val directory = Files.createTempDirectory("deadshot-timeline-corrupt-undo").toFile()
+        try {
+            val store = CreatorTimelineProjectStore(directory, IdentityProtector)
+            store.save(CreatorTimelineProjectCodec.decode(sampleProjectJson()))
+            val skill = RealTimeEditingCopilotSkill(store)
+            val registry = SkillRegistry().apply { register(skill) }
+            val task = BrainTask(
+                id = "move-before-corrupt-undo",
+                instruction = "ACTION: MOVE_CLIP\\nPROJECT_ID: project-0001\\nCLIP_ID: visual-0001\\nSTART_FRAME: 120",
+                skillId = skill.id,
+                actionKind = ActionKind.EDIT_LOCAL_DRAFT
+            )
+            assertEquals(TaskStatus.SUCCEEDED, TaskOrchestrator(registry).execute(task).status)
+            val version = store.listVersions("project-0001").single()
+            val snapshot = File(
+                directory,
+                "creator-timelines/project-0001/versions/$version.dscp"
+            )
+            snapshot.writeText("corrupt encrypted snapshot", Charsets.UTF_8)
+
+            assertTrue(runCatching { store.restoreVersion("project-0001", version) }.isFailure)
+            assertEquals(120L, store.load("project-0001")!!.clips.single().startFrame)
+            assertEquals(listOf(version), store.listVersions("project-0001"))
+            assertEquals("corrupt encrypted snapshot", snapshot.readText(Charsets.UTF_8))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun narrationClipsCannotBeModifiedByGraphicsEditor() = runBlocking {
         val directory = Files.createTempDirectory("deadshot-timeline-protect").toFile()
         try {
