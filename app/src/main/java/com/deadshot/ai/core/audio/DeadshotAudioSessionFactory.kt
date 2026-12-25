@@ -287,10 +287,16 @@ class DeadshotAudioSessionFactory(
         lateinit var coordinator: AudioIntelligenceCoordinator
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
+            // Character changes are explicit local voice intents, handled before normal chat routing.
+            // This never reloads Qwen, resets the wake listener, or discards active conversation context.
+            val characterTransition = com.deadshot.ai.core.character.CharacterModeController
+                .applyVoiceCommand(context, transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
+            val deviceCommand = if (characterTransition == null) {
+                DeviceOwnerCommandParser.parseAfterWake(transcription.text)
+            } else null
+            val responseText = characterTransition?.responseText ?: if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
