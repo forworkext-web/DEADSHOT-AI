@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         // CI/local prep script installs the exact upstream ORT 1.27.1 AAR here.
-        maven { url = uri(file(".ci/maven")) }
+        maven { url = uri("$rootDir/.ci/maven") }
         google()
         // Primary + APAC fallback mirrors, followed by canonical Maven Central.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
