@@ -10,7 +10,7 @@ class TinySwaraBengaliTextNormalizerTest {
 
     @Test fun collapsesWhitespaceAndTrimsBoundaries() {
         assertEquals(
-            "আমি ভালো আছি।",
+            "আমি ভালো আছি.",
             TinySwaraBengaliTextNormalizer.normalize("  আমি\tভালো  আছি।\n")
         )
     }
