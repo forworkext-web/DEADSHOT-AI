@@ -109,7 +109,8 @@ class CharacterAgentCouncilSkill(
             appendLine("DEADSHOT AGENT COUNCIL SYNTHESIS")
             appendLine("Character: " + mode.name)
             appendLine("Task: " + task.instruction)
-            appendLine("Review the role findings. Preserve disagreement; do not force consensus. Identify agreement, disagreement, assumptions, risks and recommended next checks.")
+            appendLine("CROSS-AGENT REVIEW: Each selected agent must be checked against the other agents' findings. Identify contradictory claims, missing evidence, incompatible assumptions, overlooked dependencies and risks. Explicitly state which finding survives review and why.")
+            appendLine("Preserve valid disagreement; do not force consensus. Separate evidence-backed conclusions from role-based hypotheses. Identify agreement, disagreement, assumptions, risks and recommended next checks.")
             findings.forEach { appendLine(it) }
             appendLine("State clearly that all role reviews used one shared local Qwen model, not independent LLMs.")
         }.take(MAX_PROMPT_CHARS)
