@@ -274,7 +274,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "copyright_licensing_auditor", "Copyright & Asset Licensing Auditor",
-            "Track provenance, licence terms and attribution for every external asset.",
+            "Deterministically inventory project assets, verify stored bytes against SHA-256 manifests, report provenance/licence evidence and block unreviewed or rejected assets. Owner clearance is explicit and legal interpretation remains outside the automated audit.",
             listOf("asset_provenance_store", "license_policy_checker", "manifest_signer"),
             listOf("asset register", "attribution list", "licence exception report"),
             listOf(
@@ -461,13 +461,15 @@ object ProfessionalSkillCatalog {
      * - sound_designer creates procedural stems, mixes verified narration, optionally
      *   applies profile-driven STFT spectral repair, and measures LUFS plus Annex 2 FIR
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
+     * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
+     *   it is not a legal opinion and cannot infer rights for assets outside the registry.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
             "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
-            "youtube_channel_analyst" ->
+            "youtube_channel_analyst", "copyright_licensing_auditor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             // The seven audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
