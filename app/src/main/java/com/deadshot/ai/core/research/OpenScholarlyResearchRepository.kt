@@ -56,8 +56,9 @@ data class PublicResearchReport(
 }
 
 /**
- * Searches public scholarly catalogues only. It accepts a search phrase, never an
- * arbitrary URL, so model or user text cannot turn this connector into an SSRF client.
+ * Searches fixed public scholarly catalogues and the GDELT general-web index.
+ * Article fetches are restricted to HTTPS publisher hosts returned by that index,
+ * with public-address checks, redirects disabled and strict response-size limits.
  */
 class OpenScholarlyResearchRepository(
     private val getJson: (String) -> JSONObject = ::httpGetJson,
@@ -277,6 +278,27 @@ class OpenScholarlyResearchRepository(
  * GDELT. Redirects, embedded credentials, private/link-local DNS results and
  * non-HTML responses are rejected; the caller never supplies an arbitrary URL.
  */
+private fun isPublicResearchAddress(address: java.net.InetAddress): Boolean {
+    if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+        address.isSiteLocalAddress || address.isMulticastAddress) return false
+    val bytes = address.address.map { it.toInt() and 0xff }
+    if (address is java.net.Inet4Address) {
+        val a = bytes[0]; val b = bytes[1]; val c = bytes[2]
+        if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+        if (a == 100 && b in 64..127) return false
+        if (a == 169 && b == 254) return false
+        if (a == 172 && b in 16..31) return false
+        if (a == 192 && (b == 168 || (b == 0 && c == 0) || (b == 0 && c == 2))) return false
+        if (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) return false
+        if (a == 203 && b == 0 && c == 113) return false
+    } else {
+        // Only globally routable IPv6 unicast space is accepted.
+        if ((bytes[0] and 0xe0) != 0x20) return false
+        if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) return false
+    }
+    return true
+}
+
 private fun httpGetArticleText(rawUrl: String, expectedDomain: String): String {
     val uri = java.net.URI(rawUrl)
     val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
@@ -285,10 +307,9 @@ private fun httpGetArticleText(rawUrl: String, expectedDomain: String): String {
         "General-web article URL is outside its indexed publisher domain."
     }
     val addresses = java.net.InetAddress.getAllByName(host)
-    require(addresses.isNotEmpty() && addresses.all {
-        !it.isAnyLocalAddress && !it.isLoopbackAddress && !it.isLinkLocalAddress &&
-            !it.isSiteLocalAddress && !it.isMulticastAddress
-    }) { "General-web article host resolved to a non-public address." }
+    require(addresses.isNotEmpty() && addresses.all(::isPublicResearchAddress)) {
+        "General-web article host resolved to a non-public or reserved address."
+    }
     val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
         instanceFollowRedirects = false
         connectTimeout = CONNECT_TIMEOUT_MS
