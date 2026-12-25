@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -78,15 +80,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             val characterMode by CharacterModeController.mode.collectAsState()
             val darkIdentity = characterMode == CharacterMode.DARK
-            val characterPrimary = if (darkIdentity) Color(0xFFB78CFF) else Crimson
-            val characterSecondary = if (darkIdentity) Color(0xFFE1D5FF) else Silver
+            val characterPrimary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFB78CFF) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-primary-transition"
+            )
+            val characterSecondary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFE1D5FF) else Silver,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-secondary-transition"
+            )
+            val characterTertiary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFFF668F) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-tertiary-transition"
+            )
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = characterPrimary,
                     onPrimary = Color.White,
                     secondary = characterSecondary,
                     onSecondary = Obsidian,
-                    tertiary = if (darkIdentity) Color(0xFFFF668F) else Crimson,
+                    tertiary = characterTertiary,
                     background = Obsidian,
                     onBackground = Silver,
                     surface = Panel,
