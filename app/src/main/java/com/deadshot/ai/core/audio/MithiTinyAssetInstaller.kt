@@ -41,7 +41,7 @@ class MithiTinyAssetInstaller(context: Context) {
         val required = listOf(
             "config.json", "mithi.json", "voices.json", "depth.json", "depth.bin",
             "reader.onnx", "word_encoder.onnx", "writer_mem.onnx", "writer_kv.onnx", "decoder.onnx",
-            "us_gold.json", "us_silver.json"
+            "us_gold.json", "us_silver.json", "en_pos_tagger.bin", "en_pos_meta.json"
         )
         val missing = required.filterNot { File(runtimeDir, it).isFile && File(runtimeDir, it).length() > 0L }
         check(missing.isEmpty()) { "Mithi Tiny runtime is missing required files: ${missing.joinToString()}" }
@@ -131,7 +131,9 @@ class MithiTinyAssetInstaller(context: Context) {
             Asset("mithi-tiny/onnx/writer_kv.onnx.gzasset", "writer_kv.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
             Asset("mithi-tiny/onnx/decoder.onnx.gzasset", "decoder.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
             Asset("mithi-tiny/english-g2p/us_gold.json.gzasset", "us_gold.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE),
-            Asset("mithi-tiny/english-g2p/us_silver.json.gzasset", "us_silver.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE)
+            Asset("mithi-tiny/english-g2p/us_silver.json.gzasset", "us_silver.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE),
+            Asset("mithi-tiny/english-g2p/pos/en_pos_tagger.bin.gzasset", "en_pos_tagger.bin", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE),
+            Asset("mithi-tiny/english-g2p/pos/en_pos_meta.json.gzasset", "en_pos_meta.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE)
         )
     }
 }
