@@ -27,82 +27,71 @@ class CreatorShortsBatchSkill(
     override val displayName: String = profile.displayName
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
-        ACTION.find(task.instruction)?.groupValues?.get(1)?.equals("FINALIZE_THREE_SHORTS", true) == true
+        ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() in
+            setOf("FINALIZE_FOUR_VIDEOS", "FINALIZE_THREE_SHORTS")
 
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
         if (!requiresOwnerApproval(task)) return execute(task)
         if (!ownerApproved) return Result.failure(IllegalStateException(
-            "One explicit owner approval is required for the exact three preview hashes in this Shorts batch."
+            "One explicit owner approval is required for the exact documentary and three Shorts preview hashes."
         ))
         return try {
-            require(task.skillId == id) { "Task skill ID does not match the Shorts batch specialist." }
+            require(task.skillId == id) { "Task skill ID does not match the four-video production specialist." }
             require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
-                "Three-Short finalization request is empty or exceeds $MAX_TASK_CHARS characters."
-            }
-            val projects = (1..3).map { index ->
-                val projectId = field(task.instruction, "SHORT_${index}_PROJECT_ID", PROJECT_ID)
-                val previewSha = field(task.instruction, "SHORT_${index}_PREVIEW_SHA256", SHA256)
-                projectId to previewSha
-            }
-            require(projects.map { it.first }.distinct().size == 3) {
-                "Three distinct Short project IDs are required."
-            }
-            val finalized = mutableListOf<Pair<String, String>>()
-            projects.forEachIndexed { index, (projectId, previewSha) ->
-                val approve = videoEditor.executeWithOwnerApproval(
-                    BrainTask(
-                        id = "${task.id}.approve.${index + 1}",
-                        instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PREVIEW\nPREVIEW_SHA256: $previewSha",
-                        skillId = "professional_video_editor"
-                    ),
-                    ownerApproved = true
-                ).getOrThrow()
-                require(approve.contains("[OWNER PREVIEW APPROVAL RECORDED]")) {
-                    "Short ${index + 1} preview approval was not persisted."
-                }
-                val final = videoEditor.executeWithOwnerApproval(
-                    BrainTask(
-                        id = "${task.id}.final.${index + 1}",
-                        instruction = "WORKFLOW: $projectId\nACTION: FINAL_EXPORT",
-                        skillId = "professional_video_editor"
-                    ),
-                    ownerApproved = true
-                ).getOrThrow()
-                val finalSha = SHA256.find(final)?.groupValues?.get(1)
-                    ?: throw IllegalStateException("Short ${index + 1} final export did not return an exact SHA-256.")
-                finalized += projectId to finalSha
+                "Four-video finalization request is empty or exceeds $MAX_TASK_CHARS characters."
             }
             val documentaryProjectId = field(task.instruction, "DOCUMENTARY_PROJECT_ID", PROJECT_ID)
-            val documentarySha256 = field(task.instruction, "DOCUMENTARY_SHA256", SHA256)
+            val documentaryPreviewSha = field(task.instruction, "DOCUMENTARY_PREVIEW_SHA256", SHA256)
+            val shorts = (1..3).map { index ->
+                field(task.instruction, "SHORT_${index}_PROJECT_ID", PROJECT_ID) to
+                    field(task.instruction, "SHORT_${index}_PREVIEW_SHA256", SHA256)
+            }
+            val allProjects = listOf(documentaryProjectId to documentaryPreviewSha) + shorts
+            require(allProjects.map { it.first }.distinct().size == 4) {
+                "The documentary and all three Shorts must use four distinct project IDs."
+            }
+            val finalized = mutableListOf<Pair<String, String>>()
+            allProjects.forEachIndexed { index, (projectId, previewSha) ->
+                val approved = videoFinalizer.approvePreview(projectId, previewSha).getOrThrow()
+                require(approved.contains("[OWNER PREVIEW APPROVAL RECORDED]")) {
+                    "Video ${index + 1} preview approval was not persisted."
+                }
+                val final = videoFinalizer.finalizeApprovedExport(projectId).getOrThrow()
+                val finalSha = SHA256.find(final)?.groupValues?.get(1)
+                    ?: throw IllegalStateException("Video ${index + 1} final export did not return an exact SHA-256.")
+                finalized += projectId to finalSha
+            }
             val metadataPath = field(task.instruction, "METADATA_PATH", METADATA_PATH)
-            val thumbnailMode = field(task.instruction, "THUMBNAILS", THUMBNAIL_MODE)
+            field(task.instruction, "THUMBNAILS", THUMBNAIL_MODE)
             val packageInstruction = buildString {
-                appendLine("DOCUMENTARY_PROJECT_ID: $documentaryProjectId")
-                appendLine("DOCUMENTARY_SHA256: $documentarySha256")
-                finalized.forEachIndexed { index, (projectId, sha) ->
+                appendLine("DOCUMENTARY_PROJECT_ID: ${finalized[0].first}")
+                appendLine("DOCUMENTARY_SHA256: ${finalized[0].second}")
+                finalized.drop(1).forEachIndexed { index, (projectId, sha) ->
                     appendLine("SHORT_${index + 1}_PROJECT_ID: $projectId")
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
                 appendLine("METADATA_PATH: $metadataPath")
                 appendLine("THUMBNAILS: AUTO")
             }
-            val packageResult = deliveryPackager.execute(
+            val packageResult = deliveryPackager.packageFinalized(
                 BrainTask(
                     id = "${task.id}.delivery",
                     instruction = packageInstruction,
-                    skillId = deliveryPackager.id
+                    skillId = id.replace("creator_shorts_batch", "creator_delivery_packager")
                 )
             ).getOrThrow()
             Result.success(buildString {
-                appendLine("[THREE-SHORT FINAL EXPORTS COMPLETED]")
-                finalized.forEachIndexed { index, (projectId, sha) ->
+                appendLine("[FOUR-VIDEO FINAL EXPORTS COMPLETED]")
+                appendLine("DOCUMENTARY_PROJECT_ID: ${finalized[0].first}")
+                appendLine("DOCUMENTARY_SHA256: ${finalized[0].second}")
+                finalized.drop(1).forEachIndexed { index, (projectId, sha) ->
                     appendLine("SHORT_${index + 1}_PROJECT_ID: $projectId")
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
-                appendLine("All three exact preview hashes were owner-approved, rendered through the 2K final pipeline and independently QA-verified.")
+                appendLine("All four exact preview hashes were owner-approved, rendered through the final MP4 pipeline and independently QA-verified.")
                 appendLine()
                 appendLine(packageResult)
-                append("The separate-file delivery set contains the approved documentary, all three final Shorts, metadata/references and the supplied thumbnail options, with a SHA-256 manifest. No YouTube upload or public publication was performed.")
+                append("The separate-file delivery set contains one documentary, three Shorts, metadata/references, thumbnails and a SHA-256 manifest. No ZIP, YouTube upload or public publication was performed.")
             })
         } catch (cancelled: CancellationException) {
             throw cancelled
