@@ -54,16 +54,24 @@ data class GitHubToolCandidate(
         require(uri.scheme.equals("https", true) && uri.host.equals("github.com", true)) {
             "Tool source must be an HTTPS GitHub repository."
         }
-        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
-            "Repository URL must not contain credentials, query parameters or fragments."
+        require(uri.userInfo == null && uri.port == -1 && uri.query == null && uri.fragment == null &&
+            uri.path.trimEnd('/') == "/$repository") {
+            "Repository URL must identify the exact repository without credentials or query parameters."
         }
         require(COMMIT.matches(pinnedCommitSha)) { "Candidate must be pinned to a full commit SHA." }
-        require(defaultBranch.isNotBlank() && defaultBranch.length <= 128) { "Default branch is invalid." }
+        require(defaultBranch.matches(BRANCH) && !defaultBranch.contains("..")) { "Default branch is invalid." }
         require(stars >= 0) { "Repository star count is invalid." }
+        require(description.length <= 500 && (licenseSpdx == null || licenseSpdx.length <= 100)) {
+            "Candidate description or licence metadata exceeds its limit."
+        }
         require(estimatedDownloadBytes == null || estimatedDownloadBytes in 0..MAX_ARCHIVE_BYTES) {
             "Repository archive exceeds the acquisition size policy."
         }
-        require(capabilities.isNotEmpty() && capabilities.size <= 64) { "Candidate capabilities are invalid." }
+        require(capabilities.isNotEmpty() && capabilities.size <= 64 &&
+            capabilities.all { CAPABILITY.matches(it) }) { "Candidate capabilities are invalid." }
+        require(warnings.size <= 16 && warnings.all { it.isNotBlank() && it.length <= 300 }) {
+            "Candidate warnings exceed their safety limit."
+        }
     }
 
     val canonicalRepository: String get() = repository.lowercase(Locale.ROOT)
@@ -72,6 +80,8 @@ data class GitHubToolCandidate(
         const val MAX_ARCHIVE_BYTES = 500L * 1024L * 1024L
         val REPOSITORY = Regex("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
         val COMMIT = Regex("(?i)^[a-f0-9]{40}$")
+        val BRANCH = Regex("^[A-Za-z0-9._/-]{1,128}$")
+        val CAPABILITY = Regex("^github\\.[a-z0-9_]{2,40}$")
     }
 }
 
