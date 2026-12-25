@@ -61,6 +61,7 @@ class FileIntelligenceSkillTest {
                 filesVisited = 2,
                 filesRead = 2,
                 filesSkipped = 0,
+                scanTruncated = false,
                 hits = listOf(
                     FileIntelligenceHit(
                         displayName = "invoice.pdf",
