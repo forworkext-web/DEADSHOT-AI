@@ -438,13 +438,13 @@ class LocalFileIntelligenceEngine(
 /** Pure text operations are independently unit-testable without Android storage. */
 object FileIntelligenceTextExtractor {
     fun cleanText(raw: String): String = raw
-        .replace('\\u0000', ' ')
+        .replace('\u0000', ' ')
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
         .replace("&lt;", "<", ignoreCase = true)
         .replace("&gt;", ">", ignoreCase = true)
         .replace(Regex("[\\t\\r ]+"), " ")
-        .replace(Regex("\\n{3,}"), "\\n\\n")
+        .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
         .take(24_000)
 
@@ -496,6 +496,6 @@ object FileIntelligenceTextExtractor {
     }
 
     private fun tokens(text: String): List<String> = text.lowercase(Locale.ROOT)
-        .split(Regex("[^\\\\p{L}\\\\p{N}]+"))
+        .split(Regex("[^\\p{L}\\p{N}]+"))
         .filter { it.length > 1 }
 }
