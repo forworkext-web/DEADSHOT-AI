@@ -42,6 +42,9 @@ class DeadshotAudioCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // Restore the last voice-selected identity even when Android recreates the
+        // owner-enabled foreground audio service before the Activity is reopened.
+        com.deadshot.ai.core.character.CharacterModeController.initialize(this)
         AudioSpeechOutput.initialize(this)
     }
 
