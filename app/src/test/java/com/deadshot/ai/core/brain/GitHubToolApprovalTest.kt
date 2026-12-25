@@ -6,13 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubToolApprovalTest {
-    private val instruction = "install github tools: sample/pdf-tool, sample/ocr-tool"
+    private val pdfSha = "0123456789abcdef0123456789abcdef01234567"
+    private val ocrSha = "abcdef0123456789abcdef0123456789abcdef01"
+    private val instruction = "install github tools: sample/pdf-tool@$pdfSha, sample/ocr-tool@$ocrSha"
 
     @Test
     fun requiresAffirmativeOwnerApprovalForExactRepositories() {
         assertTrue(
             explicitlyApprovesGitHubToolInstall(
-                "I approve installation of sample/pdf-tool and sample/ocr-tool",
+                "I approve installation of sample/pdf-tool@$pdfSha and sample/ocr-tool@$ocrSha",
                 "github_tool_acquisition",
                 instruction
             )
@@ -23,7 +25,7 @@ class GitHubToolApprovalTest {
     fun rejectsApprovalWhenRepositoryDoesNotMatchOwnerMessage() {
         assertFalse(
             explicitlyApprovesGitHubToolInstall(
-                "I approve installation of sample/pdf-tool",
+                "I approve installation of sample/pdf-tool@$pdfSha",
                 "github_tool_acquisition",
                 instruction
             )
@@ -45,7 +47,18 @@ class GitHubToolApprovalTest {
     fun rejectsNegatedApproval() {
         assertFalse(
             explicitlyApprovesGitHubToolInstall(
-                "I do not approve installation of sample/pdf-tool and sample/ocr-tool",
+                "I do not approve installation of sample/pdf-tool@$pdfSha and sample/ocr-tool@$ocrSha",
+                "github_tool_acquisition",
+                instruction
+            )
+        )
+    }
+
+    @Test
+    fun rejectsApprovalForSameRepositoryAtDifferentCommit() {
+        assertFalse(
+            explicitlyApprovesGitHubToolInstall(
+                "I approve installation of sample/pdf-tool@abcdefabcdefabcdefabcdefabcdefabcdefabcd and sample/ocr-tool@$ocrSha",
                 "github_tool_acquisition",
                 instruction
             )
