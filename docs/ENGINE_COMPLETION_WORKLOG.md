@@ -13,13 +13,11 @@ This document separates implemented code from remaining production and device ac
 
 ### Coding Engineer
 - Existing GitHub Repository Intelligence is read-only. The Android build workflow is hosted CI validation.
-- Engine Forge source intake validates an HTTPS GitHub repository, full pinned commit SHA, declared SPDX token and bounded source-size allowance.
 - NOT COMPLETE: no app-connected disposable coding worker can inspect/edit an authorized checkout, execute untrusted builds in a sandbox, repair failures and submit an auditable patch. Arbitrary repository scripts must not execute in the Android app.
 
-### Engine Forge
-- Existing Versioned Engine Registry stores immutable candidate versions and separates activation from candidate registration.
-- New Qwen-callable dependency audit accepts pinned Maven coordinates and queries OSV in bounded batches, mapping advisory IDs to exact versions.
-- NOT COMPLETE: automatic resolved dependency/SBOM extraction, whole-tree licence review, disposable sandbox build, reproducible attestation, signed artifact installation, post-install health checks and end-to-end rollback are not integrated. OSV only scans coordinates supplied to it.
+### Dependency Security Audit
+- The Qwen-callable dependency audit reads the Gradle-resolved Android runtime dependency inventory packaged by CI and queries OSV in bounded batches, mapping advisory IDs to exact versions.
+- This is a read-only audit capability. Dynamic third-party engine acquisition, production signing, installation and rollback are intentionally not part of DEADSHOT.
 
 ### Photo Studio
 - Conventional local crop/rotate/colour/resize/export remains available.

@@ -12,7 +12,7 @@ DEADSHOT AI is an Android-first, local-first assistant and creator workspace. Th
 ## Implemented foundations
 
 - Local chat/provider routing, encrypted history/project-memory foundations and a strict Qwen-to-host tool bridge.
-- Read-only GitHub repository inspection and a versioned Engine Registry with metadata, integrity, ABI, dependency, permission and runtime-health gates.
+- Read-only GitHub repository inspection and a Qwen-callable dependency security audit over the app's Gradle-resolved runtime inventory.
 - Conventional local Photo Studio operations: crop, rotate, brightness, contrast, saturation, bounded resize, output hashing and Gallery export.
 - Research metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web fact verification.
 - Creator timeline materialization, procedural Canvas motion, trusted imported-asset references, bounded image/video frame decoding and H.264/AAC owner-review previews.
@@ -23,7 +23,7 @@ DEADSHOT AI is an Android-first, local-first assistant and creator workspace. Th
 ## Not production-complete
 
 - Autonomous repository coding still lacks an isolated inspect/edit/build/test/repair worker. GitHub intelligence is read-only.
-- Engine Forge does not yet perform safe source acquisition, sandboxed dependency builds, artifact attestation, installation and health-checked rollback end to end.
+- Dynamic third-party engine installation and Engine Forge production signing are intentionally excluded; dependency vulnerability auditing remains a separate read-only capability.
 - Generative photo editing, object removal, segmentation, neural denoise/deblur/super-resolution and layered editing are not integrated.
 - Procedural animation and imported-media editing do not provide autonomous generative footage, full character/3D animation or complete structured chart/map rendering.
 - Tiny-Swara and Mithi Tiny weights are bundled and hash-verified, but native Android inference adapters are not integrated. Android platform TTS is the active narration adapter.
@@ -35,7 +35,7 @@ DEADSHOT AI is an Android-first, local-first assistant and creator workspace. Th
 
 The Android GitHub Actions workflow restores and checks the archived source snapshot, verifies bundled offline speech assets, runs CI helper tests, validates the Android project, runs JVM unit tests and assembles a debug APK. Every CI result applies only to the exact commit SHA shown in that run; an older green run does not validate later commits.
 
-See docs/CAPABILITY_READINESS_AUDIT.md, docs/CREATOR_MEDIA_ENGINE_STATUS.md, docs/AUTONOMOUS_ENGINE_FORGE_STATUS.md and docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md.
+See docs/CAPABILITY_READINESS_AUDIT.md, docs/CREATOR_MEDIA_ENGINE_STATUS.md, docs/ENGINE_RUNTIME_STATUS.md and docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md.
 
 ## Build
 

@@ -1,12 +1,6 @@
-# DEADSHOT AI — Engine Forge, sandbox and restoration status
+# DEADSHOT AI — Coding, media and runtime status
 
 Candidate: `integration/pr16-pr17-consolidation` · Draft PR #20
-
-## Engine Forge activation pipeline
-
-The intended activation sequence is complete commit pinning, artifact SHA-256, exact dependency inventory, dependency hash/licence policy, OSV vulnerability query, trusted RSA signature verification, adapter staging, runtime health check, promotion and registry activation. Failures or cancellation after staging invoke rollback. The registry retains its previous active pointer unless activation succeeds.
-
-The installer is deliberately an adapter interface. Implementations may stage only allowlisted app-owned engines or data packs. They must not execute arbitrary repositories or load untrusted downloaded native libraries. A key ID is trusted only when its public key is separately reviewed and pinned in the app's release-key manifest. No signing private key is stored in the app or repository.
 
 ## Coding Engineer
 
@@ -22,7 +16,7 @@ Tiny-Swara and Mithi Tiny assets remain pinned, packaged and integrity-checked, 
 
 ## Acceptance boundary
 
-Hosted JVM tests and APK builds do not prove performance on the Infinix HOT 11S / Android 11. Google Play services LiteRT availability, neural image quality, RAM/thermal behaviour, Tiny-Swara/Mithi audio output, trusted release-key configuration and device rollout require physical-device acceptance. Keep PR #20 in draft until all gates have reproducible evidence.
+Hosted JVM tests and APK builds do not prove performance on the Infinix HOT 11S / Android 11. Google Play services LiteRT availability, neural image quality, RAM/thermal behaviour, Tiny-Swara/Mithi audio output, device rollout require physical-device acceptance. Keep PR #20 in draft until all gates have reproducible evidence.
 
 
 ## Model license and target-device limits

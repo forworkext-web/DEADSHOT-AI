@@ -69,13 +69,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
-import com.deadshot.ai.core.engines.VersionedEngineRegistry
-import com.deadshot.ai.core.engines.SharedPreferencesEngineRegistryPersistence
-import com.deadshot.ai.core.engines.EngineDependencyPolicyScanner
-import com.deadshot.ai.core.engines.EngineForgeRsaSignatureVerifier
-import com.deadshot.ai.core.engines.EngineForgeTrustedKeys
-import com.deadshot.ai.core.engines.EngineForgeActivationPipeline
-import com.deadshot.ai.core.engines.PrivateDirectoryEngineForgeInstallAdapter
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
@@ -140,27 +133,6 @@ class DeadshotRuntime(context: Context) {
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
-    // These local-first services are available to future Chat/Studio tool surfaces.
-    val engineRegistry = VersionedEngineRegistry(
-        SharedPreferencesEngineRegistryPersistence(context.applicationContext)
-    )
-    /** Production trust is empty by default and populated only by an owner-configured public key. */
-    val engineForgeSignatureVerifier = EngineForgeRsaSignatureVerifier(
-        EngineForgeTrustedKeys.fromBuildConfig(
-            BuildConfig.DEADSHOT_ENGINE_SIGNING_KEY_ID,
-            BuildConfig.DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64
-        )
-    )
-    /** Shared activation pipeline: integrity, dependency/license, OSV, signature, health and rollback gates. */
-    val engineForgeActivationPipeline = EngineForgeActivationPipeline(
-        registry = engineRegistry,
-        dependencyPolicy = EngineDependencyPolicyScanner(),
-        vulnerabilityScanner = OsvDependencyScanner(),
-        signatureVerifier = engineForgeSignatureVerifier,
-        installer = PrivateDirectoryEngineForgeInstallAdapter(
-            File(context.filesDir, "engine-forge/installed")
-        )
-    )
     val githubRepositoryInspector = GitHubRepositoryInspector()
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
     private val qwenSpecialistInferenceMutex = Mutex()
@@ -252,7 +224,7 @@ class DeadshotRuntime(context: Context) {
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
                 scanner = OsvDependencyScanner(),
                 bundledInventory = BundledMavenDependencyInventory {
-                    context.applicationContext.assets.open("engine-forge/maven-dependencies.json")
+                    context.applicationContext.assets.open("dependency-audit/maven-dependencies.json")
                 }
             )
         )
