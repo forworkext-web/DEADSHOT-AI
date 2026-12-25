@@ -186,8 +186,8 @@ object CreatorShortsBatchPlanFactory {
                 basePlan.copy(steps = listOf(researchStep) + basePlan.steps.map { step ->
                     when (step.id) {
                         "script" -> step.copy(
-                            instruction = step.instruction + "\\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence."
-                            , dependsOn = listOf("research")
+                            instruction = step.instruction + "\\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence.",
+                            dependsOn = listOf("research")
                         )
                         "timeline" -> step.copy(dependsOn = step.dependsOn + "research")
                         else -> step
