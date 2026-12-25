@@ -68,7 +68,7 @@ class DarkCapabilityBridgeSkill(
         commands.forEach { command ->
             val label = command.drop(1).joinToString(" ").ifBlank { command.first().substringAfterLast('/') }
             val result = runCatching {
-                val process = ProcessBuilder(command).redirectErrorStream(true).start()
+                val process = ProcessBuilder(*command.toTypedArray()).redirectErrorStream(true).start()
                 val finished = process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 if (!finished) {
                     process.destroyForcibly()
