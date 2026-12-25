@@ -63,6 +63,7 @@ object GitHubToolManifestIntegrity {
         return Mac.getInstance("HmacSHA256").apply { init(key) }
     }
 
+    @Synchronized
     private fun loadOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val existing = store.getKey(KEY_ALIAS, null) as? SecretKey
