@@ -340,6 +340,7 @@ class DeadshotRuntime(context: Context) {
             CreatorShortsBatchSkill(
                 profile = shortsBatchProfile,
                 workflows = brain.workflowOrchestrator,
+                projectsRootDirectory = creatorProjectsRootDirectory,
                 videoFinalizer = videoEditorSkill,
                 qualityGate = qualityControllerSkill,
                 deliveryPackager = deliveryPackagingSkill
