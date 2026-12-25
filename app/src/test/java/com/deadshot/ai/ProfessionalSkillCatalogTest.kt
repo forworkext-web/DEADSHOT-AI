@@ -47,7 +47,7 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, editor.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, sound.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
         assertTrue(shortsBatch.expectedOutputs.any { it.contains("nine procedural 1280x720 thumbnail PNGs") })
         assertTrue(shortsBatch.qualityGates.any { it.id == "thumbnail_integrity" })
