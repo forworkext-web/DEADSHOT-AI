@@ -4,32 +4,111 @@
   "no_additional_local_llm": true,
   "shared_inference_mutex": true,
   "normal_agent_team": [
-    "chief_reasoning", "research", "fact_checker", "logic", "coding",
-    "debugging", "security_review", "planner", "memory", "quality",
-    "documentation", "communication"
+    "chief_reasoning",
+    "research",
+    "fact_checker",
+    "logic",
+    "coding",
+    "debugging",
+    "security_review",
+    "planner",
+    "memory",
+    "quality",
+    "documentation",
+    "communication"
   ],
   "dark_agent_team": [
-    "dark_commander", "strategic_reasoning", "deep_research", "advanced_coding",
-    "terminal_operations", "cyber_intelligence", "authorized_penetration_testing",
-    "network_audit", "reverse_engineering_lab", "automation", "system_architect",
-    "recovery", "performance", "adversarial_review", "verification", "mission_reporting"
+    "dark_commander",
+    "strategic_reasoning",
+    "deep_research",
+    "advanced_coding",
+    "terminal_operations",
+    "cyber_intelligence",
+    "network_audit",
+    "reverse_engineering_lab",
+    "automation",
+    "system_architect",
+    "recovery",
+    "performance",
+    "adversarial_review",
+    "verification",
+    "mission_reporting"
   ],
   "shared_council_agents": [
-    "debate_moderator", "opposing_analyst", "evidence_collector",
-    "consensus_builder", "hallucination_auditor", "requirement_auditor",
-    "resource_manager", "mission_archivist", "outcome_predictor", "independent_tester"
+    "debate_moderator",
+    "opposing_analyst",
+    "evidence_collector",
+    "consensus_builder",
+    "hallucination_auditor",
+    "requirement_auditor",
+    "resource_manager",
+    "mission_archivist",
+    "outcome_predictor",
+    "independent_tester"
   ],
   "agent_contract": {
-    "must_return": ["role", "summary", "evidence", "assumptions", "uncertainties", "risks", "tool_receipts", "status"],
-    "must_not": ["invent_sources", "claim_unrun_tests", "self_grant_permissions", "override_host_approval"],
+    "must_return": [
+      "role",
+      "summary",
+      "evidence",
+      "assumptions",
+      "uncertainties",
+      "risks",
+      "tool_receipts",
+      "status"
+    ],
+    "must_not": [
+      "invent_sources",
+      "claim_unrun_tests",
+      "self_grant_permissions",
+      "override_host_approval"
+    ],
     "disagreement_policy": "retain_and_escalate_with_evidence",
     "parallelism": "resource_adaptive_and_bounded"
   },
   "debate_protocol": {
-    "rounds": ["independent_proposals", "argument_exchange", "critical_challenge", "joint_refinement", "verified_verdict"],
+    "rounds": [
+      "independent_proposals",
+      "argument_exchange",
+      "critical_challenge",
+      "joint_refinement",
+      "verified_verdict"
+    ],
     "voice_commands_only_for_control": true,
     "bounded_rounds": true,
     "supports_pause_resume_stop": true,
-    "final_report_sections": ["agreement", "disagreement", "verified_facts", "assumptions", "risks", "recommendation"]
-  }
+    "final_report_sections": [
+      "agreement",
+      "disagreement",
+      "verified_facts",
+      "assumptions",
+      "risks",
+      "recommendation"
+    ]
+  },
+  "execution": {
+    "max_selected_roles_per_task": 3,
+    "role_execution": "sequential_over_shared_qwen_context",
+    "synthesis_passes": 1,
+    "cross_agent_review": "synthesis_checks_conflicts_evidence_assumptions_and_dependencies",
+    "tool_execution": "only_via_registered_host_allowlist",
+    "resource_policy": "single_inference_at_a_time_on_6gb_target"
+  },
+  "dark_tool_bridge": {
+    "skill_id": "dark_capability_bridge",
+    "available_actions": [
+      "TERMINAL_DIAGNOSTICS",
+      "CYBER_DEPENDENCY_AUDIT",
+      "REPOSITORY_AUDIT",
+      "ENGINEERING_STATUS"
+    ],
+    "arbitrary_shell": false,
+    "root": false,
+    "unapproved_mutation": false
+  },
+  "deferred_not_executable": [
+    "authorized_penetration_testing",
+    "sandboxed_exploit_validation",
+    "independent_multi_llm_agents"
+  ]
 }
