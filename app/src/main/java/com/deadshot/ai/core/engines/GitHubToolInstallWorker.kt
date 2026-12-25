@@ -47,7 +47,7 @@ class GitHubToolInstallWorker(
             val receipt = GitHubToolSourceInstaller(applicationContext).install(candidate)
             setProgress(
                 Data.Builder()
-                    .putString("phase", "SOURCE_STAGED_INACTIVE")
+                    .putString("phase", "SOURCE_STAGED_${receipt.executionState}")
                     .putInt("files", receipt.extractedFiles)
                     .putLong("bytes", receipt.extractedBytes)
                     .build()
