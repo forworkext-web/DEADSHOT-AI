@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.core.media.*
+import com.deadshot.ai.core.skills.CreatorQualityControllerSkill
+import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -22,6 +26,19 @@ import kotlin.math.sin
  */
 @RunWith(AndroidJUnit4::class)
 class CreatorFourVideoMediaPipelineInstrumentedTest {
+    private class TestProtector : CreatorProjectDataProtector {
+        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext.reversedArray()
+        override fun decrypt(ciphertext: ByteArray): ByteArray = ciphertext.reversedArray()
+    }
+
+    private data class RenderedVideo(
+        val projectId: String,
+        val file: File,
+        val sha256: String,
+        val timelineSha256: String,
+        val previewSha256: String
+    )
+
     @Test
     fun realAndroidCodecsRenderFourMp4sAndDeliveryStoreCopiesSeparateFiles() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -30,6 +47,8 @@ class CreatorFourVideoMediaPipelineInstrumentedTest {
         try {
             val projectsRoot = File(root, "creator-projects")
             assertTrue(projectsRoot.mkdirs())
+            val protector = TestProtector()
+            val previewStore = CreatorPreviewArtifactStore(projectsRoot, protector)
             val specs = listOf(
                 "fixture-documentary" to "Test documentary",
                 "fixture-short-one" to "Test Short One",
@@ -70,7 +89,10 @@ class CreatorFourVideoMediaPipelineInstrumentedTest {
                 val independent = CreatorIndependentMediaQa().inspectStandalone(final.file)
                 assertTrue("QA issues for $projectId: ${independent.issues}", independent.passed && independent.issues.isEmpty())
                 assertEquals(final.sha256, independent.sha256)
-                final.file
+                val projectQa = CreatorIndependentMediaQa().inspect(timeline, trust, final)
+                assertTrue("Timeline QA issues for $projectId: ${projectQa.issues}", projectQa.passed && projectQa.issues.isEmpty())
+                previewStore.saveFinal(projectId, preview.timelineSha256, preview.sha256, projectQa)
+                RenderedVideo(projectId, final.file, final.sha256, preview.timelineSha256, preview.sha256)
             }
 
             val thumbnailsDirectory = File(projectsRoot, "fixture-documentary/generated/thumbnails")
@@ -95,10 +117,32 @@ class CreatorFourVideoMediaPipelineInstrumentedTest {
                 file
             }
 
+            val history = CreatorProjectHistoryStore(File(root, "history"), protector)
+            history.save(CreatorProjectRecord(
+                id = "fixture-documentary",
+                title = "Test documentary",
+                format = "YouTube Documentary",
+                topic = "Synthetic codec integration fixture",
+                status = "COMPLETED",
+                content = "Deterministic Android media pipeline test."
+            ))
+            val qualityReport = CreatorQualityControllerSkill(
+                projectsRootDirectory = projectsRoot,
+                previewArtifacts = previewStore,
+                projectHistory = history,
+                independentQa = CreatorIndependentMediaQa()
+            ).auditFourVideos(
+                documentaryProjectId = finals.first().projectId,
+                documentarySha256 = finals.first().sha256,
+                shorts = finals.drop(1).map { it.projectId to it.sha256 }
+            ).getOrThrow()
+            assertTrue(qualityReport.contains("Status: PASS"))
+            assertTrue(qualityReport.contains("Short 3 independently passed"))
+
             val delivery = CreatorDeliveryArtifactStore(projectsRoot).create(
                 projectId = "fixture-documentary",
-                documentary = finals.first(),
-                shorts = finals.drop(1),
+                documentary = finals.first().file,
+                shorts = finals.drop(1).map { it.file },
                 metadataText = "DEADSHOT FOUR-VIDEO INTEGRATION FIXTURE\nDocumentary + three Shorts\nNo public claims or publication.",
                 thumbnails = thumbnails
             )
