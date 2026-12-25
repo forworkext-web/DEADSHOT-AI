@@ -27,8 +27,8 @@ object CreatorCommandIntentParser {
     fun parse(command: String): CreatorCommandIntent? {
         val normalized = command.replace(Regex("\\s+"), " ").trim()
         if (normalized.isBlank() || normalized.length > 4_000) return null
-        // Questions about how to create content are informational requests, not jobs.
-        if (Regex("""(?i)^(?:what|how|why|when|where|who|can|could|would|should|is|are|do|does|did)\b""").containsMatchIn(normalized)) return null
+        // Questions and how-to requests must never enqueue autonomous production.
+        if (Regex("""(?i)^(?:how\s+(?:do|can|could|would|should)\s+i|what|why|when|where|which|who|কীভাবে|কেন|কখন)\b""").containsMatchIn(normalized)) return null
         if (!creationVerb.containsMatchIn(normalized)) return null
         val cleanedBengaliCommand = normalized
             .replace(creationVerb, " ")
