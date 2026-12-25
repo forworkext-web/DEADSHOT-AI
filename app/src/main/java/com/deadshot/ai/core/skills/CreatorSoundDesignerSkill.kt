@@ -6,6 +6,7 @@ import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
@@ -24,10 +25,20 @@ class CreatorSoundDesignerSkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
-    override suspend fun execute(task: BrainTask): Result<String> = try {
+    override suspend fun execute(task: BrainTask): Result<String> {
+        return try {
         require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
         val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("Creator workflow ID is missing from the sound-design task.")
+        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
+        if (action == "APPROVE_PROCEDURAL_SOUND_RIGHTS") {
+            val ownerApproved = OWNER_APPROVAL.find(task.instruction)?.groupValues?.get(1) == "YES"
+            val note = APPROVAL_NOTE.find(task.instruction)?.groupValues?.get(1)?.trim()
+                ?: throw IllegalArgumentException("APPROVAL_NOTE is required for the owner rights decision.")
+            Result.success(CreatorProceduralSoundscapeRights.approve(
+                projectsRootDirectory, projectId, ownerApproved, note
+            ))
+        } else {
         val narration = CreatorNarrationManifestLoader.loadLatest(
             projectsRoot = projectsRootDirectory,
             projectId = projectId,
@@ -120,10 +131,12 @@ class CreatorSoundDesignerSkill(
                 append("The exact master is hash-receipted for the MP4 preview renderer. Peak mastering is not LUFS/true-peak mastering.")
             }
         )
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
+        }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     private fun sha256(file: File): String = file.inputStream().use { input ->
@@ -141,5 +154,8 @@ class CreatorSoundDesignerSkill(
         const val OUTPUT_SAMPLE_RATE = 48_000
         const val OUTPUT_CHANNELS = 2
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
+        val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
+        val OWNER_APPROVAL = Regex("(?im)^OWNER_APPROVAL:[ \\t]*(YES|NO)[ \\t]*$")
+        val APPROVAL_NOTE = Regex("(?im)^APPROVAL_NOTE:[ \\t]*(.{1,500})$")
     }
 }
