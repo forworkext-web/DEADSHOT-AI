@@ -106,3 +106,9 @@ dispatch, the owner can query the fixed `coding-engine-sandbox.yml` workflow usi
 same 40-character source SHA; the monitor rejects mutable refs, uses the short-lived
 Keystore token, and returns queued/in-progress/completed state plus the verified
 GitHub run URL. The UI does not treat HTTP 204 dispatch acceptance as build success.
+
+
+The isolated workflow sets its GitHub Actions run title to include the requested
+source SHA. The app monitor correlates by that explicit run title rather than
+GitHub's run head_sha, because the workflow itself is dispatched on main while
+checking out the requested immutable source SHA as an input.
