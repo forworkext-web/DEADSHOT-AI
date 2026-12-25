@@ -13,9 +13,16 @@ internal class TinySwaraSessionLifecycle {
     val isClosed: Boolean
         get() = closed.get()
 
-    fun <T> withSession(block: () -> T): T = lock.read {
+    fun <T> withSession(block: () -> T): T {
+        // Reject after close before waiting for the read lock: a writer may
+        // already be queued while an older inference is still draining.
         check(!closed.get()) { "Tiny-Swara runtime is closed." }
-        block()
+        return lock.read {
+            // Close may win the race after the optimistic check but before the
+            // read lock is acquired, so re-check while holding the lock.
+            check(!closed.get()) { "Tiny-Swara runtime is closed." }
+            block()
+        }
     }
 
     fun close(closeSession: () -> Unit) {

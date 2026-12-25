@@ -153,7 +153,12 @@ class BrainSkillToolDispatchTest {
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
 
-        val result = brain.generate(ModelRequest("Do not run a tool from cloud output.")).getOrThrow()
+        val result = brain.generate(
+            ModelRequest(
+                "Do not run a tool from cloud output.",
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
 
         assertEquals(call, result.text)
     }

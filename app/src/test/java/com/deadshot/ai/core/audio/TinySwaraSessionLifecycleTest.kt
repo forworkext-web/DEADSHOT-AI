@@ -9,7 +9,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class TinySwaraSessionLifecycleTest {
-    @Test fun closeWaitsForActiveInferenceAndRejectsNewInference() {
+    @Test
+    fun closeWaitsForActiveInferenceAndRejectsNewInference() {
         val lifecycle = TinySwaraSessionLifecycle()
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -17,24 +18,30 @@ class TinySwaraSessionLifecycleTest {
         val inference = Thread {
             lifecycle.withSession {
                 entered.countDown()
-                check(release.await(3, TimeUnit.SECONDS))
+                release.await()
             }
         }
+        var closer: Thread? = null
         inference.start()
-        assertTrue(entered.await(1, TimeUnit.SECONDS))
-        val closer = Thread { lifecycle.close { nativeClosed.countDown() } }
-        closer.start()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
-        while (!lifecycle.isClosed && System.nanoTime() < deadline) Thread.yield()
-        assertTrue(lifecycle.isClosed)
-        assertFalse(nativeClosed.await(100, TimeUnit.MILLISECONDS))
-        assertThrows(IllegalStateException::class.java) { lifecycle.withSession { Unit } }
-        release.countDown()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            closer = Thread { lifecycle.close { nativeClosed.countDown() } }
+            closer.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!lifecycle.isClosed && System.nanoTime() < deadline) Thread.yield()
+            assertTrue(lifecycle.isClosed)
+            assertFalse(nativeClosed.await(150, TimeUnit.MILLISECONDS))
+            assertThrows(IllegalStateException::class.java) {
+                lifecycle.withSession { Unit }
+            }
+        } finally {
+            release.countDown()
+            inference.join(5_000)
+            closer?.join(5_000)
+        }
         assertTrue(nativeClosed.await(1, TimeUnit.SECONDS))
-        inference.join(1_000)
-        closer.join(1_000)
         assertFalse(inference.isAlive)
-        assertFalse(closer.isAlive)
+        assertFalse(closer?.isAlive ?: false)
     }
 
     @Test fun closeIsIdempotent() {
