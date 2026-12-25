@@ -102,7 +102,7 @@ class CreatorShortsBatchSkill(
                 appendLine("All three exact preview hashes were owner-approved, rendered through the 2K final pipeline and independently QA-verified.")
                 appendLine()
                 appendLine(packageResult)
-                append("The delivery ZIP contains the approved documentary, all three final Shorts, metadata/references and the supplied thumbnail options. No YouTube upload or public publication was performed.")
+                append("The separate-file delivery set contains the approved documentary, all three final Shorts, metadata/references and the supplied thumbnail options, with a SHA-256 manifest. No YouTube upload or public publication was performed.")
             })
         } catch (cancelled: CancellationException) {
             throw cancelled
