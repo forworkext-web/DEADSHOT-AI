@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -29,7 +28,7 @@ class AndroidKeystoreGitHubTokenStore(
         require(accessToken.isNotBlank() && accessToken.length <= MAX_TOKEN_CHARS) {
             "GitHub access token is empty or exceeds the supported size."
         }
-        require(expiresAtEpochMillis > now() + MIN_VALIDITY_MS) {
+        require(isGitHubTokenFresh(expiresAtEpochMillis, now())) {
             "GitHub access token must remain valid for at least one minute."
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -46,7 +45,7 @@ class AndroidKeystoreGitHubTokenStore(
     @Synchronized
     override suspend fun accessToken(): String? {
         val expiry = preferences.getLong(KEY_EXPIRY, 0L)
-        if (expiry <= now() + MIN_VALIDITY_MS) {
+        if (!isGitHubTokenFresh(expiry, now())) {
             clearStoredValue()
             return null
         }
@@ -118,3 +117,6 @@ class AndroidKeystoreGitHubTokenStore(
         const val MIN_VALIDITY_MS = 60_000L
     }
 }
+
+internal fun isGitHubTokenFresh(expiresAtEpochMillis: Long, nowEpochMillis: Long): Boolean =
+    expiresAtEpochMillis > nowEpochMillis + 60_000L
