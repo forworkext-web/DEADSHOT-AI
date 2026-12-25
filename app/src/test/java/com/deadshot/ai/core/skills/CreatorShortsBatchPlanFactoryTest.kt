@@ -37,6 +37,25 @@ class CreatorShortsBatchPlanFactoryTest {
     }
 
     @Test
+    fun documentaryDerivedShortsReuseTheSourceEvidenceLedger() {
+        val plans = CreatorShortsBatchPlanFactory.build(
+            topic = "A verified science topic",
+            batchId = "derived_batch_01",
+            sourceProjectId = "documentary-project",
+            documentaryScriptContext = "Approved documentary narration about verified science."
+        )
+        plans.forEach { short ->
+            assertEquals(9, short.plan.steps.size)
+            assertEquals("research", short.plan.steps.first().id)
+            assertEquals("research_verification", short.plan.steps.first().skillId)
+            assertTrue(short.plan.steps.first().instruction.contains("REUSE_PROJECT_LEDGER_FROM: documentary-project"))
+            assertTrue(short.plan.steps.single { it.id == "script" }.dependsOn.contains("research"))
+            assertTrue(short.plan.steps.single { it.id == "script" }.instruction.contains("Approved documentary narration about verified science."))
+            assertTrue(short.plan.steps.single { it.id == "timeline" }.dependsOn.contains("research"))
+        }
+    }
+
+    @Test
     fun eachShortUsesAnIndependentEditorialAngle() {
         val plans = CreatorShortsBatchPlanFactory.build("A topic worth explaining", "batch_1234")
         assertEquals(3, plans.map { it.editorialAngle }.distinct().size)
