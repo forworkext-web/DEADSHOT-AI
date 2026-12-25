@@ -13,7 +13,7 @@ The loop is bounded, records each attempt, and accepts success only when the
 worker report proves all of the following:
 - phase is `isolated_build`;
 - tasks are exactly `testDebugUnitTest` and `assembleDebug`;
-- network isolation is exactly `unshare --net`;
+- network isolation is exactly `docker --network none`;
 - at least one changed path is reported.
 
 Infrastructure failures stop the loop rather than being misreported as a
