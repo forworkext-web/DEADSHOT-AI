@@ -71,13 +71,14 @@ class CreatorShortsBatchSkill(
             }
             val documentaryProjectId = field(task.instruction, "DOCUMENTARY_PROJECT_ID", PROJECT_ID)
             val documentarySha256 = field(task.instruction, "DOCUMENTARY_SHA256", SHA256)
-            val metadataPath = field(task.instruction, "METADATA_PATH", RELATIVE_PATH)
-            val thumbnailPaths = (1..5).mapNotNull { index ->
+            val metadataPath = field(task.instruction, "METADATA_PATH", METADATA_PATH)
+            val thumbnailMode = field(task.instruction, "THUMBNAILS", THUMBNAIL_MODE)
+            val thumbnailPaths = if (thumbnailMode == "AUTO") emptyList() else (1..5).mapNotNull { index ->
                 Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
                     .find(task.instruction)?.groupValues?.get(1)?.trim()
             }
-            require(thumbnailPaths.size == 3 || thumbnailPaths.size == 5) {
-                "Provide exactly three or five THUMBNAIL_n_PATH values to build the final delivery ZIP."
+            require(thumbnailMode == "AUTO" || thumbnailPaths.size == 3 || thumbnailPaths.size == 5) {
+                "Use THUMBNAILS: AUTO or provide exactly three/five THUMBNAIL_n_PATH values."
             }
             val packageInstruction = buildString {
                 appendLine("DOCUMENTARY_PROJECT_ID: $documentaryProjectId")
@@ -87,8 +88,12 @@ class CreatorShortsBatchSkill(
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
                 appendLine("METADATA_PATH: $metadataPath")
-                thumbnailPaths.forEachIndexed { index, path ->
-                    appendLine("THUMBNAIL_${index + 1}_PATH: $path")
+                if (thumbnailMode == "AUTO") {
+                    appendLine("THUMBNAILS: AUTO")
+                } else {
+                    thumbnailPaths.forEachIndexed { index, path ->
+                        appendLine("THUMBNAIL_${index + 1}_PATH: $path")
+                    }
                 }
             }
             val packageResult = deliveryPackager.execute(
@@ -206,7 +211,7 @@ class CreatorShortsBatchSkill(
             appendLine("- Each completed metadata stage writes a metadata draft and three actual 1280x720 procedural PNG thumbnails plus a SHA-256 manifest.")
             appendLine("- Thumbnails are typographic/procedural graphics, not generated photographs; no CTR or competitor validation is claimed.")
             appendLine("- The video stage renders owner-review previews, not approved final exports.")
-            appendLine("- After all three previews are ready and the documentary final export is approved, run ACTION: FINALIZE_THREE_SHORTS with SHORT_1_PROJECT_ID / SHORT_1_PREVIEW_SHA256 through SHORT_3_PROJECT_ID / SHORT_3_PREVIEW_SHA256, DOCUMENTARY_PROJECT_ID / DOCUMENTARY_SHA256, METADATA_PATH, and exactly three or five THUMBNAIL_n_PATH values. One host approval is bound to the three exact Short previews; the skill finalizes all three sequentially and immediately builds the strict final delivery ZIP.")
+            appendLine("- After all three previews are ready and the documentary final export is approved, run ACTION: FINALIZE_THREE_SHORTS with the three SHORT_n_PROJECT_ID / SHORT_n_PREVIEW_SHA256 pairs, DOCUMENTARY_PROJECT_ID / DOCUMENTARY_SHA256, METADATA_PATH: AUTO and THUMBNAILS: AUTO. The skill finalizes all three sequentially, composes metadata/references from the four projects' generated metadata and evidence ledgers, collects the documentary's three generated thumbnails, and immediately builds the strict final delivery ZIP. Manual metadata/thumbnail paths may be supplied instead.")
             appendLine("- Research claims remain pending until reviewed against reliable sources.")
             appendLine("- Narration master is narration-only unless trusted, licensed music/ambience/SFX stems are supplied.")
             appendLine("- No upload or publication is performed by this batch.")
@@ -253,5 +258,7 @@ class CreatorShortsBatchSkill(
         val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
         val SHA256 = Regex("(?i)(?:^|\\b)([a-f0-9]{64})(?:$|\\b)")
         val RELATIVE_PATH = Regex("^[A-Za-z0-9._/-]{1,1500}$")
+        val METADATA_PATH = Regex("(?i)^(AUTO|[A-Za-z0-9._/-]{1,1500})$")
+        val THUMBNAIL_MODE = Regex("(?i)^AUTO$")
     }
 }
