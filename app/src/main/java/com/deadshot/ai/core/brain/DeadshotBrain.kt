@@ -388,7 +388,7 @@ internal fun explicitlyApprovesCodingWorkerDispatch(
     if (skillId != "coding_engineer_worker") return false
     if (!Regex("(?im)^ACTION:[ \\t]*DISPATCH_FULL_VALIDATION[ \\t]*$")
             .containsMatchIn(toolInstruction)) return false
-    val sourceSha = Regex("(?im)^SOURCE_SHA:[ \\t]*([0-9a-f]{40})[ \\t]*$")
+    val sourceSha = Regex("(?im)^SOURCE_SHA:[ \\t]*([0-9a-fA-F]{40})[ \\t]*$")
         .find(toolInstruction)?.groupValues?.get(1) ?: return false
     val prompt = originalUserPrompt.trim()
     if (prompt.isBlank() || prompt.length > 8_000) return false
