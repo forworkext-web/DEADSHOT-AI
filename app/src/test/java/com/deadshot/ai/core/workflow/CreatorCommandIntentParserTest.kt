@@ -23,6 +23,18 @@ class CreatorCommandIntentParserTest {
         assertEquals("the James Webb telescope", intent?.topic)
     }
 
+    @Test fun parsesBengaliShortsCommandWithTopicBeforeAction() {
+        val intent = CreatorCommandIntentParser.parse("ব্ল্যাক হোল নিয়ে ৩টি শর্টস তৈরি করো")
+        assertEquals("Three YouTube Shorts", intent?.format)
+        assertEquals("ব্ল্যাক হোল", intent?.topic)
+    }
+
+    @Test fun parsesBengaliShortsCommandWithBatchAtTheStart() {
+        val intent = CreatorCommandIntentParser.parse("৩টা শর্টস বানাও ব্ল্যাক হোল নিয়ে")
+        assertEquals("Three YouTube Shorts", intent?.format)
+        assertEquals("ব্ল্যাক হোল", intent?.topic)
+    }
+
     @Test fun ordinaryQuestionsDoNotStartProduction() {
         assertNull(CreatorCommandIntentParser.parse("What is a documentary about black holes?"))
         assertNull(CreatorCommandIntentParser.parse("How do I create three Shorts about black holes?"))
