@@ -57,7 +57,7 @@ class GitHubToolAcquisitionSkill(
 
     private suspend fun discoverAndPresent(instruction: String): Result<String> {
         val query = instruction
-            .replace(DISCOVER_PREFIX, "", ignoreCase = true)
+            .replace(DISCOVER_PREFIX, "")
             .replace(Regex("(?i)^.*?\\b(?:github|repository|repositories|tool|tools)\\b"), "")
             .trim()
             .ifBlank { instruction.trim() }
