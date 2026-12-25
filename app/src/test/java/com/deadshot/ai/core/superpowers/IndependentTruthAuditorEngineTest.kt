@@ -30,8 +30,8 @@ class IndependentTruthAuditorEngineTest {
                 requestId = "sibling-subdomains",
                 claimId = "claim-siblings",
                 evidence = listOf(
-                    evidence("claim-siblings", "journal-a.publisher.example.org", "Study A", true),
-                    evidence("claim-siblings", "journal-b.publisher.example.org", "Study B", true)
+                    evidence("claim-siblings", "journal-a.example.org", "Study A", true),
+                    evidence("claim-siblings", "journal-b.example.org", "Study B", true)
                 )
             )
         )
