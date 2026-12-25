@@ -65,6 +65,50 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
                 root, "app/src/main/java/com/deadshot/ai/Safe.kt"
             )
 
+    def test_docker_command_requires_network_none_and_read_only_runtime(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            worktree = root / "worktree"
+            sdk = root / "android-sdk"
+            java = root / "jdk"
+            gradle = root / "gradle-cache"
+            (repo / ".git").mkdir(parents=True)
+            worktree.mkdir()
+            (sdk / "platform-tools").mkdir(parents=True)
+            (sdk / "cmake" / "3.31.0" / "bin").mkdir(parents=True)
+            (java / "bin").mkdir(parents=True)
+            gradle.mkdir()
+            env = {
+                "ANDROID_HOME": str(sdk),
+                "ANDROID_SDK_ROOT": str(sdk),
+                "JAVA_HOME": str(java),
+                "GRADLE_USER_HOME": str(gradle),
+            }
+            with patch.object(worker.shutil, "which", return_value="/usr/bin/docker"):
+                command, image = worker._build_docker_command(repo, worktree, env)
+            self.assertEqual("deadshot-android-worker:latest", image)
+            self.assertEqual("none", command[command.index("--network") + 1])
+            self.assertIn("--read-only", command)
+            self.assertIn("--cap-drop=ALL", command)
+            self.assertIn("--security-opt=no-new-privileges", command)
+            self.assertIn(f"{repo / '.git'}:{repo / '.git'}:ro", command)
+            self.assertNotIn("unshare", command)
+            self.assertIn("testDebugUnitTest assembleDebug", command[-1])
+
+    def test_fails_closed_when_docker_is_unavailable(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            worktree = root / "worktree"
+            repo.mkdir()
+            worktree.mkdir()
+            with patch.object(worker.shutil, "which", return_value=None):
+                with self.assertRaises(worker.SandboxInfrastructureError):
+                    worker._build_docker_command(repo, worktree, {})
+
     def test_rejects_symlinked_parent_before_patch_application(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
