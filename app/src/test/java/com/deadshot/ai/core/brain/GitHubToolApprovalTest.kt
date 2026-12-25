@@ -62,5 +62,9 @@ class GitHubToolApprovalTest {
             DataSensitivity.CONFIDENTIAL,
             RequestSensitivityClassifier.classify("Find GitHub tools using my API key sk-secret")
         )
+        assertEquals(
+            DataSensitivity.PUBLIC,
+            RequestSensitivityClassifier.classify("I approve installation of sample/pdf-tool")
+        )
     }
 }
