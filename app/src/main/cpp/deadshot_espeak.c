@@ -129,7 +129,7 @@ Java_com_deadshot_ai_core_audio_EspeakNative_nativePhonemize(
     }
     if (cursor != NULL && iterations >= max_iterations) {
       LOGE("eSpeak NG phonemizer exceeded its progress bound");
-      output[0] = '\\0';
+      output[0] = '\0';
     }
   } else {
     LOGE("Could not select eSpeak voice '%s' (status=%d)", lang, voice_result);
