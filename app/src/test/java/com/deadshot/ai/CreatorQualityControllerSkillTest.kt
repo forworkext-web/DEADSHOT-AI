@@ -69,6 +69,68 @@ class CreatorQualityControllerSkillTest {
     }
 
     @Test
+    fun fourVideoAuditRequiresExactFinalHashesForFourSeparateProjects() = runBlocking {
+        val root = Files.createTempDirectory("deadshot-qa-four-videos").toFile()
+        try {
+            val protector = TestProtector()
+            val history = CreatorProjectHistoryStore(File(root, "creator-history"), protector)
+            history.save(CreatorProjectRecord(
+                id = "quality-doc-02", title = "Documentary", format = "YouTube Documentary",
+                topic = "Test topic", status = "RUNNING", content = "Script"
+            ))
+            val projectsRoot = File(root, "creator-projects")
+            val skill = CreatorQualityControllerSkill(
+                projectsRootDirectory = projectsRoot,
+                previewArtifacts = CreatorPreviewArtifactStore(projectsRoot, protector),
+                projectHistory = history
+            )
+            val result = skill.auditFourVideos(
+                "quality-doc-02", "a".repeat(64),
+                listOf("quality-short-01" to "b".repeat(64), "quality-short-02" to "c".repeat(64), "quality-short-03" to "d".repeat(64))
+            )
+            assertTrue(result.isFailure)
+            val report = File(projectsRoot, "quality-doc-02/generated/delivery/documentary-qa-report.txt")
+            assertTrue(report.isFile)
+            val text = report.readText()
+            assertTrue(text.contains("Short 1 final MP4 or exact SHA-256 export receipt is missing"))
+            assertTrue(text.contains("Short 2 final MP4 or exact SHA-256 export receipt is missing"))
+            assertTrue(text.contains("Short 3 final MP4 or exact SHA-256 export receipt is missing"))
+            assertTrue(text.contains("Status: BLOCKED"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun retiredZipPackageActionIsRejectedWithoutCreatingAnArchive() = runBlocking {
+        val root = Files.createTempDirectory("deadshot-qa-no-zip").toFile()
+        try {
+            val protector = TestProtector()
+            val history = CreatorProjectHistoryStore(File(root, "creator-history"), protector)
+            history.save(CreatorProjectRecord(
+                id = "quality-doc-03", title = "Documentary", format = "YouTube Documentary",
+                topic = "Test topic", status = "RUNNING", content = "Script"
+            ))
+            val projectsRoot = File(root, "creator-projects")
+            val skill = CreatorQualityControllerSkill(
+                projectsRootDirectory = projectsRoot,
+                previewArtifacts = CreatorPreviewArtifactStore(projectsRoot, protector),
+                projectHistory = history
+            )
+            val result = skill.execute(BrainTask(
+                id = "retired-package",
+                instruction = "WORKFLOW: quality-doc-03\\nACTION: PACKAGE",
+                skillId = skill.id
+            ))
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message?.contains("ZIP packaging is retired") == true)
+            assertFalse(File(projectsRoot, "quality-doc-03/generated/delivery/DEADSHOT-Delivery.zip").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun singleShortAuditDoesNotPretendThatOneShortIsACompleteDocumentaryPackage() = runBlocking {
         val root = Files.createTempDirectory("deadshot-qa-short").toFile()
         try {
