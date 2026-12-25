@@ -293,13 +293,17 @@ class DeadshotAudioSessionFactory(
                 .applyVoiceCommand(context, transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val debateTopic = if (characterTransition == null) {
+            val debateControl = if (characterTransition == null) {
+                com.deadshot.ai.core.character.DualCharacterDebateSessionController
+                    .handleVoiceCommand(transcription.text)
+            } else null
+            val debateTopic = if (characterTransition == null && debateControl == null) {
                 com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
             } else null
-            val deviceCommand = if (characterTransition == null && debateTopic == null) {
+            val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
-            val responseText = characterTransition?.responseText ?: if (debateTopic != null) {
+            val responseText = characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
                 brain.executeSkillToolCall(
                     skillId = "dual_character_debate",
                     instruction = debateTopic,
