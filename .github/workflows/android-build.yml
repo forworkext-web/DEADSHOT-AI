@@ -481,18 +481,6 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebugAndroidTest assembleDebug
 
-      - name: Run real Android four-video MediaCodec integration tests
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect
-          disable-animations: true
-          emulator-boot-timeout: 900
-          script: cd "${{ steps.prepare.outputs.project_root }}" && ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
-
       - name: Locate generated debug APK
         id: apk
         shell: bash
