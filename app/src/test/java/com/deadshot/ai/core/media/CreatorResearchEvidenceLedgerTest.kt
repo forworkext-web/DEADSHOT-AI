@@ -77,6 +77,27 @@ class CreatorResearchEvidenceLedgerTest {
         }
     }
 
+    @Test fun twoDoisFromOneRegistrantDoNotUnlockTimelineTrust() {
+        val project = Files.createTempDirectory("deadshot-evidence-doi-prefix").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(project)
+            val claimId = "claim_doi_prefix"
+            val first = ledger.savePending(
+                claimId, "A bounded claim.", "Study one", "https://doi.org/10.1234/first",
+                "First exact source excerpt with enough words."
+            )
+            val second = ledger.savePending(
+                claimId, "A bounded claim.", "Study two", "https://doi.org/10.1234/second",
+                "Second exact source excerpt with enough words."
+            )
+            ledger.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L, true)
+            ledger.review(second.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_001L, true)
+            assertFalse(ledger.verifiedClaimIds().contains(claimId))
+        } finally {
+            project.deleteRecursively()
+        }
+    }
+
     @Test fun twoIndependentOwnerVerifiedSupportingHostsUnlockTimelineTrust() {
         val project = Files.createTempDirectory("deadshot-evidence-support").toFile()
         try {
