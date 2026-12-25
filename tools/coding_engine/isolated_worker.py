@@ -58,6 +58,28 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_NPROC, (128, 128))
 
 
+def _copy_prepared_build_inputs(repo: Path, worktree: Path) -> None:
+    """Copy only build inputs already fetched and verified by the trusted workflow."""
+    required = (
+        ".ci/maven",
+        ".ci/llama.cpp",
+        ".ci/espeak-ng",
+        ".ci/espeak-ng-native",
+        "app/src/main/assets",
+    )
+    for relative in required:
+        source = repo / relative
+        if not source.is_dir() or source.is_symlink():
+            raise ValueError(f"required prepared build input is missing or unsafe: {relative}")
+        source_root = source.resolve()
+        for item in source.rglob("*"):
+            if item.is_symlink() and not item.resolve().is_relative_to(source_root):
+                raise ValueError(f"prepared build input contains an escaping symlink: {relative}/{item.relative_to(source)}")
+        destination = worktree / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=False)
+
+
 def run_checked(args: list[str], *, cwd: Path, timeout: int,
                 env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True,
@@ -160,6 +182,9 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
                     cwd=project_root, timeout=180
                 )
             wrapper.chmod(0o755)
+            # Reuse only the pinned, hash-verified assets and native sources
+            # prepared by the trusted workflow; the patch cannot provide binaries.
+            _copy_prepared_build_inputs(repo, worktree)
 
             # unshare --net is mandatory. If the kernel/container disallows it,
             # the worker fails closed instead of silently running with networking.
