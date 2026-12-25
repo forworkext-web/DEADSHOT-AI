@@ -10,6 +10,7 @@ import com.deadshot.ai.core.engines.GitHubToolApprovalRequest
 import com.deadshot.ai.core.engines.GitHubToolCandidate
 import com.deadshot.ai.core.engines.GitHubToolDiscoveryClient
 import com.deadshot.ai.core.engines.GitHubToolInstallWorker
+import com.deadshot.ai.core.engines.GitHubToolInstalledCatalog
 import com.deadshot.ai.core.engines.GitHubToolExecutionTarget
 import java.util.UUID
 import org.json.JSONArray
@@ -22,6 +23,7 @@ class GitHubToolAcquisitionSkill(
 ) : ApprovalAwareDeadshotSkill, DescribedDeadshotSkill {
     private val appContext = context.applicationContext
     private val pendingStore = PendingGitHubToolApprovalStore(appContext)
+    private val installedCatalog = GitHubToolInstalledCatalog(appContext)
 
     override val id: String = SKILL_ID
     override val displayName: String = "GitHub Tool Discovery & Acquisition"
@@ -74,8 +76,16 @@ class GitHubToolAcquisitionSkill(
             nowEpochMillis = now()
         )
         pendingStore.save(request)
+        val previouslyStaged = installedCatalog.findRelevant(query)
         val output = buildString {
             appendLine("GITHUB TOOL OPTIONS · OWNER DECISION REQUIRED")
+            if (previouslyStaged.isNotEmpty()) {
+                appendLine("Previously staged source bundles (not executable until a reviewed adapter is integrated):")
+                previouslyStaged.forEach { bundle ->
+                    appendLine("- ${bundle.repository} · ${bundle.commitSha.take(12)} · ${bundle.executionState}")
+                }
+                appendLine()
+            }
             appendLine("Task: $query")
             appendLine("Found \${request.candidates.size} pinned candidates. Nothing has been downloaded or installed yet.")
             request.candidates.forEachIndexed { index, candidate ->
