@@ -1,162 +1,163 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
-import java.util.UUID
 
 /**
- * Shared Android TTS output for always-ready wake-word replies.
- * Bengali is attempted when system Bengali voice data is installed; otherwise
- * a clear diagnostic is surfaced instead of silently pretending to speak Bengali.
+ * Shared voice output for always-ready wake-word replies.
+ *
+ * Bengali replies use the bundled Tiny-Swara neural engine. Other supported
+ * Mithi Tiny languages use its on-device ONNX pipeline. Android system TTS is
+ * reached only through AndroidPlatformNarrationEngine for languages outside
+ * those native model contracts; Bengali never silently falls back to a
+ * different system voice.
  */
 object AudioSpeechOutput {
-    private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val playbackMutex = Mutex()
 
-    @Volatile private var engine: TextToSpeech? = null
-    @Volatile private var ready = false
-    private var initializing = false
-    private var pendingText: String? = null
+    @Volatile private var appContext: Context? = null
+    private var currentJob: Job? = null
 
     fun initialize(context: Context) {
-        synchronized(lock) {
-            if (engine != null || initializing) return
-            initializing = true
-        }
-        mainHandler.post {
-            try {
-                val created = TextToSpeech(context.applicationContext) { status ->
-                    val queued = synchronized(lock) {
-                        ready = status == TextToSpeech.SUCCESS
-                        initializing = false
-                        pendingText.also { pendingText = null }
-                    }
-                    if (status != TextToSpeech.SUCCESS) {
-                        AudioUiStateStore.error(
-                            "Android Text-to-Speech initialization failed. Check that a system speech engine is installed."
-                        )
-                    } else if (!queued.isNullOrBlank()) {
-                        // Post once more: OnInit can be delivered before the constructor's
-                        // return value has been stored in the shared engine field.
-                        mainHandler.post {
-                            val readyEngine = synchronized(lock) { engine }
-                            speakNow(readyEngine, queued)
-                        }
-                    }
-                }
-                created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String) {
-                        AudioUiStateStore.speaking()
-                    }
-
-                    override fun onDone(utteranceId: String) {
-                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                        else AudioUiStateStore.idle("Voice response finished.")
-                    }
-
-                    override fun onError(utteranceId: String) {
-                        AudioUiStateStore.error("Android Text-to-Speech could not finish the voice response.")
-                    }
-
-                    override fun onStop(utteranceId: String, interrupted: Boolean) {
-                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                        else AudioUiStateStore.idle("Voice response stopped.")
-                    }
-                })
-                synchronized(lock) { engine = created }
-            } catch (error: Exception) {
-                synchronized(lock) {
-                    initializing = false
-                    ready = false
-                    pendingText = null
-                }
-                AudioUiStateStore.error(
-                    "Could not initialize Android Text-to-Speech: ${error.message ?: "unknown system error"}"
-                )
-            }
-        }
+        // Keep the application context only. Neural runtimes are loaded on the
+        // first spoken response, avoiding model RAM use while voice is idle.
+        appContext = context.applicationContext
     }
 
     fun speak(context: Context, text: String) {
         val response = text.trim().take(MAX_SPOKEN_CHARACTERS)
         if (response.isBlank()) return
-        initialize(context)
+        val application = context.applicationContext
+        initialize(application)
         mainHandler.post {
-            val activeEngine = synchronized(lock) {
-                if (!ready || engine == null) {
-                    pendingText = response
-                    null
-                } else engine
+            currentJob?.cancel()
+            currentJob = scope.launch {
+                playbackMutex.withLock {
+                    var generated: CreatorNarrationResult? = null
+                    try {
+                        AudioUiStateStore.thinking("Preparing offline neural voice response.")
+                        val languageTag = AssistantSpeechLanguageRouter.resolve(response, Locale.getDefault())
+                        val language = Locale.forLanguageTag(languageTag).language
+                        generated = withContext(Dispatchers.IO) {
+                            AndroidPlatformNarrationEngine(application).generate(
+                                projectId = ASSISTANT_PROJECT_ID,
+                                script = response,
+                                languageTag = languageTag,
+                                channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
+                                engineId = "auto"
+                            )
+                        }
+                        generated.chunks.forEach { chunk ->
+                            currentCoroutineContext().ensureActive()
+                            playWaveFile(chunk.file)
+                        }
+                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                        else AudioUiStateStore.idle("Voice response finished.")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        AudioUiStateStore.error(
+                            "Offline voice output failed: ${error.message ?: "unknown synthesis or playback error"}"
+                        )
+                    } finally {
+                        generated?.outputDirectory?.let { directory ->
+                            withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
+                        }
+                    }
+                }
             }
-            if (activeEngine != null) speakNow(activeEngine, response)
         }
     }
 
-    private fun speakNow(tts: TextToSpeech?, text: String) {
-        if (tts == null) {
-            synchronized(lock) { pendingText = text }
-            return
+    private suspend fun playWaveFile(file: File) {
+        require(file.isFile && file.length() >= 46L) {
+            "The native voice engine produced a missing or empty WAV file."
         }
-        val preferredLocale = if (text.any { it in '\u0980'..'\u09FF' }) {
-            Locale("bn", "BD")
-        } else {
-            Locale.getDefault()
-        }
-        val preferredLanguageAvailable =
-            tts.isLanguageAvailable(preferredLocale) >= TextToSpeech.LANG_AVAILABLE
-        val language = resolveAudioSpeechLocale(preferredLocale, preferredLanguageAvailable)
-        if (language == null) {
-            AudioUiStateStore.error(
-                "No Bengali system voice is installed. Install Bengali voice data in Android Text-to-Speech settings."
-            )
-            return
-        }
-        val languageResult = tts.setLanguage(language)
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            AudioUiStateStore.error("No supported system voice is installed. Check Android Text-to-Speech settings.")
-            return
-        }
-        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
-        if (result == TextToSpeech.ERROR) {
-            AudioUiStateStore.error("Android Text-to-Speech rejected the voice response.")
+        val completion = CompletableDeferred<Unit>()
+        val player = MediaPlayer()
+        try {
+            player.setOnPreparedListener { prepared ->
+                AudioUiStateStore.speaking()
+                prepared.start()
+            }
+            player.setOnCompletionListener { completion.complete(Unit) }
+            player.setOnErrorListener { _, what, extra ->
+                completion.completeExceptionally(
+                    IllegalStateException("Voice playback failed (MediaPlayer $what/$extra).")
+                )
+                true
+            }
+            player.setDataSource(file.absolutePath)
+            player.prepareAsync()
+            completion.await()
+        } catch (cancelled: CancellationException) {
+            runCatching { player.stop() }
+            throw cancelled
+        } finally {
+            runCatching { player.release() }
         }
     }
 
     fun shutdown() {
         mainHandler.post {
-            val old = synchronized(lock) {
-                val previous = engine
-                engine = null
-                ready = false
-                initializing = false
-                pendingText = null
-                previous
-            }
-            runCatching { old?.stop() }
-            runCatching { old?.shutdown() }
+            currentJob?.cancel()
+            currentJob = null
         }
     }
 
+    private const val ASSISTANT_PROJECT_ID = "assistant-voice"
     private const val MAX_SPOKEN_CHARACTERS = 6_000
 }
 
+/** Deterministic script routing shared by the assistant's native voice output. */
+internal object AssistantSpeechLanguageRouter {
+    private val scriptLanguages = listOf(
+        ('\u0980'..'\u09FF') to "bn-BD",
+        ('\u0900'..'\u097F') to "hi-IN",
+        ('\u0A80'..'\u0AFF') to "gu-IN",
+        ('\u0C80'..'\u0CFF') to "kn-IN",
+        ('\u0D00'..'\u0D7F') to "ml-IN",
+        ('\u0B00'..'\u0B7F') to "or-IN",
+        ('\u0A00'..'\u0A7F') to "pa-IN",
+        ('\u0B80'..'\u0BFF') to "ta-IN",
+        ('\u0C00'..'\u0C7F') to "te-IN"
+    )
 
-/**
- * Do not pronounce Bengali text with an unrelated English voice when Bengali
- * system voice data is missing. Other unsupported locales may use the explicit
- * English system fallback.
- */
-internal fun resolveAudioSpeechLocale(
-    preferredLocale: Locale,
-    preferredLanguageAvailable: Boolean
-): Locale? = when {
-    preferredLanguageAvailable -> preferredLocale
-    preferredLocale.language.equals("bn", ignoreCase = true) -> null
-    else -> Locale.US
+    fun resolve(text: String, deviceLocale: Locale = Locale.getDefault()): String {
+        val detected = scriptLanguages
+            .map { (range, tag) -> tag to text.count { it in range } }
+            .maxByOrNull { it.second }
+        if (detected != null && detected.second > 0) return detected.first
+
+        val deviceLanguage = deviceLocale.language.lowercase(Locale.ROOT)
+        val hasLatinLetters = text.any { it in 'A'..'Z' || it in 'a'..'z' }
+        if (hasLatinLetters && deviceLanguage == "bn") return "en-US"
+
+        // Respect a supported device locale for Mithi, and preserve unsupported
+        // locales so AndroidPlatformNarrationEngine can use its explicit system
+        // TTS fallback instead of pronouncing them with an English voice.
+        return deviceLocale.toLanguageTag().takeIf { it.isNotBlank() && it != "und" } ?: "en-US"
+    }
+
+    fun channelId(languageTag: String): String =
+        "assistant-" + Locale.forLanguageTag(languageTag).language.lowercase(Locale.ROOT)
 }
