@@ -39,7 +39,7 @@ class CreatorVideoEditorSkill(
         executeWithOwnerApproval(
             BrainTask(
                 id = "four-video.approve.$projectId",
-                instruction = "WORKFLOW: $projectId\\nACTION: APPROVE_PREVIEW\\nPREVIEW_SHA256: $previewSha256",
+                instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PREVIEW\nPREVIEW_SHA256: $previewSha256",
                 skillId = id
             ),
             ownerApproved = true
@@ -49,7 +49,7 @@ class CreatorVideoEditorSkill(
         executeWithOwnerApproval(
             BrainTask(
                 id = "four-video.final.$projectId",
-                instruction = "WORKFLOW: $projectId\\nACTION: FINAL_EXPORT",
+                instruction = "WORKFLOW: $projectId\nACTION: FINAL_EXPORT",
                 skillId = id
             ),
             ownerApproved = true
