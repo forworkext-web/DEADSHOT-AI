@@ -405,7 +405,7 @@ def main() -> None:
             "tiny_swara": "NATIVE_ESPEAK_NG_AND_ONNX_RUNTIME_ADAPTER",
             "mithi_tiny": "NATIVE_ONNX_RUNTIME_ADAPTER_WITH_DYNAMIC_GRAPH_PIPELINE",
             "espeak_ng": "GPL_3_0_OR_LATER_NATIVE_PHONEMIZER",
-            "mithi_english_g2p": "NATIVE_MISAKI_GOLD_SILVER_LEXICON",
+            "mithi_english_g2p": "NATIVE_MISAKI_GOLD_SILVER_LEXICON_AND_POS_TAGGER",
         },
         "models": [
             {
