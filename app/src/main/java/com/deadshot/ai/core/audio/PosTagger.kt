@@ -269,11 +269,16 @@ internal class PosTagger private constructor(
             val width = root.getInt("width")
             val seeds = root.getJSONArray("seeds").intList()
             val labels = root.getJSONArray("labels").stringList()
-            require(attrs.size == ATTR_COUNT && rows.size == ATTR_COUNT && seeds.size == ATTR_COUNT) {
-                "Misaki POS metadata attribute contract is invalid."
+            require(attrs == listOf("NORM", "PREFIX", "SUFFIX", "SHAPE", "SPACY", "IS_SPACE")) {
+                "Misaki POS metadata attribute order is incompatible."
             }
-            require(width in 1..512 && rows.all { it in 1..100_000 } && labels.size in 2..256) {
-                "Misaki POS metadata dimensions are invalid."
+            require(
+                width == 96 &&
+                    rows == listOf(5000, 1000, 2500, 2500, 50, 50) &&
+                    seeds == listOf(8, 9, 10, 11, 12, 13) &&
+                    labels.size == 50
+            ) {
+                "Misaki POS metadata dimensions or hash contract are incompatible."
             }
             val symbolsJson = root.getJSONObject("symbols")
             val symbols = linkedMapOf<String, Long>()
