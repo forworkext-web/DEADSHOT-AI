@@ -38,6 +38,21 @@ Java_com_deadshot_ai_core_audio_EspeakNative_nativeInitialize(
   return result;
 }
 
+JNIEXPORT jint JNICALL
+Java_com_deadshot_ai_core_audio_EspeakNative_nativeTerminate(
+    JNIEnv *env, jobject self) {
+  (void)env;
+  (void)self;
+  pthread_mutex_lock(&g_lock);
+  int result = EE_OK;
+  if (g_sample_rate > 0) {
+    result = espeak_Terminate();
+    g_sample_rate = 0;
+  }
+  pthread_mutex_unlock(&g_lock);
+  return (jint)result;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_deadshot_ai_core_audio_EspeakNative_nativePhonemize(
     JNIEnv *env, jobject self, jstring input, jstring language, jboolean tie) {
