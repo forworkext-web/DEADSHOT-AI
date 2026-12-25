@@ -233,8 +233,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         }
     }
 
-    private fun sourceHost(raw: String): String? =
-        runCatching { URI(raw).host?.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() }
+    private fun sourceHost(raw: String): String? = EvidenceSourceHost.fromUrl(raw)
 
     private fun isSafeHttpsSource(raw: String): Boolean = runCatching {
         val uri = URI(raw)
