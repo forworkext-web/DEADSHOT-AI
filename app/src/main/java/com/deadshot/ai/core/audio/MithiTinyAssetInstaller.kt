@@ -128,7 +128,9 @@ class MithiTinyAssetInstaller(context: Context) {
             Asset("mithi-tiny/onnx/word_encoder.onnx.gzasset", "word_encoder.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
             Asset("mithi-tiny/onnx/writer_mem.onnx.gzasset", "writer_mem.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
             Asset("mithi-tiny/onnx/writer_kv.onnx.gzasset", "writer_kv.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
-            Asset("mithi-tiny/onnx/decoder.onnx.gzasset", "decoder.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH)
+            Asset("mithi-tiny/onnx/decoder.onnx.gzasset", "decoder.onnx", true, MithiTinyAssetKind.NATIVE_ONNX_GRAPH),
+            Asset("mithi-tiny/english-g2p/us_gold.json.gzasset", "us_gold.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE),
+            Asset("mithi-tiny/english-g2p/us_silver.json.gzasset", "us_silver.json", true, MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE)
         )
     }
 }
