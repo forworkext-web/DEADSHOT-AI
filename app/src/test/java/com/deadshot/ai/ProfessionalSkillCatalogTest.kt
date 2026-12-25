@@ -58,7 +58,7 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
-        assertTrue(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertFalse(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
