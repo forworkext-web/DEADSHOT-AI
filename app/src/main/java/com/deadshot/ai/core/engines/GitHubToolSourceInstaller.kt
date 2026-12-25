@@ -44,7 +44,8 @@ class GitHubToolSourceInstaller(
         GitHubToolDiscoveryClient().revalidate(it)
     }
 ) {
-    private val root = File(context.applicationContext.filesDir, "github-tool-source").canonicalFile
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "github-tool-source").canonicalFile
 
     suspend fun install(candidate: GitHubToolCandidate): GitHubToolSourceReceipt = withContext(Dispatchers.IO) {
         candidate.validate()
@@ -95,7 +96,7 @@ class GitHubToolSourceInstaller(
             val extraction = extractSafely(archiveFile, temporary)
             require(extraction.first > 0) { "GitHub source archive contained no files." }
             val runtimeManifest = if (candidate.executionTarget == GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX) {
-                SandboxedJavaScriptToolAdapter().inspect(temporary)
+                SandboxedJavaScriptToolAdapter(appContext).inspect(temporary)
             } else null
             val executionState = if (runtimeManifest != null) "SANDBOX_READY" else "SOURCE_ONLY_INACTIVE"
             val installedCapabilities = runtimeManifest?.let { setOf(it.capability) } ?: candidate.capabilities
