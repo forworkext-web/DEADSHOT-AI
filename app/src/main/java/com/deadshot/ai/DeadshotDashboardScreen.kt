@@ -217,9 +217,9 @@ fun DeadshotDashboardScreen(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("42 SUPERPOWER TARGET", color = DashboardCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("ENGINE READINESS", color = DashboardCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text(
-                    "বর্তমান catalog-এ ${profiles.size}টি specialist profile এবং ${callableTools.size}টি runtime callable tool আছে। ৪২টি independent, fully-tested engine সম্পূর্ণ হয়েছে—এমন দাবি করা হচ্ছে না।",
+                    "বর্তমান catalog-এ ${profiles.size}টি specialist profile এবং ${callableTools.size}টি runtime callable tool আছে। এই সংখ্যা runtime registry-র বর্তমান অবস্থা; এটি সম্পূর্ণ engine-এর দাবি নয়।",
                     color = Color(0xFFDCE8F7), fontSize = 11.sp, lineHeight = 16.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -293,10 +293,9 @@ fun DeadshotDashboardScreen(
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("কোনো resumable workflow পাওয়া যায়নি।", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Creator Studio-তে একটি project শুরু ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
+                        "একটি project শুরু ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
                         color = DashboardMuted, fontSize = 10.sp, lineHeight = 15.sp
                     )
-                    Button(onClick = onOpenStudio) { Text("OPEN CREATOR STUDIO") }
                 }
             }
         } else {
@@ -530,14 +529,9 @@ fun DeadshotDashboardScreen(
             }
         }
 
-        SectionHeading("QUICK ACCESS", "Chat, Studio and device/provider settings.")
+        SectionHeading("QUICK ACCESS", "Chat and device/provider settings.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onOpenChat, modifier = Modifier.weight(1f)) { Text("CHAT") }
-            Button(
-                onClick = onOpenStudio,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF234B76))
-            ) { Text("STUDIO") }
             Button(
                 onClick = onOpenSettings,
                 modifier = Modifier.weight(1f),
