@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.workflow.CodingEngineDispatchTransport
 import com.deadshot.ai.core.workflow.CodingEngineGitHubTokenProvider
 import com.deadshot.ai.core.workflow.CodingEngineValidationProfile
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +15,7 @@ class CodingEngineerWorkerSkillTest {
     private val sha = "0123456789abcdef0123456789abcdef01234567"
 
     @Test
-    fun dispatchIsBlockedUntilTaskOrchestratorReceivesOwnerApproval() {
+    fun dispatchIsBlockedUntilTaskOrchestratorReceivesOwnerApproval() = runBlocking {
         var dispatches = 0
         val provider = CodingEngineGitHubTokenProvider { "short-lived-token" }
         val transport = CodingEngineDispatchTransport { token, sourceSha, profile ->
@@ -44,7 +45,7 @@ class CodingEngineerWorkerSkillTest {
     }
 
     @Test
-    fun statusLookupDoesNotRequireMutationApproval() {
+    fun statusLookupDoesNotRequireMutationApproval() = runBlocking {
         val provider = CodingEngineGitHubTokenProvider { "short-lived-token" }
         val skill = CodingEngineerWorkerSkill(
             tokenProvider = provider,
