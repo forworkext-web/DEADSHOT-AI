@@ -63,6 +63,37 @@ class CreatorSoundDesignerSkill(
         if (requiresOwnerApproval(task)) {
             throw IllegalStateException("Generated sound rights approval must pass through the host owner-approval gate.")
         }
+        if (ACTION.find(task.instruction)?.groupValues?.get(1)?.equals("VERIFY_SOUND_RIGHTS", true) == true) {
+            val externalSoundtrack = CreatorSoundtrackManifestLoader.load(
+                projectsRootDirectory, projectId, OUTPUT_SAMPLE_RATE
+            )
+            val proceduralReview = CreatorProceduralSoundscapeRights.requireOwnerReviewed(
+                projectsRootDirectory, projectId
+            )
+            require(externalSoundtrack != null || proceduralReview != null) {
+                "Final export requires either an owner-reviewed imported soundtrack manifest or owner-reviewed original procedural sound stems."
+            }
+            val master = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(
+                projectsRootDirectory, projectId
+            ) ?: throw IllegalStateException(
+                "The hash-verified stereo soundtrack master receipt is missing; rerun sound design before final export."
+            )
+            val format = com.deadshot.ai.core.media.CreatorPcmWavReader.inspect(master.file)
+            require(format.sampleRate == OUTPUT_SAMPLE_RATE && format.channels == 2 &&
+                format.bitsPerSample == 16 && format.frameCount > 0) {
+                "The approved soundtrack master is not a valid 48 kHz stereo PCM WAV."
+            }
+            return Result.success(buildString {
+                appendLine("[SOUND RIGHTS AND MASTER VERIFIED]")
+                appendLine("Project: $projectId")
+                appendLine("External owner-reviewed stems: ${externalSoundtrack?.tracks?.size ?: 0}")
+                appendLine("Procedural rights: ${proceduralReview ?: "not used"}")
+                appendLine("Master: ${master.file.absolutePath}")
+                appendLine("Sample rate: ${format.sampleRate} Hz · channels: ${format.channels} · frames: ${format.frameCount}")
+                appendLine("SHA-256: ${CreatorSoundtrackManifestLoader.sha256ForAudit(master.file)}")
+                append("This check is repeated by final export; any changed stem or master invalidates its hash-bound approval.")
+            })
+        }
         val narration = CreatorNarrationManifestLoader.loadLatest(
             projectsRoot = projectsRootDirectory,
             projectId = projectId,
