@@ -61,7 +61,7 @@ class GitHubToolInstallWorker(
                     .putInt("extracted_files", receipt.extractedFiles)
                     .putLong("extracted_bytes", receipt.extractedBytes)
                     .putString("install_directory", receipt.installDirectory)
-                    .putString("execution_state", "SOURCE_ONLY_INACTIVE")
+                    .putString("execution_state", receipt.executionState)
                     .build()
             )
         } catch (cancelled: CancellationException) {
