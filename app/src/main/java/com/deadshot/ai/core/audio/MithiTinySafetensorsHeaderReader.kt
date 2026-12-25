@@ -35,6 +35,15 @@ object MithiTinySafetensorsHeaderReader {
     const val MAX_TENSOR_COUNT = 50_000
     const val MAX_RANK = 8
 
+    private val DTYPE_BYTES = mapOf(
+        "BOOL" to 1L, "U8" to 1L, "I8" to 1L,
+        "F8_E4M3" to 1L, "F8_E5M2" to 1L, "F8_E4M3FN" to 1L,
+        "F8_E4M3FNUZ" to 1L, "F8_E5M2FNUZ" to 1L, "F8_E8M0" to 1L,
+        "U16" to 2L, "I16" to 2L, "F16" to 2L, "BF16" to 2L,
+        "U32" to 4L, "I32" to 4L, "F32" to 4L,
+        "U64" to 8L, "I64" to 8L, "F64" to 8L
+    )
+
     fun read(file: File): SafetensorsHeader {
         require(file.isFile) { "Safetensors file is missing." }
         RandomAccessFile(file, "r").use { input ->
@@ -91,8 +100,14 @@ object MithiTinySafetensorsHeaderReader {
                         add(dimension)
                     }
                 }
-                // Force overflow detection even though this reader does not allocate tensors.
-                shape.fold(1L) { total, dimension -> Math.multiplyExact(total, dimension) }
+                // Safetensors offsets are byte ranges. Validate shape × dtype width
+                // before any native backend is allowed to map or allocate the tensor.
+                val elements = shape.fold(1L) { total, dimension ->
+                    Math.multiplyExact(total, dimension)
+                }
+                val bytesPerElement = DTYPE_BYTES[dtype]
+                    ?: throw IllegalArgumentException("Unsupported Safetensors dtype: $dtype")
+                val expectedBytes = Math.multiplyExact(elements, bytesPerElement)
 
                 val offsets = tensor.optJSONArray("data_offsets")
                     ?: throw IllegalArgumentException("Safetensors tensor data offsets are missing.")
@@ -102,16 +117,24 @@ object MithiTinySafetensorsHeaderReader {
                 require(start >= 0L && end >= start && end <= payloadBytes) {
                     "Safetensors tensor data offsets exceed the payload."
                 }
+                require(end - start == expectedBytes) {
+                    "Safetensors tensor byte range does not match its shape and dtype."
+                }
                 tensors[name] = SafetensorsTensorDescriptor(name, dtype, shape, start, end)
                 if (end > start) ranges += start to end
             }
 
             require(tensors.isNotEmpty()) { "Safetensors file contains no tensor descriptors." }
             val orderedRanges = ranges.sortedBy { it.first }
-            for (index in 1 until orderedRanges.size) {
-                require(orderedRanges[index - 1].second <= orderedRanges[index].first) {
-                    "Safetensors tensor payload ranges overlap."
+            var nextExpectedOffset = 0L
+            for ((start, end) in orderedRanges) {
+                require(start == nextExpectedOffset) {
+                    "Safetensors tensor payload contains an overlap or an unindexed gap."
                 }
+                nextExpectedOffset = end
+            }
+            require(nextExpectedOffset == payloadBytes) {
+                "Safetensors payload contains trailing bytes not covered by a tensor."
             }
             return SafetensorsHeader(tensors.toMap(), metadata.toMap(), payloadBytes)
         }
