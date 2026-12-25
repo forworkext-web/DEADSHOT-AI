@@ -167,7 +167,7 @@ object CreatorWorkflowPlanFactory {
         step("script", "documentary_scriptwriter", topic,
             "Write an original narration-ready documentary script with pacing, chapter timing, pronunciation and voice direction. Put the exact spoken narration between <<<DEADSHOT_NARRATION_START>>> and <<<DEADSHOT_NARRATION_END>>> markers.", listOf("research", "story")),
         step("storyboard", "cinematic_storyboard_director", topic,
-            "Map every meaningful narration unit to a specific cinematic visual, shot, diagram or animation. Do not use static-image slideshow coverage.", listOf("script")),
+            "Map every meaningful narration unit to a specific cinematic visual, shot, diagram or animation. For moving documentary footage, call creator_external_visual_sourcing with MEDIA_TYPE: VIDEO and a precise QUERY; use MEDIA_TYPE: IMAGE only when a still is intentionally appropriate. Imported Commons footage/stills remain UNREVIEWED until exact owner rights approval and must resolve through trusted asset IDs. Do not use static-image slideshow coverage.", listOf("script")),
         step("motion", "motion_graphics_typography", topic,
             "Create a scene-linked motion graphics and advanced kinetic typography plan with voice-synchronised cues.", listOf("storyboard")),
         step("voice", "voice_director", topic,
