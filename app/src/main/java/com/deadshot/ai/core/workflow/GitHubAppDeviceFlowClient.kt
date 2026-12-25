@@ -19,7 +19,7 @@ data class GitHubDeviceAuthorization(
 /** Short-lived GitHub App user token. The app must install/authorize the GitHub App on the target repo. */
 data class GitHubDeviceToken(val accessToken: String, val expiresAtEpochMillis: Long)
 
-internal data class GitHubDevicePollResponse(
+data class GitHubDevicePollResponse(
     val accessToken: String? = null,
     val expiresInSeconds: Long? = null,
     val error: String? = null
