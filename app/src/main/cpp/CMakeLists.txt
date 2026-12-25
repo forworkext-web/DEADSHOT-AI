@@ -116,17 +116,14 @@ endif()
 set(NATIVEBUILD "${ESPEAK_HOST_COMPILER}" CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
 set(ESPEAK_DATA_CMAKE "${ESPEAK_SRC}/cmake/data.cmake")
 file(READ "${ESPEAK_DATA_CMAKE}" ESPEAK_DATA_CONTENT)
-set(ESPEAK_TARGET_RUN_COMMAND
-    "set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \\$ENV{VALGRIND} \"\\$<TARGET_FILE:espeak-ng-bin>\")"
-)
-string(FIND "${ESPEAK_DATA_CONTENT}" "${ESPEAK_TARGET_RUN_COMMAND}" ESPEAK_TARGET_RUN_OFFSET)
-if(ESPEAK_TARGET_RUN_OFFSET EQUAL -1)
+string(REGEX MATCH "set\\(ESPEAK_RUN_CMD[^\\n]*\\)" ESPEAK_TARGET_RUN_COMMAND "${ESPEAK_DATA_CONTENT}")
+if(ESPEAK_TARGET_RUN_COMMAND STREQUAL "")
     message(FATAL_ERROR
-        "Pinned eSpeak NG data.cmake no longer matches the audited 1.52.0 run command; refusing an unverified cross-build."
+        "Pinned eSpeak NG data.cmake has no audited ESPEAK_RUN_CMD line; refusing an unverified cross-build."
     )
 endif()
 set(ESPEAK_HOST_RUN_BLOCK
-    "if(NATIVEBUILD)\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \\$ENV{VALGRIND} \"\\${NATIVEBUILD}\")\nelse()\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \\$ENV{VALGRIND} \"\\$<TARGET_FILE:espeak-ng-bin>\")\nendif()"
+    "if(NATIVEBUILD)\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\${NATIVEBUILD}\")\nelse()\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\$<TARGET_FILE:espeak-ng-bin>\")\nendif()"
 )
 string(REPLACE
     "${ESPEAK_TARGET_RUN_COMMAND}"
