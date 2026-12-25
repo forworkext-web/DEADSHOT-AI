@@ -17,7 +17,8 @@ class LocalScreenOcrMultimodalAnalyzerTest {
         frame: ByteArray,
         text: String,
         capturedAt: Long = System.currentTimeMillis(),
-        onRequest: (ModelRequest) -> Unit = {}
+        onRequest: (ModelRequest) -> Unit = {},
+        onOcr: (String) -> Unit = {}
     ) = LocalScreenOcrMultimodalAnalyzer(
         latestFrame = { frame },
         isSharing = { true },
@@ -29,6 +30,7 @@ class LocalScreenOcrMultimodalAnalyzerTest {
             onRequest(request)
             Result.success(ModelResponse("The visible screen says hello.", LocalScreenOcrMultimodalAnalyzer.LOCAL_MASTER_BRAIN_PROVIDER_ID))
         },
+        publishOcr = onOcr,
         frameCapturedAtEpochMillis = { capturedAt }
     )
 
@@ -36,10 +38,12 @@ class LocalScreenOcrMultimodalAnalyzerTest {
     fun extractsScreenTextAndUsesOnlyLocalQwenWithoutAttachingTheRawImage() = runBlocking {
         val frame = byteArrayOf(1, 2, 3, 4)
         var observed: ModelRequest? = null
-        val result = analyzer(frame, "স্বাগতম\nSettings", onRequest = { observed = it })
+        var publishedText = ""
+        val result = analyzer(frame, "স্বাগতম\nSettings", onRequest = { observed = it }, onOcr = { publishedText = it })
             .analyze(listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE), "What does this screen show?")
 
         assertEquals("The visible screen says hello.", result.summary)
+        assertEquals("স্বাগতম\nSettings", publishedText)
         assertEquals(DataSensitivity.PERSONAL, observed?.sensitivity)
         assertEquals(ProviderMode.LOCAL_ONLY, observed?.providerMode)
         assertNull(observed?.image)
@@ -57,7 +61,8 @@ class LocalScreenOcrMultimodalAnalyzerTest {
             latestFrame = { frame },
             isSharing = { true },
             recognize = { LocalScreenOcrResult("", 0, "ben+eng") },
-            generate = { called = true; Result.failure(IllegalStateException("must not run")) }
+            generate = { called = true; Result.failure(IllegalStateException("must not run")) },
+            publishOcr = { assertEquals("", it) }
         )
         val result = local.analyze(listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE), "What is visible?")
         assertFalse(called)

@@ -343,6 +343,8 @@ class DeadshotRuntime(context: Context) {
                 isSharing = { LiveScreenShareSession.state.value.active },
                 recognize = { frame -> localScreenOcrEngine.recognize(frame) },
                 generate = { request -> brain.generateTextOnly(request) },
+                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
                 frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->

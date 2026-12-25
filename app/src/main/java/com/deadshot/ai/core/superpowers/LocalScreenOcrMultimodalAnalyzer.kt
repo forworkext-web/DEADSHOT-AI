@@ -16,6 +16,8 @@ class LocalScreenOcrMultimodalAnalyzer(
     private val isSharing: () -> Boolean,
     private val recognize: suspend (ByteArray) -> LocalScreenOcrResult,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
+    private val publishOcr: (String) -> Unit = {},
+    private val publishOcrError: (String) -> Unit = {},
     private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() }
 ) : MultimodalAnalyzer {
     override val remoteOnly: Boolean = false
@@ -41,8 +43,14 @@ class LocalScreenOcrMultimodalAnalyzer(
                 "The current screen frame is empty or exceeds the 2 MiB local OCR limit."
             }
             check(isSharing()) { "Screen sharing ended before local OCR could begin." }
-            val ocr = recognize(frame)
+            val ocr = try {
+                recognize(frame)
+            } catch (error: Exception) {
+                publishOcrError(error.message ?: "Local screen OCR failed.")
+                throw error
+            }
             val extractedText = ocr.text.trim().take(MAX_OCR_CHARS)
+            publishOcr(extractedText)
             if (extractedText.isBlank()) {
                 return MultimodalAnalysis(
                     summary = "No readable Bengali or English text was detected in the current screen frame. This local OCR tool does not infer non-text objects.",
