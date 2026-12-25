@@ -26,8 +26,10 @@ class OpenScholarlyResearchSkillTest {
         val repo = OpenScholarlyResearchRepository { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"DOI":"10.1000/test","title":["Research title"],"published":{"date-parts":[[2024]]},"abstract":"Venus has an atmosphere composed mostly of carbon dioxide."}]}}""")
-            } else {
+            } else if (url.startsWith("https://www.ebi.ac.uk/europepmc/")) {
                 JSONObject("""{"resultList":{"result":[]}}""")
+            } else {
+                JSONObject("""{"articles":[{"title":"Independent general web report","url":"https://example.org/report","domain":"example.org","seendate":"20261225000000"}]}""")
             }
         }
         val projectsRoot = Files.createTempDirectory("deadshot-research-skill-").toFile()
@@ -52,6 +54,9 @@ class OpenScholarlyResearchSkillTest {
         ).getOrThrow()
 
         assertTrue(capturedPrompt.contains("Research title"))
+        assertTrue(capturedPrompt.contains("Independent general web report"))
+        assertTrue(capturedPrompt.contains("GDELT general-web index"))
+        assertTrue(capturedPrompt.contains("discovery lead"))
         assertTrue(result.contains("https://doi.org/10.1000/test"))
         assertTrue(result.contains("NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION"))
         assertTrue(result.contains("PENDING_EVIDENCE_CLAIM_IDS: clm_"))
