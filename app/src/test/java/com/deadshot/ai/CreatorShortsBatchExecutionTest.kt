@@ -17,10 +17,10 @@ class CreatorShortsBatchExecutionTest {
     private class FakeSkill(override val id: String) : DeadshotSkill {
         override val displayName: String = id
         override suspend fun execute(task: BrainTask): Result<String> = Result.success(
-            if (id == "professional_video_editor") {
-                "[REAL LOCAL REVIEW MP4 GENERATED]\nSHA-256: ${"f".repeat(64)}"
-            } else {
-                "Validated ${id} artefact for ${task.id}."
+            when (id) {
+                "professional_video_editor" -> "[REAL LOCAL REVIEW MP4 GENERATED]\nSHA-256: ${"f".repeat(64)}"
+                "research_verification" -> "[DOCUMENTARY RESEARCH LEDGER REUSED]\nPENDING_EVIDENCE_CLAIM_IDS: clm_test_claim"
+                else -> "Validated ${id} artefact for ${task.id}."
             }
         )
     }
