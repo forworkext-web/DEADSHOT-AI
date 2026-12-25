@@ -29,6 +29,12 @@ class TinySwaraSessionLifecycleTest {
         }
         closer.start()
 
+        // close() marks the runtime unavailable before waiting for the active reader.
+        val closeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        while (!lifecycle.isClosed && System.nanoTime() < closeDeadline) {
+            Thread.yield()
+        }
+        assertTrue(lifecycle.isClosed)
         // The native session must remain open while an inference owns the read lock.
         assertFalse(sessionClosed.await(100, TimeUnit.MILLISECONDS))
         releaseInference.countDown()
