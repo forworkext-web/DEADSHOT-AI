@@ -35,7 +35,8 @@ class GitHubToolInstallWorker(
             require(candidate.compatible && !candidate.archived)
             require(candidate.executionTarget in setOf(
                 GitHubToolExecutionTarget.ANDROID_NATIVE,
-                GitHubToolExecutionTarget.ANDROID_NDK
+                GitHubToolExecutionTarget.ANDROID_NDK,
+                GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX
             )) { "Only Android-compatible repositories can be staged on this device." }
             require(candidate.licenseSpdx?.uppercase() in AUTO_INSTALL_LICENSES) {
                 "Licence is not on the automatic-install allowlist."
