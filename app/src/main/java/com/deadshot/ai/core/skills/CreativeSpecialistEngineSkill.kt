@@ -115,6 +115,7 @@ class CreativeSpecialistEngineSkill(
         "cinematic_storyboard_director" to Contract(
             "A sequential visual coverage plan aligned to narration beats, with composition, movement, transitions and evidence-safe visual treatment.",
             """
+                Renderer constraint: do not specify ANIMATED_CHART or ANIMATED_MAP treatments; those require structured verified data renderers that are not yet integrated. Prefer actual trusted moving footage, animated graphics, scientific simulation, split-screen comparison or kinetic typography. Never invent visual source availability.
                 [VISUAL THESIS]
                 [SHOT LIST]
                 [NARRATION ALIGNMENT]
