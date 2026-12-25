@@ -183,6 +183,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
+        Triple("Content Studio", "studio", "✦"),
         Triple("History", "history", "▤")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -251,6 +252,16 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )
             }
+            composable("studio") {
+                CreatorStudioHomeScreen(
+                    onStartProduction = { prompt ->
+                        pendingChatPrompt = prompt
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onOpenResearch = { nav.navigate("research-evidence") },
+                    onOpenHistory = { nav.navigate("history") }
+                )
+            }
             composable("history") {
                 ConversationHistoryScreen(
                     onResumeProject = { projectId ->
@@ -286,6 +297,75 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("offline-model") {
                 LocalModelSettingsScreen { nav.popBackStack() }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun CreatorStudioHomeScreen(
+    onStartProduction: (String) -> Unit,
+    onOpenResearch: () -> Unit,
+    onOpenHistory: () -> Unit
+) {
+    var topic by remember { mutableStateOf("") }
+    var channel by remember { mutableStateOf("The Cosmic Lens") }
+    val cosmicLens = channel == "The Cosmic Lens"
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF050B19))
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("DEADSHOT / CREATOR STUDIO", color = Color(0xFF55DFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text("Turn a topic into a documentary.", color = Silver, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
+            Text("Research, evidence checks, story, visuals, narration and review exports run through the Master Brain. Publishing remains approval-gated.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101D34)), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF244B79))) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CHANNEL PROFILE", color = Color(0xFF6DDFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("My Channel", "The Cosmic Lens").forEach { option ->
+                        val selected = channel == option
+                        Surface(onClick = { channel = option }, color = if (selected) Color(0xFF123C65) else Color(0xFF0A1425), shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFF55DFFF) else Color(0xFF263A55))) {
+                            Text(option, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = if (selected) Color.White else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Text(if (cosmicLens) "Global English audience · educational science · one consistent narrator · hybrid cinematic visuals · maximum 2K output." else "Your channel profile will be used. Confirm its language, audience and narrator in the production brief.", color = Color(0xFFB9D8F6), fontSize = 11.sp, lineHeight = 16.sp)
+                OutlinedTextField(value = topic, onValueChange = { topic = it.take(240) }, modifier = Modifier.fillMaxWidth(), label = { Text("Documentary topic") }, placeholder = { Text("e.g. The hidden history of the Moon") }, minLines = 2, maxLines = 4, shape = RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Silver, unfocusedTextColor = Silver, focusedBorderColor = Color(0xFF55DFFF), unfocusedBorderColor = Color(0xFF40516B), focusedLabelColor = Color(0xFF55DFFF), unfocusedLabelColor = Muted, cursorColor = Color(0xFF55DFFF)))
+                Button(onClick = {
+                    val cleanTopic = topic.trim()
+                    if (cleanTopic.isNotBlank()) {
+                        val profile = if (cosmicLens) "THE COSMIC LENS" else "MY CHANNEL"
+                        onStartProduction("START CREATOR STUDIO PRODUCTION. CHANNEL: $profile. TOPIC: $cleanTopic. Begin with source scouting and a research brief; verify claims against independent sources before scripting. Then prepare scene-matched visuals, one consistent channel narrator, sound design, timeline, QA and owner-review exports. Do not publish without my explicit approval.")
+                    }
+                }, enabled = topic.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF176FC1), contentColor = Color.White)) {
+                    Text("SCOUT TOPIC & START PRODUCTION  →", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+                }
+            }
+        }
+        Text("PRODUCTION WORKSPACE", color = Color(0xFF6DDFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StudioActionCard("Research & evidence", "Review collected sources and claim evidence.", Modifier.weight(1f), onOpenResearch)
+            StudioActionCard("Saved projects", "Resume a production or inspect its review assets.", Modifier.weight(1f), onOpenHistory)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1424)), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF233A59))) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("OWNER CONTROL", color = Color(0xFF72E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("The Studio creates review outputs first. Final export, rights-sensitive assets and YouTube visibility changes stay behind verification and your approval.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioActionCard(title: String, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier.heightIn(min = 112.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2B)), shape = RoundedCornerShape(15.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF263D5B))) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text("OPEN  →", color = Color(0xFF55DFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
