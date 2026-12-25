@@ -169,3 +169,14 @@ This is a safe first frontend stage only; it does not generate IPA, resolve
 pronunciation, map the exact 77-token vocabulary, assign stress, or replace
 the missing Bengali G2P implementation. Tiny-Swara must remain unavailable
 for production narration until those exact model-specific steps are verified.
+
+## Mithi Tiny Safetensors schema inspection increment (2026-12-25)
+
+A bounded Android/JVM Safetensors header reader has been added as the first
+native-weight inspection primitive. It reads only the length-prefixed JSON
+header, exposes tensor names/dtypes/shapes/data ranges, validates rank and
+tensor-count limits, checks payload bounds and rejects overlapping ranges.
+It does not load or dequantize weight payloads and does not execute inference.
+The next native-port step is to run this against the four pinned Mithi weight
+files and compare every tensor descriptor with the exact upstream reference
+pipeline before selecting a graph/execution backend.
