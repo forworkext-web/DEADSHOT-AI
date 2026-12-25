@@ -62,12 +62,13 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
                 it.sourceTitle == normalizedTitle &&
                 it.sourceUrl == normalizedUrl &&
                 it.supportingExcerpt == normalizedExcerpt &&
-                it.publishedDate == normalizedDate
+                it.publishedDate == normalizedDate &&
+                it.supportsClaim == supportsClaim
         }
         if (sameRecord != null) return sameRecord
 
         val recordId = "ev_" + sha256(
-            "$claimId\n$normalizedTitle\n$normalizedUrl\n$normalizedExcerpt\n${normalizedDate.orEmpty()}"
+            "$claimId\n$normalizedTitle\n$normalizedUrl\n$normalizedExcerpt\n${normalizedDate.orEmpty()}}\n$supportsClaim"
         ).take(32)
         val record = CreatorResearchEvidence(
             claimId = claimId,
