@@ -217,9 +217,18 @@ class DeadshotRuntime(context: Context) {
         // Voice- and chat-callable debate and character-specific agent council tools.
         // Both use the one local Qwen Master Brain; no secondary LLM is created.
         skillRegistry.register(
-            com.deadshot.ai.core.character.DualCharacterDebateSkill { request ->
-                brain.generateTextOnly(request)
-            }
+            com.deadshot.ai.core.character.DualCharacterDebateSkill(
+                generate = { request -> brain.generateTextOnly(request) },
+                persistTranscript = { transcript ->
+                    com.deadshot.ai.core.memory.EncryptedMemoryStore(context.applicationContext)
+                        .saveBounded(
+                            text = transcript,
+                            category = "dual_character_debate",
+                            maxEntries = 24,
+                            maxEntryCharacters = 10_000
+                        )
+                }
+            )
         )
         skillRegistry.register(
             com.deadshot.ai.core.character.CharacterAgentCouncilSkill(
