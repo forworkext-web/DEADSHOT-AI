@@ -13,6 +13,7 @@ import java.util.Locale
 enum class GitHubToolExecutionTarget {
     ANDROID_NATIVE,
     ANDROID_NDK,
+    JAVASCRIPT_SANDBOX,
     BACKGROUND_WORKER,
     REMOTE_WORKER,
     REFERENCE_ONLY
