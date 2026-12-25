@@ -43,7 +43,7 @@ class WikimediaCommonsAssetSource(
         require(limit in 1..10) { "Commons visual result limit must be 1–10." }
         val url = API_ENDPOINT +
             "&gsrsearch=" + enc("filetype:bitmap $normalized") +
-            "&gsrnamespace=6&gsrlimit=$limit&prop=imageinfo&iiprop=url|extmetadata"
+            "&gsrnamespace=6&gsrlimit=$limit&inprop=url&prop=imageinfo&iiprop=url|extmetadata"
         val pages = getJson(url).optJSONObject("query")?.optJSONObject("pages")
             ?: return emptyList()
         val candidates = mutableListOf<WikimediaVisualCandidate>()
@@ -159,7 +159,7 @@ class WikimediaCommonsAssetSource(
         mime in setOf("image/jpeg", "image/png", "image/webp")
 
     private fun matchesImageSignature(file: File, mime: String): Boolean {
-        val bytes = file.inputStream().use { it.readNBytes(16) }
+        val bytes = ByteArray(16).also { buffer -> file.inputStream().use { input -> input.read(buffer) } }
         return when (mime) {
             "image/jpeg" -> bytes.size >= 3 && bytes[0] == 0xff.toByte() &&
                 bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()
@@ -248,7 +248,7 @@ private fun downloadCommonsImage(raw: String, destination: File, maxBytes: Long)
         val status = connection.responseCode
         if (status !in 200..299) throw java.io.IOException("Wikimedia Commons image download returned HTTP $status.")
         val declared = connection.contentLengthLong
-        require(declared in 1..maxBytes) { "Wikimedia Commons image exceeds the configured download limit." }
+        require(declared == -1L || declared in 1L..maxBytes) { "Wikimedia Commons image exceeds the configured download limit." }
         val parent = destination.parentFile ?: error("Invalid image staging path.")
         require(parent.exists() || parent.mkdirs()) { "Could not create image staging directory." }
         connection.inputStream.use { input ->
