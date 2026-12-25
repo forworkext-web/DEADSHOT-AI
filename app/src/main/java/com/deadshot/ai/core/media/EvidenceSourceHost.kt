@@ -15,7 +15,7 @@ internal object EvidenceSourceHost {
         "co.in", "firm.in", "net.in", "org.in",
         "com.bd", "com.br", "com.cn", "com.hk", "com.my",
         "com.ph", "com.pk", "com.sg", "com.tr", "com.tw",
-        "com.za", "co.jp", "co.kr", "co.za", "org.za",
+        "com.za", "co.jp", "co.kr", "org.za",
         "ne.jp", "or.jp"
     )
 
