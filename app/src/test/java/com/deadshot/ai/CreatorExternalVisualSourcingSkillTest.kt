@@ -13,12 +13,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlinx.coroutines.runBlocking
 
 class CreatorExternalVisualSourcingSkillTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
-    fun exactOwnerApprovalIsRequiredBeforeCommonsAssetEntersTrustSet() {
+    fun exactOwnerApprovalIsRequiredBeforeCommonsAssetEntersTrustSet() = runBlocking {
         val root = File(temporary.root, "creator-projects")
         val source = WikimediaCommonsAssetSource(
             getJson = { commonsResponse() },
