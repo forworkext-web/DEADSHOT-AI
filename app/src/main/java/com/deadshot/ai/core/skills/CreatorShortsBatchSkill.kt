@@ -129,10 +129,13 @@ class CreatorShortsBatchSkill(
             val missingOrFailed = requiredSteps.filter { stepId ->
                 stepResults[stepId]?.status != WorkflowStepStatus.SUCCEEDED
             }
-            if (missingOrFailed.isEmpty() &&
+            val previewSha = stepResults["video"]?.message?.let { SHA256.find(it)?.groupValues?.get(1) }
+            val missingPreviewHash = previewSha.isNullOrBlank()
+            if (missingOrFailed.isEmpty() && !missingPreviewHash &&
                 result.status == WorkflowStatus.COMPLETED
             ) emptyList()
-            else listOf("${short.projectId}: ${result.status}; incomplete stages: ${missingOrFailed.joinToString()}")
+            else listOf("${short.projectId}: ${result.status}; incomplete stages: ${missingOrFailed.joinToString()}" +
+                if (missingPreviewHash) "; exact review-preview SHA-256 missing" else "")
         }
 
         fun succeeded(result: WorkflowExecutionResult, stepId: String): Boolean =
