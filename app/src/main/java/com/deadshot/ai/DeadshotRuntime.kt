@@ -80,6 +80,8 @@ import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
+import com.deadshot.ai.core.skills.UniversalEventSchedulerSkill
+import com.deadshot.ai.core.skills.WorkManagerEventScheduleGateway
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
@@ -204,6 +206,8 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
+        // WorkManager-backed scheduling is a Qwen-callable backend tool; every schedule mutation requires owner approval.
+        skillRegistry.register(UniversalEventSchedulerSkill(creatorProjectHistoryStore::get, WorkManagerEventScheduleGateway(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
         skillRegistry.register(
             CreatorYouTubePublishSkill(
