@@ -10,7 +10,7 @@ class OpenScholarlyResearchRepositoryTest {
     @Test
     fun searchesBothPublicProvidersAndReturnsCitedMetadata() {
         val urls = mutableListOf<String>()
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             urls += url
             when {
                 url.startsWith("https://api.crossref.org/") -> JSONObject(
@@ -21,7 +21,7 @@ class OpenScholarlyResearchRepositoryTest {
                 )
                 else -> throw AssertionError("Unexpected research host: $url")
             }
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("Venus atmosphere") }
 
@@ -41,7 +41,7 @@ class OpenScholarlyResearchRepositoryTest {
             } else {
                 JSONObject("""{"resultList":{"result":[{"title":"Shared record","doi":"10.1000/shared","pubYear":"2022"}]}}""")
             }
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("shared record") }
 
@@ -54,7 +54,7 @@ class OpenScholarlyResearchRepositoryTest {
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"title":["A source without DOI"]}]}}""")
             } else throw IllegalStateException("service unavailable")
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("science topic") }
 
@@ -66,7 +66,7 @@ class OpenScholarlyResearchRepositoryTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsTooShortSearchQueries() {
         kotlinx.coroutines.runBlocking {
-            OpenScholarlyResearchRepository { JSONObject() }.search("ab")
+            OpenScholarlyResearchRepository(getJson = { _ -> JSONObject() }, getArticleText = { _, _ -> "" }).search("ab")
         }
     }
 }
