@@ -7,6 +7,12 @@ on:
     paths:
       - 'tools/coding_engine/**'
       - 'tools/ci/test_coding_engine_*.py'
+      - 'app/src/main/**'
+      - 'app/src/test/**'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/android-build.yml'
       - '.github/workflows/coding-engine-sandbox.yml'
   workflow_dispatch:
     inputs:
