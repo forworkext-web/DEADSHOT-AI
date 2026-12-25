@@ -10,7 +10,7 @@ A capability is not marked ready merely because a screen, prompt, catalogue reco
 
 The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and the AI Orb. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
 
-The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 23 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
+The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 24 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
 
 The retrieved approved 42-Superpower blueprint explicitly identifies entries 28–42:
 
