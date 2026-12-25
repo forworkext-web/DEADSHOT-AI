@@ -38,6 +38,28 @@ class TinySwaraPhonemeSequenceTest {
         assertEquals(listOf(0L, 1L, 0L), sequence.stress.toList())
     }
 
+    @Test fun acceptsHighestVocabularyIdAndMaximumSequenceLength() {
+        val size = TinySwaraPhonemeSequence.MAX_TOKENS
+        val sequence = TinySwaraPhonemeSequence(
+            tokenIds = LongArray(size) { if (it == size - 1) 76L else 0L },
+            stress = LongArray(size)
+        )
+        assertEquals(size, sequence.tokenIds.size)
+        assertEquals(76L, sequence.tokenIds.last())
+    }
+
+    @Test fun rejectsEmptySequence() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TinySwaraPhonemeSequence(longArrayOf(), longArrayOf())
+        }
+    }
+
+    @Test fun rejectsNegativeStress() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TinySwaraPhonemeSequence(longArrayOf(1, 2), longArrayOf(0, -1))
+        }
+    }
+
     @Test fun rejectsMismatchedStressLength() {
         assertThrows(IllegalArgumentException::class.java) {
             TinySwaraPhonemeSequence(longArrayOf(1, 2), longArrayOf(0))
