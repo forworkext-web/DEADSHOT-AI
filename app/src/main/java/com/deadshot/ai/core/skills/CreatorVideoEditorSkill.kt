@@ -9,6 +9,7 @@ import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
@@ -86,7 +87,7 @@ class CreatorVideoEditorSkill(
         }
         val destination = File(previewsDirectory, "review-preview.mp4")
         val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
-        val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+        val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary, frameRate(project))
         val artifact = try {
             previewPipeline.renderPreview(
                 project = project,
@@ -169,15 +170,25 @@ class CreatorVideoEditorSkill(
             "Final export is blocked by evidence/rights/visual gates: " +
                 (validation.blockers + validation.warnings).joinToString { "${it.code}: ${it.message}" }
         }
-        val audioTracks = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRootDirectory, projectId)
-            ?.let(::listOf) ?: narration.chunks
+        val externalSoundtrack = CreatorSoundtrackManifestLoader.load(
+            projectsRootDirectory, projectId, OUTPUT_SAMPLE_RATE
+        )
+        val proceduralSoundRights = CreatorProceduralSoundscapeRights.requireOwnerReviewed(
+            projectsRootDirectory, projectId
+        )
+        require(externalSoundtrack != null || proceduralSoundRights != null) {
+            "Final export requires an owner-reviewed imported soundtrack or owner-reviewed original procedural sound stems; narration-only fallback is disabled."
+        }
+        val masterTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRootDirectory, projectId)
+            ?: throw IllegalStateException("A hash-verified 48 kHz stereo soundtrack master receipt is required for final export.")
+        val audioTracks = listOf(masterTrack)
         val renderDirectory = File(projectsRootDirectory, "$projectId/render").canonicalFile
         require(renderDirectory.toPath().startsWith(projectsRootDirectory.canonicalFile.toPath()))
         if (!renderDirectory.exists() && !renderDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private final-render directory.")
         }
         val destination = File(renderDirectory, "final-${timelineHash.take(12)}-${preview.sha256.take(12)}.mp4")
-        val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+        val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary, frameRate(project))
         val verified = try {
             verifiedExportCoordinator.exportAndInspect(
                 project = project,
@@ -201,6 +212,9 @@ class CreatorVideoEditorSkill(
         )
     }
 
+    private fun frameRate(project: com.deadshot.ai.core.media.CreatorTimelineProject): Double =
+        project.canvas.frameRateNumerator.toDouble() / project.canvas.frameRateDenominator.toDouble()
+
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
@@ -209,6 +223,7 @@ class CreatorVideoEditorSkill(
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
         val PREVIEW_SHA256 = Regex("(?im)^PREVIEW_SHA256:[ \\t]*([a-f0-9]{64})[ \\t]*$")
         val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
+        const val OUTPUT_SAMPLE_RATE = 48_000
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
     }
 }
