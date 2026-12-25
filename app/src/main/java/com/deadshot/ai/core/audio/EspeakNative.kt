@@ -52,27 +52,20 @@ object EspeakNative {
     }
 }
 
-private class EspeakDataInstaller(context: Context) {
-    private val assets = BundledTtsAssets(context)
+private class EspeakDataInstaller(private val context: Context) {
+    private val appContext = context.applicationContext
+    private val assets = BundledTtsAssets(appContext)
 
     suspend fun install() {
         REQUIRED_DATA_FILES.forEach { relative ->
             assets.materializeVerified("espeak-ng-data/$relative")
         }
-        val root = File(contextFilesDir(), "tts-models/espeak-ng-data")
+        val root = File(appContext.filesDir, "tts-models/espeak-ng-data")
         val required = listOf("phondata", "phonindex", "phontab", "intonations", "bn_dict", "en_dict")
         require(required.all { File(root, it).isFile }) {
             "Verified eSpeak NG core/Bengali/English data files are incomplete."
         }
     }
-
-    private fun contextFilesDir(): File = assetsFilesDir
-
-    private val assetsFilesDir: File
-        get() = javaClass.getDeclaredField("appContext").let { field ->
-            field.isAccessible = true
-            (field.get(assets) as Context).filesDir
-        }
 
     companion object {
         private val REQUIRED_DATA_FILES = listOf(
