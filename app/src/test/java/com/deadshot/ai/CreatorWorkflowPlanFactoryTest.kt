@@ -15,12 +15,10 @@ class CreatorWorkflowPlanFactoryTest {
         assertEquals(13, plan.steps.size)
         assertEquals("Venus", plan.steps.first().instruction.substringAfter("OWNER-SELECTED TOPIC: "))
         assertEquals("research_verification", plan.steps.first().skillId)
-        assertEquals("documentary_quality_controller", plan.steps.first { it.id == "qa" }.skillId)
         assertTrue(plan.steps.any { it.id == "shorts" && it.skillId == "creator_shorts_batch" })
         assertTrue(plan.steps.first { it.id == "shorts" }.instruction.contains("FINALIZE_FOUR_VIDEOS"))
         assertTrue(plan.steps.first { it.id == "shorts" }.instruction.contains("DOCUMENTARY_PREVIEW_SHA256"))
         assertFalse(plan.steps.any { it.id in setOf("qa", "delivery", "archive") })
-        assertTrue(plan.steps.first { it.id == "archive" }.dependsOn.contains("delivery"))
         assertTrue(plan.steps.first { it.id == "timeline" }.dependsOn.containsAll(
             listOf("research", "script", "storyboard", "motion", "voice")
         ))
