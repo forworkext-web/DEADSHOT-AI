@@ -12,15 +12,17 @@ class CreatorWorkflowPlanFactoryTest {
     @Test
     fun documentaryFallbackBuildsSequentialMultiSkillPipeline() {
         val plan = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
-        assertEquals(15, plan.steps.size)
+        assertEquals(16, plan.steps.size)
         assertEquals("Venus", plan.steps.first().instruction.substringAfter("OWNER-SELECTED TOPIC: "))
         assertEquals("research_verification", plan.steps.first().skillId)
         assertEquals("documentary_quality_controller", plan.steps.first { it.id == "qa" }.skillId)
         assertEquals("documentary_quality_controller", plan.steps.first { it.id == "delivery" }.skillId)
+        assertTrue(plan.steps.first { it.id == "shorts" }.dependsOn.containsAll(listOf("research", "script", "storyboard", "voice", "sound", "edit")))
         assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.contains("qa"))
+        assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.contains("shorts"))
         assertTrue(plan.steps.first { it.id == "archive" }.dependsOn.contains("delivery"))
         assertTrue(plan.steps.first { it.id == "qa" }.dependsOn.containsAll(
-            listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")
+            listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging", "shorts")
         ))
         assertTrue(plan.steps.first { it.id == "timeline" }.dependsOn.containsAll(
             listOf("research", "script", "storyboard", "motion", "voice")
