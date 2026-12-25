@@ -117,7 +117,9 @@ class CreatorFourVideoFinalizationTest {
         val video = FakeVideoFinalizer(projectsRoot)
         val quality = FakeQuality(events)
         val delivery = FakeDelivery(events)
-        val result = engine(video, quality, delivery, projectsRoot).executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
+        val skill = engine(video, quality, delivery, projectsRoot)
+        assertTrue("FINALIZE_FOUR_VIDEOS must route through the owner-approval finalizer.", skill.requiresOwnerApproval(task()))
+        val result = skill.executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
 
         assertEquals(
             listOf("doc-project", "short-one", "short-two", "short-three"),
