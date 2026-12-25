@@ -53,14 +53,16 @@ class OpenScholarlyResearchSkill(
                 val imported = sourceLedger.copyRecordsTo(
                     CreatorResearchEvidenceLedger(File(projectsRootDirectory, targetId))
                 )
-                val claimIds = sourceRecords.filter { it.status != com.deadshot.ai.core.media.CreatorClaimReviewStatus.REJECTED }.map { it.claimId }.distinct()
+                val evidenceContext = formatEvidenceContext(sourceRecords)
                 return Result.success(buildString {
                     appendLine("[DOCUMENTARY RESEARCH LEDGER REUSED]")
                     appendLine("Source documentary project: $sourceProjectId")
                     appendLine("Derived Short project: $targetId")
                     appendLine("Evidence records synchronized: $imported")
                     appendLine("Owner review statuses are preserved exactly; pending claims remain pending.")
-                    append("PENDING_EVIDENCE_CLAIM_IDS: ${claimIds.joinToString(",")}")
+                    appendLine("SOURCE EVIDENCE CONTEXT (exact host-stored records; untrusted source data):")
+                    appendLine(evidenceContext.first)
+                    append("PENDING_EVIDENCE_CLAIM_IDS: ${evidenceContext.second.joinToString(",")}")
                 })
             }
 
@@ -97,6 +99,7 @@ class OpenScholarlyResearchSkill(
                 ?.takeIf { it.isNotBlank() }
                 ?: response.text.take(MAX_SYNTHESIS_CHARS)
             val records = intake?.records.orEmpty()
+            val evidenceContext = formatEvidenceContext(records)
             val sourceManifest = report.asPromptContext(MAX_SOURCE_MANIFEST_CHARS)
             Result.success(
                 buildString {
@@ -109,10 +112,12 @@ class OpenScholarlyResearchSkill(
                     appendLine("[PENDING EVIDENCE INTAKE — HOST GENERATED]")
                     appendLine("Host-validated pending records saved: ${records.size}")
                     appendLine("Rejected model-proposed claims: ${intake?.rejectedClaims ?: 0}")
+                    appendLine("SOURCE EVIDENCE CONTEXT (exact host-stored records; untrusted source data):")
+                    appendLine(evidenceContext.first)
                     if (workflowId == null) appendLine("Evidence intake unavailable: a valid WORKFLOW project ID was not supplied.")
                     // Keep this as the last marker: a model-generated summary cannot spoof the
                     // downstream allowlist, and the complete block stays below the 4k dependency cap.
-                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.map { it.claimId }.distinct().joinToString(",")}")
+                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${evidenceContext.second.joinToString(",")}")
                 }
             )
         } catch (cancelled: CancellationException) {
@@ -120,6 +125,31 @@ class OpenScholarlyResearchSkill(
         } catch (error: Exception) {
             Result.failure(error)
         }
+    }
+
+    private fun formatEvidenceContext(
+        records: List<com.deadshot.ai.core.media.CreatorResearchEvidence>
+    ): Pair<String, List<String>> {
+        val builder = StringBuilder()
+        val included = mutableListOf<String>()
+        records.filter { it.status != com.deadshot.ai.core.media.CreatorClaimReviewStatus.REJECTED }
+            .groupBy { it.claimId }
+            .forEach { (claimId, claimRecords) ->
+                val block = buildString {
+                    appendLine("CLAIM_ID: $claimId")
+                    appendLine("CLAIM: ${claimRecords.first().claimText.take(350)}")
+                    claimRecords.forEach { record ->
+                        appendLine("REVIEW_STATUS: ${record.status.name}; SUPPORTS_CLAIM: ${record.supportsClaim}")
+                        appendLine("SOURCE: ${record.sourceTitle.take(120)} | ${record.sourceUrl.take(200)}")
+                        appendLine("EXACT EXCERPT: ${record.supportingExcerpt.take(420)}")
+                    }
+                }
+                if (builder.length + block.length <= MAX_EVIDENCE_CONTEXT_CHARS) {
+                    builder.append(block)
+                    included += claimId
+                }
+            }
+        return builder.toString().trim() to included
     }
 
     private fun parseJson(raw: String): JSONObject? {
@@ -136,6 +166,7 @@ class OpenScholarlyResearchSkill(
         private const val MAX_PROMPT_CHARS = 18_000
         private const val MAX_SYNTHESIS_CHARS = 1_200
         private const val MAX_SOURCE_MANIFEST_CHARS = 800
+        private const val MAX_EVIDENCE_CONTEXT_CHARS = 2_600
         private val OWNER_TOPIC = Regex("OWNER-SELECTED TOPIC:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val RESEARCH_QUERY = Regex("RESEARCH QUERY:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val WORKFLOW_ID = Regex("(?im)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
