@@ -17,8 +17,8 @@ enum class CharacterMode {
 
     val voicePlaybackProfile: CharacterVoicePlaybackProfile
         get() = when (this) {
-            NORMAL -> CharacterVoicePlaybackProfile(speed = 1.0f, pitch = 1.04f, styleName = "soft-natural")
-            DARK -> CharacterVoicePlaybackProfile(speed = 0.94f, pitch = 0.82f, styleName = "deep-dark")
+            NORMAL -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 1.04f, styleName = "soft-natural-fast")
+            DARK -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 0.82f, styleName = "deep-dark-fast")
         }
 }
 
