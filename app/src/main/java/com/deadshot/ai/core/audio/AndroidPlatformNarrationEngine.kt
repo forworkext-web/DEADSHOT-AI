@@ -172,12 +172,11 @@ class AndroidPlatformNarrationEngine(context: Context) {
      * changed TTS engine or changed locale is a hard blocker: no silent fallback
      * is permitted because that would change the narrator character.
      */
-    @Synchronized
     private fun selectOfflineVoice(
         tts: TextToSpeech,
         requestedLocale: Locale,
         channelId: String
-    ): Voice {
+    ): Voice = synchronized(CreatorNarratorIdentityLock.monitor) {
         val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
         val keyPrefix = channelId.lowercase(Locale.ROOT)
         val voiceKey = keyPrefix + ".voice_name"
