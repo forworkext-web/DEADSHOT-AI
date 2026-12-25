@@ -12,6 +12,15 @@ private storage. Asset presence is not native inference readiness.
   durations), stress range, token/duration alignment and finite waveform
   samples. It deliberately receives a Bengali phonemizer through an interface;
   the real Android eSpeak NG frontend is not yet wired.
+- The ONNX session is now protected by a read/write lifecycle gate: active
+  inference copies native output tensors before releasing the read lock, and
+  shutdown marks the runtime unavailable before waiting for active readers and
+  closing the native session. Regression tests cover concurrent close,
+  rejection of new inference and idempotent shutdown.
+- Verified model installation now stages and hashes the complete asset before
+  replacing the previous file. It uses an atomic same-directory move where
+  supported and a rollback-preserving fallback otherwise; tests cover successful
+  replacement and rejection of cross-directory staged files.
 - MithiTinyAssetPolicy and the bundler manifest explicitly mark Safetensors
   as native weights, run.py/config/chars as native reference inputs, and
   every published Mithi ONNX graph as browser-demo-only. No Mithi native
