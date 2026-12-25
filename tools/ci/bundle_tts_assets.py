@@ -51,6 +51,25 @@ def apk_safe_asset_path(source_path: str) -> str:
     return source_path[:-3] + ".gzasset" if source_path.endswith(".gz") else source_path
 
 
+def asset_role(model: str, source_path: str) -> str:
+    """Keep native weights/runtime inputs distinct from browser-only demo graphs."""
+    if model == "mithi-tiny":
+        if source_path.endswith(".safetensors"):
+            return "native_safetensors_weight"
+        if source_path == "run.py":
+            return "native_reference_preprocessing_and_inference"
+        if source_path in {"chars.json", "config.json"}:
+            return "native_reference_tokenizer_and_config"
+        if source_path.startswith("onnx/"):
+            return "browser_demo_only_not_android_runtime"
+    if model == "tiny-swara":
+        if source_path == "onnx/tiny-swara-int8.onnx":
+            return "native_onnx_inference_graph"
+        if source_path in {"tiny_voca/text.py", "inventory.json", "lexicon.json", "config.json"}:
+            return "native_phonemizer_frontend_required"
+    return "source_documentation_or_license"
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
