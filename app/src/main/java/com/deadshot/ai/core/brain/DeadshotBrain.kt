@@ -54,7 +54,8 @@ class DeadshotBrain(
     suspend fun executeSkillToolCall(
         skillId: String,
         instruction: String,
-        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+        ownerApproved: Boolean = false
     ): BrainTaskResult {
         val taskId = "qwen-tool-${System.nanoTime()}"
         if (skillRegistry.find(skillId) == null) {
@@ -85,7 +86,7 @@ class DeadshotBrain(
                 requiresApproval = false,
                 sensitivity = sensitivity
             ),
-            ownerApproved = false
+            ownerApproved = ownerApproved
         )
     }
     /** Plans and sequences registered backend skills; missing adapters fail closed. */
@@ -177,7 +178,12 @@ class DeadshotBrain(
                             executeSkillToolCall(
                                 skillId = toolCall.skillId,
                                 instruction = toolCall.instruction,
-                                sensitivity = request.sensitivity
+                                sensitivity = request.sensitivity,
+                                ownerApproved = explicitlyApprovesProceduralSoundRights(
+                                    originalUserPrompt = request.prompt,
+                                    skillId = toolCall.skillId,
+                                    toolInstruction = toolCall.instruction
+                                )
                             )
                         } finally {
                             mutableToolExecutionActive.value = activeToolExecutionCount.decrementAndGet() > 0
@@ -335,3 +341,31 @@ data class BrainHealth(
     /** Live host-registered tools with their actual adapter readiness, not catalogue-only names. */
     val callableTools: List<BrainCallableTool> = emptyList()
 )
+
+
+/**
+ * The model cannot self-approve. This narrow host policy only recognizes a
+ * direct affirmative owner message about approving generated audio; the tool
+ * instruction must independently target the procedural sound-rights action.
+ */
+internal fun explicitlyApprovesProceduralSoundRights(
+    originalUserPrompt: String,
+    skillId: String,
+    toolInstruction: String
+): Boolean {
+    if (skillId != "sound_designer") return false
+    if (!Regex("(?im)^ACTION:[ \\t]*APPROVE_PROCEDURAL_SOUND_RIGHTS[ \\t]*$")
+            .containsMatchIn(toolInstruction)) return false
+    val prompt = originalUserPrompt.trim()
+    if (prompt.isBlank() || prompt.length > 8_000) return false
+    val affirmative = Regex(
+        "(?i)(\\bi\\s+approve\\b|\\bapprove\\b|\\bapproved\\b|\\bgo\\s+ahead\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমোদন করো)"
+    ).containsMatchIn(prompt)
+    val audioSubject = Regex(
+        "(?i)(\\bsound\\b|\\baudio\\b|\\bmusic\\b|\\bambience\\b|\\bsfx\\b|\\bstems?\\b|সাউন্ড|অডিও|সংগীত|শব্দ)"
+    ).containsMatchIn(prompt)
+    val negated = Regex(
+        "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|অনুমোদন করো না|অনুমোদন দিচ্ছি না)"
+    ).containsMatchIn(prompt)
+    return affirmative && audioSubject && !negated
+}
