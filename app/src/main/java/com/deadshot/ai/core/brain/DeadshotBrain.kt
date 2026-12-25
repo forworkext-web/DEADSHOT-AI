@@ -425,6 +425,10 @@ internal fun explicitlyApprovesEventScheduleChange(
         .find(toolInstruction)?.groupValues?.get(1) ?: return false
     val prompt = originalUserPrompt.trim()
     if (prompt.isBlank() || prompt.length > 8_000) return false
+    val discussionOnly = Regex(
+        """(?i)(\\bshould i\\b|\\bshould we\\b|\\bwhat if\\b|\\bdo you recommend\\b|\\bis it safe to\\b|\\bwould it be better to\\b)"""
+    ).containsMatchIn(prompt)
+    if (discussionOnly) return false
     val negated = Regex(
         """(?i)(\bdo not\s+(?:schedule|cancel)\b|\bdon't\s+(?:schedule|cancel)\b|\bnot\s+(?:schedule|cancel)\b|শিডিউল করো না|সময়সূচি করো না|বাতিল করো না)"""
     ).containsMatchIn(prompt)
