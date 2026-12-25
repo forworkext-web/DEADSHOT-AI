@@ -72,8 +72,11 @@ private class GitHubActionsRunStatusTransport : CodingEngineRunStatusTransport {
             (0 until runs.length())
                 .mapNotNull { runs.optJSONObject(it) }
                 .firstOrNull { run ->
-                    val title = run.optString("display_title").ifBlank { run.optString("run_name") }
-                    title.contains(sourceCommitSha, ignoreCase = true)
+                    codingEngineRunMatchesSourceSha(
+                        displayTitle = run.optString("display_title"),
+                        runName = run.optString("run_name"),
+                        sourceCommitSha = sourceCommitSha
+                    )
                 }
                 ?.let { run ->
                     val state = when (run.optString("status")) {
@@ -96,4 +99,15 @@ private class GitHubActionsRunStatusTransport : CodingEngineRunStatusTransport {
             connection.disconnect()
         }
     }
+}
+
+/** GitHub's head_sha identifies the workflow ref (main), not the checked-out input SHA. */
+internal fun codingEngineRunMatchesSourceSha(
+    displayTitle: String,
+    runName: String,
+    sourceCommitSha: String
+): Boolean {
+    val title = displayTitle.ifBlank { runName }
+    return sourceCommitSha.matches(Regex("^[0-9a-f]{40}$")) &&
+        title.contains(sourceCommitSha, ignoreCase = true)
 }
