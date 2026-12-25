@@ -64,6 +64,36 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
                 root, "app/src/main/java/com/deadshot/ai/Safe.kt"
             )
 
+    def test_rejects_symlinked_parent_before_patch_application(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            outside = root / "outside"
+            repo.mkdir()
+            outside.mkdir()
+            (repo / "app").symlink_to(outside, target_is_directory=True)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "app"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "base"], cwd=repo, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo,
+                                  check=True, capture_output=True, text=True).stdout.strip()
+            patch = (
+                "diff --git a/app/src/main/java/com/deadshot/ai/Escape.kt "
+                "b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
+                "new file mode 100644\\n"
+                "index 0000000..e69de29\\n"
+                "--- /dev/null\\n"
+                "+++ b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
+                "@@ -0,0 +1 @@\\n"
+                "+escaped\\n"
+            ).encode()
+            with self.assertRaisesRegex(ValueError, "symlink path component"):
+                worker.execute(repo, base, patch)
+            self.assertFalse((outside / "src/main/java/com/deadshot/ai/Escape.kt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
