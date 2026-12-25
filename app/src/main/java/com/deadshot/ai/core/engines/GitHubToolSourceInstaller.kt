@@ -24,7 +24,8 @@ data class GitHubToolSourceReceipt(
     val extractedFiles: Int,
     val extractedBytes: Long,
     val installDirectory: String,
-    val installedAtEpochMillis: Long
+    val installedAtEpochMillis: Long,
+    val executionState: String
 )
 
 /**
@@ -107,7 +108,8 @@ class GitHubToolSourceInstaller(
                 extractedFiles = extraction.first,
                 extractedBytes = extraction.second,
                 installDirectory = finalDirectory.absolutePath,
-                installedAtEpochMillis = now()
+                installedAtEpochMillis = now(),
+                executionState = executionState
             )
             val manifest = JSONObject()
                 .put("schemaVersion", 1)
