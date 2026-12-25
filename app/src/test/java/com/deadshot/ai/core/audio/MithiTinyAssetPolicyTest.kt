@@ -39,4 +39,26 @@ class MithiTinyAssetPolicyTest {
     @Test fun pathTraversalIsRejected() {
         assertEquals(MithiTinyAssetKind.UNKNOWN, MithiTinyAssetPolicy.classify("../decoder.safetensors"))
     }
+
+    @Test fun windowsTraversalAndDrivePathsAreRejected() {
+        assertEquals(
+            MithiTinyAssetKind.UNKNOWN,
+            MithiTinyAssetPolicy.classify("mithi-tiny\\..\\decoder.safetensors")
+        )
+        assertEquals(
+            MithiTinyAssetKind.UNKNOWN,
+            MithiTinyAssetPolicy.classify("C:/models/decoder.safetensors")
+        )
+    }
+
+    @Test fun dotSegmentsAndEmptySegmentsAreRejected() {
+        assertEquals(
+            MithiTinyAssetKind.UNKNOWN,
+            MithiTinyAssetPolicy.classify("mithi-tiny/./decoder.safetensors")
+        )
+        assertEquals(
+            MithiTinyAssetKind.UNKNOWN,
+            MithiTinyAssetPolicy.classify("mithi-tiny//decoder.safetensors")
+        )
+    }
 }
