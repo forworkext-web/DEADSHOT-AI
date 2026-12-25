@@ -1,0 +1,225 @@
+package com.deadshot.ai.core.engines
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+data class GitHubToolSourceReceipt(
+    val repository: String,
+    val commitSha: String,
+    val licenseSpdx: String,
+    val archiveSha256: String,
+    val extractedFiles: Int,
+    val extractedBytes: Long,
+    val installDirectory: String,
+    val installedAtEpochMillis: Long
+)
+
+/**
+ * Downloads a repository snapshot pinned to a full commit SHA and stages it as
+ * an inert, app-private source bundle. It never runs Gradle, shell scripts,
+ * binaries, Python, JavaScript or repository-provided build hooks.
+ *
+ * Source bundles are not executable Android plugins. Native/dependency
+ * integration still requires a reviewed adapter and a signed app release.
+ */
+class GitHubToolSourceInstaller(
+    context: Context,
+    private val archiveTransport: GitHubArchiveTransport = HttpGitHubArchiveTransport(),
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    private val root = File(context.applicationContext.filesDir, "github-tool-source").canonicalFile
+
+    suspend fun install(candidate: GitHubToolCandidate): GitHubToolSourceReceipt = withContext(Dispatchers.IO) {
+        candidate.validate()
+        require(candidate.compatible) { "This repository is not compatible with the current Android runtime." }
+        require(candidate.executionTarget in setOf(
+            GitHubToolExecutionTarget.ANDROID_NATIVE,
+            GitHubToolExecutionTarget.ANDROID_NDK
+        )) { "Only Android-native source bundles can be staged by this installer." }
+        require(isAutoInstallLicense(candidate.licenseSpdx)) {
+            "Unknown or review-required licence cannot be installed automatically."
+        }
+        require(!candidate.archived) { "Archived repositories cannot be installed." }
+
+        root.mkdirs()
+        require(root.isDirectory && root.canonicalFile == root) { "Tool source storage is unavailable." }
+        val safeName = candidate.repository.replace('/', '_').lowercase()
+        val finalDirectory = File(root, "$safeName-${candidate.pinnedCommitSha.take(12)}").canonicalFile
+        require(finalDirectory.parentFile == root && !finalDirectory.exists()) {
+            "This exact repository revision is already staged or its target path is invalid."
+        }
+        val temporary = File(root, ".staging-$safeName-${candidate.pinnedCommitSha.take(12)}-${now()}")
+        require(temporary.parentFile == root && temporary.mkdirs()) { "Could not create private staging directory." }
+
+        try {
+            val archive = archiveTransport.download(candidate.repository, candidate.pinnedCommitSha, MAX_ARCHIVE_BYTES)
+            require(archive.size in 1..MAX_ARCHIVE_BYTES) { "GitHub source archive is empty or too large." }
+            val archiveSha = sha256(archive)
+            val extraction = extractSafely(archive, temporary)
+            require(extraction.first > 0) { "GitHub source archive contained no files." }
+            val receipt = GitHubToolSourceReceipt(
+                repository = candidate.repository,
+                commitSha = candidate.pinnedCommitSha,
+                licenseSpdx = candidate.licenseSpdx!!,
+                archiveSha256 = archiveSha,
+                extractedFiles = extraction.first,
+                extractedBytes = extraction.second,
+                installDirectory = finalDirectory.absolutePath,
+                installedAtEpochMillis = now()
+            )
+            val manifest = JSONObject()
+                .put("schemaVersion", 1)
+                .put("repository", receipt.repository)
+                .put("sourceUrl", candidate.repositoryUrl)
+                .put("commitSha", receipt.commitSha)
+                .put("licenseSpdx", receipt.licenseSpdx)
+                .put("archiveSha256", receipt.archiveSha256)
+                .put("extractedFiles", receipt.extractedFiles)
+                .put("extractedBytes", receipt.extractedBytes)
+                .put("installedAtEpochMillis", receipt.installedAtEpochMillis)
+                .put("executionState", "SOURCE_ONLY_INACTIVE")
+                .put("executionNotice", "Source was staged but no repository code or build hook was executed.")
+            File(temporary, MANIFEST_FILE).writeText(manifest.toString(2), Charsets.UTF_8)
+            check(temporary.renameTo(finalDirectory)) { "Could not atomically commit staged source bundle." }
+            receipt.copy(installDirectory = finalDirectory.absolutePath)
+        } catch (error: Exception) {
+            temporary.deleteRecursively()
+            throw error
+        }
+    }
+
+    private fun extractSafely(bytes: ByteArray, destination: File): Pair<Int, Long> {
+        var count = 0
+        var total = 0L
+        val canonicalRoot = destination.canonicalFile
+        ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val rawName = entry.name.replace('\\', '/')
+                require(rawName.isNotBlank() && !rawName.startsWith("/") &&
+                    !rawName.split('/').any { it == ".." || it.isBlank() }) {
+                    "Archive contains an unsafe path."
+                }
+                // GitHub archives have one top-level directory. Strip that prefix.
+                val parts = rawName.split('/')
+                if (parts.size <= 1) {
+                    zip.closeEntry()
+                    continue
+                }
+                val relative = parts.drop(1).joinToString("/")
+                if (relative.isBlank()) {
+                    zip.closeEntry()
+                    continue
+                }
+                val output = File(canonicalRoot, relative).canonicalFile
+                require(output.toPath().startsWith(canonicalRoot.toPath())) {
+                    "Archive entry escapes the private installation directory."
+                }
+                if (entry.isDirectory) {
+                    require(output == canonicalRoot || output.parentFile?.isDirectory == true ||
+                        output.mkdirs()) { "Could not create an archive directory." }
+                    zip.closeEntry()
+                    continue
+                }
+                count++
+                require(count <= MAX_FILES) { "Archive contains too many files." }
+                output.parentFile?.mkdirs()
+                require(output.parentFile?.canonicalFile?.toPath()?.startsWith(canonicalRoot.toPath()) == true) {
+                    "Archive file parent escapes the private installation directory."
+                }
+                FileOutputStream(output).use { stream ->
+                    val buffer = ByteArray(16 * 1024)
+                    var fileBytes = 0L
+                    while (true) {
+                        val read = zip.read(buffer)
+                        if (read < 0) break
+                        fileBytes += read
+                        total += read
+                        require(fileBytes <= MAX_FILE_BYTES && total <= MAX_EXPANDED_BYTES) {
+                            "Archive expansion exceeded the safety limit."
+                        }
+                        stream.write(buffer, 0, read)
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        return count to total
+    }
+
+    private fun sha256(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun isAutoInstallLicense(spdx: String?) = spdx?.uppercase() in setOf(
+        "MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC", "0BSD"
+    )
+
+    companion object {
+        const val MAX_ARCHIVE_BYTES = 100L * 1024L * 1024L
+        private const val MAX_EXPANDED_BYTES = 250L * 1024L * 1024L
+        private const val MAX_FILE_BYTES = 50L * 1024L * 1024L
+        private const val MAX_FILES = 3_000
+        private const val MANIFEST_FILE = ".deadshot-source.json"
+    }
+}
+
+fun interface GitHubArchiveTransport {
+    suspend fun download(repository: String, commitSha: String, maxBytes: Long): ByteArray
+}
+
+private class HttpGitHubArchiveTransport : GitHubArchiveTransport {
+    override suspend fun download(repository: String, commitSha: String, maxBytes: Long): ByteArray =
+        withContext(Dispatchers.IO) {
+            require(repository.matches(Regex("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")))
+            require(commitSha.matches(Regex("(?i)^[a-f0-9]{40}$")))
+            withTimeout(120_000L) {
+                val url = "https://codeload.github.com/$repository/zip/$commitSha"
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = true
+                    connectTimeout = 15_000
+                    readTimeout = 45_000
+                    setRequestProperty("Accept", "application/zip")
+                    setRequestProperty("User-Agent", "DEADSHOT-AI-Tool-Installer")
+                }
+                try {
+                    val status = connection.responseCode
+                    val finalUri = URI(connection.url.toString())
+                    require(finalUri.scheme == "https" && finalUri.host in setOf(
+                        "codeload.github.com", "github.com", "objects.githubusercontent.com"
+                    )) { "GitHub archive redirected to an untrusted host." }
+                    if (status !in 200..299) throw IOException("GitHub archive download returned HTTP $status.")
+                    val declared = connection.contentLengthLong
+                    require(declared <= maxBytes) { "GitHub archive exceeds the download size policy." }
+                    val output = ByteArrayOutputStream()
+                    connection.inputStream.use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            require(output.size().toLong() + read <= maxBytes) {
+                                "GitHub archive exceeded the download size policy."
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                    output.toByteArray()
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
+}
