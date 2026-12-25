@@ -13,6 +13,7 @@ import com.deadshot.ai.core.engines.GitHubToolInstallWorker
 import com.deadshot.ai.core.engines.GitHubToolInstalledCatalog
 import com.deadshot.ai.core.engines.GitHubToolExecutionTarget
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,7 +29,7 @@ class GitHubToolAcquisitionSkill(
     override val id: String = SKILL_ID
     override val displayName: String = "GitHub Tool Discovery & Acquisition"
     override val description: String =
-        "Search public GitHub repositories for missing tools, compare Android compatibility and licences, present choices, and stage owner-approved source bundles in the background."
+        "Discover tools for a task with 'discover tools for ...', compare GitHub repositories, and after the owner explicitly approves exact repository names, stage selected Android source bundles in the background."
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         INSTALL_COMMAND.containsMatchIn(task.instruction)
@@ -48,6 +49,8 @@ class GitHubToolAcquisitionSkill(
         } else {
             discoverAndPresent(task.instruction)
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
     }
