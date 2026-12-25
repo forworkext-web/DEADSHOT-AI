@@ -408,6 +408,16 @@ def main() -> None:
                 ),
             },
             {
+                "id": "mithi-english-g2p",
+                "name": "Misaki US English G2P lexicons",
+                "language": ["en"],
+                "license": "MIT",
+                "voices": [],
+                "model_asset": "mithi-tiny/english-g2p/",
+                "source": f"https://github.com/{MITHI_ENGLISH_G2P_REPO}/tree/{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data",
+                "note": "Pinned gold/silver dictionaries used for Mithi Tiny English and code-mixed Latin runs.",
+            },
+            {
                 "id": "espeak-ng",
                 "name": "eSpeak NG phonemizer runtime data",
                 "language": ["bn", "en", "as", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"],
