@@ -100,6 +100,7 @@ object CreatorWorkflowPlanFactory {
         val required = when {
             format.equals("YouTube Documentary", ignoreCase = true) -> listOf(
                 "research_verification",
+                "creator_shorts_batch",
                 "documentary_story_architect",
                 "documentary_scriptwriter",
                 "cinematic_storyboard_director",
@@ -183,10 +184,12 @@ object CreatorWorkflowPlanFactory {
             "Create three or five distinct thumbnail concepts plus accurate title, description and hashtags for the long documentary and three Shorts.", listOf("script", "edit")),
         step("channel", "youtube_channel_analyst", topic,
             "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
+        step("shorts", "creator_shorts_batch", topic,
+            "ACTION: CREATE_THREE_SHORTS\\nUsing the verified documentary research ledger and approved documentary script, execute the exact-three Shorts production engine. Produce three distinct 45–60 second English vertical videos for this channel. Each Short must have its own script, storyboard, motion plan, same channel-locked narrator, verified WAV narration, mastered audio, editable 1080x1920 timeline, H.264/AAC review preview, metadata and persisted project ID plus SHA-256. Do not publish. Keep claims pending until reviewed and fail if any Short is missing.", listOf("research", "script", "storyboard", "voice", "sound", "edit")),
         step("qa", "documentary_quality_controller", topic,
-            "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
+            "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging", "shorts")),
         step("delivery", "documentary_quality_controller", topic,
-            "ACTION: PACKAGE\nCreate the final delivery ZIP only after the preceding independent QA step passes. Include the owner-approved final documentary MP4, exactly three independently valid Short MP4s, Creator-Metadata.txt and exactly three verified thumbnail PNGs. Persist the actual ZIP and report its SHA-256; fail closed if any file or receipt is missing.", listOf("qa")),
+            "ACTION: PACKAGE\\nCreate the final delivery ZIP only after the preceding independent QA step passes. Include the owner-approved final documentary MP4, exactly three independently valid Short MP4s, Creator-Metadata.txt and exactly three verified thumbnail PNGs. Persist the actual ZIP and report its SHA-256; fail closed if any file or receipt is missing.", listOf("qa", "shorts")),
         step("archive", "project_memory_archivist", topic,
             "ACTION: MANIFEST\nPersist a real project-memory manifest containing encrypted text-history metadata, the current content hash, checkpoint presence and prior version IDs. Do not archive or permanently delete the project or claim that media files were archived.", listOf("delivery", "channel"))
     )
