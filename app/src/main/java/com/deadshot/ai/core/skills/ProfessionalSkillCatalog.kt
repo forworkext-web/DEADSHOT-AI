@@ -137,12 +137,12 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "research_verification", "Scholarly Research & Evidence Intake",
-            "Retrieve Crossref and Europe PMC metadata, preserve multiple source records and supporting/contradicting evidence, and require independent source-host corroboration plus owner review. General-web research and broad non-scholarly source discovery are still missing.",
+            "Retrieve Crossref and Europe PMC scholarly records plus GDELT general-web discovery metadata, preserve supporting/contradicting evidence, and require independent source-host corroboration plus owner review. GDELT entries are discovery-only until exact article text is independently retrieved and reviewed.",
             listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "multi_source_claim_evidence_verifier", "pending_evidence_ledger", "general_web_research_connector"),
             listOf("source metadata ledger", "pending claim evidence map", "owner-review queue"),
             listOf(
                 g("claim_coverage", "Every material claim maps to a claim-ledger entry."),
-                g("source_scope", "Only retrieved Crossref and Europe PMC records are represented as live sources."),
+                g("source_scope", "Crossref and Europe PMC supply scholarly records; GDELT supplies general-web discovery metadata only, never article-text evidence."),
                 g("independent_corroboration", "Two distinct publisher/source hosts are required and verified contradictions keep the claim contested."),
                 g("owner_review", "No claim is verified until an explicit owner review is recorded."),
                 g("date_context", "Provider publication year is retained when available."),
@@ -218,13 +218,13 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
-            "Generate original procedural music, ambience and transition stems, mix them with hash-verified narration, and stage 48 kHz stereo output to a -14 LUFS target with a 4x cubic inter-sample peak estimate capped at -1 dBTP. Standards-certified true-peak metering and spectral noise repair remain incomplete.",
+            "Generate original procedural music, ambience and transition stems, mix them with hash-verified narration, and stage 48 kHz stereo output to a -14 LUFS target using the ITU-R BS.1770-5 Annex 2 four-phase FIR true-peak detector, and optionally repair narration from an explicitly selected noise-only profile. EBU Tech 3341 conformance and independent listening validation remain outstanding.",
             listOf("pcm_wav_mixer", "procedural_soundscape_engine", "gated_integrated_lufs_master", "oversampled_inter_sample_peak_estimator", "streaming_pcm_audio_analyzer", "spectral_noise_repair"),
             listOf("narration + procedural soundtrack master WAV", "integrated LUFS and inter-sample peak estimate report", "noise-repair readiness report"),
             listOf(
                 g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
                 g("mix_balance", "Narration tracks use validated offsets and fades."),
-                g("peak_safety", "Sample peak and 4x inter-sample peak estimate remain within configured limits."),
+                g("peak_safety", "Sample peak and ITU-R BS.1770-5 Annex 2 FIR true-peak measurement remain within configured limits."),
                 g("integrated_loudness", "Integrated loudness is measured with K-weighting and gated 400 ms blocks; target and any peak-limited shortfall are reported."),
                 g("measurement_integrity", "Audio metrics are calculated from PCM samples, not inferred from filenames."),
                 g("missing_assets", "Missing music, ambience or SFX are reported, never invented.")
@@ -455,12 +455,12 @@ object ProfessionalSkillCatalog {
      *   but the installed voice and audio quality still require target-device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
-     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
-     *   final export still needs explicit owner approval and trusted claim/rights records.
-     * - sound_designer creates original procedural music/ambience/transition stems,
-     *   mixes them with verified narration and requires host-bound owner approval
-     *   of exact stem hashes before final QA/export; LUFS/true-peak mastering and
-     *   target-device listening remain unverified.
+     * - professional_video_editor has a 960p review-preview path and a separate
+     *   owner-approved H.264/AAC final-export pipeline up to the 2K ceiling;
+     *   cinematic asset breadth, full workflow wiring and final QA receipts remain release gates.
+     * - sound_designer creates procedural stems, mixes verified narration, optionally
+     *   applies profile-driven STFT spectral repair, and measures LUFS plus Annex 2 FIR
+     *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
