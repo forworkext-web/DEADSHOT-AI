@@ -166,7 +166,8 @@ class GitHubToolDiscoveryClient(
                 GitHubToolExecutionTarget.ANDROID_NATIVE
             language in setOf("c", "c++") -> GitHubToolExecutionTarget.ANDROID_NDK
             language in setOf("rust") -> GitHubToolExecutionTarget.ANDROID_NDK
-            language in setOf("python", "javascript", "typescript", "go", "ruby", "php") ->
+            language == "javascript" -> GitHubToolExecutionTarget.JAVASCRIPT_SANDBOX
+            language in setOf("python", "typescript", "go", "ruby", "php") ->
                 GitHubToolExecutionTarget.REMOTE_WORKER
             else -> GitHubToolExecutionTarget.REFERENCE_ONLY
         }
