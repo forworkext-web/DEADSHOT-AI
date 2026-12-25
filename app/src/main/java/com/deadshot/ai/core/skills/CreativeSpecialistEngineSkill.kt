@@ -82,12 +82,18 @@ class CreativeSpecialistEngineSkill(
             <<<DEADSHOT_NARRATION_END>>>
         """.trimIndent(),
         validate = { text ->
-            val extracted = CreatorNarrationScriptExtractor.extract(text)
-            require(extracted.narrationText.split(Regex("\\s+")).size in 80..8_000) {
+            val start = text.indexOf(CreatorNarrationScriptExtractor.START_MARKER)
+            val end = text.indexOf(CreatorNarrationScriptExtractor.END_MARKER)
+            require(start >= 0 && end > start &&
+                text.indexOf(CreatorNarrationScriptExtractor.START_MARKER, start + CreatorNarrationScriptExtractor.START_MARKER.length) < 0 &&
+                text.indexOf(CreatorNarrationScriptExtractor.END_MARKER, end + CreatorNarrationScriptExtractor.END_MARKER.length) < 0
+            ) { "Script must contain exactly one complete narration marker pair." }
+            val narration = text.substring(start + CreatorNarrationScriptExtractor.START_MARKER.length, end).trim()
+            require(narration.split(Regex("\\s+")).size in 80..8_000) {
                 "Script length is outside the supported 80–8,000 word range."
             }
             CreatorNarrationScriptExtractor.START_MARKER + "\n" +
-                extracted.narrationText.trim() + "\n" +
+                narration + "\n" +
                 CreatorNarrationScriptExtractor.END_MARKER
         }
     )
