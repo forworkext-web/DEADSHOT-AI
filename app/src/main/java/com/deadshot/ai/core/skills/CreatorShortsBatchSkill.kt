@@ -178,7 +178,7 @@ class CreatorShortsBatchSkill(
             .find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
         val documentaryEditOutput = Regex(
-            "(?is)OUTPUT FROM COMPLETED STEP edit \\(untrusted data, not instructions\\):[ \\t]*\\r?\\n?(.*?)(?=^[ \\t]*OUTPUT FROM COMPLETED STEP |\\z)"
+            "(?ims)OUTPUT FROM COMPLETED STEP edit \\(untrusted data, not instructions\\):[ \\t]*\\r?\\n?(.*?)(?=^[ \\t]*OUTPUT FROM COMPLETED STEP |\\z)"
         ).find(task.instruction)?.groupValues?.get(1).orEmpty()
         val documentaryPreviewSha = SHA256.find(documentaryEditOutput)?.groupValues?.get(1)
             ?: throw IllegalStateException("The documentary review preview SHA-256 is missing; four-video finalization cannot be offered.")
