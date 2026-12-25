@@ -199,6 +199,12 @@ jobs:
           python3 tools/ci/verify_mithi_safetensors.py \
             --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
 
+      - name: Validate Mithi Tiny quantized depth and prosody tensors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
       - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
         run: |
