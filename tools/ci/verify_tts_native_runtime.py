@@ -109,6 +109,11 @@ def main() -> None:
             fail("Mithi Tiny is not marked as a native dynamic ONNX runtime.")
         if runtime.get("espeak_ng") != "GPL_3_0_OR_LATER_NATIVE_PHONEMIZER":
             fail("eSpeak NG native phonemizer status is missing.")
+        if runtime.get("mithi_english_g2p") != "NATIVE_MISAKI_GOLD_SILVER_LEXICON":
+            fail("Mithi Tiny Misaki English lexicon runtime status is missing.")
+        lexicon_model = next((item for item in manifest.get("models", []) if item.get("id") == "mithi-english-g2p"), None)
+        if not lexicon_model or lexicon_model.get("license") != "MIT":
+            fail("Misaki English lexicon MIT provenance is missing from the manifest.")
 
         records = {item.get("path"): item for item in manifest.get("files", [])}
         required = TINY_FILES + ESPEAK_FILES + MITHI_GRAPHS + MITHI_METADATA
