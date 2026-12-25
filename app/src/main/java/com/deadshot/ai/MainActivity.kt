@@ -1110,9 +1110,10 @@ private fun SecurityScreen(
                 )
                 OutlinedTextField(
                     value = githubAppClientId,
-                    onValueChange = {
-                        githubAppClientId = it.take(100)
-                        githubConnectionPreferences.edit().putString("client_id", githubAppClientId).apply()
+                    onValueChange = { value ->
+                        val sanitizedClientId = value.take(100)
+                        githubAppClientId = sanitizedClientId
+                        githubConnectionPreferences.edit().putString("client_id", sanitizedClientId).apply()
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("GitHub App Client ID") },
