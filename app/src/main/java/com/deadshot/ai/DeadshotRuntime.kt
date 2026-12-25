@@ -320,13 +320,12 @@ class DeadshotRuntime(context: Context) {
         val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
-        skillRegistry.register(
-            CreatorQualityControllerSkill(
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                previewArtifacts = previewArtifactStore,
-                projectHistory = projectArchivistHistory
-            )
+        val qualityControllerSkill = CreatorQualityControllerSkill(
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            previewArtifacts = previewArtifactStore,
+            projectHistory = projectArchivistHistory
         )
+        skillRegistry.register(qualityControllerSkill)
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
         skillRegistry.register(
             OpenScholarlyResearchSkill(
@@ -337,7 +336,15 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
-        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator, videoEditorSkill, deliveryPackagingSkill))
+        skillRegistry.register(
+            CreatorShortsBatchSkill(
+                profile = shortsBatchProfile,
+                workflows = brain.workflowOrchestrator,
+                videoFinalizer = videoEditorSkill,
+                qualityGate = qualityControllerSkill,
+                deliveryPackager = deliveryPackagingSkill
+            )
+        )
         val workflowProfile = professionalSkillProfiles.first { it.id == "workflow_orchestrator" }
         skillRegistry.register(WorkflowOrchestratorSkill(workflowProfile, brain.workflowOrchestrator))
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAnalyticsReadGateway(youtubeChannelManager)))
