@@ -137,12 +137,13 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "research_verification", "Scholarly Research & Evidence Intake",
-            "Retrieve Crossref and Europe PMC metadata/abstracts, attach exact source excerpts to provisional claims, and keep every claim pending until owner review. This is not general-web search or automatic truth verification.",
-            listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "pending_evidence_ledger"),
+            "Retrieve Crossref and Europe PMC metadata, preserve multiple source records and supporting/contradicting evidence, and require independent source-host corroboration plus owner review. General-web research and broad non-scholarly source discovery are still missing.",
+            listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "multi_source_claim_evidence_verifier", "pending_evidence_ledger", "general_web_research_connector"),
             listOf("source metadata ledger", "pending claim evidence map", "owner-review queue"),
             listOf(
                 g("claim_coverage", "Every material claim maps to a claim-ledger entry."),
                 g("source_scope", "Only retrieved Crossref and Europe PMC records are represented as live sources."),
+                g("independent_corroboration", "Two distinct publisher/source hosts are required and verified contradictions keep the claim contested."),
                 g("owner_review", "No claim is verified until an explicit owner review is recorded."),
                 g("date_context", "Provider publication year is retained when available."),
                 g("uncertainty", "Disputed or weak claims are labelled, not overstated."),
@@ -217,21 +218,22 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
-            "Build and verify a narration-only PCM mix from real WAV chunks, with timeline offsets, fades, peak mastering and measured RMS/clipping. Licensed music, ambience, SFX sourcing, LUFS mastering and noise repair are not yet implemented.",
-            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer"),
-            listOf("narration master WAV", "measured peak/RMS/clipping report"),
+            "Generate original procedural music, ambience and transition stems, mix them with hash-verified narration, and stage 48 kHz stereo output to a -14 LUFS target with a 4x cubic inter-sample peak estimate capped at -1 dBTP. Standards-certified true-peak metering and spectral noise repair remain incomplete.",
+            listOf("pcm_wav_mixer", "procedural_soundscape_engine", "gated_integrated_lufs_master", "oversampled_inter_sample_peak_estimator", "streaming_pcm_audio_analyzer", "spectral_noise_repair"),
+            listOf("narration + procedural soundtrack master WAV", "integrated LUFS and inter-sample peak estimate report", "noise-repair readiness report"),
             listOf(
                 g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
                 g("mix_balance", "Narration tracks use validated offsets and fades."),
-                g("peak_safety", "Peak and clipped-sample measurements are within configured limits."),
+                g("peak_safety", "Sample peak and 4x inter-sample peak estimate remain within configured limits."),
+                g("integrated_loudness", "Integrated loudness is measured with K-weighting and gated 400 ms blocks; target and any peak-limited shortfall are reported."),
                 g("measurement_integrity", "Audio metrics are calculated from PCM samples, not inferred from filenames."),
                 g("missing_assets", "Missing music, ambience or SFX are reported, never invented.")
             )
         ),
         ProfessionalSkillProfile(
             "professional_video_editor", "Professional Video Editor",
-            "Render a sentence-level animated timeline to an owner-review H.264/AAC MP4 preview, then produce a separately approved final MP4 with independent media QA. External footage/asset matching and cinematic stock sourcing remain limited.",
-            listOf("timeline_engine", "android_media_codec_encoder", "mp4_muxer", "independent_media_probe", "preview_approval_gate"),
+            "Render a sentence-level animated timeline to an owner-review H.264/AAC MP4 preview and a separately approved final MP4 up to the 2K ceiling with independent media QA. Wikimedia Commons image candidates can be staged with attribution and licence provenance; owner clearance and cinematic footage sourcing remain limited.",
+            listOf("timeline_engine", "android_media_codec_encoder", "2k_final_export_pipeline", "mp4_muxer", "independent_media_probe", "preview_approval_gate", "wikimedia_commons_asset_source", "external_asset_owner_rights_gate"),
             listOf("editable frame timeline", "owner-review MP4 preview", "approved 2K final MP4", "independent codec/dimension/audio QA receipt"),
             listOf(
                 g("timeline_complete", "Every narration beat maps to a supported timeline clip."),
@@ -239,7 +241,8 @@ object ProfessionalSkillCatalog {
                 g("visual_coverage", "Every narration beat has a supported moving visual treatment; static-image slideshow coverage is not accepted."),
                 g("preview_approval", "The exact preview and timeline hashes are approved by the owner before final export."),
                 g("export_profile", "Output remains within the 2K ceiling and matches the export receipt."),
-                g("media_integrity", "The committed MP4 is reopened and independently checked for H.264/AAC tracks, dimensions, duration, frame rate and audio metrics.")
+                g("media_integrity", "The committed MP4 is reopened and independently checked for H.264/AAC tracks, dimensions, duration, frame rate and audio metrics."),
+                g("external_asset_rights", "Every externally sourced image retains exact provenance/licence metadata and remains blocked until owner clearance.")
             )
         ),
         ProfessionalSkillProfile(
