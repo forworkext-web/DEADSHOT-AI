@@ -30,9 +30,9 @@ data class CreatorNarrationResult(
 )
 
 /**
- * Generates real, app-private narration audio through an installed Android TTS voice.
- * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
- * weights are not used because their native inference adapters are not integrated yet.
+ * Generates app-private narration audio through the bundled offline neural engines
+ * when supported, otherwise through an installed offline Android TTS voice.
+ * Network-required voices are never silently selected and narrator changes are blocked.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -41,7 +41,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         projectId: String,
         script: String,
         languageTag: String = DEFAULT_LANGUAGE_TAG,
-        channelId: String = "default"
+        channelId: String = "default",
+        engineId: String = "auto"
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -58,6 +59,37 @@ class AndroidPlatformNarrationEngine(context: Context) {
         }
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
+
+        val requestedEngine = engineId.trim().lowercase(Locale.ROOT)
+        val selectedBundledEngine = when (requestedEngine) {
+            "auto" -> when {
+                locale.language == "bn" -> BundledTtsNarrationEngine.ENGINE_TINY_SWARA
+                locale.language in MithiTinyPhonemizer.SUPPORTED_LANGUAGES ->
+                    BundledTtsNarrationEngine.ENGINE_MITHI_TINY
+                else -> null
+            }
+            BundledTtsNarrationEngine.ENGINE_TINY_SWARA -> {
+                require(locale.language == "bn") { "Tiny-Swara is the Bengali-only narration engine." }
+                BundledTtsNarrationEngine.ENGINE_TINY_SWARA
+            }
+            BundledTtsNarrationEngine.ENGINE_MITHI_TINY -> {
+                require(locale.language in MithiTinyPhonemizer.SUPPORTED_LANGUAGES) {
+                    "Mithi Tiny does not support the requested narration language."
+                }
+                BundledTtsNarrationEngine.ENGINE_MITHI_TINY
+            }
+            "android-platform" -> null
+            else -> throw IllegalArgumentException("Unknown narration engine '$engineId'.")
+        }
+        if (selectedBundledEngine != null) {
+            return@withContext BundledTtsNarrationEngine(appContext).generate(
+                projectId = projectId,
+                textChunks = textChunks,
+                languageTag = locale.toLanguageTag(),
+                channelId = normalizedChannelId,
+                engineId = selectedBundledEngine
+            )
+        }
 
         val tts = createEngine()
         try {
