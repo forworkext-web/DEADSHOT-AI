@@ -149,7 +149,7 @@ class GitHubToolDiscoveryClient(
         // after metadata inspection so useful Python/JS/server candidates are not
         // silently hidden from the owner merely because this device is Android.
         val terms = task.trim()
-            .replace(Regex("[^\\p{L}\\p{N} +._-]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}\\p{M} +._-]"), " ")
             .split(Regex("\\s+"))
             .filter { it.codePointCount(0, it.length) >= 2 }
             .take(12)
