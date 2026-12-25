@@ -2,6 +2,19 @@ name: DEADSHOT AI - Coding Engineer Isolated Validation
 run-name: Coding Engineer source ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}
 
 on:
+  push:
+    branches: [integration/master-execution-2026-12-25]
+    paths:
+      - 'tools/coding_engine/**'
+      - 'tools/ci/**'
+      - 'app/src/main/**'
+      - 'app/src/test/**'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/android-build.yml'
+      - '.github/workflows/coding-engine-sandbox.yml'
   pull_request:
     branches: [integration/master-execution-2026-12-25]
     paths:
@@ -19,7 +32,7 @@ on:
       source_ref:
         description: Branch, tag or commit SHA to validate
         required: true
-        default: main
+        default: integration/master-execution-2026-12-25
         type: string
       profile:
         description: Validation profile
@@ -414,6 +427,7 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=2 lintDebug testDebugUnitTest
 
       - name: Assemble debug APK
+        if: github.event_name == 'pull_request' || inputs.profile == 'full'
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
         run: ./gradlew --no-daemon --max-workers=2 assembleDebug
@@ -422,7 +436,7 @@ jobs:
       # The deterministic fixture provider is test-only; it does not claim to
       # be Qwen-generated. The worker must enforce --offline and unshare --net.
       - name: Execute isolated autonomous repair-loop smoke test
-        if: github.event_name == 'pull_request' || inputs.profile == 'full'
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.profile == 'full'
         shell: bash
         run: |
           set -euo pipefail
