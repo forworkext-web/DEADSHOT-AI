@@ -35,7 +35,7 @@ class TinySwaraBengaliFrontend internal constructor(
     private val knownPhones = (phoneSet + fallback.keys).sortedByDescending { it.length }
 
     init {
-        require(config.optInt("model", JSONObject()).optInt("vocab_size") == TinySwaraPhonemeSequence.VOCAB_SIZE) {
+        require(config.getJSONObject("model").optInt("vocab_size") == TinySwaraPhonemeSequence.VOCAB_SIZE) {
             "Tiny-Swara config does not describe the pinned 77-token model."
         }
         require(config.optString("frontend_fingerprint") == FRONTEND_FINGERPRINT) {
@@ -127,7 +127,10 @@ class TinySwaraBengaliFrontend internal constructor(
         if (raw.isEmpty()) return emptyList()
         return raw.split(Regex("\\s+"))
             .filter(String::isNotBlank)
-            .mapNotNull { parseIpaWord(it).takeIf(List<Pair<String, Int>>::isNotEmpty) }
+            .mapNotNull { token ->
+                val parsed = parseIpaWord(token)
+                parsed.takeIf { it.isNotEmpty() }
+            }
     }
 
     private fun parseIpaWord(word: String): List<Pair<String, Int>> {
@@ -171,7 +174,7 @@ class TinySwaraBengaliFrontend internal constructor(
         var start = 0
         for (index in text.indices) {
             val char = text[index]
-            if (char !in PUNCTUATION) continue
+            if (char.toString() !in PUNCTUATION) continue
             val previous = if (index > 0) text[index - 1] else null
             val next = if (index + 1 < text.length) text[index + 1] else null
             if (char == '\'' && previous.isAlphaNumeric() && next.isAlphaNumeric()) continue
