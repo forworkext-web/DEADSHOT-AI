@@ -84,7 +84,6 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
                 "diff --git a/app/src/main/java/com/deadshot/ai/Escape.kt "
                 "b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
                 "new file mode 100644\\n"
-                "index 0000000..e69de29\\n"
                 "--- /dev/null\\n"
                 "+++ b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
                 "@@ -0,0 +1 @@\\n"
