@@ -185,7 +185,7 @@ class SuperpowerSkillAdapterTest {
         val analyzer = object : MultimodalAnalyzer {
             override val remoteOnly = false
             override suspend fun analyze(references: List<String>, prompt: String) =
-                MultimodalAnalysis("local screen result")
+                MultimodalAnalysis("local screen result", emptyMap())
         }
         val skill = adapter(SuperpowerId.MULTIMODAL, SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer))
         assertTrue(skill.description.contains("deadshot://live-screen"))
