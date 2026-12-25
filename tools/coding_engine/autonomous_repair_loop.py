@@ -72,14 +72,38 @@ def run_repair_loop(*, base: str, task: str, provider: Callable[[dict], str],
         except Exception as exc:
             attempts.append({"attempt": number, "ok": False, "phase": "provider", "error": str(exc)})
             break
-        result = worker(patch)
+        try:
+            result = worker(patch)
+        except Exception as exc:
+            # A worker crash is a failed validation attempt, not permission to
+            # accept the provider patch or lose the repair audit report.
+            result = {
+                "ok": False,
+                "phase": "worker_exception",
+                "error": f"{type(exc).__name__}: {str(exc)[:3000]}",
+            }
         if not isinstance(result, dict):
             result = {"ok": False, "phase": "worker_protocol", "error": "worker returned a non-object"}
+        if result.get("ok") is True and result.get("phase") != "isolated_build":
+            result = {
+                "ok": False,
+                "phase": "worker_protocol",
+                "error": "worker success must identify the isolated_build validation phase",
+            }
+        changed_files = result.get("changed_files", [])
+        if not isinstance(changed_files, list) or any(
+            not isinstance(name, str) or not name for name in changed_files
+        ):
+            result = {
+                "ok": False,
+                "phase": "worker_protocol",
+                "error": "worker changed_files must be a list of non-empty paths",
+            }
         entry = {
             "attempt": number, "ok": result.get("ok") is True,
             "phase": result.get("phase", "unknown"),
             "patch_sha256": hashlib.sha256(patch.encode()).hexdigest(),
-            "changed_files": result.get("changed_files", []), "worker_report": result
+            "changed_files": changed_files, "worker_report": result
         }
         attempts.append(entry)
         if result.get("ok") is True:
