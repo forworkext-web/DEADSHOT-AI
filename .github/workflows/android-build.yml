@@ -76,12 +76,15 @@ jobs:
         run: |
           set -euo pipefail
           # Snapshot restoration writes original blobs into the working tree for
-          # audit purposes. Some legacy paths overlap current CI tool names.
-          # Restore only the committed project validator, while retaining useful
-          # legacy helper scripts (keyword generation and offline model bundlers)
-          # that later CI steps intentionally invoke.
-          git checkout HEAD -- tools/ci/universal_project.py
+          # audit purposes. Legacy paths overlap current CI helper names, including
+          # the TTS asset bundler and native-runtime verifiers. Restore the complete
+          # committed CI tool directory so the build never executes stale snapshot
+          # scripts against the current Android project.
+          git checkout HEAD -- tools/ci
           test -f tools/ci/universal_project.py
+          test -f tools/ci/bundle_tts_assets.py
+          test -f tools/ci/verify_tts_native_runtime.py
+          test -f tools/ci/verify_mithi_pos_tagger.py
           grep -q 'LiveScreenShareService' tools/ci/universal_project.py
 
       - name: Retire legacy Qwen vision CI scripts from active workspace
