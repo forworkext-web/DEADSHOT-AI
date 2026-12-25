@@ -46,6 +46,10 @@ MITHI_ENGLISH_G2P_FILES = [
     ("us_gold.json", "8ef4bdc43cf8e29a8d259e674f3c3d60e1b0376b"),
     ("us_silver.json", "121ba0c4a4ed40d284a58f9fd1fcaa2003613df0"),
 ]
+MITHI_ENGLISH_POS_FILES = [
+    ("en_pos_tagger.bin", "98941bd8d453007384d6397f0640cb3c1e1d530b"),
+    ("en_pos_meta.json", "1f432f240517222ca34ed8e2f33a4cbd84098793"),
+]
 ESPEAK_DATA_FILES = [
     ("phondata", "9d7167068bf8e0750d8078e52572cccfe3bac80f"),
     ("phondata-manifest", "a61e414bd3caecc1f3ccbfc1f99f2893f80b98eb"),
@@ -213,10 +217,10 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
 
 
 def fetch_github_gzip_data(relative: str, expected_blob_sha1: str, destination: Path,
-                           remaining_bytes: int) -> dict:
+                           remaining_bytes: int, source_subdir: str = "data") -> dict:
     url = (
         f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
-        f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data/{relative}"
+        f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/{source_subdir}/{relative}"
     )
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     temporary = destination.with_suffix(destination.suffix + ".part")
@@ -366,6 +370,27 @@ def main() -> None:
             "source": (
                 f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
                 f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data/{relative}"
+            ),
+            "source_revision": MITHI_ENGLISH_G2P_REV,
+            "source_git_blob_sha1": expected_blob,
+            "storage_encoding": "gzip",
+        })
+
+    for relative, expected_blob in MITHI_ENGLISH_POS_FILES:
+        destination_relative = f"mithi-tiny/english-g2p/pos/{relative}.gzasset"
+        destination = assets / destination_relative
+        record = fetch_github_gzip_data(
+            relative, expected_blob, destination, MAX_TOTAL_BYTES - total, source_subdir="pos"
+        )
+        total += record["size_bytes"]
+        files.append({
+            "path": destination_relative,
+            **record,
+            "model": "mithi-tiny",
+            "role": asset_role("mithi-tiny", f"english-g2p/pos/{relative}.gzasset"),
+            "source": (
+                f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+                f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/pos/{relative}"
             ),
             "source_revision": MITHI_ENGLISH_G2P_REV,
             "source_git_blob_sha1": expected_blob,
