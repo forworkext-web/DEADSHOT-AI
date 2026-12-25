@@ -84,27 +84,21 @@ def run_repair_loop(*, base: str, task: str, provider: Callable[[dict], str],
             }
         if not isinstance(result, dict):
             result = {"ok": False, "phase": "worker_protocol", "error": "worker returned a non-object"}
-        if result.get("ok") is True and (
-            result.get("phase") != "isolated_build"
-            or result.get("tasks") != ["testDebugUnitTest", "assembleDebug"]
-            or result.get("network") != "unshare --net"
-        ):
-            result = {
-                "ok": False,
-                "phase": "worker_protocol",
-                "error": "worker success must prove the fixed offline Gradle tasks and unshare --net isolation",
-            }
         changed_files = result.get("changed_files", [])
-        if (
-            not isinstance(changed_files, list)
-            or not changed_files
-            or any(not isinstance(name, str) or not name for name in changed_files)
-        ):
-            result = {
-                "ok": False,
-                "phase": "worker_protocol",
-                "error": "worker success must report at least one non-empty changed path",
-            }
+        if result.get("ok") is True:
+            if (
+                result.get("phase") != "isolated_build"
+                or result.get("tasks") != ["testDebugUnitTest", "assembleDebug"]
+                or result.get("network") != "unshare --net"
+                or not isinstance(changed_files, list)
+                or not changed_files
+                or any(not isinstance(name, str) or not name for name in changed_files)
+            ):
+                result = {
+                    "ok": False,
+                    "phase": "worker_protocol",
+                    "error": "worker success must prove isolated fixed Gradle tasks, unshare --net and at least one changed path",
+                }
         entry = {
             "attempt": number, "ok": result.get("ok") is True,
             "phase": result.get("phase", "unknown"),
