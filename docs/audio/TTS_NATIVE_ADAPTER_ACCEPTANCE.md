@@ -63,3 +63,38 @@ reported as Tiny-Swara or Mithi Tiny synthesis. The two model adapters must be
 registered with Creator narration only after their full native text-to-WAV
 paths pass these gates; merely having an ONNX Runtime dependency or model files
 in the APK is not acceptance.
+
+## License-safe Bengali G2P investigation (2026-12-25)
+
+Two Apache-2.0 candidates were reviewed, but neither is accepted as a Tiny-Swara
+frontend yet:
+
+- `Bindkushal/indic-g2p` declares Apache-2.0 and exposes a Bengali G2P API,
+  but its own README labels Bengali as beta. Its documented OOV fallback is
+  eSpeak NG; the project therefore cannot be treated as a complete, verified
+  GPL-free Bengali frontend. Its IPA output has not been proven equivalent to
+  Tiny-Swara's pinned 77-token inventory, stress labels, BOS/EOS and punctuation
+  rules.
+- `uccharan` declares an Apache-2.0 core, but its optional transliteration
+  and Wiktionary data packs are CC BY-SA 4.0 and are separate assets. Its public
+  compatibility claims target Piper/Kokoro/Kitten/Matcha, not Tiny-Swara's
+  custom token inventory. It is therefore a research candidate only; do not
+  bundle the optional CC BY-SA packs or map its output directly into Tiny-Swara.
+
+Acceptance work required before either candidate can be selected:
+1. Pin exact source commit and inspect all transitive/runtime licences.
+2. Produce a Bengali golden corpus covering conjuncts, inherent-vowel cases,
+   punctuation, numerals, English loanwords and code-mixed text.
+3. Compare phoneme sequences against the exact upstream Tiny-Swara frontend
+   and validate every symbol/stress mapping against its inventory and model
+   tokenizer. A high-level IPA match alone is insufficient.
+4. Run deterministic Android tests for BOS/EOS, token IDs, stress alignment,
+   unknown symbols, empty input and maximum sequence length.
+5. Obtain native Bengali-speaker listening review before enabling production
+   narration.
+
+Decision: retain the injected `TinySwaraBengaliPhonemizer` boundary and keep
+Tiny-Swara disabled for production narration until a candidate passes the
+above checks. Do not silently fall back to Android system TTS and label it
+Tiny-Swara. Do not add GPL dependencies or change the project licence without
+explicit owner approval.
