@@ -107,9 +107,11 @@ class LocalFileIntelligenceEngine(
         require(normalized.isNotBlank()) { "Provide a search query." }
         val roots = listRoots()
         require(roots.isNotEmpty()) { "No folders are selected. Open Security and add a folder first." }
+        val accessibleRoots = roots.filter { it.accessible }
+        require(accessibleRoots.isNotEmpty()) { "All selected folders have lost read access. Re-add the folders in Security." }
         val budget = ScanBudget()
         val hits = mutableListOf<FileIntelligenceHit>()
-        roots.filter { it.accessible }.forEach rootLoop@ { root ->
+        accessibleRoots.forEach rootLoop@ { root ->
             if (budget.visited >= MAX_FILES || budget.bytesRead >= MAX_TOTAL_BYTES) return@rootLoop
             try {
                 val rootId = DocumentsContract.getTreeDocumentId(root.uri)
@@ -154,7 +156,7 @@ class LocalFileIntelligenceEngine(
             }
         }
         FileIntelligenceReport(
-            rootsScanned = roots.count { it.accessible },
+            rootsScanned = accessibleRoots.size,
             filesVisited = budget.visited,
             filesRead = budget.read,
             filesSkipped = budget.skipped,
