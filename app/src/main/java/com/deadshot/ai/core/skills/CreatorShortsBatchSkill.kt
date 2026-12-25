@@ -20,7 +20,8 @@ import java.util.UUID
 class CreatorShortsBatchSkill(
     private val profile: ProfessionalSkillProfile,
     private val workflows: WorkflowOrchestrator,
-    private val videoEditor: CreatorVideoEditorSkill
+    private val videoEditor: CreatorVideoEditorSkill,
+    private val deliveryPackager: CreatorDeliveryPackagingSkill
 ) : ApprovalAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
@@ -68,13 +69,45 @@ class CreatorShortsBatchSkill(
                     ?: throw IllegalStateException("Short ${index + 1} final export did not return an exact SHA-256.")
                 finalized += projectId to finalSha
             }
+            val documentaryProjectId = field(task.instruction, "DOCUMENTARY_PROJECT_ID", PROJECT_ID)
+            val documentarySha256 = field(task.instruction, "DOCUMENTARY_SHA256", SHA256)
+            val metadataPath = field(task.instruction, "METADATA_PATH", RELATIVE_PATH)
+            val thumbnailPaths = (1..5).mapNotNull { index ->
+                Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
+                    .find(task.instruction)?.groupValues?.get(1)?.trim()
+            }
+            require(thumbnailPaths.size == 3 || thumbnailPaths.size == 5) {
+                "Provide exactly three or five THUMBNAIL_n_PATH values to build the final delivery ZIP."
+            }
+            val packageInstruction = buildString {
+                appendLine("DOCUMENTARY_PROJECT_ID: $documentaryProjectId")
+                appendLine("DOCUMENTARY_SHA256: $documentarySha256")
+                finalized.forEachIndexed { index, (projectId, sha) ->
+                    appendLine("SHORT_${index + 1}_PROJECT_ID: $projectId")
+                    appendLine("SHORT_${index + 1}_SHA256: $sha")
+                }
+                appendLine("METADATA_PATH: $metadataPath")
+                thumbnailPaths.forEachIndexed { index, path ->
+                    appendLine("THUMBNAIL_${index + 1}_PATH: $path")
+                }
+            }
+            val packageResult = deliveryPackager.execute(
+                BrainTask(
+                    id = "${task.id}.delivery",
+                    instruction = packageInstruction,
+                    skillId = deliveryPackager.id
+                )
+            ).getOrThrow()
             Result.success(buildString {
                 appendLine("[THREE-SHORT FINAL EXPORTS COMPLETED]")
                 finalized.forEachIndexed { index, (projectId, sha) ->
                     appendLine("SHORT_${index + 1}_PROJECT_ID: $projectId")
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
-                append("All three exact preview hashes were owner-approved, rendered through the 2K final pipeline and independently QA-verified. No YouTube upload or public publication was performed.")
+                appendLine("All three exact preview hashes were owner-approved, rendered through the 2K final pipeline and independently QA-verified.")
+                appendLine()
+                appendLine(packageResult)
+                append("The delivery ZIP contains the approved documentary, all three final Shorts, metadata/references and the supplied thumbnail options. No YouTube upload or public publication was performed.")
             })
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -173,7 +206,7 @@ class CreatorShortsBatchSkill(
             appendLine("- Each completed metadata stage writes a metadata draft and three actual 1280x720 procedural PNG thumbnails plus a SHA-256 manifest.")
             appendLine("- Thumbnails are typographic/procedural graphics, not generated photographs; no CTR or competitor validation is claimed.")
             appendLine("- The video stage renders owner-review previews, not approved final exports.")
-            appendLine("- After all three previews are ready, run ACTION: FINALIZE_THREE_SHORTS with SHORT_1_PROJECT_ID / SHORT_1_PREVIEW_SHA256 through SHORT_3_PROJECT_ID / SHORT_3_PREVIEW_SHA256. This single host approval is bound to those exact three preview hashes and runs three final exports sequentially.")
+            appendLine("- After all three previews are ready and the documentary final export is approved, run ACTION: FINALIZE_THREE_SHORTS with SHORT_1_PROJECT_ID / SHORT_1_PREVIEW_SHA256 through SHORT_3_PROJECT_ID / SHORT_3_PREVIEW_SHA256, DOCUMENTARY_PROJECT_ID / DOCUMENTARY_SHA256, METADATA_PATH, and exactly three or five THUMBNAIL_n_PATH values. One host approval is bound to the three exact Short previews; the skill finalizes all three sequentially and immediately builds the strict final delivery ZIP.")
             appendLine("- Research claims remain pending until reviewed against reliable sources.")
             appendLine("- Narration master is narration-only unless trusted, licensed music/ambience/SFX stems are supplied.")
             appendLine("- No upload or publication is performed by this batch.")
@@ -219,5 +252,6 @@ class CreatorShortsBatchSkill(
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
         val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
         val SHA256 = Regex("(?i)(?:^|\\b)([a-f0-9]{64})(?:$|\\b)")
+        val RELATIVE_PATH = Regex("^[A-Za-z0-9._/-]{1,1500}$")
     }
 }
