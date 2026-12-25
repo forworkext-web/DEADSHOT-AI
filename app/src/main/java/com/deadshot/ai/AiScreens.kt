@@ -725,7 +725,8 @@ fun AssistantChatScreen(
                                         }
                                     }
                                     workflowProcessing = true
-                                    val workflowResult = brain.workflowOrchestrator.execute(
+                                    val workflowResult = try {
+                                        brain.workflowOrchestrator.execute(
                                         plan,
                                         sensitivity = sensitivity,
                                         resumeResults = completedStepResults
@@ -785,9 +786,11 @@ fun AssistantChatScreen(
                                                 )
                                             }
                                         }
+                                        }
+                                    } finally {
+                                        workflowProcessing = false
                                     }
                                     val workflowSummary = workflowResult.summary()
-                                    workflowProcessing = false
                                     lines += ChatLine(nextId++, false, workflowSummary)
                                     assistantTextForMemory += "\n$workflowSummary"
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {

@@ -25,12 +25,12 @@ class CreatorNarrationTextTest {
         val chunks = CreatorNarrationText.chunk(input, 300)
         assertTrue(chunks.size > 1)
         assertTrue(chunks.all { it.length <= 300 })
-        assertEquals(input.trim(), chunks.joinToString(" "))
+        assertEquals(input.trim(), chunks.joinToString(""))
     }
 
     @Test
     fun normalizesUnicodeToCanonicalNfc() {
-        val decomposed = "Cafe\\u0301"
+        val decomposed = "Cafe\u0301"
         assertEquals("Café", CreatorNarrationText.normalize(decomposed))
     }
 
@@ -53,7 +53,7 @@ class CreatorNarrationTextTest {
                         (index > 0 && Character.isHighSurrogate(chunk[index - 1])))
             }
         })
-        assertEquals(supplementary.trim(), unicodeChunks.joinToString(" "))
+        assertEquals(supplementary.trim(), unicodeChunks.joinToString(""))
     }
 
     @Test

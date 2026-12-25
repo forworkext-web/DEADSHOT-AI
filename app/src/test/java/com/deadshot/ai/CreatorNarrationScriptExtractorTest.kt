@@ -53,7 +53,7 @@ class CreatorNarrationScriptExtractorTest {
             )
         )
         assertEquals("bn-BD", extracted.languageTag)
-        assertEquals(longNarration, extracted.narrationText)
+        assertEquals(longNarration.trim(), extracted.narrationText)
     }
 
     @Test

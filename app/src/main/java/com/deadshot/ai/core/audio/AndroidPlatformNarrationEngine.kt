@@ -352,31 +352,34 @@ object CreatorNarrationText {
         val normalized = normalize(text)
         if (normalized.isBlank()) return emptyList()
         val result = mutableListOf<String>()
-        var rest = normalized
-        while (rest.length > maxCharacters) {
-            val limit = maxCharacters.coerceAtMost(rest.length - 1)
-            val boundary = rest.substring(0, limit + 1)
-                .indexOfLast { it in charArrayOf('.', '?', '!', '।', '\n') }
-            val minimumUsefulBoundary = (maxCharacters * 0.55f).toInt()
+        var start = 0
+        while (normalized.length - start > maxCharacters) {
+            val limit = (start + maxCharacters).coerceAtMost(normalized.length)
+            val segment = normalized.substring(start, limit)
+            val boundary = segment.indexOfLast { it in charArrayOf('.', '?', '!', '।', '\n') }
+            val minimumUsefulBoundary = start + (maxCharacters * 0.55f).toInt()
             var splitAt = when {
-                boundary >= minimumUsefulBoundary -> boundary + 1
+                boundary >= 0 && start + boundary >= minimumUsefulBoundary -> start + boundary + 1
                 else -> {
-                    val whitespace = rest.lastIndexOf(' ', limit)
-                    if (whitespace >= minimumUsefulBoundary) whitespace else limit
+                    val whitespace = normalized.lastIndexOf(' ', limit - 1)
+                    if (whitespace >= minimumUsefulBoundary) whitespace + 1 else limit
                 }
-            }.coerceIn(1, limit)
+            }.coerceIn(start + 1, limit)
+
             // Kotlin String indexes UTF-16 code units. Never cut between a
             // supplementary character's high and low surrogate.
-            if (splitAt in 1 until rest.length &&
-                Character.isHighSurrogate(rest[splitAt - 1]) &&
-                Character.isLowSurrogate(rest[splitAt])
+            if (splitAt in 1 until normalized.length &&
+                Character.isHighSurrogate(normalized[splitAt - 1]) &&
+                Character.isLowSurrogate(normalized[splitAt])
             ) splitAt--
-            val part = rest.substring(0, splitAt).trim()
+            require(splitAt > start) { "Could not split narration at a safe Unicode boundary." }
+            val part = normalized.substring(start, splitAt)
             require(part.isNotBlank()) { "Could not split narration at a safe boundary." }
             result += part
-            rest = rest.substring(splitAt).trimStart()
+            start = splitAt
         }
-        if (rest.isNotBlank()) result += rest
+        val remainder = normalized.substring(start)
+        if (remainder.isNotBlank()) result += remainder
         return result
     }
 }
