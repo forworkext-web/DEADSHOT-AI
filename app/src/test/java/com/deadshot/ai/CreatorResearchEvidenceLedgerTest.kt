@@ -56,6 +56,36 @@ class CreatorResearchEvidenceLedgerTest {
     }
 
     @Test
+    fun sameSourceCanRetainBothSupportingAndContradictingEvidence() {
+        val root = Files.createTempDirectory("deadshot-evidence-polarity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val supporting = ledger.savePending(
+                "claim_polarity",
+                "A disputed factual claim.",
+                "Same source",
+                "https://source.example.org/report",
+                "The exact excerpt is retained unchanged.",
+                supportsClaim = true
+            )
+            val contradicting = ledger.savePending(
+                "claim_polarity",
+                "A disputed factual claim.",
+                "Same source",
+                "https://source.example.org/report",
+                "The exact excerpt is retained unchanged.",
+                supportsClaim = false
+            )
+            assertTrue(supporting.evidenceRecordId != contradicting.evidenceRecordId)
+            assertEquals(2, ledger.listRecords().size)
+            assertTrue(ledger.load(supporting.evidenceRecordId).supportsClaim)
+            assertFalse(ledger.load(contradicting.evidenceRecordId).supportsClaim)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun changedClaimTextDoesNotOverwriteAnExistingEvidenceRecord() {
         val root = Files.createTempDirectory("deadshot-evidence-identity").toFile()
         try {
