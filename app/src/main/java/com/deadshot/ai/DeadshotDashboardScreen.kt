@@ -410,9 +410,12 @@ fun DeadshotDashboardScreen(
                         }.onSuccess { refreshPublishJobs(); message = "Metadata draft saved; approval reset." }
                             .onFailure { message = "Metadata save failed: ${it.message}" }
                     },
-                    onApproveUpload = {
+                    onApproveUpload = { title, description ->
                         runCatching {
                             check(youtubeConnected) { "Connect YouTube before uploading." }
+                            runtime.youtubePublishJobStore.updateDraftMetadata(
+                                job.id, job.metadata.copy(title = title, description = description)
+                            )
                             runtime.approveYouTubePrivateUpload(job.id)
                             BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
                         }.onSuccess { refreshPublishJobs(); message = "Owner-approved PRIVATE upload queued." }
@@ -483,7 +486,7 @@ fun DeadshotDashboardScreen(
 private fun YouTubePublishDraftCard(
     job: CreatorYouTubePublishJob,
     onSave: (String, String) -> Unit,
-    onApproveUpload: () -> Unit,
+    onApproveUpload: (String, String) -> Unit,
     onPublish: (CreatorYouTubeVisibility) -> Unit
 ) {
     var title by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.title) }
@@ -506,7 +509,7 @@ private fun YouTubePublishDraftCard(
                 Text("Tags: ${job.metadata.tags.joinToString(", ")}", color = DashboardMuted, fontSize = 8.sp)
                 Text("Thumbnail: ${job.metadata.thumbnailPath ?: "No thumbnail selected"}", color = DashboardMuted, fontSize = 8.sp)
                 Button(onClick = { onSave(title, description) }, modifier = Modifier.fillMaxWidth()) { Text("SAVE METADATA") }
-                Button(onClick = onApproveUpload, modifier = Modifier.fillMaxWidth(),
+                Button(onClick = { onApproveUpload(title, description) }, modifier = Modifier.fillMaxWidth(),
                     enabled = title.isNotBlank() && description.isNotBlank()) {
                     Text("APPROVE & UPLOAD PRIVATE")
                 }
