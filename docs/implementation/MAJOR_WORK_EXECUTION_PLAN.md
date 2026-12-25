@@ -53,3 +53,19 @@ flowchart LR
     E --> D["Device verified"]
     I -. "not enough to claim complete" .-> D
 ```
+
+
+## GitHub App connection prerequisite
+
+The Android device-flow client now uses GitHub App device authorization (no client
+secret in the APK), polls according to GitHub's interval, handles pending/slow-down/
+denial/expiry responses, and stores the resulting short-lived token through the
+Android Keystore token store. The remaining app integration is the owner-facing
+connection UI and build-time/public GitHub App client ID configuration.
+
+Before dispatch is usable, the GitHub App must have Actions: write permission and
+must be installed on `forworkext-web/DEADSHOT-AI`. The dispatch workflow itself
+must exist on the repository default branch: GitHub's workflow-dispatch API cannot
+run a workflow that exists only on an unmerged feature branch. PR #28 must therefore
+be reviewed and merged before the app can dispatch its isolated workflow from
+`main`; this is not an instruction to merge without review.
