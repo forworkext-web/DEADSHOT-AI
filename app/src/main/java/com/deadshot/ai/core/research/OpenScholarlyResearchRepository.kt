@@ -104,6 +104,7 @@ class OpenScholarlyResearchRepository(
                 }
                 .sortedWith(
                     compareByDescending<PublicResearchSource> { it.abstractText.isNotBlank() }
+                        .thenBy { if (it.provider == "GDELT general-web index") 1 else 0 }
                         .thenByDescending { it.year.toIntOrNull() ?: 0 }
                 )
                 .take(MAX_TOTAL_RESULTS)
