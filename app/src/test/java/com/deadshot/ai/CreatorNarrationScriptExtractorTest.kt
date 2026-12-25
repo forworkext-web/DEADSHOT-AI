@@ -46,8 +46,8 @@ class CreatorNarrationScriptExtractorTest {
         val longNarration = "বাংলা documentary narration। ".repeat(2_500)
         val extracted = CreatorNarrationScriptExtractor.extract(
             instruction(
-                CreatorNarrationScriptExtractor.START_MARKER + "\\n" +
-                    longNarration + "\\n" +
+                CreatorNarrationScriptExtractor.START_MARKER + "\n" +
+                    longNarration + "\n" +
                     CreatorNarrationScriptExtractor.END_MARKER,
                 locale = "bn-BD"
             )
