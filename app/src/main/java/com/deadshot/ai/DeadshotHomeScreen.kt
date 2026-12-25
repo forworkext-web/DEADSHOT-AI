@@ -332,13 +332,6 @@ fun DeadshotHomeScreen(
                     Text("〰", color = HomeViolet, fontSize = 25.sp)
                 }
             }
-            Spacer(Modifier.height(3.dp))
-            OutlinedButton(
-                onClick = onOpenStudio,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HomeCyan),
-                shape = RoundedCornerShape(17.dp)
-            ) { Text("OPEN CONTENT STUDIO", fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp) }
         }
     }
 }
