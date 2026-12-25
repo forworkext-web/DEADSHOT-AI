@@ -24,7 +24,7 @@ class GitHubToolAcquisitionPolicyTest {
         compatible = compatible,
         requiresNetwork = false,
         estimatedDownloadBytes = 1024,
-        capabilities = setOf("test.capability")
+        capabilities = setOf("github.test")
     )
 
     @Test
