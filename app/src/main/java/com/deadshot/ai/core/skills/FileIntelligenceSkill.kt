@@ -2,13 +2,13 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.domain.ActionKind
-import com.deadshot.ai.core.files.LocalFileIntelligenceEngine
+import com.deadshot.ai.core.files.FileIntelligenceBackend
 import kotlinx.coroutines.CancellationException
 
 /** Read-only, owner-approved search over SAF folders explicitly selected in Security. */
 class FileIntelligenceSkill(
     private val profile: ProfessionalSkillProfile,
-    private val engine: LocalFileIntelligenceEngine
+    private val engine: FileIntelligenceBackend
 ) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ReadinessAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
