@@ -111,7 +111,7 @@ class GitHubToolAcquisitionSkill(
             }
             appendLine()
             appendLine("To request installation, select one or more exact repository names using:")
-            appendLine("install github tools: owner/repo, owner/repo")
+            appendLine("install github tools: owner/repo@FULL_40_CHAR_COMMIT_SHA, owner/repo@FULL_40_CHAR_COMMIT_SHA")
             appendLine("DEADSHOT will ask for explicit owner approval before any background download.")
             appendLine("Only source is staged. It remains inactive until a reviewed native adapter exists; repository build scripts are never run automatically.")
         }.take(MAX_OUTPUT_CHARS)
@@ -124,8 +124,17 @@ class GitHubToolAcquisitionSkill(
         require(now() - request.createdAtEpochMillis in 0..PENDING_TTL_MILLIS) {
             "The GitHub tool options expired. Search again to refresh repository metadata and commit pins."
         }
-        val selected = REPOSITORY.findAll(instruction).map { it.value.lowercase() }.toSet()
-        require(selected.isNotEmpty()) { "Specify at least one exact owner/repository from the presented options." }
+        val selectedPins = INSTALL_SELECTION.findAll(instruction).associate { it.groupValues[1].lowercase() to it.groupValues[2].lowercase() }
+        require(selectedPins.isNotEmpty()) { "Specify exact owner/repository@commit-SHA pairs from the presented options." }
+        require(selectedPins.size <= GitHubToolAcquisitionPolicy.MAX_SELECTED_TOOLS)
+        selectedPins.forEach { (repository, sha) ->
+            val presented = request.candidates.singleOrNull { it.canonicalRepository == repository }
+                ?: throw IllegalArgumentException("Repository $repository was not in the current presented options.")
+            require(presented.pinnedCommitSha.equals(sha, ignoreCase = true)) {
+                "Commit SHA for $repository does not match the exact revision shown to you."
+            }
+        }
+        val selected = selectedPins.keys
         val decision = GitHubToolApprovalDecision(
             requestId = request.requestId,
             selectedRepositories = selected,
@@ -150,7 +159,7 @@ class GitHubToolAcquisitionSkill(
         private const val PENDING_TTL_MILLIS = 30L * 60L * 1000L
         private val DISCOVER_PREFIX = Regex("(?i)^\\s*(?:discover|find|search)\\s+(?:github\\s+)?tools?\\s*(?:for|to)?\\s*")
         private val INSTALL_COMMAND = Regex("(?i)\\binstall\\s+(?:the\\s+)?github\\s+tools?\\s*:")
-        private val REPOSITORY = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
+        private val INSTALL_SELECTION = Regex("(?i)(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})@([a-f0-9]{40})(?![A-Za-z0-9])")
     }
 }
 
