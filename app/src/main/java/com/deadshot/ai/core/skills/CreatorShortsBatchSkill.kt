@@ -102,7 +102,7 @@ class CreatorShortsBatchSkill(
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(!requiresOwnerApproval(task)) {
-            "FINALIZE_THREE_SHORTS must pass through the host owner-approval gate."
+            "FINALIZE_FOUR_VIDEOS must pass through the host owner-approval gate."
         }
         require(task.skillId == id) { "Task skill ID does not match the Shorts batch specialist." }
         require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
@@ -201,7 +201,7 @@ class CreatorShortsBatchSkill(
             appendLine("- Each completed metadata stage writes a metadata draft and three actual 1280x720 procedural PNG thumbnails plus a SHA-256 manifest.")
             appendLine("- Thumbnails are typographic/procedural graphics, not generated photographs; no CTR or competitor validation is claimed.")
             appendLine("- The video stage renders owner-review previews, not approved final exports.")
-            appendLine("- After all three previews are ready and the documentary final export is approved, run ACTION: FINALIZE_THREE_SHORTS with the three SHORT_n_PROJECT_ID / SHORT_n_PREVIEW_SHA256 pairs, DOCUMENTARY_PROJECT_ID / DOCUMENTARY_SHA256, METADATA_PATH: AUTO and THUMBNAILS: AUTO. The skill finalizes all three sequentially, composes metadata/references from the four projects' generated metadata and evidence ledgers, collects the documentary's three generated thumbnails, and immediately builds the strict separate-file delivery set with a SHA-256 manifest.")
+            appendLine("- After the documentary and all three Shorts previews are ready, run ACTION: FINALIZE_FOUR_VIDEOS with DOCUMENTARY_PROJECT_ID / DOCUMENTARY_PREVIEW_SHA256 plus all three SHORT_n_PROJECT_ID / SHORT_n_PREVIEW_SHA256 pairs, METADATA_PATH: AUTO and THUMBNAILS: AUTO. One explicit host owner approval is bound to all four exact preview hashes; the engine then finalizes all four sequentially, independently probes each final MP4, composes metadata/references from all four project evidence ledgers, collects the documentary's generated thumbnails, and builds the strict separate-file delivery set with a SHA-256 manifest.")
             appendLine("- Research claims remain pending until reviewed against reliable sources.")
             appendLine("- Narration master is narration-only unless trusted, licensed music/ambience/SFX stems are supplied.")
             appendLine("- No upload or publication is performed by this batch.")
