@@ -69,7 +69,7 @@ object LiveScreenShareSession {
             latestFrame = null
             mutableState.value = LiveScreenShareSnapshot(
                 active = true,
-                status = "Screen sharing is active. Frames are processed locally."
+                status = "Screen sharing is active. Frames stay on-device; OCR runs when requested."
             )
         }
     }
@@ -88,7 +88,7 @@ object LiveScreenShareSession {
                 latestFrame = jpeg.copyOf()
                 mutableState.value = previous.copy(
                     frameCount = previous.frameCount + 1,
-                    status = "Live screen connected · latest frame processed locally.",
+                    status = "Live screen connected · latest frame stored locally.",
                     lastFrameAtEpochMillis = System.currentTimeMillis()
                 )
                 frameConsumer

@@ -31,8 +31,12 @@ class SuperpowerSkillAdapter(
     }
     override val actionKind: ActionKind = ActionKind.CREATE_LOCAL_DRAFT
     override val executionReadiness: String get() = hub.readiness().getValue(engineId).name
-    override val description: String =
-        "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-transfer consent are host-controlled."
+    override val description: String
+        get() = if (engineId == SuperpowerId.MULTIMODAL) {
+            """Run the local Multimodal Understanding Superpower. To inspect the owner's currently shared Android screen, supply media_references as ["deadshot://live-screen"] and put the owner's question in text. Screen sharing must already be active. This route uses on-device Bengali/English OCR and the local Qwen Master Brain only; it does not upload the screen frame or OCR text. Do not invent file references or use this route for files."""
+        } else {
+            "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-transfer consent are host-controlled."
+        }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {
         require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
