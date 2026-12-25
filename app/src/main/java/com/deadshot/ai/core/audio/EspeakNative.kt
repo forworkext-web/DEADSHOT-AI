@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
+import androidx.annotation.Keep
 import java.io.File
 import java.util.Locale
 
@@ -9,6 +10,7 @@ import java.util.Locale
  * The model-specific Kotlin frontends own token mapping; this class only
  * returns pinned-version IPA from the requested language voice.
  */
+@Keep
 object EspeakNative {
     @Volatile private var ready = false
     private var activeUsers = 0
