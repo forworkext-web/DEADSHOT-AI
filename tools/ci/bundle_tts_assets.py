@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gzip
 import json
 import shutil
 import sys
@@ -39,6 +40,12 @@ MITHI_ONNX_FILES = [
 
 ESPEAK_DATA_REPO = "siva-sub/NekoSpeak"
 ESPEAK_DATA_REV = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+MITHI_ENGLISH_G2P_REPO = "siva-sub/NekoSpeak"
+MITHI_ENGLISH_G2P_REV = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+MITHI_ENGLISH_G2P_FILES = [
+    ("us_gold.json", "8ef4bdc43cf8e29a8d259e674f3c3d60e1b0376b"),
+    ("us_silver.json", "121ba0c4a4ed40d284a58f9fd1fcaa2003613df0"),
+]
 ESPEAK_DATA_FILES = [
     ("phondata", "9d7167068bf8e0750d8078e52572cccfe3bac80f"),
     ("phondata-manifest", "a61e414bd3caecc1f3ccbfc1f99f2893f80b98eb"),
@@ -90,6 +97,8 @@ def apk_safe_asset_path(source_path: str) -> str:
 def asset_role(model: str, source_path: str) -> str:
     """Keep native weights/runtime inputs distinct from browser-only demo graphs."""
     if model == "mithi-tiny":
+        if source_path.startswith("english-g2p/"):
+            return "native_english_g2p_lexicon"
         if source_path.endswith(".safetensors"):
             return "native_safetensors_weight"
         if source_path == "run.py":
@@ -202,6 +211,43 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
     return {"size_bytes": len(data), "sha256": digest.hexdigest()}
 
 
+
+def fetch_github_gzip_data(relative: str, expected_blob_sha1: str, destination: Path,
+                           remaining_bytes: int) -> dict:
+    url = (
+        f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+        f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data/{relative}"
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    payload = bytearray()
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            while True:
+                block = response.read(BUFFER_BYTES)
+                if not block:
+                    break
+                payload.extend(block)
+                if len(payload) > MAX_TOTAL_BYTES:
+                    raise RuntimeError("Misaki English G2P source exceeded the source-size bound.")
+        raw = bytes(payload)
+        actual_blob = git_blob_sha1(raw)
+        if actual_blob != expected_blob_sha1:
+            raise RuntimeError(
+                f"Git blob SHA-1 mismatch for Misaki English data {relative}: expected {expected_blob_sha1}, got {actual_blob}"
+            )
+        compressed = gzip.compress(raw, compresslevel=9, mtime=0)
+        if len(compressed) > remaining_bytes or len(compressed) > MAX_TOTAL_BYTES:
+            raise RuntimeError("Compressed Misaki English G2P data exceeded the remaining TTS bundle limit.")
+        digest = hashlib.sha256(compressed).hexdigest()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(compressed)
+        temporary.replace(destination)
+    except (OSError, urllib.error.URLError, RuntimeError) as exc:
+        temporary.unlink(missing_ok=True)
+        fail(f"Could not fetch pinned Misaki English G2P data {relative}: {exc}")
+    return {"size_bytes": len(compressed), "sha256": digest}
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-module", required=True, type=Path)
@@ -303,6 +349,28 @@ def main() -> None:
         total += entry["size_bytes"]
         if total > MAX_TOTAL_BYTES:
             fail(f"TTS assets total {total:,} bytes, above {MAX_TOTAL_BYTES:,}-byte limit.")
+
+
+    for relative, expected_blob in MITHI_ENGLISH_G2P_FILES:
+        destination_relative = f"mithi-tiny/english-g2p/{relative}.gzasset"
+        destination = assets / destination_relative
+        record = fetch_github_gzip_data(
+            relative, expected_blob, destination, MAX_TOTAL_BYTES - total
+        )
+        total += record["size_bytes"]
+        files.append({
+            "path": destination_relative,
+            **record,
+            "model": "mithi-tiny",
+            "role": asset_role("mithi-tiny", f"english-g2p/{relative}.gzasset"),
+            "source": (
+                f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+                f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data/{relative}"
+            ),
+            "source_revision": MITHI_ENGLISH_G2P_REV,
+            "source_git_blob_sha1": expected_blob,
+            "compression": "gzip",
+        })
 
     manifest = {
         "schema_version": 4,
