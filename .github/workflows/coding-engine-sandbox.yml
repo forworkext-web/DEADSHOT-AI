@@ -433,7 +433,6 @@ jobs:
           Corresponding source: https://github.com/waywardgeek/sonic/tree/$SONIC_SHA
           The DEADSHOT Android eSpeak NG phonemizer links the locally prepared sonic source.
           EOF
-
       - name: Build host-native eSpeak NG data compiler for Android cross-compilation
         shell: bash
         run: |
