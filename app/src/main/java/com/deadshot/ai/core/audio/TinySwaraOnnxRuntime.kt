@@ -87,9 +87,21 @@ class TinySwaraOnnxRuntime(
             setInterOpNumThreads(1)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
-        session = env.createSession(modelFile.absolutePath, options)
-        options.close()
-        validateGraphContract()
+        val createdSession = try {
+            env.createSession(modelFile.absolutePath, options)
+        } finally {
+            // SessionOptions owns native resources independently of the session.
+            // Release them even when model parsing or session creation fails.
+            options.close()
+        }
+        try {
+            validateGraphContract(createdSession)
+            session = createdSession
+        } catch (failure: Throwable) {
+            // A graph-contract mismatch must not leak the native ONNX session.
+            runCatching { createdSession.close() }
+            throw failure
+        }
     }
 
     suspend fun synthesize(
@@ -185,13 +197,13 @@ class TinySwaraOnnxRuntime(
     private fun floatTensor(value: Float): OnnxTensor =
         OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(value)), longArrayOf(1))
 
-    private fun validateGraphContract() {
-        val inputs = session.inputInfo.keys
+    private fun validateGraphContract(candidate: OrtSession) {
+        val inputs = candidate.inputInfo.keys
         val required = setOf("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range")
         check(inputs.containsAll(required)) {
             "Tiny-Swara graph input contract mismatch. Missing: ${required - inputs}."
         }
-        val outputs = session.outputInfo.keys
+        val outputs = candidate.outputInfo.keys
         val requiredOutputs = setOf("audio", "durations")
         check(outputs.containsAll(requiredOutputs)) {
             "Tiny-Swara graph output contract mismatch. Missing: ${requiredOutputs - outputs}."
