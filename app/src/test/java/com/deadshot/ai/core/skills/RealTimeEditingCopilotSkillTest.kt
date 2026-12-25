@@ -90,7 +90,7 @@ class RealTimeEditingCopilotSkillTest {
             val registry = SkillRegistry().apply { register(skill) }
             val task = BrainTask(
                 id = "move-before-corrupt-undo",
-                instruction = "ACTION: MOVE_CLIP\\nPROJECT_ID: project-0001\\nCLIP_ID: visual-0001\\nSTART_FRAME: 120",
+                instruction = "ACTION: MOVE_CLIP\nPROJECT_ID: project-0001\nCLIP_ID: visual-0001\nSTART_FRAME: 120",
                 skillId = skill.id,
                 actionKind = ActionKind.EDIT_LOCAL_DRAFT
             )
