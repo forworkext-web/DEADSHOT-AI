@@ -32,11 +32,11 @@ class TtsDownloadRetryTests(unittest.TestCase):
             "urlopen",
             side_effect=[http_error(503), success],
         ) as urlopen, patch.object(bundler.time, "sleep") as sleep:
-            response = bundler.urlopen_with_retry(request, timeout=5)
+            response = bundler.open_url_with_retries(request, timeout=5)
             with response as stream:
                 self.assertEqual(b"pinned asset", stream.read())
         self.assertEqual(2, urlopen.call_count)
-        sleep.assert_called_once_with(0.0)
+        sleep.assert_called_once_with(0.5)
 
     def test_does_not_retry_permanent_404(self):
         request = urllib.request.Request("https://example.test/missing")
@@ -44,7 +44,7 @@ class TtsDownloadRetryTests(unittest.TestCase):
             bundler.urllib.request, "urlopen", side_effect=http_error(404)
         ) as urlopen, patch.object(bundler.time, "sleep") as sleep:
             with self.assertRaises(urllib.error.HTTPError):
-                bundler.urlopen_with_retry(request, timeout=5)
+                bundler.open_url_with_retries(request, timeout=5)
         self.assertEqual(1, urlopen.call_count)
         sleep.assert_not_called()
 
@@ -56,7 +56,7 @@ class TtsDownloadRetryTests(unittest.TestCase):
             side_effect=[http_error(503) for _ in range(5)],
         ) as urlopen, patch.object(bundler.time, "sleep") as sleep:
             with self.assertRaises(urllib.error.HTTPError):
-                bundler.urlopen_with_retry(request, timeout=5)
+                bundler.open_url_with_retries(request, timeout=5)
         self.assertEqual(5, urlopen.call_count)
         self.assertEqual(4, sleep.call_count)
 
