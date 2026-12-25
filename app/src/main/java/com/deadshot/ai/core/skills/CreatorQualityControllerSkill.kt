@@ -67,10 +67,10 @@ class CreatorQualityControllerSkill(
         val projectRecord = projectHistory.get(projectId)
             ?: throw IllegalArgumentException("Encrypted Creator project record is missing.")
         val shortIds = (1..3).mapNotNull { index ->
-            SHORT_PROJECT.find(task.instruction, index)?.groupValues?.get(1)
+            SHORT_PROJECT(task.instruction, index)?.groupValues?.get(1)
         }
         val shortHashes = (1..3).mapNotNull { index ->
-            SHORT_HASH.find(task.instruction, index)?.groupValues?.get(1)
+            SHORT_HASH(task.instruction, index)?.groupValues?.get(1)
         }
         require((shortIds.isEmpty() && shortHashes.isEmpty()) ||
             (shortIds.size == 3 && shortHashes.size == 3 && shortIds.distinct().size == 3)) {
