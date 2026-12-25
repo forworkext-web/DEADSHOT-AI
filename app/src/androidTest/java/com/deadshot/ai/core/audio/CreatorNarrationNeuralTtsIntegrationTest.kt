@@ -54,4 +54,25 @@ class CreatorNarrationNeuralTtsIntegrationTest {
             result.outputDirectory.deleteRecursively()
         }
     }
+    @Test fun explicitMithiUsesMisakiEnglishLexiconAndPosFrontend() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val projectId = "mithi-en-" + UUID.randomUUID().toString().take(8)
+        val channelId = "mithi-en-" + UUID.randomUUID().toString().take(8)
+        val result = AndroidPlatformNarrationEngine(context).generate(
+            projectId = projectId,
+            script = "I read a book. I record a record.",
+            languageTag = "en-US",
+            channelId = channelId,
+            engineId = "mithi-tiny"
+        )
+        try {
+            assertEquals(BundledTtsNarrationEngine.PACKAGE_MITHI_TINY, result.enginePackage)
+            assertEquals("mithi:en:charvi", result.voiceName)
+            assertTrue(result.manifestFile.isFile)
+            assertTrue(result.chunks.isNotEmpty())
+        } finally {
+            result.outputDirectory.deleteRecursively()
+        }
+    }
+
 }
