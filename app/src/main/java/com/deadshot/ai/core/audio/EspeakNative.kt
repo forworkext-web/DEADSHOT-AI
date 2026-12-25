@@ -2,6 +2,7 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import java.io.File
+import java.util.Locale
 
 /**
  * One process-wide eSpeak NG phonemizer shared by Tiny-Swara and Mithi Tiny.
@@ -42,7 +43,7 @@ object EspeakNative {
         check(ready) { "eSpeak NG has not been initialized." }
         require(text.isNotBlank()) { "Text for phonemization is empty." }
         require(text.length <= 16_384) { "Text for phonemization exceeds the safe bound." }
-        val normalizedLanguage = language.trim().lowercase()
+        val normalizedLanguage = language.trim().lowercase(Locale.ROOT)
         require(normalizedLanguage.matches(Regex("[a-z]{2,3}(?:-[a-z0-9]{2,8})?"))) {
             "Invalid eSpeak language identifier."
         }
