@@ -61,6 +61,7 @@ class GitHubAppDeviceFlowClientTest {
         }
         val client = GitHubAppDeviceFlowClient("Iv1234567890", transport, now = { 0L }, wait = { _ -> })
         assertThrows(IOException::class.java) { runBlocking { client.awaitAuthorization(authorization) } }
+        Unit
     }
 
     @Test fun acceptsGitHubAppClientIdFormat() {
