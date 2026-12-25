@@ -103,6 +103,7 @@ class GitHubToolSourceInstaller(
                 .put("sourceUrl", candidate.repositoryUrl)
                 .put("commitSha", receipt.commitSha)
                 .put("licenseSpdx", receipt.licenseSpdx)
+                .put("capabilities", org.json.JSONArray(candidate.capabilities.sorted()))
                 .put("archiveSha256", receipt.archiveSha256)
                 .put("extractedFiles", receipt.extractedFiles)
                 .put("extractedBytes", receipt.extractedBytes)
