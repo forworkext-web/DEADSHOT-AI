@@ -116,7 +116,7 @@ endif()
 set(NATIVEBUILD "${ESPEAK_HOST_COMPILER}" CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
 set(ESPEAK_DATA_CMAKE "${ESPEAK_SRC}/cmake/data.cmake")
 file(READ "${ESPEAK_DATA_CMAKE}" ESPEAK_DATA_CONTENT)
-string(REGEX MATCH "set\\(ESPEAK_RUN_CMD[^\\n]*\\)" ESPEAK_TARGET_RUN_COMMAND "${ESPEAK_DATA_CONTENT}")
+string(REGEX MATCH "set\\(ESPEAK_RUN_CMD[^)]*\\)" ESPEAK_TARGET_RUN_COMMAND "${ESPEAK_DATA_CONTENT}")
 if(ESPEAK_TARGET_RUN_COMMAND STREQUAL "")
     message(FATAL_ERROR
         "Pinned eSpeak NG data.cmake has no audited ESPEAK_RUN_CMD line; refusing an unverified cross-build."
