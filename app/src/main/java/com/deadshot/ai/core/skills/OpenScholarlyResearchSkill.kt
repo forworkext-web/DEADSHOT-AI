@@ -37,6 +37,33 @@ class OpenScholarlyResearchSkill(
                     ?.take(MAX_QUERY_CHARS)
                 ?: throw IllegalArgumentException("The research task must contain an explicit owner-selected topic or RESEARCH QUERY.")
 
+            val workflowId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
+                ?.takeIf { PROJECT_ID.matches(it) }
+            val sourceProjectId = SOURCE_PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
+                ?.takeIf { PROJECT_ID.matches(it) }
+            if (sourceProjectId != null) {
+                val targetId = workflowId
+                    ?: throw IllegalArgumentException("A valid target WORKFLOW ID is required for evidence-ledger reuse.")
+                require(sourceProjectId != targetId) { "A project cannot reuse its own research ledger as a derived project." }
+                val sourceLedger = CreatorResearchEvidenceLedger(File(projectsRootDirectory, sourceProjectId))
+                val sourceRecords = sourceLedger.listRecords()
+                require(sourceRecords.isNotEmpty()) {
+                    "The documentary research ledger is empty; create source evidence before producing derivative Shorts."
+                }
+                val imported = sourceLedger.copyRecordsTo(
+                    CreatorResearchEvidenceLedger(File(projectsRootDirectory, targetId))
+                )
+                val claimIds = sourceRecords.map { it.claimId }.distinct()
+                return Result.success(buildString {
+                    appendLine("[DOCUMENTARY RESEARCH LEDGER REUSED]")
+                    appendLine("Source documentary project: $sourceProjectId")
+                    appendLine("Derived Short project: $targetId")
+                    appendLine("Evidence records synchronized: $imported")
+                    appendLine("Owner review statuses are preserved exactly; pending claims remain pending.")
+                    append("PENDING_EVIDENCE_CLAIM_IDS: ${claimIds.joinToString(",")}")
+                })
+            }
+
             val report = repository.search(topic)
             val prompt = buildString {
                 appendLine("DEADSHOT OPEN-SCHOLARLY RESEARCH SPECIALIST")
@@ -60,8 +87,6 @@ class OpenScholarlyResearchSkill(
 
             val response = generate(ModelRequest(prompt, DataSensitivity.PUBLIC)).getOrThrow()
             require(response.text.isNotBlank()) { "Research synthesis model returned an empty response." }
-            val workflowId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
-                ?.takeIf { PROJECT_ID.matches(it) }
             val payload = parseJson(response.text)
             val intake = if (workflowId != null && payload != null) {
                 CreatorResearchEvidenceIntake(
@@ -114,6 +139,7 @@ class OpenScholarlyResearchSkill(
         private val OWNER_TOPIC = Regex("OWNER-SELECTED TOPIC:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val RESEARCH_QUERY = Regex("RESEARCH QUERY:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val WORKFLOW_ID = Regex("(?im)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
+        private val SOURCE_PROJECT_ID = Regex("(?im)^REUSE_PROJECT_LEDGER_FROM:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
         private val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
     }
 }
