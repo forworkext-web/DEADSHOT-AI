@@ -35,6 +35,10 @@ class CreatorSpectralNoiseRepair(
         val noise = CreatorPcmWavReader(noiseOnlyProfile)
         try {
             val format = input.format
+            require(format.bitsPerSample == 16 && format.channels in 1..2 &&
+                format.sampleRate in 8_000..96_000) {
+                "Spectral repair supports only 16-bit mono/stereo PCM WAV at 8–96 kHz."
+            }
             require(noise.format.sampleRate == format.sampleRate &&
                 noise.format.channels == format.channels &&
                 noise.format.bitsPerSample == format.bitsPerSample) {
