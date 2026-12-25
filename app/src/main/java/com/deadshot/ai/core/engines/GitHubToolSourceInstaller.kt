@@ -6,7 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
+import java.io.FileInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -81,11 +81,16 @@ class GitHubToolSourceInstaller(
         val temporary = File(root, ".staging-$safeName-${candidate.pinnedCommitSha.take(12)}-${now()}")
         require(temporary.parentFile == root && temporary.mkdirs()) { "Could not create private staging directory." }
 
+        val archiveFile = File.createTempFile(".github-tool-", ".zip", root)
         try {
-            val archive = archiveTransport.download(candidate.repository, candidate.pinnedCommitSha, MAX_ARCHIVE_BYTES)
-            require(archive.size in 1..MAX_ARCHIVE_BYTES) { "GitHub source archive is empty or too large." }
-            val archiveSha = sha256(archive)
-            val extraction = extractSafely(archive, temporary)
+            val downloadedBytes = archiveTransport.download(
+                candidate.repository, candidate.pinnedCommitSha, archiveFile, MAX_ARCHIVE_BYTES
+            )
+            require(downloadedBytes in 1..MAX_ARCHIVE_BYTES && archiveFile.isFile) {
+                "GitHub source archive is empty or too large."
+            }
+            val archiveSha = sha256(archiveFile)
+            val extraction = extractSafely(archiveFile, temporary)
             require(extraction.first > 0) { "GitHub source archive contained no files." }
             val receipt = GitHubToolSourceReceipt(
                 repository = candidate.repository,
@@ -116,16 +121,18 @@ class GitHubToolSourceInstaller(
         } catch (error: Exception) {
             temporary.deleteRecursively()
             throw error
+        } finally {
+            archiveFile.delete()
         }
     }
 
-    private fun extractSafely(bytes: ByteArray, destination: File): Pair<Int, Long> {
+    private fun extractSafely(archive: File, destination: File): Pair<Int, Long> {
         var count = 0
         var total = 0L
         var archiveRoot: String? = null
         val seenEntries = mutableSetOf<String>()
         val canonicalRoot = destination.canonicalFile
-        ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zip ->
+        ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val rawName = entry.name.replace('\\', '/').trimEnd('/')
@@ -184,8 +191,18 @@ class GitHubToolSourceInstaller(
         return count to total
     }
 
-    private fun sha256(bytes: ByteArray) =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun isAutoInstallLicense(spdx: String?) = spdx?.uppercase() in setOf(
         "MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC", "0BSD"
@@ -201,11 +218,11 @@ class GitHubToolSourceInstaller(
 }
 
 fun interface GitHubArchiveTransport {
-    suspend fun download(repository: String, commitSha: String, maxBytes: Long): ByteArray
+    suspend fun download(repository: String, commitSha: String, destination: File, maxBytes: Long): Long
 }
 
 private class HttpGitHubArchiveTransport : GitHubArchiveTransport {
-    override suspend fun download(repository: String, commitSha: String, maxBytes: Long): ByteArray =
+    override suspend fun download(repository: String, commitSha: String, destination: File, maxBytes: Long): Long =
         withContext(Dispatchers.IO) {
             require(repository.matches(Regex("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")))
             require(commitSha.matches(Regex("(?i)^[a-f0-9]{40}$")))
@@ -228,19 +245,23 @@ private class HttpGitHubArchiveTransport : GitHubArchiveTransport {
                     if (status !in 200..299) throw IOException("GitHub archive download returned HTTP $status.")
                     val declared = connection.contentLengthLong
                     require(declared <= maxBytes) { "GitHub archive exceeds the download size policy." }
-                    val output = ByteArrayOutputStream()
-                    connection.inputStream.use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            require(output.size().toLong() + read <= maxBytes) {
-                                "GitHub archive exceeded the download size policy."
+                    var total = 0L
+                    FileOutputStream(destination).use { output ->
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                require(total <= maxBytes) {
+                                    "GitHub archive exceeded the download size policy."
+                                }
+                                output.write(buffer, 0, read)
                             }
-                            output.write(buffer, 0, read)
                         }
+                        output.fd.sync()
                     }
-                    output.toByteArray()
+                    total
                 } finally {
                     connection.disconnect()
                 }
