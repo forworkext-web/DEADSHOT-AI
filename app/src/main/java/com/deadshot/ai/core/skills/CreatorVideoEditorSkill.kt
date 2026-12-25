@@ -31,9 +31,29 @@ class CreatorVideoEditorSkill(
     private val approvalStore: CreatorPreviewApprovalStore,
     private val previewPipeline: CreatorMp4PreviewPipeline = CreatorMp4PreviewPipeline(),
     private val verifiedExportCoordinator: CreatorVerifiedExportCoordinator = CreatorVerifiedExportCoordinator()
-) : ApprovalAwareDeadshotSkill {
+) : ApprovalAwareDeadshotSkill, CreatorVideoFinalizationEngine {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+
+    override suspend fun approvePreview(projectId: String, previewSha256: String): Result<String> =
+        executeWithOwnerApproval(
+            BrainTask(
+                id = "four-video.approve.$projectId",
+                instruction = "WORKFLOW: $projectId\\nACTION: APPROVE_PREVIEW\\nPREVIEW_SHA256: $previewSha256",
+                skillId = id
+            ),
+            ownerApproved = true
+        )
+
+    override suspend fun finalizeApprovedExport(projectId: String): Result<String> =
+        executeWithOwnerApproval(
+            BrainTask(
+                id = "four-video.final.$projectId",
+                instruction = "WORKFLOW: $projectId\\nACTION: FINAL_EXPORT",
+                skillId = id
+            ),
+            ownerApproved = true
+        )
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() in setOf("APPROVE_PREVIEW", "FINAL_EXPORT")
