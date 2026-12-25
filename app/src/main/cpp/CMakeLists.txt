@@ -109,12 +109,29 @@ if(NOT EXISTS "${ESPEAK_HOST_COMPILER}")
         "Build .ci/espeak-ng-native/src/espeak-ng before configuring the Android target."
     )
 endif()
-# Upstream's cmake/data.cmake executes the NATIVEBUILD program. Set the
-# executable itself explicitly instead of relying only on find_program's
-# directory search, which can otherwise fall back to the Android target
-# executable when cross-compiling.
-set(NativeBuild_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-native/src" CACHE PATH "" FORCE)
+# eSpeak NG 1.52.0's pinned cmake/data.cmake does not yet support
+# NativeBuild_DIR: it always executes the Android target binary while
+# generating phoneme/dictionary data. Patch only that exact upstream command
+# so all generated data is compiled by the verified host-native executable.
 set(NATIVEBUILD "${ESPEAK_HOST_COMPILER}" CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
+set(ESPEAK_DATA_CMAKE "${ESPEAK_SRC}/cmake/data.cmake")
+file(READ "${ESPEAK_DATA_CMAKE}" ESPEAK_DATA_CONTENT)
+string(REGEX MATCH "set\\(ESPEAK_RUN_CMD[^)]*\\)" ESPEAK_TARGET_RUN_COMMAND "${ESPEAK_DATA_CONTENT}")
+if(ESPEAK_TARGET_RUN_COMMAND STREQUAL "")
+    message(FATAL_ERROR
+        "Pinned eSpeak NG data.cmake has no audited ESPEAK_RUN_CMD line; refusing an unverified cross-build."
+    )
+endif()
+set(ESPEAK_HOST_RUN_BLOCK
+    "if(NATIVEBUILD)\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\${NATIVEBUILD}\")\nelse()\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"$<TARGET_FILE:espeak-ng-bin>\")\nendif()"
+)
+string(REPLACE
+    "${ESPEAK_TARGET_RUN_COMMAND}"
+    "${ESPEAK_HOST_RUN_BLOCK}"
+    ESPEAK_DATA_CONTENT
+    "${ESPEAK_DATA_CONTENT}"
+)
+file(WRITE "${ESPEAK_DATA_CMAKE}" "${ESPEAK_DATA_CONTENT}")
 set(COMPILE_INTONATIONS ON CACHE BOOL "" FORCE)
 set(USE_ASYNC OFF CACHE BOOL "" FORCE)
 set(USE_MBROLA OFF CACHE BOOL "" FORCE)
