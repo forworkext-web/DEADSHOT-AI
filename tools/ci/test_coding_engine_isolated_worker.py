@@ -82,12 +82,12 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
                                   check=True, capture_output=True, text=True).stdout.strip()
             patch = (
                 "diff --git a/app/src/main/java/com/deadshot/ai/Escape.kt "
-                "b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
-                "new file mode 100644\\n"
-                "--- /dev/null\\n"
-                "+++ b/app/src/main/java/com/deadshot/ai/Escape.kt\\n"
-                "@@ -0,0 +1 @@\\n"
-                "+escaped\\n"
+                "b/app/src/main/java/com/deadshot/ai/Escape.kt\n"
+                "new file mode 100644\n"
+                "--- /dev/null\n"
+                "+++ b/app/src/main/java/com/deadshot/ai/Escape.kt\n"
+                "@@ -0,0 +1 @@\n"
+                "+escaped\n"
             ).encode()
             with self.assertRaisesRegex(ValueError, "symlink path component"):
                 worker.execute(repo, base, patch)
