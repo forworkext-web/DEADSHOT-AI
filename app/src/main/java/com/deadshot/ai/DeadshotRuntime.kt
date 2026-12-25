@@ -227,13 +227,12 @@ class DeadshotRuntime(context: Context) {
                 channelManager = youtubeChannelManager
             )
         )
-        skillRegistry.register(
-            CreatorDeliveryPackagingSkill(
-                profile = professionalSkillProfiles.first { it.id == "creator_delivery_packager" },
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                previewArtifactStore = creatorPreviewArtifactStore
-            )
+        val deliveryPackagingSkill = CreatorDeliveryPackagingSkill(
+            profile = professionalSkillProfiles.first { it.id == "creator_delivery_packager" },
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            previewArtifactStore = creatorPreviewArtifactStore
         )
+        skillRegistry.register(deliveryPackagingSkill)
         skillRegistry.register(
             EngineForgeDependencyAuditSkill(
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
@@ -317,7 +316,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
-        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator, videoEditorSkill))
+        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator, videoEditorSkill, deliveryPackagingSkill))
         val workflowProfile = professionalSkillProfiles.first { it.id == "workflow_orchestrator" }
         skillRegistry.register(WorkflowOrchestratorSkill(workflowProfile, brain.workflowOrchestrator))
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAnalyticsReadGateway(youtubeChannelManager)))
