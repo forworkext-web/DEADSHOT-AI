@@ -135,7 +135,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Duration: ${result.durationMillis} ms · frames: ${result.frameCount}")
                 appendLine("Bytes: ${masteredOutput.length()} · SHA-256: $digest")
                 appendLine("Integrated loudness before/after: ${mastering.before.integratedLufs} / ${mastering.after.integratedLufs} LUFS; target: ${mastering.targetIntegratedLufs} LUFS")
-                appendLine("4x oversampled inter-sample peak estimate before/after: ${mastering.before.truePeakDbtpEstimate} / ${mastering.after.truePeakDbtpEstimate} dBTP; ceiling: ${mastering.targetTruePeakDbtp} dBTP")
+                appendLine("ITU-R BS.1770-5 Annex 2 4-phase FIR true-peak measurement before/after: ${mastering.before.truePeakDbtpEstimate} / ${mastering.after.truePeakDbtpEstimate} dBTP; ceiling: ${mastering.targetTruePeakDbtp} dBTP")
                 appendLine("Applied gain: ${mastering.appliedGainDb} dB; peak-limited: ${mastering.peakLimited}")
                 appendLine("Sample peak after mastering: ${mastering.after.samplePeakDbfs} dBFS; frames: ${mastering.after.frameCount}; duration: ${mastering.after.durationMillis} ms")
                 appendLine("Narration chunks: ${narration.chunks.size}")
@@ -151,7 +151,7 @@ class CreatorSoundDesignerSkill(
                 if (soundtrack != null) {
                     appendLine("External soundtrack rights declarations are recorded; independent licence review remains required before final export.")
                 }
-                append("The exact master is hash-receipted for the MP4 preview renderer. Inter-sample peak is a 4x cubic estimate, not a standards-certified oversampling meter; final listening QC remains required.")
+                append("The exact master is hash-receipted for the MP4 preview renderer. True-peak measurement uses the ITU-R BS.1770-5 Annex 2 48-tap four-phase FIR detector. EBU Tech 3341 conformance certification and independent listening QC are not claimed until their test evidence is recorded.")
             }
         )
         } catch (cancelled: CancellationException) {
