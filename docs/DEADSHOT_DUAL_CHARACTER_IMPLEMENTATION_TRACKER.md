@@ -3,48 +3,47 @@
 Current PR: #52
 Branch: feature/dual-character-success-plan
 Base: integration/master-execution-2026-12-25
-Latest observed head when this tracker was authored: ce72a8631164b47625c148c92431d59d4c471048
-Main branch: unchanged.
+Main branch: unchanged. PR remains draft and unmerged.
 
-## Implemented in this increment (CI/device verification pending)
+## Implemented in source (exact-head CI and device verification still required)
 
 | Area | Implementation | Status |
 |---|---|---|
-| Voice-only switching | Bangla/English deterministic command parser, persisted Normal/Dark mode | IMPLEMENTED |
-| Voice routing | Existing local wake-word + Whisper transcript path intercepts mode command before device/chat routing | IMPLEMENTED |
-| Context continuity | Mode change does not reload Qwen or recreate the audio coordinator | IMPLEMENTED |
-| Root theme | Compose accent colors and typography family derive from shared mode StateFlow | IMPLEMENTED |
-| Orb identity | Character palette and motion profile derive from the same mode state | IMPLEMENTED |
-| Voice delivery | Existing offline neural TTS output gets per-character playback speed/pitch shaping | IMPLEMENTED, listening test pending |
-| Debate skill | Four bounded role-conditioned Qwen passes, all LOCAL_ONLY | IMPLEMENTED |
-| Voice debate intent | Explicit two-character + debate phrase is routed to the debate skill | IMPLEMENTED |
-| Durable plan | Success plan and JSON capability/agent/presentation registries committed | IMPLEMENTED |
+| Voice-only switching | Bangla/English deterministic parser, persisted Normal/Dark mode; no switch UI | IMPLEMENTED |
+| Switch latency | Shared Qwen, shared audio coordinator and context; no model reload on mode change | IMPLEMENTED, device latency pending |
+| Fast voice playback | Normal and Dark both use 1.08x playback speed; Dark lowers pitch only, so Dark is not slower | IMPLEMENTED, listening test pending |
+| Theme and orb | Animated palette transition, Normal sans / Dark serif typography fallback, mode-specific orb palette and motion | IMPLEMENTED, Bengali glyph/device review pending |
+| Debate lifecycle | Voice Pause/Resume/Stop; pause gates between safe rounds; Stop cancels active debate coroutine | IMPLEMENTED, device voice test pending |
+| Debate transcript | Each completed round saved in encrypted memory under dual_character_debate; existing History reads encrypted memory entries | IMPLEMENTED |
+| Debate engine | Four bounded LOCAL_ONLY Qwen rounds; one shared model, not independent LLMs | IMPLEMENTED |
+| Agent team | Separate Normal/Dark role catalogues; up to three routed roles plus synthesis; synthesis explicitly cross-reviews findings | IMPLEMENTED, quality benchmark pending |
+| Dark terminal | Fixed read-only Android diagnostics via ProcessBuilder; no arbitrary shell or root | IMPLEMENTED, device test pending |
+| Dark cyber | Dark bridge delegates to existing OSV dependency audit; read-only public repository audit also available | IMPLEMENTED |
+| Dark engineering | Dark bridge delegates exact-SHA Coding Engineer status; existing approval gate remains required for full validation dispatch | IMPLEMENTED |
+| Security boundaries | Dark bridge only works in Dark mode; delegates only to existing allowlisted adapters | IMPLEMENTED, security review pending |
 
-## Verification
+## Verification and blockers
 
-- Focused JVM tests added for command recognition, ambiguous command rejection, voice profile difference, orb motion and four-round local-only debate.
-- PR #52 Android CI run #1197 was observed queued at the exact head above; no test/build success is claimed yet.
-- Target Infinix HOT 11S / Android 11 test remains pending.
-- Bengali neural voice currently uses the existing Tiny-Swara voice identity for both characters; playback pitch/rate distinguish delivery only. A separate trained Dark speaker is not yet integrated.
-- Character-specific font assets are not bundled yet; current implementation uses Android Compose sans-serif/monospace families. Bengali font shaping and device readability remain to be accepted.
+- The last completed Android CI run on prior head `3697849482a68ea0ec4a0fabc16f721461931020` failed at Kotlin compilation because Material3 `Typography` has no `defaultFontFamily` constructor parameter. The source was corrected to use supported per-style `Typography.copy`; new CI on the current head is still required.
+- The prior CI also showed external pinned-source fetch retries, but the fatal Gradle error was the Typography constructor. Confirm on the next exact-head run.
+- Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, Dark bridge allowlisting and orb motion. They are not yet confirmed passing on the latest head.
+- Tiny-Swara Bengali TTS speaker identity remains shared. Pitch shaping is not a separately trained male voice.
+- Character typography currently selects Android system sans-serif/serif families; dedicated bundled Bengali font assets are not yet present.
+- The 4–5x Dark mission throughput/coverage target has not been measured and is not claimed. Normal and Dark share one serialized Qwen model, so raw token generation is not 4–5x faster.
+- Infinix HOT 11S / Android 11 physical testing remains pending. A CI build is not a substitute for device acceptance.
 
-## Not yet implemented
+## Remaining acceptance gates
 
-- Dedicated Normal and Dark Agent rosters registered and task-routed through the existing Qwen specialist infrastructure.
-- Debate pause/resume/stop voice intents and chat-history transcript persistence.
-- Rich debate UI transcript and speaker-labelled live voice turn playback.
-- Separate TTS speaker assets / distinct male timbres for both characters.
-- Full character-specific typography assets and per-component typography refinement.
-- Expanded Dark capability adapters; catalog entries must not be marked executable until a real backend tool and tests exist.
-- Measured 4–5x Dark mission throughput/coverage benchmark.
-- Physical device battery, thermal, latency and memory acceptance.
+1. Run tests and assemble APK on the exact latest PR head; fix every source failure.
+2. Review the current Android SDK/Gradle API compatibility and verify native asset packaging.
+3. Add a true per-speaker Bengali TTS identity only if a compatible, licensed voice asset is available and can be loaded without breaking the 6 GB RAM budget.
+4. Bundle licensed Bengali fonts only after validating glyph coverage, APK size and license notices.
+5. Benchmark identical tasks on Normal and Dark with equal quality/resource limits; report measured throughput, latency, RAM, thermal and battery.
+6. Install and test on the actual Infinix HOT 11S (Android 11, ARM64, 6 GB RAM), including mode switch, voice controls, history restore and terminal diagnostics.
 
-## Next execution order
+## Invariants
 
-1. Fix all CI failures on the exact PR head and rerun.
-2. Add persistent debate session state and bounded pause/resume/cancel protocol.
-3. Add role-specific agent profiles using existing QwenLocalSpecialistAgent and shared inference mutex; no second LLM.
-4. Wire debate and agent receipts into chat history.
-5. Add component-level theme and accessible Bengali font assets with license notices.
-6. Add Dark-only capability adapters only after host permission and sandbox contracts are implemented.
-7. Run exact-head CI and physical-device acceptance; update each status with evidence.
+- Qwen3-1.7B remains the only active local Master Brain.
+- No mode button, selector or separate Creator/Content Studio destination is added.
+- No arbitrary shell, root, unauthorized cyber activity or owner-approval bypass.
+- Main remains untouched; no merge, publish, signing or deployment is performed.
