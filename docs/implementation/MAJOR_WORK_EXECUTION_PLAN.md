@@ -77,3 +77,14 @@ The Android CI pull-request branch filter now includes the integration branch
 `work/deadshot-unified-final-2026-12-24`, so this stacked Coding Engineer PR can
 receive its own Android unit-test/lint/APK validation without retargeting it to
 `main` or bypassing the integration dependency.
+
+
+## Coding Engineer app connection slice
+
+The Android Security screen now provides a GitHub App client-ID field, device-code
+authorization, explicit browser handoff, owner-triggered completion, encrypted token
+storage, disconnect/clear, and a separate exact-SHA approval dialog before FULL
+isolated validation dispatch. The device code stays in memory; the access token is
+stored through Android Keystore. Dispatch is still gated by GitHub App installation,
+Actions: write permission, and the sandbox workflow being present on the default
+branch. No automatic merge/publish/sign/deploy action is exposed.
