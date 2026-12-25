@@ -36,6 +36,9 @@ class CreatorShortsBatchSkill(
         ))
         return try {
             require(task.skillId == id) { "Task skill ID does not match the Shorts batch specialist." }
+            require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
+                "Three-Short finalization request is empty or exceeds $MAX_TASK_CHARS characters."
+            }
             val projects = (1..3).map { index ->
                 val projectId = field(task.instruction, "SHORT_${index}_PROJECT_ID", PROJECT_ID)
                 val previewSha = field(task.instruction, "SHORT_${index}_PREVIEW_SHA256", SHA256)
@@ -73,13 +76,6 @@ class CreatorShortsBatchSkill(
             val documentarySha256 = field(task.instruction, "DOCUMENTARY_SHA256", SHA256)
             val metadataPath = field(task.instruction, "METADATA_PATH", METADATA_PATH)
             val thumbnailMode = field(task.instruction, "THUMBNAILS", THUMBNAIL_MODE)
-            val thumbnailPaths = if (thumbnailMode == "AUTO") emptyList() else (1..5).mapNotNull { index ->
-                Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
-                    .find(task.instruction)?.groupValues?.get(1)?.trim()
-            }
-            require(thumbnailMode == "AUTO" || thumbnailPaths.size == 3 || thumbnailPaths.size == 5) {
-                "Use THUMBNAILS: AUTO or provide exactly three/five THUMBNAIL_n_PATH values."
-            }
             val packageInstruction = buildString {
                 appendLine("DOCUMENTARY_PROJECT_ID: $documentaryProjectId")
                 appendLine("DOCUMENTARY_SHA256: $documentarySha256")
@@ -88,13 +84,7 @@ class CreatorShortsBatchSkill(
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
                 appendLine("METADATA_PATH: $metadataPath")
-                if (thumbnailMode == "AUTO") {
-                    appendLine("THUMBNAILS: AUTO")
-                } else {
-                    thumbnailPaths.forEachIndexed { index, path ->
-                        appendLine("THUMBNAIL_${index + 1}_PATH: $path")
-                    }
-                }
+                appendLine("THUMBNAILS: AUTO")
             }
             val packageResult = deliveryPackager.execute(
                 BrainTask(
@@ -257,7 +247,6 @@ class CreatorShortsBatchSkill(
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
         val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
         val SHA256 = Regex("(?i)(?:^|\\b)([a-f0-9]{64})(?:$|\\b)")
-        val RELATIVE_PATH = Regex("^[A-Za-z0-9._/-]{1,1500}$")
         val METADATA_PATH = Regex("(?i)^(AUTO|[A-Za-z0-9._/-]{1,1500})$")
         val THUMBNAIL_MODE = Regex("(?i)^AUTO$")
     }
