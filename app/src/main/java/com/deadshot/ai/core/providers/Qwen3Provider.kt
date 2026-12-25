@@ -22,6 +22,7 @@ class Qwen3Provider(
         return lastSuccessfulResponseLatencyMs
     }
     override val isLocal: Boolean = true
+    override fun cancelCurrentGeneration() = runtime.cancelCurrentGeneration()
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
     override val isReady: Boolean

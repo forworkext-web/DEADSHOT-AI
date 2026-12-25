@@ -76,4 +76,7 @@ interface ModelProvider {
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
+
+    /** Requests cancellation of the provider's active generation, if supported. */
+    fun cancelCurrentGeneration() {}
 }

@@ -27,6 +27,7 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
     private val activeToolExecutionCount = AtomicInteger(0)
+    private val activeProviderCalls = mutableMapOf<ModelProvider, Int>()
     private val mutableToolExecutionActive = MutableStateFlow(false)
     val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
 
@@ -94,6 +95,28 @@ class DeadshotBrain(
         profiles = professionalSkillProfiles
     )
 
+    /** Stop the currently active model provider without unloading its model. */
+    fun cancelCurrentGeneration() {
+        val activeProviders = synchronized(activeProviderCalls) { activeProviderCalls.keys.toList() }
+        activeProviders.forEach { provider ->
+            runCatching { provider.cancelCurrentGeneration() }
+        }
+    }
+
+    private fun registerActiveProvider(provider: ModelProvider) {
+        synchronized(activeProviderCalls) {
+            activeProviderCalls[provider] = (activeProviderCalls[provider] ?: 0) + 1
+        }
+    }
+
+    private fun unregisterActiveProvider(provider: ModelProvider) {
+        synchronized(activeProviderCalls) {
+            val activeCount = activeProviderCalls[provider] ?: return
+            if (activeCount <= 1) activeProviderCalls.remove(provider)
+            else activeProviderCalls[provider] = activeCount - 1
+        }
+    }
+
     fun health(): BrainHealth {
         val ids = modelRouter.configuredProviderIds()
         return BrainHealth(
@@ -132,6 +155,7 @@ class DeadshotBrain(
         var lastFailure: Exception? = null
         val failures = mutableListOf<String>()
         for (provider in candidates) {
+            registerActiveProvider(provider)
             try {
                 val response = provider.generate(request).getOrThrow()
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
@@ -238,6 +262,8 @@ class DeadshotBrain(
             } catch (error: Exception) {
                 lastFailure = error
                 failures += "${provider.id}: ${error.message ?: error::class.simpleName ?: "unknown error"}"
+            } finally {
+                unregisterActiveProvider(provider)
             }
         }
         return Result.failure(IllegalStateException(

@@ -323,6 +323,11 @@ Never invent tool outputs, research, permissions, uploaded files or completed ac
         return output.toString().trim()
     }
 
+    /** Cancels the current token loop without unloading the Qwen3 model. */
+    fun cancelCurrentGeneration() {
+        if (engineDelegate.isInitialized()) engine.cancelGeneration()
+    }
+
     fun modelName(): String = selectedModelDisplayName
 
     private fun saveSelection(file: File) {
