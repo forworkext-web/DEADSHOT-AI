@@ -24,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -71,22 +74,30 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
+        CharacterModeController.initialize(applicationContext)
         setContent {
+            val characterMode by CharacterModeController.mode.collectAsState()
+            val darkIdentity = characterMode == CharacterMode.DARK
+            val characterPrimary = if (darkIdentity) Color(0xFFB78CFF) else Crimson
+            val characterSecondary = if (darkIdentity) Color(0xFFE1D5FF) else Silver
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Crimson,
+                    primary = characterPrimary,
                     onPrimary = Color.White,
-                    secondary = Silver,
+                    secondary = characterSecondary,
                     onSecondary = Obsidian,
-                    tertiary = Crimson,
+                    tertiary = if (darkIdentity) Color(0xFFFF668F) else Crimson,
                     background = Obsidian,
                     onBackground = Silver,
                     surface = Panel,
                     onSurface = Silver,
                     surfaceVariant = PanelRaised,
                     onSurfaceVariant = Muted,
-                    outline = Line,
+                    outline = if (darkIdentity) Color(0xFF59436F) else Line,
                     error = Color(0xFFFF667A)
+                ),
+                typography = Typography(
+                    defaultFontFamily = if (darkIdentity) FontFamily.Monospace else FontFamily.SansSerif
                 )
             ) {
                 DeadshotApp(runtime) {
