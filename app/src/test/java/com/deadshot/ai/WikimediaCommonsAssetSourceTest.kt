@@ -53,6 +53,11 @@ class WikimediaCommonsAssetSourceTest {
             download = { _, _, _ -> throw AssertionError("Rejected candidates must not be downloaded.") }
         )
         assertTrue(nonCommercial.search("historical map").isEmpty())
+        val noDerivatives = WikimediaCommonsAssetSource(
+            getJson = { response("CC BY-ND 4.0") },
+            download = { _, _, _ -> throw AssertionError("No-derivatives candidates must not be downloaded.") }
+        )
+        assertTrue(noDerivatives.search("historical map").isEmpty())
     }
 
     private fun response(license: String): JSONObject {
