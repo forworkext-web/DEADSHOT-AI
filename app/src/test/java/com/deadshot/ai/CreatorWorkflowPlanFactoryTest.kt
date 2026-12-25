@@ -12,7 +12,7 @@ class CreatorWorkflowPlanFactoryTest {
     @Test
     fun documentaryFallbackBuildsSequentialMultiSkillPipeline() {
         val plan = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
-        assertEquals(15, plan.steps.size)
+        assertEquals(16, plan.steps.size)
         assertEquals("Venus", plan.steps.first().instruction.substringAfter("OWNER-SELECTED TOPIC: "))
         assertEquals("research_verification", plan.steps.first().skillId)
         assertEquals("documentary_quality_controller", plan.steps.first { it.id == "qa" }.skillId)
