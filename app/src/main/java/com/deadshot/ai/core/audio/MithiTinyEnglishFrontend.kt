@@ -27,8 +27,8 @@ class MithiTinyEnglishFrontend private constructor(
         val normalized = numbers.detectAndConvert(text)
         val tokens = TOKEN.findAll(normalized).map { it.value }.toList()
         val tagTokens = tokens.mapIndexed { index, token ->
-            val isSpace = token.all(Char::isWhitespace)
-            val hasSpace = tokens.getOrNull(index + 1)?.all(Char::isWhitespace) == true
+            val isSpace = token.all { it.isWhitespace() }
+            val hasSpace = tokens.getOrNull(index + 1)?.all { it.isWhitespace() } == true
             PosTagger.TagToken(token, hasSpace = hasSpace, isSpace = isSpace)
         }
         val tags = posTagger?.tag(tagTokens) ?: tagTokens.map { heuristicTag(it.text) }
