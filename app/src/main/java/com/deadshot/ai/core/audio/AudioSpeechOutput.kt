@@ -148,17 +148,14 @@ internal object AssistantSpeechLanguageRouter {
             .maxByOrNull { it.second }
         if (detected != null && detected.second > 0) return detected.first
 
-        // Latin-script replies use Mithi's English voice even when the phone's
-        // UI locale is Bengali. This prevents English text being sent to the
-        // Bengali phoneme frontend.
-        if (text.any { it in 'A'..'Z' || it in 'a'..'z' }) return "en-US"
-
         val deviceLanguage = deviceLocale.language.lowercase(Locale.ROOT)
-        return if (deviceLanguage in MithiTinyPhonemizer.SUPPORTED_LANGUAGES) {
-            deviceLocale.toLanguageTag()
-        } else {
-            deviceLocale.toLanguageTag().takeIf { it.isNotBlank() && it != "und" } ?: "en-US"
-        }
+        val hasLatinLetters = text.any { it in 'A'..'Z' || it in 'a'..'z' }
+        if (hasLatinLetters && deviceLanguage == "bn") return "en-US"
+
+        // Respect a supported device locale for Mithi, and preserve unsupported
+        // locales so AndroidPlatformNarrationEngine can use its explicit system
+        // TTS fallback instead of pronouncing them with an English voice.
+        return deviceLocale.toLanguageTag().takeIf { it.isNotBlank() && it != "und" } ?: "en-US"
     }
 
     fun channelId(languageTag: String): String =
