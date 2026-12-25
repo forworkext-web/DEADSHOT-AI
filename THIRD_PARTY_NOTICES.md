@@ -25,7 +25,8 @@ eSpeak NG is copyleft software. Distributors must preserve the GPL notice and ma
 ## Misaki English G2P data and number normalization
 
 Mithi Tiny's English and code-mixed Latin runs use the pinned Misaki US gold
-and silver pronunciation lexicons from the MIT-licensed NekoSpeak repository
+and silver pronunciation lexicons, spaCy-style POS tagger weights/metadata,
+and number-normalization code from the MIT-licensed NekoSpeak repository
 at commit 758a327e60f99e5849eeaf5910432c73e964a1fc. The lexicon JSON assets are
 stored gzip-compressed in the APK and SHA-256 verified before installation.
 The English number detector and number-to-words implementation are adapted
