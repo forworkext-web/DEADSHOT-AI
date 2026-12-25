@@ -55,7 +55,7 @@ class BundledNeuralTtsDeviceSmokeTest {
         try {
             val chunks = runtime.synthesize("Hello, this is an offline voice test.", "en", "satvik", 1.0f)
             assertFalse(chunks.isEmpty())
-            assertTrue(chunks.flatten().all { it.isFinite() })
+            assertTrue(chunks.all { samples -> samples.all { it.isFinite() } })
         } finally {
             runtime.close()
         }
