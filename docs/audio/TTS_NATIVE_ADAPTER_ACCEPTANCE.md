@@ -10,8 +10,9 @@ added.
   punctuation segmentation, English lexicon/code-mix routing, eSpeak IPA
   parsing, fallback-phone mapping, stress alignment and vocabulary IDs) feeds
   the pinned INT8 ONNX model through ONNX Runtime CPU.
-- **Mithi Tiny:** a multilingual eSpeak/Misaki frontend feeds the five modular
-  ONNX graphs through a dynamic reader/writer-memory/writer-KV/decoder loop.
+- **Mithi Tiny:** a multilingual eSpeak/Misaki frontend with pinned US gold/silver
+  English G2P lexicons and number normalization feeds the five modular ONNX
+  graphs through a dynamic reader/writer-memory/writer-KV/decoder loop.
   The quantized depth/prosody decoder reproduces the duration, pitch and energy
   sampling path; the graph KV cache and sentence/alignment dimensions are
   checked for dynamic axes before the engine is enabled.
@@ -68,8 +69,10 @@ MithiTinySafetensorsHeaderReader remains a bounded inspection tool for the
 four original reference weight files; those Safetensors payloads are not
 misrepresented as direct ONNX Runtime inputs.
 
-The graph execution and prosody pipeline are adapted from the MIT-licensed
-NekoSpeak Android implementation. The APK includes its MIT notice.
+The graph execution, prosody pipeline, Misaki US English dictionaries and
+number normalization are adapted from the MIT-licensed NekoSpeak Android
+implementation. The APK includes its MIT notice and the compressed lexicon
+files are SHA-256 verified before installation.
 
 ## Licensing and source availability
 
