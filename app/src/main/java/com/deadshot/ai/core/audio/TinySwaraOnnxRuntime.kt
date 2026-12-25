@@ -3,13 +3,18 @@ package com.deadshot.ai.core.audio
 import android.content.Context
 import android.media.MediaPlayer
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxJavaType
+import ai.onnxruntime.TensorInfo
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
@@ -71,12 +76,16 @@ data class TinySwaraAudio(
  */
 class TinySwaraOnnxRuntime(
     context: Context,
-    private val phonemizer: TinySwaraBengaliPhonemizer,
+    phonemizer: TinySwaraBengaliPhonemizer,
     private val modelFile: File
 ) : AutoCloseable {
     private val appContext = context.applicationContext
     private val env = OrtEnvironment.getEnvironment()
     private val sessionLifecycle = TinySwaraSessionLifecycle()
+    @Volatile private var activePhonemizer: TinySwaraBengaliPhonemizer? = phonemizer
+    private val generationMutex = Mutex()
+    private val espeakLeaseAcquired = AtomicBoolean(false)
+    @Volatile private var stopRequested = false
     private val session: OrtSession
 
     init {
@@ -111,26 +120,83 @@ class TinySwaraOnnxRuntime(
         speed: Float = 1.0f,
         pitchShift: Float = 0.0f,
         pitchRange: Float = 1.0f
-    ): TinySwaraAudio = withContext(Dispatchers.Default) {
-        currentCoroutineContext().ensureActive()
-        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        val normalizedText = TinySwaraBengaliTextNormalizer.normalize(text)
-        require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
-            "Tiny-Swara voice controls are outside the supported safe range."
+    ): TinySwaraAudio = generationMutex.withLock {
+        withContext(Dispatchers.Default) {
+            currentCoroutineContext().ensureActive()
+            check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
+            stopRequested = false
+            val normalizedText = TinySwaraBengaliTextNormalizer.normalize(text)
+            require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
+                "Tiny-Swara voice controls are outside the supported safe range."
+            }
+
+            // The checkpoint accepts at most 512 phoneme tokens per graph call.
+            // Split long scripts at sentence/word boundaries, then concatenate the
+            // independently synthesized waveforms into one deterministic WAV.
+            val textSegments = CreatorNarrationText.chunk(normalizedText, MAX_TEXT_SEGMENT_CHARS)
+            val waveforms = mutableListOf<FloatArray>()
+            textSegments.forEach { segment ->
+                currentCoroutineContext().ensureActive()
+                check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+                val frontend = activePhonemizer ?: error("Tiny-Swara frontend has been released.")
+                val sequence = sessionLifecycle.withSession { frontend.phonemize(segment) }
+                require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
+                    "Tiny-Swara text segment exceeds the 512-token graph limit."
+                }
+                waveforms += synthesizeSequence(sequence, voice, speed, pitchShift, pitchRange)
+            }
+            val silenceSamples = if (waveforms.size > 1) SILENCE_SAMPLES else 0
+            val totalSamples = waveforms.sumOf { it.size } + silenceSamples * (waveforms.size - 1).coerceAtLeast(0)
+            require(totalSamples in 1..MAX_COMBINED_OUTPUT_SAMPLES) {
+                "Tiny-Swara combined narration exceeds the supported output duration."
+            }
+            val waveform = FloatArray(totalSamples)
+            var offset = 0
+            waveforms.forEachIndexed { index, part ->
+                part.copyInto(waveform, offset)
+                offset += part.size
+                if (index != waveforms.lastIndex) offset += silenceSamples
+            }
+            currentCoroutineContext().ensureActive()
+            check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+            val wav = File(appContext.cacheDir, "tiny-swara-" + System.nanoTime() + ".wav")
+            try {
+                writePcm16Wav(wav, waveform)
+                currentCoroutineContext().ensureActive()
+                TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
+            } catch (failure: Throwable) {
+                wav.delete()
+                throw failure
+            }
         }
-        val sequence = phonemizer.phonemize(normalizedText)
+    }
+
+    fun cancelCurrentGeneration() {
+        stopRequested = true
+    }
+
+    private suspend fun synthesizeSequence(
+        sequence: TinySwaraPhonemeSequence,
+        voice: TinySwaraVoice,
+        speed: Float,
+        pitchShift: Float,
+        pitchRange: Float
+    ): FloatArray {
         currentCoroutineContext().ensureActive()
-        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS)
+        check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+        val tokenIds = sequence.tokenIds
+        val stress = sequence.stress
         val tensors = linkedMapOf<String, OnnxTensor>()
         try {
             tensors["tokens"] = OnnxTensor.createTensor(
-                env, LongBuffer.wrap(sequence.tokenIds), longArrayOf(1, sequence.tokenIds.size.toLong())
+                env, LongBuffer.wrap(tokenIds), longArrayOf(1, tokenIds.size.toLong())
             )
             tensors["stress"] = OnnxTensor.createTensor(
-                env, LongBuffer.wrap(sequence.stress), longArrayOf(1, sequence.stress.size.toLong())
+                env, LongBuffer.wrap(stress), longArrayOf(1, stress.size.toLong())
             )
-            tensors["voice"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(voice.graphIndex)), longArrayOf(1))
+            tensors["voice"] = OnnxTensor.createTensor(
+                env, LongBuffer.wrap(longArrayOf(voice.graphIndex)), longArrayOf(1)
+            )
             tensors["speed"] = floatTensor(speed)
             tensors["pitch_shift"] = floatTensor(pitchShift)
             tensors["pitch_range"] = floatTensor(pitchRange)
@@ -142,14 +208,14 @@ class TinySwaraOnnxRuntime(
                     val durationOutput = result.get("durations").orElseThrow {
                         IllegalStateException("Tiny-Swara returned no token-duration output.")
                     }
-                    val waveform = (audioOutput.value as? Array<FloatArray>)?.firstOrNull()?.copyOf()
+                    val audio = (audioOutput.value as? Array<FloatArray>)?.firstOrNull()?.copyOf()
                         ?: throw IllegalStateException("Tiny-Swara returned an unsupported waveform tensor.")
-                    val durations = (durationOutput.value as? Array<LongArray>)?.firstOrNull()?.copyOf()
+                    val durationValues = (durationOutput.value as? Array<LongArray>)?.firstOrNull()?.copyOf()
                         ?: throw IllegalStateException("Tiny-Swara returned unsupported token durations.")
-                    waveform to durations
+                    audio to durationValues
                 }
             }
-            require(durations.size == sequence.tokenIds.size && durations.all { it >= 0L }) {
+            require(durations.size == tokenIds.size && durations.all { it >= 0L }) {
                 "Tiny-Swara returned token durations that do not match the input sequence."
             }
             require(waveform.isNotEmpty() && waveform.size <= MAX_OUTPUT_SAMPLES) {
@@ -159,16 +225,8 @@ class TinySwaraOnnxRuntime(
                 "Tiny-Swara returned non-finite audio samples."
             }
             currentCoroutineContext().ensureActive()
-            check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-            val wav = File(appContext.cacheDir, "tiny-swara-${System.nanoTime()}.wav")
-            try {
-                writePcm16Wav(wav, waveform)
-                currentCoroutineContext().ensureActive()
-                TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
-            } catch (failure: Throwable) {
-                wav.delete()
-                throw failure
-            }
+            check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+            return waveform
         } finally {
             tensors.values.forEach { runCatching { it.close() } }
         }
@@ -216,17 +274,50 @@ class TinySwaraOnnxRuntime(
         val inputs = candidate.inputInfo.keys
         val required = setOf("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range")
         check(inputs.containsAll(required)) {
-            "Tiny-Swara graph input contract mismatch. Missing: ${required - inputs}."
+            "Tiny-Swara graph input contract mismatch. Missing: " + (required - inputs).joinToString()
         }
         val outputs = candidate.outputInfo.keys
         val requiredOutputs = setOf("audio", "durations")
         check(outputs.containsAll(requiredOutputs)) {
-            "Tiny-Swara graph output contract mismatch. Missing: ${requiredOutputs - outputs}."
+            "Tiny-Swara graph output contract mismatch. Missing: " + (requiredOutputs - outputs).joinToString()
+        }
+        fun input(name: String): TensorInfo =
+            candidate.inputInfo[name]?.info as? TensorInfo
+                ?: error("Tiny-Swara input '" + name + "' is not a tensor.")
+        fun output(name: String): TensorInfo =
+            candidate.outputInfo[name]?.info as? TensorInfo
+                ?: error("Tiny-Swara output '" + name + "' is not a tensor.")
+        check(input("tokens").type == OnnxJavaType.INT64 && input("stress").type == OnnxJavaType.INT64)
+        check(input("voice").type == OnnxJavaType.INT64)
+        check(listOf("speed", "pitch_shift", "pitch_range").all { input(it).type == OnnxJavaType.FLOAT })
+        check(output("audio").type == OnnxJavaType.FLOAT && output("durations").type == OnnxJavaType.INT64)
+        listOf("voice", "speed", "pitch_shift", "pitch_range").forEach { name ->
+            check(input(name).shape.contentEquals(longArrayOf(1L))) {
+                "Tiny-Swara '$name' input must have the fixed [1] batch shape."
+            }
+        }
+        listOf("tokens", "stress").forEach { name ->
+            val shape = input(name).shape
+            check(shape.size == 2 && shape[0] == 1L && shape[1] == -1L) {
+                "Tiny-Swara '" + name + "' input must have a dynamic [1,N] token axis."
+            }
+        }
+        listOf("audio", "durations").forEach { name ->
+            val shape = output(name).shape
+            check(shape.size == 2 && shape[0] == 1L && shape[1] == -1L) {
+                "Tiny-Swara '" + name + "' output must have a dynamic [1,N] axis."
+            }
         }
     }
 
     override fun close() {
-        sessionLifecycle.close { session.close() }
+        stopRequested = true
+        try {
+            sessionLifecycle.close { session.close() }
+        } finally {
+            activePhonemizer = null
+            if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
+        }
     }
 
     private fun writePcm16Wav(file: File, samples: FloatArray) {
@@ -276,8 +367,27 @@ class TinySwaraOnnxRuntime(
     }
 
     companion object {
+        suspend fun createBundled(context: Context): TinySwaraOnnxRuntime {
+            val appContext = context.applicationContext
+            EspeakNative.initialize(appContext)
+            try {
+                val store = BundledTtsAssets(appContext)
+                val model = store.materializeVerified("tiny-swara/onnx/tiny-swara-int8.onnx")
+                val frontend = TinySwaraBengaliFrontend.create(appContext)
+                return TinySwaraOnnxRuntime(appContext, frontend, model).also {
+                    it.espeakLeaseAcquired.set(true)
+                }
+            } catch (failure: Throwable) {
+                EspeakNative.release()
+                throw failure
+            }
+        }
+
         const val SAMPLE_RATE_HZ = 24_000
         private const val MIN_MODEL_BYTES = 1024L
         private const val MAX_OUTPUT_SAMPLES = SAMPLE_RATE_HZ * 32
+        private const val MAX_TEXT_SEGMENT_CHARS = 100
+        private const val MAX_COMBINED_OUTPUT_SAMPLES = SAMPLE_RATE_HZ * 300
+        private const val SILENCE_SAMPLES = SAMPLE_RATE_HZ / 20
     }
 }

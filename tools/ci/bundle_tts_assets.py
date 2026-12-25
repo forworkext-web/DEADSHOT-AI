@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gzip
 import json
 import shutil
 import sys
@@ -36,6 +37,52 @@ MITHI_ONNX_FILES = [
     "onnx/spiece.model.gz", "onnx/voices.json", "onnx/word_encoder.onnx.gz",
     "onnx/writer_kv.onnx.gz", "onnx/writer_mem.onnx.gz",
 ]
+
+ESPEAK_DATA_REPO = "siva-sub/NekoSpeak"
+ESPEAK_DATA_REV = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+MITHI_ENGLISH_G2P_REPO = "siva-sub/NekoSpeak"
+MITHI_ENGLISH_G2P_REV = "758a327e60f99e5849eeaf5910432c73e964a1fc"
+MITHI_ENGLISH_G2P_FILES = [
+    ("us_gold.json", "8ef4bdc43cf8e29a8d259e674f3c3d60e1b0376b"),
+    ("us_silver.json", "121ba0c4a4ed40d284a58f9fd1fcaa2003613df0"),
+]
+MITHI_ENGLISH_POS_FILES = [
+    ("en_pos_tagger.bin", "98941bd8d453007384d6397f0640cb3c1e1d530b"),
+    ("en_pos_meta.json", "1f432f240517222ca34ed8e2f33a4cbd84098793"),
+]
+ESPEAK_DATA_FILES = [
+    ("phondata", "9d7167068bf8e0750d8078e52572cccfe3bac80f"),
+    ("phondata-manifest", "a61e414bd3caecc1f3ccbfc1f99f2893f80b98eb"),
+    ("phonindex", "1db4df211c7c364b45ed3831e95146964a0f81bf"),
+    ("phontab", "72576afffa04a78baf91f89af9e18e6cd40c6f88"),
+    ("intonations", "14d18fc65ca80789e05de18624e584f8aa33bb94"),
+    ("as_dict", "46108a85e4b6e7498a6091ba263819888b14b800"),
+    ("bn_dict", "627f13ecb8c98ca43087b8ac0a6d305185097176"),
+    ("en_dict", "e726faa27ff316b67c5c395a9f7156fec3cde1c0"),
+    ("gu_dict", "245afbb4773e89bba9436b300182615035bfdda6"),
+    ("hi_dict", "c612100bc5a6a59e0d6d00341093a9ddc7dd1d88"),
+    ("kn_dict", "6a41a8d58fc258e79eeea9e8e6d0e9bddfe98906"),
+    ("ml_dict", "e12f2227eaa41462dc68773a017848077aa53f8d"),
+    ("mr_dict", "2cbf14d5fdd463d6d462dcbdebe5cd8f0cc93756"),
+    ("or_dict", "ad2d1919f9fadaceaa17095988d133823de2106d"),
+    ("pa_dict", "08485ee87895c16e6f4296b325e1f2cc7c16338c"),
+    ("ta_dict", "7e51266d12d6c3d1f88fafb425964dc367e5234c"),
+    ("te_dict", "36167c225f507c2268d2db372b2197a75852cd4c"),
+    ("lang/inc/as", "23991ad7d3b0d0f31891290b5da62bb5ae2f1169"),
+    ("lang/inc/bn", "c79180269e431d6116bb97102f6301e881432e36"),
+    ("lang/inc/gu", "fcdacd21e9e98e4ca56adcea3a5c3b8ef61aa58b"),
+    ("lang/inc/hi", "16ea3892959431fcb901c242525817669042a93f"),
+    ("lang/inc/mr", "d9181f908b6dd2a3767e0c89326d767bce3b5293"),
+    ("lang/inc/or", "95a990ecdc1f4fa0b267e03c32a6840ca0ecafa9"),
+    ("lang/inc/pa", "0e9552d33dcd14c7cd4f6aa244d1706c8ab2648e"),
+    ("lang/dra/kn", "a32732c4551286acc9203506d6651d2b12a93c46"),
+    ("lang/dra/ml", "92394bbcb29dcfa4f010467b9f7df9c46678380f"),
+    ("lang/dra/ta", "aae63348a624705561ec4800990168fbfe03a1e9"),
+    ("lang/dra/te", "8acbb1879d65664ef24b6ebe0d393250f7d62cee"),
+    ("lang/gmw/en", "f23fb53124eb2a927dd796154f3fdc41c38467fc"),
+    ("lang/gmw/en-US", "31db652b206219c5b66d6018144a4ff45fd663c9"),
+]
+
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
 BUFFER_BYTES = 128 * 1024
 USER_AGENT = "DEADSHOT-AI-TTS-AssetBundler/1.3"
@@ -54,14 +101,22 @@ def apk_safe_asset_path(source_path: str) -> str:
 def asset_role(model: str, source_path: str) -> str:
     """Keep native weights/runtime inputs distinct from browser-only demo graphs."""
     if model == "mithi-tiny":
+        if source_path.startswith("english-g2p/"):
+            return "native_english_g2p_frontend"
         if source_path.endswith(".safetensors"):
             return "native_safetensors_weight"
         if source_path == "run.py":
             return "native_reference_preprocessing_and_inference"
         if source_path in {"chars.json", "config.json"}:
             return "native_reference_tokenizer_and_config"
+        if source_path.startswith("onnx/") and source_path.endswith(".onnx.gz"):
+            return "native_onnx_runtime_graph"
+        if source_path in {
+            "onnx/depth.bin.gz", "onnx/depth.json", "onnx/mithi.json", "onnx/voices.json"
+        }:
+            return "native_dynamic_inference_metadata"
         if source_path.startswith("onnx/"):
-            return "browser_demo_only_not_android_runtime"
+            return "reference_only_or_unused_in_tiny_runtime"
     if model == "tiny-swara":
         if source_path == "onnx/tiny-swara-int8.onnx":
             return "native_onnx_inference_graph"
@@ -119,6 +174,83 @@ def fetch(
         fail(f"Could not fetch pinned TTS asset {url}: {exc}")
     return {"path": "", "size_bytes": total, "sha256": digest.hexdigest()}
 
+
+
+def git_blob_sha1(data: bytes) -> str:
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+
+def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
+                      remaining_bytes: int) -> dict:
+    url = (
+        f"https://raw.githubusercontent.com/{ESPEAK_DATA_REPO}/"
+        f"{ESPEAK_DATA_REV}/app/src/main/assets/espeak-ng-data/{relative}"
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    digest = hashlib.sha256()
+    payload = bytearray()
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            while True:
+                block = response.read(BUFFER_BYTES)
+                if not block:
+                    break
+                payload.extend(block)
+                if len(payload) > remaining_bytes or len(payload) > MAX_TOTAL_BYTES:
+                    raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
+        data = bytes(payload)
+        actual_blob = git_blob_sha1(data)
+        if actual_blob != expected_blob_sha1:
+            raise RuntimeError(
+                f"Git blob SHA-1 mismatch for {relative}: expected {expected_blob_sha1}, got {actual_blob}"
+            )
+        digest.update(data)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(data)
+        temporary.replace(destination)
+    except (OSError, urllib.error.URLError, RuntimeError) as exc:
+        temporary.unlink(missing_ok=True)
+        fail(f"Could not fetch pinned eSpeak NG data {relative}: {exc}")
+    return {"size_bytes": len(data), "sha256": digest.hexdigest()}
+
+
+
+def fetch_github_gzip_data(relative: str, expected_blob_sha1: str, destination: Path,
+                           remaining_bytes: int, source_subdir: str = "data") -> dict:
+    url = (
+        f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+        f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/{source_subdir}/{relative}"
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    payload = bytearray()
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            while True:
+                block = response.read(BUFFER_BYTES)
+                if not block:
+                    break
+                payload.extend(block)
+                if len(payload) > MAX_TOTAL_BYTES:
+                    raise RuntimeError("Misaki English G2P source exceeded the source-size bound.")
+        raw = bytes(payload)
+        actual_blob = git_blob_sha1(raw)
+        if actual_blob != expected_blob_sha1:
+            raise RuntimeError(
+                f"Git blob SHA-1 mismatch for Misaki English data {relative}: expected {expected_blob_sha1}, got {actual_blob}"
+            )
+        compressed = gzip.compress(raw, compresslevel=9, mtime=0)
+        if len(compressed) > remaining_bytes or len(compressed) > MAX_TOTAL_BYTES:
+            raise RuntimeError("Compressed Misaki English G2P data exceeded the remaining TTS bundle limit.")
+        digest = hashlib.sha256(compressed).hexdigest()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(compressed)
+        temporary.replace(destination)
+    except (OSError, urllib.error.URLError, RuntimeError) as exc:
+        temporary.unlink(missing_ok=True)
+        fail(f"Could not fetch pinned Misaki English G2P data {relative}: {exc}")
+    return {"size_bytes": len(compressed), "sha256": digest}
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -199,13 +331,81 @@ def main() -> None:
     if total > MAX_TOTAL_BYTES:
         fail(f"TTS assets total {total:,} bytes, above {MAX_TOTAL_BYTES:,}-byte limit.")
 
+
+    # eSpeak NG data is used by both Android frontends. Each payload is pinned
+    # by the Git blob SHA-1 at an immutable commit and recorded with SHA-256.
+    for relative, expected_blob_sha1 in ESPEAK_DATA_FILES:
+        target = assets / "espeak-ng-data" / relative
+        entry = fetch_github_data(
+            relative, expected_blob_sha1, target, MAX_TOTAL_BYTES - total
+        )
+        entry.update({
+            "path": target.relative_to(assets).as_posix(),
+            "source_path": relative,
+            "storage_encoding": "identity",
+            "model": "espeak-ng",
+            "source_repo": ESPEAK_DATA_REPO,
+            "source_revision": ESPEAK_DATA_REV,
+            "role": "gpl_phonemizer_runtime_data",
+            "git_blob_sha1": expected_blob_sha1,
+        })
+        files.append(entry)
+        total += entry["size_bytes"]
+        if total > MAX_TOTAL_BYTES:
+            fail(f"TTS assets total {total:,} bytes, above {MAX_TOTAL_BYTES:,}-byte limit.")
+
+
+    for relative, expected_blob in MITHI_ENGLISH_G2P_FILES:
+        destination_relative = f"mithi-tiny/english-g2p/{relative}.gzasset"
+        destination = assets / destination_relative
+        record = fetch_github_gzip_data(
+            relative, expected_blob, destination, MAX_TOTAL_BYTES - total
+        )
+        total += record["size_bytes"]
+        files.append({
+            "path": destination_relative,
+            **record,
+            "model": "mithi-english-g2p",
+            "role": asset_role("mithi-tiny", f"english-g2p/{relative}.gzasset"),
+            "source": (
+                f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+                f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data/{relative}"
+            ),
+            "source_revision": MITHI_ENGLISH_G2P_REV,
+            "source_git_blob_sha1": expected_blob,
+            "storage_encoding": "gzip",
+        })
+
+    for relative, expected_blob in MITHI_ENGLISH_POS_FILES:
+        destination_relative = f"mithi-tiny/english-g2p/pos/{relative}.gzasset"
+        destination = assets / destination_relative
+        record = fetch_github_gzip_data(
+            relative, expected_blob, destination, MAX_TOTAL_BYTES - total, source_subdir="pos"
+        )
+        total += record["size_bytes"]
+        files.append({
+            "path": destination_relative,
+            **record,
+            "model": "mithi-english-g2p",
+            "role": asset_role("mithi-tiny", f"english-g2p/pos/{relative}.gzasset"),
+            "source": (
+                f"https://raw.githubusercontent.com/{MITHI_ENGLISH_G2P_REPO}/"
+                f"{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/pos/{relative}"
+            ),
+            "source_revision": MITHI_ENGLISH_G2P_REV,
+            "source_git_blob_sha1": expected_blob,
+            "storage_encoding": "gzip",
+        })
+
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "assets_are_bundled": True,
         "total_size_bytes": total,
         "runtime_status": {
-            "tiny_swara": "ASSETS_BUNDLED_NATIVE_ESPEAK_NG_AND_ONNX_ADAPTER_REQUIRED",
-            "mithi_tiny": "ASSETS_BUNDLED_ONNX_DEMO_GRAPHS_NATIVE_ANDROID_PREPROCESSING_AND_ADAPTER_REQUIRED",
+            "tiny_swara": "NATIVE_ESPEAK_NG_AND_ONNX_RUNTIME_ADAPTER",
+            "mithi_tiny": "NATIVE_ONNX_RUNTIME_ADAPTER_WITH_DYNAMIC_GRAPH_PIPELINE",
+            "espeak_ng": "GPL_3_0_OR_LATER_NATIVE_PHONEMIZER",
+            "mithi_english_g2p": "NATIVE_MISAKI_GOLD_SILVER_LEXICON_AND_POS_TAGGER",
         },
         "models": [
             {
@@ -228,17 +428,37 @@ def main() -> None:
                 "source": f"https://huggingface.co/{MITHI_REPO}/tree/{MITHI_ROOT_REV}",
                 "onnx_source_revision": MITHI_ONNX_REV,
                 "note": (
-                    "Published ONNX files are browser-demo material. Gzip assets are stored "
-                    "byte-for-byte with .gzasset suffix because AAPT strips terminal .gz; "
-                    "native Android preprocessing and inference are still required."
+                    "Android runs the modular ONNX graphs through ONNX Runtime with a dynamic "
+                    "reader/writer-KV/decoder pipeline. Gzip assets are stored byte-for-byte "
+                    "with .gzasset suffix because AAPT strips terminal .gz."
                 ),
+            },
+            {
+                "id": "mithi-english-g2p",
+                "name": "Misaki US English G2P lexicons",
+                "language": ["en"],
+                "license": "MIT",
+                "voices": [],
+                "model_asset": "mithi-tiny/english-g2p/",
+                "source": f"https://github.com/{MITHI_ENGLISH_G2P_REPO}/tree/{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki",
+                "note": "Pinned gold/silver dictionaries used for Mithi Tiny English and code-mixed Latin runs.",
+            },
+            {
+                "id": "espeak-ng",
+                "name": "eSpeak NG phonemizer runtime data",
+                "language": ["bn", "en", "as", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"],
+                "license": "GPL-3.0-or-later",
+                "voices": [],
+                "model_asset": "espeak-ng-data/",
+                "source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
+                "data_source": f"https://github.com/{ESPEAK_DATA_REPO}/tree/{ESPEAK_DATA_REV}/app/src/main/assets/espeak-ng-data",
             },
         ],
         "files": files,
         "notice": (
-            "All assets are fetched from immutable revisions. Files marked storage_encoding=gzip "
-            "remain gzip-compressed under .gzasset names; a native adapter must decompress them. "
-            "Preserve upstream licences, credits, source revisions and this manifest."
+            "All model and phonemizer data assets are fetched from immutable revisions. Files marked storage_encoding=gzip "
+            "remain gzip-compressed under .gzasset names; native adapters decompress them. "
+            "eSpeak NG source is built from the pinned GPL-3.0-or-later source in CI. Preserve upstream licences, credits, source revisions and this manifest."
         ),
     }
     (assets / "asset-manifest.json").write_text(

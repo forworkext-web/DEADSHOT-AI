@@ -30,9 +30,9 @@ data class CreatorNarrationResult(
 )
 
 /**
- * Generates real, app-private narration audio through an installed Android TTS voice.
- * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
- * weights are not used because their native inference adapters are not integrated yet.
+ * Generates app-private narration audio through the bundled offline neural engines
+ * when supported, otherwise through an installed offline Android TTS voice.
+ * Network-required voices are never silently selected and narrator changes are blocked.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -41,7 +41,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         projectId: String,
         script: String,
         languageTag: String = DEFAULT_LANGUAGE_TAG,
-        channelId: String = "default"
+        channelId: String = "default",
+        engineId: String = "auto"
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -58,6 +59,17 @@ class AndroidPlatformNarrationEngine(context: Context) {
         }
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
+
+        val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
+        if (selectedBundledEngine != null) {
+            return@withContext BundledTtsNarrationEngine(appContext).generate(
+                projectId = projectId,
+                textChunks = textChunks,
+                languageTag = locale.toLanguageTag(),
+                channelId = normalizedChannelId,
+                engineId = selectedBundledEngine
+            )
+        }
 
         val tts = createEngine()
         try {
@@ -97,6 +109,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 writeManifest(
                     manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
                 )
+                // Lock the narrator only after all audio chunks and the manifest exist.
+                persistOfflineVoiceLock(normalizedChannelId, voice, tts.defaultEngine.orEmpty(), locale.toLanguageTag())
                 CreatorNarrationResult(
                     projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
                     outputDirectory, manifest, generated, generated.sumOf { it.bytes }
@@ -140,12 +154,11 @@ class AndroidPlatformNarrationEngine(context: Context) {
      * changed TTS engine or changed locale is a hard blocker: no silent fallback
      * is permitted because that would change the narrator character.
      */
-    @Synchronized
     private fun selectOfflineVoice(
         tts: TextToSpeech,
         requestedLocale: Locale,
         channelId: String
-    ): Voice {
+    ): Voice = synchronized(CreatorNarratorIdentityLock.monitor) {
         val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
         val keyPrefix = channelId.lowercase(Locale.ROOT)
         val voiceKey = keyPrefix + ".voice_name"
@@ -192,13 +205,35 @@ class AndroidPlatformNarrationEngine(context: Context) {
                     "Install an offline voice in Android Text-to-Speech settings; network-only voices are not used."
             )
 
-        val saved = preferences.edit()
-            .putString(voiceKey, selected.name)
-            .putString(engineKey, currentEngine)
-            .putString(localeKey, requestedLocale.toLanguageTag())
-            .commit()
-        check(saved) { "Could not permanently save this channel's narrator identity. Narration was not started." }
+        // Do not persist a new narrator here: synthesis may still fail or be cancelled.
         return selected
+    }
+
+    private fun persistOfflineVoiceLock(
+        channelId: String,
+        voice: Voice,
+        enginePackage: String,
+        languageTag: String
+    ) = synchronized(CreatorNarratorIdentityLock.monitor) {
+        val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
+        val prefix = channelId.lowercase(Locale.ROOT)
+        val voiceKey = prefix + ".voice_name"
+        val engineKey = prefix + ".engine_package"
+        val localeKey = prefix + ".locale_tag"
+        val existingVoice = preferences.getString(voiceKey, null)
+        if (existingVoice != null) {
+            check(existingVoice == voice.name &&
+                preferences.getString(engineKey, "").orEmpty() == enginePackage &&
+                preferences.getString(localeKey, "").orEmpty().equals(languageTag, ignoreCase = true)
+            ) { "This channel's narrator identity changed while synthesis was running; output was rejected." }
+            return
+        }
+        val saved = preferences.edit()
+            .putString(voiceKey, voice.name)
+            .putString(engineKey, enginePackage)
+            .putString(localeKey, languageTag)
+            .commit()
+        check(saved) { "Could not persist the narrator identity after successful synthesis." }
     }
 
     private suspend fun synthesizeChunk(tts: TextToSpeech, text: String, destination: File, utteranceId: String) {
