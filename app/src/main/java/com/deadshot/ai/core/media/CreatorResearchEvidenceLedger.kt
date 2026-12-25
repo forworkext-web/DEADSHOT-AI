@@ -156,12 +156,19 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
                 ?.filter { it.isFile && it.name.endsWith(".properties") }
                 ?.forEach { staged ->
                     val target = File(root, staged.name)
-                    java.nio.file.Files.move(
-                        staged.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                    )
+                    try {
+                        java.nio.file.Files.move(
+                            staged.toPath(),
+                            target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        java.nio.file.Files.move(
+                            staged.toPath(), target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
                 }
             root.listFiles()
                 ?.filter { file ->
@@ -297,8 +304,9 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
     }
 
     private fun isEvidencePropertiesFile(file: File): Boolean = runCatching {
-        java.util.Properties().apply { file.inputStream().use(::load) }
-            .getProperty("evidenceRecordId") != null
+        val properties = java.util.Properties()
+        file.inputStream().use { properties.load(it) }
+        properties.getProperty("evidenceRecordId") != null
     }.getOrDefault(false)
 
     private fun write(record: CreatorResearchEvidence) {
