@@ -26,6 +26,10 @@ object RequestSensitivityClassifier {
         if (credentialPattern.containsMatchIn(prompt) || personalDataPattern.containsMatchIn(prompt) || localOnlyPattern.containsMatchIn(prompt)) {
             return DataSensitivity.CONFIDENTIAL
         }
+        val explicitGitHubToolLookup = Regex(
+            "(?i)(search|find|discover|look up|খুঁজে).{0,50}(github|গিটহাব).{0,50}(tool|repository|repo|টুল|রিপোজিটরি)"
+        ).containsMatchIn(prompt)
+        if (explicitGitHubToolLookup) return DataSensitivity.PUBLIC
         if (explicitPublicLookupPattern.containsMatchIn(prompt) &&
             !personalContextPattern.containsMatchIn(prompt)
         ) {
