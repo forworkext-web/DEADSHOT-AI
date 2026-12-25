@@ -30,8 +30,9 @@ class MithiTinyEnglishFrontend private constructor(
             if (token.first().isLetter()) {
                 val nextWord = tokens.drop(index + 1).firstOrNull { it.firstOrNull()?.isLetter() == true }
                 val phones = specialCase(token, nextWord)
-                    ?: lookup(token)
+                    ?: lookup(token, if (token.equals("used", ignoreCase = true) && nextWord.equals("to", ignoreCase = true)) "VBD" else null)
                     ?: lookupMorphology(token)
+                    ?: spellOutInitialism(token)
                     ?: fallback(token)
                 if (phones.isNotBlank()) output += phones
             } else {
@@ -54,21 +55,23 @@ class MithiTinyEnglishFrontend private constructor(
             "the" -> if (nextStartsVowel) "ði" else "ðə"
             "to" -> if (nextStartsVowel) "tʊ" else "tə"
             "in" -> "ˈɪn"
+            "am" -> if (nextWord == null || nextStartsVowel) "ɐm" else lookup("am")
+            "by" -> lookup("by") ?: "bˈI"
             else -> if (word == "I") "ˌI" else null
         }
     }
 
-    private fun lookup(word: String): String? {
+    private fun lookup(word: String, preferredTag: String? = null): String? {
         val key = word.lowercase(Locale.ROOT)
-        return lookupObject(gold, key) ?: lookupObject(silver, key)
+        return lookupObject(gold, key, preferredTag) ?: lookupObject(silver, key, preferredTag)
     }
 
-    private fun lookupObject(dictionary: JSONObject, key: String): String? {
+    private fun lookupObject(dictionary: JSONObject, key: String, preferredTag: String? = null): String? {
         val value = dictionary.opt(key) ?: return null
         return when (value) {
             is String -> value.takeIf(String::isNotBlank)
             is JSONObject -> {
-                val preferred = listOf("DEFAULT", "None", "NN", "NOUN", "VBP", "VB", "VBD", "JJ")
+                val preferred = listOfNotNull(preferredTag) + listOf("DEFAULT", "None", "NN", "NOUN", "VBP", "VB", "VBD", "JJ")
                 preferred.firstNotNullOfOrNull { tag ->
                     value.optString(tag).takeIf { it.isNotBlank() && it != "null" }
                 } ?: run {
@@ -92,7 +95,11 @@ class MithiTinyEnglishFrontend private constructor(
         }
         if (word.endsWith("ing") && word.length > 5) {
             val stem = word.dropLast(3)
-            val base = lookup(stem) ?: lookup(stem + "e")
+            val base = lookup(stem)
+                ?: lookup(stem + "e")
+                ?: if (Regex("([bcdgklmnprstvxz])\\1ing$|cking$").containsMatchIn(word)) {
+                    lookup(word.dropLast(4))
+                } else null
             if (base != null) return applyIng(base)
         }
         if (word.endsWith("ed") && word.length > 4) {
@@ -135,6 +142,13 @@ class MithiTinyEnglishFrontend private constructor(
             return phones.dropLast(1) + "ɾɪŋ"
         }
         return phones + "ɪŋ"
+    }
+
+    private fun spellOutInitialism(word: String): String? {
+        if (word.length < 2 || word != word.uppercase(Locale.ROOT)) return null
+        val letters = word.map { lookup(it.toString()) ?: return null }
+        val joined = letters.joinToString("")
+        return if (joined.isBlank()) null else joined
     }
 
     private fun fallback(word: String): String {
