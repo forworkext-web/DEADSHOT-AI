@@ -10,8 +10,12 @@ import kotlin.math.roundToInt
 
 data class CreatorLoudnessMeasurement(
     val integratedLufs: Float,
-    val truePeakDbtpEstimate: Float,
+    val truePeakDbtp: Float,
     val samplePeakDbfs: Float,
+) {
+    @Deprecated("Use truePeakDbtp; measured with the ITU-R BS.1770-5 Annex 2 4-phase FIR.")
+    val truePeakDbtpEstimate: Float get() = truePeakDbtp
+
     val frameCount: Long,
     val durationMillis: Long
 )
@@ -49,6 +53,7 @@ class CreatorPcmLoudnessMaster {
             val blockEnergies = ArrayList<Double>()
             var ringIndex = 0
             var samplePeak = 0.0
+            val truePeakDetector = ItuTruePeakDetector48k(CHANNELS)
             var truePeak = 0.0
 
             for (frame in 0 until format.frameCount) {
@@ -56,14 +61,8 @@ class CreatorPcmLoudnessMaster {
                 for (channel in 0 until CHANNELS) {
                     val current = reader.sampleAt(frame, channel).toDouble()
                     samplePeak = maxOf(samplePeak, abs(current))
-                    val previous = reader.sampleAt(frame - 1L, channel).toDouble()
-                    val next = reader.sampleAt(frame + 1L, channel).toDouble()
-                    val next2 = reader.sampleAt(frame + 2L, channel).toDouble()
-                    for (phase in 0..3) {
-                        val t = phase * 0.25
-                        val peak = cubic(previous, current, next, next2, t)
-                        truePeak = maxOf(truePeak, abs(peak))
-                    }
+                    truePeak = maxOf(truePeak,
+                        truePeakDetector.process(channel, current.toFloat()).toDouble())
                     val weighted = filters[channel].process(current)
                     val square = weighted * weighted
                     runningEnergy[channel] += square - energyRing[channel][ringIndex]
@@ -75,6 +74,7 @@ class CreatorPcmLoudnessMaster {
                     if (energy > 0.0) blockEnergies += energy
                 }
             }
+            truePeak = maxOf(truePeak, truePeakDetector.flush().toDouble())
             val absoluteGate = lufsToEnergy(ABSOLUTE_GATE_LUFS)
             val absoluteBlocks = blockEnergies.filter { it >= absoluteGate }
             require(absoluteBlocks.isNotEmpty()) { "Audio is silent or below the integrated loudness measurement gate." }
@@ -85,7 +85,7 @@ class CreatorPcmLoudnessMaster {
             val integrated = energyToLufs(gated.average())
             return CreatorLoudnessMeasurement(
                 integratedLufs = integrated.toFloat(),
-                truePeakDbtpEstimate = amplitudeToDb(truePeak).toFloat(),
+                truePeakDbtp = amplitudeToDb(truePeak).toFloat(),
                 samplePeakDbfs = amplitudeToDb(samplePeak).toFloat(),
                 frameCount = format.frameCount,
                 durationMillis = format.frameCount * 1_000L / format.sampleRate
@@ -108,7 +108,7 @@ class CreatorPcmLoudnessMaster {
         require(maxGainDb in 0.0f..18.0f) { "Maximum gain must be between 0 and 18 dB." }
         val before = analyze(source, checkActive)
         val requestedGain = (targetIntegratedLufs - before.integratedLufs).coerceAtMost(maxGainDb)
-        val peakLimitedGain = targetTruePeakDbtp - before.truePeakDbtpEstimate
+        val peakLimitedGain = targetTruePeakDbtp - before.truePeakDbtp
         val appliedGain = minOf(requestedGain, peakLimitedGain)
         val peakLimited = appliedGain + 0.01f < requestedGain
         val linearGain = 10.0.pow(appliedGain.toDouble() / 20.0).toFloat()
@@ -163,7 +163,7 @@ class CreatorPcmLoudnessMaster {
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 }
                 val after = analyze(output, checkActive)
-                require(after.truePeakDbtpEstimate <= targetTruePeakDbtp + 0.15f) {
+                require(after.truePeakDbtp <= targetTruePeakDbtp + 0.15f) {
                     "Post-master inter-sample peak estimate exceeds the configured ceiling."
                 }
                 return CreatorLoudnessMasterResult(
