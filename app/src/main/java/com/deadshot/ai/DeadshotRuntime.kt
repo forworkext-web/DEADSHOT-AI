@@ -29,6 +29,7 @@ import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.CreativeSpecialistEngineSkill
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
@@ -151,8 +152,8 @@ class DeadshotRuntime(context: Context) {
     lateinit var superpowerHub: SuperpowerEngineHub
         private set
 
-    // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
-    // Real external engines remain separately gated and are never implied by this registration.
+    // Dedicated creative-specialist engines produce validated role-specific artefacts;
+    // media, research, account and device work is dispatched only to its concrete host engine.
     /**
      * Specialist roles execute only through registered backend tools; the front
      * end exposes Chat and History, not a Creator Studio destination. Real media
@@ -254,6 +255,19 @@ class DeadshotRuntime(context: Context) {
             asr = offlineAsr,
             brain = brain,
         )
+        listOf(
+            "documentary_story_architect",
+            "documentary_scriptwriter",
+            "cinematic_storyboard_director",
+            "motion_graphics_typography"
+        ).forEach { specialistId ->
+            val profile = professionalSkillProfiles.first { it.id == specialistId }
+            skillRegistry.register(
+                CreativeSpecialistEngineSkill(profile) { request ->
+                    brain.generateTextOnly(request)
+                }
+            )
+        }
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
