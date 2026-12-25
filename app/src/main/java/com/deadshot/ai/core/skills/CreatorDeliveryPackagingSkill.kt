@@ -203,7 +203,7 @@ class CreatorDeliveryPackagingSkill(
         val projectIds = listOf(request.documentaryProjectId) + request.shortProjectIds
         val sections = projectIds.mapIndexed { index, projectId ->
             val file = File(root, "$projectId/generated/delivery/Creator-Metadata.txt").canonicalFile
-            require(file.toPath().startsWith(root) && file.isFile && file.canRead()) {
+            require(file.toPath().startsWith(root.toPath()) && file.isFile && file.canRead()) {
                 "Generated metadata for ${if (index == 0) "the documentary" else "Short $index"} is missing."
             }
             val content = file.readText(Charsets.UTF_8)
