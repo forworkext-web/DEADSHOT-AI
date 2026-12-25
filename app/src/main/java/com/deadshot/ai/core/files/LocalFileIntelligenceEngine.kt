@@ -68,27 +68,39 @@ class LocalFileIntelligenceEngine(
             it.uri == treeUri && it.isReadPermission
         }
         require(granted) { "The folder read permission was not persisted by Android." }
+        val uriValue = treeUri.toString()
         val roots = preferences.getStringSet(ROOTS, emptySet()).orEmpty().toMutableSet()
-        roots += treeUri.toString()
-        preferences.edit().putStringSet(ROOTS, roots).apply()
+        roots += uriValue
+        val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().toMutableSet()
+        labels.removeAll { it.substringBefore('\\t') == uriValue }
+        val label = runCatching { queryDisplayName(treeUri) }.getOrNull()?.take(120) ?: "Selected folder"
+        labels += "$uriValue\\t$label"
+        preferences.edit().putStringSet(ROOTS, roots).putStringSet(ROOT_LABELS, labels).apply()
     }
 
     override fun removeRoot(treeUri: Uri) {
+        val uriValue = treeUri.toString()
         val roots = preferences.getStringSet(ROOTS, emptySet()).orEmpty().toMutableSet()
-        roots.remove(treeUri.toString())
-        preferences.edit().putStringSet(ROOTS, roots).apply()
+        roots.remove(uriValue)
+        val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().toMutableSet()
+        labels.removeAll { it.substringBefore('\\t') == uriValue }
+        preferences.edit().putStringSet(ROOTS, roots).putStringSet(ROOT_LABELS, labels).apply()
         runCatching {
             resolver.releasePersistableUriPermission(treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
-    override fun listRoots(): List<FileIntelligenceRoot> = preferences.getStringSet(ROOTS, emptySet()).orEmpty()
-        .mapNotNull { raw ->
+    override fun listRoots(): List<FileIntelligenceRoot> {
+        val labels = preferences.getStringSet(ROOT_LABELS, emptySet()).orEmpty().mapNotNull { entry ->
+            val separator = entry.indexOf('\\t')
+            if (separator <= 0) null else entry.substring(0, separator) to entry.substring(separator + 1)
+        }.toMap()
+        return preferences.getStringSet(ROOTS, emptySet()).orEmpty().mapNotNull { raw ->
             val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
             val accessible = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-            val name = if (accessible) runCatching { queryDisplayName(uri) }.getOrNull() else null
-            FileIntelligenceRoot(uri, name ?: "Selected folder", accessible)
+            FileIntelligenceRoot(uri, labels[raw] ?: "Selected folder", accessible)
         }
+    }
 
     override suspend fun search(query: String, limit: Int): FileIntelligenceReport = withContext(Dispatchers.IO) {
         val normalized = query.trim().take(MAX_QUERY_CHARS)
@@ -397,6 +409,7 @@ class LocalFileIntelligenceEngine(
     private companion object {
         const val PREFS = "deadshot_file_intelligence"
         const val ROOTS = "selected_tree_uris"
+        const val ROOT_LABELS = "selected_tree_labels"
         const val MAX_QUERY_CHARS = 240
         const val MAX_RESULTS = 12
         const val MAX_FILES = 80
