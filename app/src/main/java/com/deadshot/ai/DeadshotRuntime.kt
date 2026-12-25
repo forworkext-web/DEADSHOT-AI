@@ -81,6 +81,7 @@ import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 import com.deadshot.ai.core.skills.GitHubToolAcquisitionSkill
+import com.deadshot.ai.core.skills.GitHubInstalledToolSkill
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
@@ -204,6 +205,7 @@ class DeadshotRuntime(context: Context) {
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         skillRegistry.register(GitHubToolAcquisitionSkill(context.applicationContext))
+        skillRegistry.register(GitHubInstalledToolSkill(context.applicationContext))
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
