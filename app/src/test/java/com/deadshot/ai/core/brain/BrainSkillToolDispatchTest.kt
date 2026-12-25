@@ -57,6 +57,41 @@ class BrainSkillToolDispatchTest {
         ))
     }
 
+    @Test fun eventScheduleApprovalRequiresDirectOwnerIntentAndMatchingToolAction() {
+        val schedule = "ACTION: SCHEDULE_DAILY\nPROJECT_ID: project-0001\nHOUR: 8\nMINUTE: 30"
+        assertTrue(explicitlyApprovesEventScheduleChange(
+            "Please schedule this workflow every day at 8:30.",
+            "universal_event_scheduler",
+            schedule
+        ))
+        assertFalse(explicitlyApprovesEventScheduleChange(
+            "Should I schedule this workflow every day?",
+            "universal_event_scheduler",
+            schedule
+        ))
+        assertFalse(explicitlyApprovesEventScheduleChange(
+            "Do not schedule this workflow.",
+            "universal_event_scheduler",
+            schedule
+        ))
+        val cancel = "ACTION: CANCEL\nPROJECT_ID: project-0001"
+        assertTrue(explicitlyApprovesEventScheduleChange(
+            "Please cancel this scheduled workflow.",
+            "universal_event_scheduler",
+            cancel
+        ))
+        assertFalse(explicitlyApprovesEventScheduleChange(
+            "Do not cancel this schedule.",
+            "universal_event_scheduler",
+            cancel
+        ))
+        assertFalse(explicitlyApprovesEventScheduleChange(
+            "Please schedule this workflow.",
+            "github_repository_intelligence",
+            schedule
+        ))
+    }
+
     @Test fun onlyRegisteredToolsAreAdvertisedAndInvokable() = runBlocking {
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter())
