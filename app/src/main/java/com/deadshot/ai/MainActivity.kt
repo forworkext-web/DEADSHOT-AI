@@ -876,10 +876,6 @@ private fun SecurityScreen(
     val textOnlyProfileCount = runtime.professionalSkillProfiles.count {
         it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
     }
-    val engineCandidates = runtime.engineRegistry.all()
-    val activeEngineCount = engineCandidates.count {
-        runtime.engineRegistry.getActive(it.id) != null
-    }
     // Do not subscribe to localModel.state here: that getter creates the native engine.
     // Security must remain safe to open before the owner explicitly loads the model.
     val localStatus = when {
@@ -1281,15 +1277,6 @@ private fun SecurityScreen(
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
-                Text(
-                    "Engine Registry: ${engineCandidates.size} staged candidates · ${activeEngineCount} active",
-                    color = if (activeEngineCount > 0) Color(0xFF75D49B) else Muted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                runtime.engineRegistry.persistenceWarning()?.let { warning ->
-                    Text("REGISTRY WARNING: $warning", color = Color(0xFFFF8999), fontSize = 9.sp)
-                }
                 Text(
                     "A profile or candidate is not reported as ready until a real adapter, independent health evidence and required device acceptance exist.",
                     color = Muted,
