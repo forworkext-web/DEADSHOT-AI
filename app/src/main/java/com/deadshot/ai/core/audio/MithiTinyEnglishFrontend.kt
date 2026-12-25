@@ -30,7 +30,7 @@ class MithiTinyEnglishFrontend private constructor(
             if (token.first().isLetter()) {
                 val nextWord = tokens.drop(index + 1).firstOrNull { it.firstOrNull()?.isLetter() == true }
                 val phones = specialCase(token, nextWord)
-                    ?: lookup(token, if (token.equals("used", ignoreCase = true) && nextWord.equals("to", ignoreCase = true)) "VBD" else null)
+                    ?: lookup(token, if (token.equals("used", ignoreCase = true) && nextWord?.equals("to", ignoreCase = true) == true) "VBD" else null)
                     ?: lookupMorphology(token)
                     ?: spellOutInitialism(token)
                     ?: fallback(token)
@@ -55,7 +55,7 @@ class MithiTinyEnglishFrontend private constructor(
             "the" -> if (nextStartsVowel) "ði" else "ðə"
             "to" -> if (nextStartsVowel) "tʊ" else "tə"
             "in" -> "ˈɪn"
-            "am" -> if (nextWord == null || nextStartsVowel) "ɐm" else lookup("am")
+            "am" -> lookup("am")
             "by" -> lookup("by") ?: "bˈI"
             else -> if (word == "I") "ˌI" else null
         }
