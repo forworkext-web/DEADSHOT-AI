@@ -1,0 +1,293 @@
+package com.deadshot.ai.core.audio
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.abs
+
+/** Backend router for the two bundled offline neural TTS engines. */
+class BundledTtsNarrationEngine(context: Context) {
+    private val appContext = context.applicationContext
+
+    suspend fun generate(
+        projectId: String,
+        textChunks: List<String>,
+        languageTag: String,
+        channelId: String,
+        engineId: String
+    ): CreatorNarrationResult = withContext(Dispatchers.IO) {
+        require(engineId == ENGINE_TINY_SWARA || engineId == ENGINE_MITHI_TINY)
+        require(textChunks.isNotEmpty())
+        val locale = Locale.forLanguageTag(languageTag)
+        require(locale.language.isNotBlank() && locale.language != "und")
+        val voiceName = if (engineId == ENGINE_TINY_SWARA) "BF" else "mithi:" + locale.language + ":charvi"
+        val enginePackage = if (engineId == ENGINE_TINY_SWARA) PACKAGE_TINY_SWARA else PACKAGE_MITHI_TINY
+        lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag())
+
+        val runId = UUID.randomUUID().toString().replace("-", "").take(12)
+        val outputDirectory = File(appContext.filesDir, "creator-projects/" + projectId + "/generated/narration/" + runId)
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+            throw IllegalStateException("Could not create the private bundled narration directory.")
+        }
+
+        try {
+            val generated = when (engineId) {
+                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory)
+                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory)
+                else -> error("Unknown bundled TTS engine.")
+            }
+            val manifest = File(outputDirectory, "narration-manifest.json")
+            writeManifest(manifest, projectId, channelId, locale.toLanguageTag(), voiceName, enginePackage, engineId, generated)
+            CreatorNarrationResult(
+                projectId, locale.toLanguageTag(), voiceName, enginePackage,
+                outputDirectory, manifest, generated, generated.sumOf { it.bytes }
+            )
+        } catch (failure: Throwable) {
+            outputDirectory.listFiles()?.forEach { partial ->
+                if (partial.isFile) runCatching { partial.delete() }
+            }
+            runCatching { outputDirectory.delete() }
+            throw failure
+        }
+    }
+
+    private suspend fun generateTinySwara(
+        textChunks: List<String>,
+        outputDirectory: File
+    ): List<CreatorNarrationChunk> {
+        val runtime = TinySwaraOnnxRuntime.createBundled(appContext)
+        try {
+            val result = mutableListOf<CreatorNarrationChunk>()
+            textChunks.forEachIndexed { index, text ->
+                val audio = runtime.synthesize(text, voice = TinySwaraVoice.BF, speed = 0.94f)
+                val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
+                val temporary = File.createTempFile(".tiny-swara-", ".part", outputDirectory)
+                try {
+                    FileInputStream(audio.file).use { input ->
+                        FileOutputStream(temporary).use { output ->
+                            input.copyTo(output, 128 * 1024)
+                            output.fd.sync()
+                        }
+                    }
+                    validateWaveFile(temporary)
+                    if (!temporary.renameTo(finalFile)) {
+                        throw IllegalStateException("Could not commit Tiny-Swara narration chunk " + (index + 1) + ".")
+                    }
+                    result += CreatorNarrationChunk(index + 1, finalFile, text.length, finalFile.length(), sha256(finalFile))
+                } finally {
+                    temporary.delete()
+                    audio.file.delete()
+                }
+            }
+            return result
+        } finally {
+            runtime.close()
+        }
+    }
+
+    private suspend fun generateMithiTiny(
+        textChunks: List<String>,
+        language: String,
+        outputDirectory: File
+    ): List<CreatorNarrationChunk> {
+        val runtime = MithiTinyOnnxRuntime.createBundled(appContext)
+        try {
+            val result = mutableListOf<CreatorNarrationChunk>()
+            textChunks.forEachIndexed { index, text ->
+                val segments = runtime.synthesize(text, language, speaker = "charvi", speed = 0.94f)
+                val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
+                val temporary = File.createTempFile(".mithi-tiny-", ".part", outputDirectory)
+                try {
+                    writePcm16Wav(temporary, segments)
+                    validateWaveFile(temporary)
+                    if (!temporary.renameTo(finalFile)) {
+                        throw IllegalStateException("Could not commit Mithi Tiny narration chunk " + (index + 1) + ".")
+                    }
+                    result += CreatorNarrationChunk(index + 1, finalFile, text.length, finalFile.length(), sha256(finalFile))
+                } finally {
+                    temporary.delete()
+                }
+            }
+            return result
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Synchronized
+    private fun lockNarrator(channelId: String, enginePackage: String, voiceName: String, languageTag: String) {
+        val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
+        val prefix = channelId.lowercase(Locale.ROOT)
+        val voiceKey = prefix + ".voice_name"
+        val engineKey = prefix + ".engine_package"
+        val localeKey = prefix + ".locale_tag"
+        val lockedVoice = preferences.getString(voiceKey, null)
+        if (lockedVoice != null) {
+            val lockedEngine = preferences.getString(engineKey, "").orEmpty()
+            val lockedLocale = preferences.getString(localeKey, "").orEmpty()
+            check(lockedEngine == enginePackage) {
+                "This channel is locked to narrator engine '" + lockedEngine + "'; no silent TTS engine switch is allowed."
+            }
+            check(lockedVoice == voiceName && lockedLocale.equals(languageTag, ignoreCase = true)) {
+                "This channel's exact offline narrator/locale is locked. Use a separate channel identity to change it."
+            }
+            return
+        }
+        val saved = preferences.edit()
+            .putString(voiceKey, voiceName)
+            .putString(engineKey, enginePackage)
+            .putString(localeKey, languageTag)
+            .commit()
+        check(saved) { "Could not persist the bundled narrator identity; narration was not started." }
+    }
+
+    private fun writeManifest(
+        manifest: File,
+        projectId: String,
+        channelId: String,
+        languageTag: String,
+        voiceName: String,
+        enginePackage: String,
+        engineId: String,
+        chunks: List<CreatorNarrationChunk>
+    ) {
+        val files = JSONArray()
+        chunks.forEach { chunk ->
+            files.put(
+                JSONObject()
+                    .put("index", chunk.index)
+                    .put("path", chunk.file.name)
+                    .put("characters", chunk.characters)
+                    .put("size_bytes", chunk.bytes)
+                    .put("sha256", chunk.sha256)
+            )
+        }
+        val modelRevision = if (engineId == ENGINE_TINY_SWARA) {
+            "9432a340c46249c8acae4ff4b062d46b9cbd1991"
+        } else {
+            "Oomni/mithi-tiny root=b56ed156bbcbd059bc70985542c01c16ed1d06ef; onnx=7015ece3e202cac76dfb12e1c73bf8225570666a"
+        }
+        val json = JSONObject()
+            .put("schema_version", 3)
+            .put("status", "generated")
+            .put("project_id", projectId)
+            .put("channel_id", channelId)
+            .put("narrator_profile_id", channelId + "_primary_narrator_v1")
+            .put("voice_lock_policy", "persist exact bundled engine, voice and locale per channel; block silent substitution")
+            .put("language_tag", languageTag)
+            .put("voice_name", voiceName)
+            .put("voice_locale", languageTag)
+            .put("network_required", false)
+            .put("engine_package", enginePackage)
+            .put("engine_id", engineId)
+            .put("synthesis_engine", if (engineId == ENGINE_TINY_SWARA) "tiny-swara-onnxruntime" else "mithi-tiny-onnxruntime")
+            .put("model_revision", modelRevision)
+            .put("sample_rate_hz", 24_000)
+            .put("channels", 1)
+            .put("sample_format", "pcm_s16le")
+            .put("speed", 0.94)
+            .put("files", files)
+            .put("note", "Generated fully offline on-device using the pinned bundled neural TTS graph pipeline.")
+            .toString(2) + "\n"
+        val temporary = File.createTempFile(".narration-manifest-", ".part", manifest.parentFile)
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(json.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!temporary.renameTo(manifest)) {
+                throw IllegalStateException("Could not write the bundled narration manifest.")
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun writePcm16Wav(file: File, segments: List<FloatArray>) {
+        require(segments.isNotEmpty() && segments.all { it.isNotEmpty() }) {
+            "Mithi Tiny returned no audio segments."
+        }
+        val silence = SAMPLE_RATE_HZ / 10
+        val totalSamples = segments.sumOf { it.size } + silence * (segments.size - 1)
+        require(totalSamples in 1..MAX_CHUNK_SAMPLES) {
+            "Mithi Tiny audio chunk exceeds the five-minute safety limit."
+        }
+        val peak = segments.maxOf { part -> part.maxOf { abs(it) } }.coerceAtLeast(1e-7f)
+        val pcmBytes = Math.multiplyExact(totalSamples, 2)
+        FileOutputStream(file).use { out ->
+            out.write("RIFF".toByteArray(Charsets.US_ASCII))
+            writeLeInt(out, 36 + pcmBytes)
+            out.write("WAVEfmt ".toByteArray(Charsets.US_ASCII))
+            writeLeInt(out, 16)
+            writeLeShort(out, 1)
+            writeLeShort(out, 1)
+            writeLeInt(out, SAMPLE_RATE_HZ)
+            writeLeInt(out, SAMPLE_RATE_HZ * 2)
+            writeLeShort(out, 2)
+            writeLeShort(out, 16)
+            out.write("data".toByteArray(Charsets.US_ASCII))
+            writeLeInt(out, pcmBytes)
+            segments.forEachIndexed { index, part ->
+                part.forEach { sample ->
+                    require(sample.isFinite()) { "Mithi Tiny returned a non-finite waveform sample." }
+                    val normalized = (sample / peak * 0.9f).coerceIn(-1f, 1f)
+                    val value = (normalized * if (normalized < 0f) 32768f else 32767f).toInt()
+                    writeLeShort(out, value)
+                }
+                if (index != segments.lastIndex) repeat(silence) { writeLeShort(out, 0) }
+            }
+            out.fd.sync()
+        }
+    }
+
+    private fun validateWaveFile(file: File) {
+        require(file.isFile && file.length() >= 44L) { "Bundled TTS produced an empty or truncated WAV file." }
+        val header = ByteArray(12)
+        FileInputStream(file).use { input ->
+            require(input.read(header) == header.size) { "Bundled TTS WAV header is incomplete." }
+        }
+        require(
+            String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
+        ) { "Bundled TTS did not produce a valid WAV file." }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun writeLeInt(out: FileOutputStream, value: Int) {
+        repeat(4) { out.write(value ushr (8 * it) and 0xff) }
+    }
+
+    private fun writeLeShort(out: FileOutputStream, value: Int) {
+        out.write(value and 0xff)
+        out.write(value ushr 8 and 0xff)
+    }
+
+    companion object {
+        const val ENGINE_TINY_SWARA = "tiny-swara"
+        const val ENGINE_MITHI_TINY = "mithi-tiny"
+        const val PACKAGE_TINY_SWARA = "deadshot.ai.tiny-swara"
+        const val PACKAGE_MITHI_TINY = "deadshot.ai.mithi-tiny"
+        private const val NARRATOR_LOCK_PREFS = "creator_narrator_identity_locks"
+        private const val SAMPLE_RATE_HZ = 24_000
+        private const val MAX_CHUNK_SAMPLES = SAMPLE_RATE_HZ * 300
+    }
+}
