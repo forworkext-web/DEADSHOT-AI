@@ -4,6 +4,25 @@ plugins {
 }
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 633
 val ciVersionName = providers.environmentVariable("DEADSHOT_VERSION_NAME").orNull ?: "1.0.1"
+// Only the public verification key is embedded in the APK. The private key is
+// consumed exclusively by the isolated GitHub signing workflow.
+val engineForgeSigningKeyId = providers.environmentVariable("DEADSHOT_ENGINE_SIGNING_KEY_ID").orNull ?: ""
+val engineForgePublicKeyDerB64 = providers.environmentVariable("DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64").orNull ?: ""
+require(engineForgeSigningKeyId.isBlank() == engineForgePublicKeyDerB64.isBlank()) {
+    "Engine Forge app key pinning requires both DEADSHOT_ENGINE_SIGNING_KEY_ID and DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64."
+}
+if (engineForgeSigningKeyId.isNotBlank()) {
+    require(engineForgeSigningKeyId.matches(Regex("^[A-Za-z0-9._-]{1,80}$"))) {
+        "DEADSHOT_ENGINE_SIGNING_KEY_ID has an invalid format."
+    }
+    require(engineForgePublicKeyDerB64.matches(Regex("^[A-Za-z0-9+/]+={0,2}$"))) {
+        "DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64 must be Base64."
+    }
+    val decodedPublicKey = java.util.Base64.getDecoder().decode(engineForgePublicKeyDerB64)
+    require(decodedPublicKey.size in 128..8192) {
+        "Engine Forge RSA public key DER has an invalid size."
+    }
+}
 
 android {
     namespace = "com.deadshot.ai"
@@ -29,6 +48,8 @@ android {
         targetSdk = 36
         versionCode = ciVersionCode
         versionName = ciVersionName
+        buildConfigField("String", "DEADSHOT_ENGINE_SIGNING_KEY_ID", "\"$engineForgeSigningKeyId\"")
+        buildConfigField("String", "DEADSHOT_ENGINE_SIGNING_PUBLIC_KEY_DER_B64", "\"$engineForgePublicKeyDerB64\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
