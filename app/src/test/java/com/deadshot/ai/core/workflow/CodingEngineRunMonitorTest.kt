@@ -47,6 +47,25 @@ class CodingEngineRunMonitorTest {
         assertEquals(false, called)
     }
 
+    @Test fun runTitleMustContainTheExactInputSha() {
+        assertEquals(
+            true,
+            codingEngineRunMatchesSourceSha(
+                displayTitle = "Coding Engineer source $sha",
+                runName = "DEADSHOT AI - Coding Engineer Isolated Validation",
+                sourceCommitSha = sha
+            )
+        )
+        assertEquals(
+            false,
+            codingEngineRunMatchesSourceSha(
+                displayTitle = "Coding Engineer source aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                runName = "DEADSHOT AI - Coding Engineer Isolated Validation",
+                sourceCommitSha = sha
+            )
+        )
+    }
+
     @Test fun missingTokenFailsClosed() = runBlocking {
         val monitor = CodingEngineRunMonitor(
             CodingEngineGitHubTokenProvider { null },
