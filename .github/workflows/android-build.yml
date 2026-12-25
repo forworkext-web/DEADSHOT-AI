@@ -192,6 +192,13 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
+      - name: Validate all pinned Mithi Tiny Safetensors headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_safetensors.py \
+            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
+
       - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
         run: |
