@@ -46,15 +46,21 @@ internal fun parseCreatorDeliveryPackagingRequest(instruction: String): CreatorD
     }
 
     val metadataPath = field("METADATA_PATH")
-    require(safeRelativeCreatorPath(metadataPath) && metadataPath.endsWith(".txt", true)) {
-        "METADATA_PATH must be a safe relative TXT path."
+    require(metadataPath.equals("AUTO", true) ||
+        (safeRelativeCreatorPath(metadataPath) && metadataPath.endsWith(".txt", true))) {
+        "METADATA_PATH must be AUTO or a safe relative TXT path."
     }
-    val thumbnails = (1..5).mapNotNull { index ->
-        Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
-            .find(instruction)?.groupValues?.get(1)?.trim()
+    val autoThumbnails = Regex("(?im)^THUMBNAILS:[ \\t]*AUTO[ \\t]*$").containsMatchIn(instruction)
+    val thumbnails = if (autoThumbnails) {
+        (1..3).map { index -> "$documentaryId/generated/thumbnails/thumbnail-${index.toString().padStart(2, '0')}.png" }
+    } else {
+        (1..5).mapNotNull { index ->
+            Regex("(?im)^THUMBNAIL_${index}_PATH:[ \\t]*(.{1,1500})$")
+                .find(instruction)?.groupValues?.get(1)?.trim()
+        }
     }
     require(thumbnails.size == 3 || thumbnails.size == 5) {
-        "Provide exactly THUMBNAIL_1_PATH through _3_PATH or _5_PATH."
+        "Provide THUMBNAILS: AUTO for the documentary's three generated thumbnails, or exactly three/five THUMBNAIL_n_PATH values."
     }
     require(thumbnails.all {
         safeRelativeCreatorPath(it) &&
@@ -128,8 +134,18 @@ class CreatorDeliveryPackagingSkill(
         val shorts = request.shortProjectIds.zip(request.shortSha256).mapIndexed { index, pair ->
             finalVideo(pair.first, pair.second, "Short ${index + 1}")
         }
-        val metadata = privateFile(request.metadataRelativePath, "Metadata TXT")
-            .readText(Charsets.UTF_8)
+        val destinationDirectory = File(root, "deliveries/${request.documentaryProjectId}").canonicalFile
+        require(destinationDirectory.toPath().startsWith(root.toPath())) {
+            "Delivery output directory escaped private Creator storage."
+        }
+        if (!destinationDirectory.exists() && !destinationDirectory.mkdirs()) {
+            throw IllegalStateException("Could not create private delivery output directory.")
+        }
+        val metadata = if (request.metadataRelativePath.equals("AUTO", true)) {
+            composeMetadata(root, request, destinationDirectory)
+        } else {
+            privateFile(request.metadataRelativePath, "Metadata TXT").readText(Charsets.UTF_8)
+        }
         require(metadata.length in 1..200_000) {
             "Metadata TXT is empty or exceeds 200,000 characters."
         }
@@ -141,13 +157,6 @@ class CreatorDeliveryPackagingSkill(
             "At least one final video failed standalone independent MP4 QA."
         }
 
-        val destinationDirectory = File(root, "deliveries/${request.documentaryProjectId}").canonicalFile
-        require(destinationDirectory.toPath().startsWith(root.toPath())) {
-            "Delivery output directory escaped private Creator storage."
-        }
-        if (!destinationDirectory.exists() && !destinationDirectory.mkdirs()) {
-            throw IllegalStateException("Could not create private delivery output directory.")
-        }
         val destination = File(destinationDirectory, "deadshot-final-delivery.zip")
         val packageReceipt = withContext(Dispatchers.IO) {
             packager.packageFinal(
@@ -184,5 +193,63 @@ class CreatorDeliveryPackagingSkill(
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    private fun composeMetadata(
+        root: File,
+        request: CreatorDeliveryPackagingRequest,
+        destinationDirectory: File
+    ): String {
+        val projectIds = listOf(request.documentaryProjectId) + request.shortProjectIds
+        val sections = projectIds.mapIndexed { index, projectId ->
+            val file = File(root, "$projectId/generated/delivery/Creator-Metadata.txt").canonicalFile
+            require(file.toPath().startsWith(root) && file.isFile && file.canRead()) {
+                "Generated metadata for ${if (index == 0) "the documentary" else "Short $index"} is missing."
+            }
+            val content = file.readText(Charsets.UTF_8)
+            require(content.isNotBlank() && content.length <= 20_000) {
+                "Generated metadata for project $projectId is empty or oversized."
+            }
+            (if (index == 0) "MAIN DOCUMENTARY" else "SHORT $index") to content
+        }
+        val evidence = projectIds.flatMap { projectId ->
+            CreatorResearchEvidenceLedger(File(root, projectId)).listRecords()
+        }.distinctBy { it.sourceUrl to it.sourceTitle }
+        val metadata = buildString {
+            sections.forEach { (heading, content) ->
+                appendLine("===== $heading =====")
+                appendLine(content)
+                appendLine()
+            }
+            appendLine("===== REFERENCES =====")
+            if (evidence.isEmpty()) {
+                appendLine("No research evidence records were stored for these projects. Claims remain unverified; no sources are asserted.")
+            } else {
+                evidence.forEachIndexed { index, record ->
+                    appendLine("[${index + 1}] ${record.sourceTitle}")
+                    appendLine("URL: ${record.sourceUrl}")
+                    appendLine("Published: ${record.publishedDate ?: "not supplied"}")
+                    appendLine("Review: ${record.status} · supports claim: ${record.supportsClaim}")
+                    appendLine("Claim: ${record.claimText.take(500)}")
+                    appendLine()
+                }
+            }
+            appendLine("Evidence status is preserved exactly as stored. PENDING, NEEDS_MORE_SOURCES or REJECTED records are not represented as verified facts.")
+        }
+        require(metadata.length <= 200_000) { "Composed metadata/references exceeded the delivery size limit." }
+        val output = File(destinationDirectory, "metadata-and-references.txt")
+        val temporary = File.createTempFile(".delivery-metadata-", ".part", destinationDirectory)
+        try {
+            temporary.writeText(metadata, Charsets.UTF_8)
+            if (!temporary.renameTo(output)) {
+                java.nio.file.Files.move(
+                    temporary.toPath(), output.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            temporary.delete()
+        }
+        return metadata
     }
 }
