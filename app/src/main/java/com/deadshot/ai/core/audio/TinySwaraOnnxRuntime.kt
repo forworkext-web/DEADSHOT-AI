@@ -27,6 +27,7 @@ data class TinySwaraPhonemeSequence(
     init {
         require(tokenIds.isNotEmpty() && tokenIds.size == stress.size)
         require(tokenIds.size <= MAX_TOKENS)
+        require(stress.all { it in 0L..2L }) { "Tiny-Swara stress values must be 0, 1 or 2." }
     }
     companion object { const val MAX_TOKENS = 512 }
 }
@@ -103,10 +104,24 @@ class TinySwaraOnnxRuntime(
             tensors["pitch_shift"] = floatTensor(pitchShift)
             tensors["pitch_range"] = floatTensor(pitchRange)
             session.run(tensors).use { result ->
-                val waveform = (result.get("audio").value as? Array<FloatArray>)?.firstOrNull()
+                val audioOutput = result.get("audio").orElseThrow {
+                    IllegalStateException("Tiny-Swara returned no audio output.")
+                }
+                val durationOutput = result.get("durations").orElseThrow {
+                    IllegalStateException("Tiny-Swara returned no token-duration output.")
+                }
+                val waveform = (audioOutput.value as? Array<FloatArray>)?.firstOrNull()
                     ?: throw IllegalStateException("Tiny-Swara returned an unsupported waveform tensor.")
+                val durations = (durationOutput.value as? Array<LongArray>)?.firstOrNull()
+                    ?: throw IllegalStateException("Tiny-Swara returned unsupported token durations.")
+                require(durations.size == sequence.tokenIds.size && durations.all { it >= 0L }) {
+                    "Tiny-Swara returned token durations that do not match the input sequence."
+                }
                 require(waveform.isNotEmpty() && waveform.size <= MAX_OUTPUT_SAMPLES) {
                     "Tiny-Swara returned an empty or oversized waveform."
+                }
+                require(waveform.all { it.isFinite() }) {
+                    "Tiny-Swara returned non-finite audio samples."
                 }
                 val wav = File(appContext.cacheDir, "tiny-swara-${System.nanoTime()}.wav")
                 writePcm16Wav(wav, waveform)
@@ -153,7 +168,11 @@ class TinySwaraOnnxRuntime(
         check(inputs.containsAll(required)) {
             "Tiny-Swara graph input contract mismatch. Missing: ${required - inputs}."
         }
-        check(session.outputInfo.containsKey("audio")) { "Tiny-Swara graph is missing its required audio output." }
+        val outputs = session.outputInfo.keys
+        val requiredOutputs = setOf("audio", "durations")
+        check(outputs.containsAll(requiredOutputs)) {
+            "Tiny-Swara graph output contract mismatch. Missing: ${requiredOutputs - outputs}."
+        }
     }
 
     override fun close() {
@@ -161,6 +180,7 @@ class TinySwaraOnnxRuntime(
     }
 
     private fun writePcm16Wav(file: File, samples: FloatArray) {
+        require(samples.all { it.isFinite() }) { "Tiny-Swara waveform contains non-finite samples." }
         val peak = samples.maxOf { abs(it) }.coerceAtLeast(1e-7f)
         val pcmBytes = samples.size * 2
         FileOutputStream(file).use { out ->
