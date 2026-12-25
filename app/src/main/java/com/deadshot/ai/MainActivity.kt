@@ -1393,7 +1393,7 @@ private fun SecurityScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LOCAL FILE INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                Text("Select only the folders DEADSHOT may search. Files are read on-device, never uploaded or modified; every content search asks for owner approval.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Text("Select only the folders DEADSHOT may search. The scanner reads locally and never edits or uploads source files; chat routing follows the separate personal-data setting. Every content search asks for owner approval.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 Button(
                     onClick = { fileTreePicker.launch(null) },
                     modifier = Modifier.fillMaxWidth(),
