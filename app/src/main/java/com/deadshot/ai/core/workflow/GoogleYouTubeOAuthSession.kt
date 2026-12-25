@@ -151,6 +151,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val REQUESTED_SCOPES = listOf(
             Scope(SCOPE_YOUTUBE_READ),
             Scope("https://www.googleapis.com/auth/youtube.upload"),
+            // Required for owner-approved video metadata, thumbnail and visibility updates.
+            Scope("https://www.googleapis.com/auth/youtube"),
             Scope("https://www.googleapis.com/auth/yt-analytics.readonly")
         )
     }
