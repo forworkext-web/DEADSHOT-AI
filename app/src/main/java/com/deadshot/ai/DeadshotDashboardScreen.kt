@@ -276,7 +276,6 @@ fun DeadshotDashboardScreen(
                         "Creator Studio-তে একটি project শুরু ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
                         color = DashboardMuted, fontSize = 10.sp, lineHeight = 15.sp
                     )
-                    Button(onClick = onOpenStudio) { Text("OPEN CREATOR STUDIO") }
                 }
             }
         } else {
@@ -368,14 +367,9 @@ fun DeadshotDashboardScreen(
             }
         }
 
-        SectionHeading("QUICK ACCESS", "Chat, Studio and device/provider settings.")
+        SectionHeading("QUICK ACCESS", "Chat and device/provider settings.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onOpenChat, modifier = Modifier.weight(1f)) { Text("CHAT") }
-            Button(
-                onClick = onOpenStudio,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF234B76))
-            ) { Text("STUDIO") }
             Button(
                 onClick = onOpenSettings,
                 modifier = Modifier.weight(1f),
