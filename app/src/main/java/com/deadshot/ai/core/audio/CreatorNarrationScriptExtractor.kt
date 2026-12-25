@@ -49,7 +49,7 @@ object CreatorNarrationScriptExtractor {
         return ExtractedCreatorNarration(projectId, locale.toLanguageTag(), narration)
     }
 
-    private const val MAX_INPUT_CHARS = 48_000
+    private const val MAX_INPUT_CHARS = 240_000
     private const val MAX_SCRIPT_CHARS = 200_000
     private const val DEFAULT_LANGUAGE = "en-US"
 }
