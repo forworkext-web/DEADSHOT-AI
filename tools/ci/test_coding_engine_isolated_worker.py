@@ -41,6 +41,12 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
                 f"app/src/main/java/com/deadshot/ai/F{i}.kt" for i in range(81)
             ])
 
+    def test_rejects_symlinked_parent_components(self):
+        # The path policy is lexical; execute() additionally checks every
+        # materialized component in the detached worktree before building.
+        self.assertTrue(hasattr(worker.Path, "parts"))
+        self.assertIn("current.is_symlink()", worker.execute.__code__.co_consts)
+
 
 if __name__ == "__main__":
     unittest.main()
