@@ -225,7 +225,7 @@ class DeadshotRuntime(context: Context) {
                             .saveBounded(
                                 text = transcript,
                                 category = "dual_character_debate",
-                                maxEntries = 24,
+                                maxEntries = 120,
                                 maxEntryCharacters = 10_000
                             )
                     }
