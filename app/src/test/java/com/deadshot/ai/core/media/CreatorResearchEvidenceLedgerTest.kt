@@ -98,6 +98,37 @@ class CreatorResearchEvidenceLedgerTest {
         }
     }
 
+    @Test fun derivedShortLedgerReceivesExactEvidenceAndLaterOwnerReviewDecisions() {
+        val sourceProject = Files.createTempDirectory("deadshot-evidence-source").toFile()
+        val shortProject = Files.createTempDirectory("deadshot-evidence-derived").toFile()
+        try {
+            val source = CreatorResearchEvidenceLedger(sourceProject)
+            val derived = CreatorResearchEvidenceLedger(shortProject)
+            val claimId = "claim_derived_copy"
+            val first = source.savePending(
+                claimId, "A supported factual claim.", "Publisher one",
+                "https://one.example.org/article", "Exact first supporting excerpt from source one."
+            )
+            val second = source.savePending(
+                claimId, "A supported factual claim.", "Publisher two",
+                "https://two.example.net/article", "Exact second supporting excerpt from source two."
+            )
+
+            assertEquals(2, source.copyRecordsTo(derived))
+            assertEquals(setOf(first.evidenceRecordId, second.evidenceRecordId), derived.listRecords().map { it.evidenceRecordId }.toSet())
+            assertFalse(derived.verifiedClaimIds().contains(claimId))
+
+            source.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L, true)
+            source.review(second.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_001L, true)
+            assertEquals(2, source.copyRecordsTo(derived))
+            assertTrue(derived.verifiedClaimIds().contains(claimId))
+            assertTrue(derived.listRecords().all { it.status == CreatorClaimReviewStatus.VERIFIED })
+        } finally {
+            sourceProject.deleteRecursively()
+            shortProject.deleteRecursively()
+        }
+    }
+
     @Test fun twoIndependentOwnerVerifiedSupportingHostsUnlockTimelineTrust() {
         val project = Files.createTempDirectory("deadshot-evidence-support").toFile()
         try {
