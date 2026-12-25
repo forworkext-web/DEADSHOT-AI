@@ -1,6 +1,7 @@
 import importlib.util
 import unittest
 import tempfile
+import json
 from pathlib import Path
 
 MODULE = Path(__file__).parents[1] / "coding_engine" / "isolated_worker.py"
@@ -92,6 +93,50 @@ class IsolatedWorkerPolicyTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "symlink path component"):
                 worker.execute(repo, base, patch)
             self.assertFalse((outside / "src/main/java/com/deadshot/ai/Escape.kt").exists())
+
+
+class AutonomousRepairLoopAuditTest(unittest.TestCase):
+    def _load_loop(self):
+        loop_path = Path(__file__).parents[1] / "coding_engine" / "autonomous_repair_loop.py"
+        spec = importlib.util.spec_from_file_location("autonomous_repair_loop", loop_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_worker_exception_is_recorded_and_never_accepted(self):
+        loop = self._load_loop()
+        with tempfile.TemporaryDirectory() as tmp:
+            report = loop.run_repair_loop(
+                base="a" * 40,
+                task="repair a failing unit test",
+                provider=lambda request: json.dumps({
+                    "patch": "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"
+                }),
+                worker=lambda patch: (_ for _ in ()).throw(RuntimeError("worker crashed")),
+                output_dir=Path(tmp),
+                max_iterations=1,
+            )
+            self.assertEqual(report["status"], "not_validated")
+            self.assertEqual(report["attempts"][0]["phase"], "worker_exception")
+            self.assertFalse((Path(tmp) / "validated.patch").exists())
+            self.assertTrue((Path(tmp) / "repair-report.json").is_file())
+
+    def test_worker_cannot_claim_success_without_isolated_build_phase(self):
+        loop = self._load_loop()
+        with tempfile.TemporaryDirectory() as tmp:
+            report = loop.run_repair_loop(
+                base="b" * 40,
+                task="repair a failing unit test",
+                provider=lambda request: json.dumps({
+                    "patch": "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"
+                }),
+                worker=lambda patch: {"ok": True, "phase": "provider_only", "changed_files": []},
+                output_dir=Path(tmp),
+                max_iterations=1,
+            )
+            self.assertEqual(report["status"], "not_validated")
+            self.assertEqual(report["attempts"][0]["phase"], "worker_protocol")
+            self.assertFalse((Path(tmp) / "validated.patch").exists())
 
 
 if __name__ == "__main__":
