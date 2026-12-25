@@ -426,7 +426,7 @@ internal fun explicitlyApprovesEventScheduleChange(
     val prompt = originalUserPrompt.trim()
     if (prompt.isBlank() || prompt.length > 8_000) return false
     val discussionOnly = Regex(
-        """(?i)(\\bshould i\\b|\\bshould we\\b|\\bwhat if\\b|\\bdo you recommend\\b|\\bis it safe to\\b|\\bwould it be better to\\b)"""
+        """(?i)(\bshould i\b|\bshould we\b|\bwhat if\b|\bdo you recommend\b|\bis it safe to\b|\bwould it be better to\b)"""
     ).containsMatchIn(prompt)
     if (discussionOnly) return false
     val negated = Regex(
