@@ -1,6 +1,6 @@
 # DEADSHOT AI
 
-DEADSHOT AI is an Android-first, local-first assistant and creator workspace. The current implementation is staged on integration/pr16-pr17-consolidation and proposed through Draft PR #20 into main. This draft has not changed main.
+DEADSHOT AI is an Android-first, local-first AI assistant. Documentary and creator production are backend capabilities invoked through the single Master Brain in chat; there is no Content Studio front-end. The current implementation is staged on integration/pr16-pr17-consolidation and proposed through Draft PR #20 into main. This draft has not changed main.
 
 ## Architecture
 
@@ -13,7 +13,7 @@ DEADSHOT AI is an Android-first, local-first assistant and creator workspace. Th
 
 - Local chat/provider routing, encrypted history/project-memory foundations and a strict Qwen-to-host tool bridge.
 - Read-only GitHub repository inspection and a Qwen-callable dependency security audit over the app's Gradle-resolved runtime inventory.
-- Conventional local Photo Studio operations: crop, rotate, brightness, contrast, saturation, bounded resize, output hashing and Gallery export.
+- Local image-processing engine (backend capability): crop, rotate, brightness, contrast, saturation, bounded resize, output hashing and Gallery export.
 - Research metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web fact verification.
 - Creator timeline materialization, procedural Canvas motion, trusted imported-asset references, bounded image/video frame decoding and H.264/AAC owner-review previews.
 - Android platform TTS WAV narration, narration-only PCM mixing, procedural thumbnail PNG output, media QA and project-history foundations.
