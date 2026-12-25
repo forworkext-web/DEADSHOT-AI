@@ -78,7 +78,15 @@ jobs:
           set -euo pipefail
           test -f app/build.gradle.kts
           test -f settings.gradle.kts
-          test -x ./gradlew || chmod +x ./gradlew
+          # Source snapshots may contain wrapper properties but omit the
+          # launcher script/JAR. Generate the pinned wrapper with the runner's
+          # installed Gradle instead of attempting chmod on a missing file.
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 9.5.0 --distribution-type bin --no-validate-url
+          fi
+          test -f ./gradlew
+          test -f ./gradle/wrapper/gradle-wrapper.jar
+          chmod +x ./gradlew
           echo "Only the fixed task allowlist below can execute in this worker."
 
       - name: Run lint and unit tests
