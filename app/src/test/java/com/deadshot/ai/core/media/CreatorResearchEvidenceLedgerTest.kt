@@ -118,8 +118,9 @@ class CreatorResearchEvidenceLedgerTest {
             assertEquals(setOf(first.evidenceRecordId, second.evidenceRecordId), derived.listRecords().map { it.evidenceRecordId }.toSet())
             assertFalse(derived.verifiedClaimIds().contains(claimId))
 
-            source.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L, true)
-            source.review(second.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_001L, true)
+            val reviewedAt = System.currentTimeMillis() - 10_000L
+            source.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", reviewedAt, true)
+            source.review(second.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", reviewedAt + 1L, true)
             assertEquals(2, source.copyRecordsTo(derived))
             assertTrue(derived.verifiedClaimIds().contains(claimId))
             assertTrue(derived.listRecords().all { it.status == CreatorClaimReviewStatus.VERIFIED })
