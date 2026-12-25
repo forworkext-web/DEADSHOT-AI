@@ -104,6 +104,10 @@ class CreatorResearchEvidenceLedgerTest {
         try {
             val source = CreatorResearchEvidenceLedger(sourceProject)
             val derived = CreatorResearchEvidenceLedger(shortProject)
+            derived.savePending(
+                "claim_stale", "A stale claim that no longer exists in the documentary.", "Old publisher",
+                "https://old.example.com/article", "An obsolete source excerpt that must not survive ledger synchronization."
+            )
             val claimId = "claim_derived_copy"
             val first = source.savePending(
                 claimId, "A supported factual claim.", "Publisher one",
@@ -116,6 +120,7 @@ class CreatorResearchEvidenceLedgerTest {
 
             assertEquals(2, source.copyRecordsTo(derived))
             assertEquals(setOf(first.evidenceRecordId, second.evidenceRecordId), derived.listRecords().map { it.evidenceRecordId }.toSet())
+            assertFalse(derived.listRecords().any { it.claimId == "claim_stale" })
             assertFalse(derived.verifiedClaimIds().contains(claimId))
 
             val reviewedAt = System.currentTimeMillis() - 10_000L
