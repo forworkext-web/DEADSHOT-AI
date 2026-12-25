@@ -11,6 +11,7 @@ import java.util.Locale
  */
 object EspeakNative {
     @Volatile private var ready = false
+    private var activeUsers = 0
     private val initLock = Any()
 
     init {
@@ -19,21 +20,41 @@ object EspeakNative {
 
     private external fun nativeInitialize(dataPath: String): Int
     private external fun nativePhonemize(text: String, language: String, tie: Boolean): String
+    private external fun nativeTerminate(): Int
 
     suspend fun initialize(context: Context) {
-        if (ready) return
         synchronized(initLock) {
-            if (ready) return
-        }
-        EspeakDataInstaller(context).install()
-        synchronized(initLock) {
-            if (ready) return
-            val dataRoot = File(context.applicationContext.filesDir, "tts-models")
-            val sampleRate = nativeInitialize(dataRoot.absolutePath)
-            check(sampleRate > 0) {
-                "eSpeak NG could not load the verified Bengali/English voice data."
+            if (ready) {
+                activeUsers++
+                return
             }
-            ready = true
+        }
+        EspeakDataInstaller(context.applicationContext).install()
+        synchronized(initLock) {
+            if (!ready) {
+                val dataRoot = File(context.applicationContext.filesDir, "tts-models")
+                val sampleRate = nativeInitialize(dataRoot.absolutePath)
+                check(sampleRate > 0) {
+                    "eSpeak NG could not load the verified Bengali/English voice data."
+                }
+                ready = true
+            }
+            activeUsers++
+        }
+    }
+
+    /** Release one runtime's eSpeak lease; native voice data is freed at zero users. */
+    fun release() {
+        synchronized(initLock) {
+            if (activeUsers <= 0) return
+            activeUsers--
+            if (activeUsers == 0 && ready) {
+                try {
+                    nativeTerminate()
+                } finally {
+                    ready = false
+                }
+            }
         }
     }
 
