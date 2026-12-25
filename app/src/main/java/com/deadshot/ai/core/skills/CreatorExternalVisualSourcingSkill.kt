@@ -19,7 +19,7 @@ class CreatorExternalVisualSourcingSkill(
     override val id: String = "creator_external_visual_sourcing"
     override val displayName: String = "External Visual Asset Sourcing"
     override val description: String =
-        "Search Wikimedia Commons for commercial-use-compatible image candidates, download bounded originals into app-private storage, preserve attribution/licence provenance, and keep every imported asset blocked until exact owner rights approval."
+        "Search Wikimedia Commons for commercial-use-compatible image or video-footage candidates, download bounded originals into app-private storage, preserve attribution/licence provenance, and keep every imported asset blocked until exact owner rights approval."
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)
@@ -47,7 +47,7 @@ class CreatorExternalVisualSourcingSkill(
             val stored = record.licenseEvidence.orEmpty()
             val licenceUrl = Regex("(?i)licence URL: (https://[^; ]+)").find(stored)
                 ?.groupValues?.get(1)
-            val pageUrl = Regex("(?i)Wikimedia Commons page: (https://[^ ]+)").find(record.sourceReference)
+            val pageUrl = Regex("(?i)Wikimedia Commons (?:video )?page: (https://[^ ]+)").find(record.sourceReference)
                 ?.groupValues?.get(1)
             require(!licenceUrl.isNullOrBlank() && !pageUrl.isNullOrBlank() &&
                 evidence.contains(licenceUrl) && evidence.contains(pageUrl)
@@ -83,7 +83,13 @@ class CreatorExternalVisualSourcingSkill(
         val limit = Regex("(?im)^MAX_RESULTS:[ \\t]*(\\d+)\\s*$")
             .find(task.instruction)?.groupValues?.get(1)?.toIntOrNull() ?: 5
         val root = projectAssetsRoot(projectId)
-        val imported = source.searchAndImport(query, projectId, root, limit.coerceIn(1, 10))
+        val mediaType = Regex("(?im)^MEDIA_TYPE:[ \\t]*(IMAGE|VIDEO)[ \\t]*$")
+            .find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: "IMAGE"
+        val imported = if (mediaType == "VIDEO") {
+            source.searchAndImportVideos(query, root, limit.coerceIn(1, 10))
+        } else {
+            source.searchAndImport(query, projectId, root, limit.coerceIn(1, 10))
+        }
         if (imported.isEmpty()) {
             Result.success("[NO LICENCE-COMPATIBLE COMMONS VISUALS FOUND]\nQuery: $query")
         } else {
@@ -91,6 +97,7 @@ class CreatorExternalVisualSourcingSkill(
                 appendLine("[EXTERNAL VISUAL ASSETS STAGED — OWNER REVIEW REQUIRED]")
                 appendLine("Project: $projectId")
                 appendLine("Provider: Wikimedia Commons")
+                appendLine("Media type: $mediaType")
                 appendLine("Query: $query")
                 appendLine("Imported candidates: ${imported.size}")
                 imported.forEachIndexed { index, item ->
@@ -100,6 +107,7 @@ class CreatorExternalVisualSourcingSkill(
                     appendLine("SHA-256: ${item.asset.sha256}")
                     appendLine("Bytes: ${item.asset.byteCount}")
                     appendLine("Title: ${item.candidate.title}")
+                    appendLine("Media MIME: ${item.candidate.mimeType}")
                     appendLine("Licence: ${item.candidate.license}")
                     appendLine("Licence URL: ${item.candidate.licenseUrl}")
                     appendLine("Artist: ${item.candidate.artist}")
