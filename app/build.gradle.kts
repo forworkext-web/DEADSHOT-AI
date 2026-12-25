@@ -181,6 +181,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("org.commonmark:commonmark:0.24.0")
+    // Pure-Java interpreter for explicitly manifested, no-host-access GitHub tools.
+    implementation("org.mozilla:rhino:1.7.15")
     // CPU ONNX inference for the bundled Tiny-Swara Bengali acoustic graph.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // Explicit, local-only Bengali/English OCR for one-shot screen understanding.
