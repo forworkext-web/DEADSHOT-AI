@@ -68,10 +68,7 @@ class CreatorShortsBatchSkill(
                 stepResults[stepId]?.status != WorkflowStepStatus.SUCCEEDED
             }
             if (missingOrFailed.isEmpty() &&
-                result.status in setOf(
-                    WorkflowStatus.COMPLETED,
-                    WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS
-                )
+                result.status == WorkflowStatus.COMPLETED
             ) emptyList()
             else listOf("${short.projectId}: ${result.status}; incomplete stages: ${missingOrFailed.joinToString()}")
         }
@@ -80,7 +77,7 @@ class CreatorShortsBatchSkill(
             result.steps.any { it.stepId == stepId && it.status == WorkflowStepStatus.SUCCEEDED }
         val completedShorts = results.count { (_, result) ->
             requiredSteps.all { succeeded(result, it) } &&
-                result.status in setOf(WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS)
+                result.status == WorkflowStatus.COMPLETED
         }
         val previewCount = results.count { (_, result) -> succeeded(result, "video") }
         val thumbnailSetCount = results.count { (_, result) -> succeeded(result, "metadata") }
