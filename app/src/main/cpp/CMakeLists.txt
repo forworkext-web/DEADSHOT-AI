@@ -123,7 +123,7 @@ if(ESPEAK_TARGET_RUN_COMMAND STREQUAL "")
     )
 endif()
 set(ESPEAK_HOST_RUN_BLOCK
-    "if(NATIVEBUILD)\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\${NATIVEBUILD}\")\nelse()\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\$<TARGET_FILE:espeak-ng-bin>\")\nendif()"
+    "if(NATIVEBUILD)\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"\${NATIVEBUILD}\")\nelse()\n  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} \"$<TARGET_FILE:espeak-ng-bin>\")\nendif()"
 )
 string(REPLACE
     "${ESPEAK_TARGET_RUN_COMMAND}"
