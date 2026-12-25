@@ -99,7 +99,22 @@ set(ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 # eSpeak's data compiler must run on the host, not the Android target.
 # The CI workflow builds a native host executable and this directory lets
 # upstream CMake use it while compiling the arm64 shared library.
+set(ESPEAK_HOST_COMPILER
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-native/src/espeak-ng"
+)
+get_filename_component(ESPEAK_HOST_COMPILER "${ESPEAK_HOST_COMPILER}" REALPATH)
+if(NOT EXISTS "${ESPEAK_HOST_COMPILER}")
+    message(FATAL_ERROR
+        "The pinned host-native eSpeak compiler is missing: ${ESPEAK_HOST_COMPILER}. "
+        "Build .ci/espeak-ng-native/src/espeak-ng before configuring the Android target."
+    )
+endif()
+# Upstream's cmake/data.cmake executes the NATIVEBUILD program. Set the
+# executable itself explicitly instead of relying only on find_program's
+# directory search, which can otherwise fall back to the Android target
+# executable when cross-compiling.
 set(NativeBuild_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-native/src" CACHE PATH "" FORCE)
+set(NATIVEBUILD "${ESPEAK_HOST_COMPILER}" CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
 set(COMPILE_INTONATIONS ON CACHE BOOL "" FORCE)
 set(USE_ASYNC OFF CACHE BOOL "" FORCE)
 set(USE_MBROLA OFF CACHE BOOL "" FORCE)
