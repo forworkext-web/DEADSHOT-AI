@@ -50,8 +50,16 @@ class MithiTinyEnglishFrontend private constructor(
             val token = tokens[index]
             if (token.isBlank()) return@forEach
             if (token.first().isLetter()) {
-                val nextIndex = (index + 1 until tokens.size)
-                    .firstOrNull { tokens[it].firstOrNull()?.isLetter() == true }
+                var nextIndex: Int? = null
+                for (candidateIndex in index + 1 until tokens.size) {
+                    val candidate = tokens[candidateIndex]
+                    if (candidate.isBlank()) continue
+                    if (candidate.first().isLetter()) {
+                        nextIndex = candidateIndex
+                        break
+                    }
+                    if (candidate in SENTENCE_BOUNDARIES) break
+                }
                 val nextWord = nextIndex?.let { tokens[it] }
                 val nextPhones = nextIndex?.let(::basePhones)
                 val firstNextPhone = nextPhones?.firstOrNull { it !in STRESS_MARKS }
@@ -200,6 +208,7 @@ class MithiTinyEnglishFrontend private constructor(
         private val US_TAUS = "AIOWYiuæɑəɛɪɹʊʌ".toSet()
         private val VOWELS = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐɨɘɵɯʉɤɞɶɚɝ".toSet()
         private val STRESS_MARKS = setOf('ˈ', 'ˌ')
+        private val SENTENCE_BOUNDARIES = setOf(".", "!", "?", ";", ":", "—", "…")
 
         fun fromFiles(directory: File, espeak: EspeakPhonemizer): MithiTinyEnglishFrontend {
             val goldFile = File(directory, "us_gold.json")
