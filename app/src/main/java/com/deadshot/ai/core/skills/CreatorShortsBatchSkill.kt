@@ -276,7 +276,7 @@ class CreatorShortsBatchSkill(
     }
 
     private companion object {
-        const val MAX_TASK_CHARS = 4_000
+        const val MAX_TASK_CHARS = 16_000
         const val MAX_TOPIC_CHARS = 500
         const val MAX_REPORT_STAGE_CHARS = 900
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
