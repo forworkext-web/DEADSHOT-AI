@@ -120,8 +120,8 @@ class TinySwaraBengaliFrontend internal constructor(
 
     private fun speak(piece: String, language: String): List<List<Pair<String, Int>>> {
         val raw = espeak.phonemize(piece.trim(), language)
-            .replace('^', '')
-            .replace('_', '')
+            .replace("^", "")
+            .replace("_", "")
             .replace(LANGUAGE_TAG, "")
             .trim()
         if (raw.isEmpty()) return emptyList()
