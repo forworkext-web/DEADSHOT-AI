@@ -58,7 +58,7 @@ class GitHubAppDeviceFlowClientTest {
             override fun pollForToken(clientId: String, deviceCode: String) =
                 GitHubDevicePollResponse(accessToken = "ghu-test-token")
         }
-        val client = GitHubAppDeviceFlowClient("Iv1234567890", transport, now = { 0L }, wait = {})
+        val client = GitHubAppDeviceFlowClient("Iv1234567890", transport, now = { 0L }, wait = { _ -> })
         assertThrows(IOException::class.java) { runBlocking { client.awaitAuthorization(authorization) } }
     }
 
