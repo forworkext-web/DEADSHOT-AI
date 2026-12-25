@@ -1,0 +1,14 @@
+package com.deadshot.ai.core.skills
+
+import com.deadshot.ai.core.brain.BrainTask
+
+/** Host-only bridge used after one explicit approval for the exact four preview hashes. */
+interface CreatorVideoFinalizationEngine {
+    suspend fun approvePreview(projectId: String, previewSha256: String): Result<String>
+    suspend fun exportApprovedFinal(projectId: String): Result<String>
+}
+
+/** Separate-file delivery bridge; implementation must independently verify all final artifacts. */
+fun interface CreatorDeliveryFinalizationEngine {
+    suspend fun packageFinalized(task: BrainTask): Result<String>
+}
