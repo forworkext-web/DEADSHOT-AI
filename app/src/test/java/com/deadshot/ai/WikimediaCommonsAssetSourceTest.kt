@@ -47,6 +47,39 @@ class WikimediaCommonsAssetSourceTest {
     }
 
     @Test
+    fun importsCommonsVideoFootageWithRightsMetadataStillPendingOwnerReview() {
+        val metadata = JSONObject()
+            .put("LicenseShortName", JSONObject().put("value", "CC BY 4.0"))
+            .put("LicenseUrl", JSONObject().put("value", "https://creativecommons.org/licenses/by/4.0/"))
+            .put("Artist", JSONObject().put("value", "Example Filmmaker"))
+        val media = JSONObject()
+            .put("url", "https://upload.wikimedia.org/wikipedia/commons/a/a0/example.webm")
+            .put("mime", "video/webm")
+            .put("extmetadata", metadata)
+        val page = JSONObject()
+            .put("title", "File:Example.webm")
+            .put("canonicalurl", "https://commons.wikimedia.org/wiki/File:Example.webm")
+            .put("imageinfo", JSONArray().put(media))
+        val source = WikimediaCommonsAssetSource(
+            getJson = { url ->
+                assertTrue(url.contains("filetype%3Avideo"))
+                JSONObject().put("query", JSONObject().put("pages", JSONObject().put("124", page)))
+            },
+            download = { _, destination, _ ->
+                destination.writeBytes(byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte(), 1, 2, 3))
+            }
+        )
+        val assetsRoot = File(temporary.root, "video-project/assets")
+        val imported = source.searchAndImportVideos("space exploration", assetsRoot, limit = 2)
+
+        assertEquals(1, imported.size)
+        assertEquals("video/webm", imported.single().asset.mimeType)
+        assertEquals(CreatorAssetRights.UNREVIEWED, imported.single().asset.rights)
+        assertTrue(imported.single().asset.sourceReference.contains("Wikimedia Commons video page"))
+        assertTrue(CreatorTrustedAssetLibrary(assetsRoot).resolve(imported.single().asset.id).isFile)
+    }
+
+    @Test
     fun excludesNonCommercialAndUnsupportedMimeCandidates() {
         val nonCommercial = WikimediaCommonsAssetSource(
             getJson = { response("CC BY-NC 4.0") },
