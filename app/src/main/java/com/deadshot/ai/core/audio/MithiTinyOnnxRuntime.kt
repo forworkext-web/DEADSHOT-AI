@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
@@ -46,6 +47,7 @@ class MithiTinyOnnxRuntime private constructor(
     private val environment = OrtEnvironment.getEnvironment()
     private val sessions = linkedMapOf<String, OrtSession>()
     private val sessionLifecycle = TinySwaraSessionLifecycle()
+    private val espeakLeaseAcquired = AtomicBoolean(false)
     private val initializeMutex = Mutex()
     private val generationMutex = Mutex()
     private lateinit var phonemizer: MithiTinyPhonemizer
@@ -482,9 +484,16 @@ class MithiTinyOnnxRuntime private constructor(
         private val GRAPH_NAMES = listOf("word_encoder", "reader", "writer_mem", "writer_kv", "decoder")
 
         suspend fun createBundled(context: Context): MithiTinyOnnxRuntime {
-            EspeakNative.initialize(context.applicationContext)
-            val directory = MithiTinyAssetInstaller(context).install()
-            return MithiTinyOnnxRuntime(context.applicationContext, directory).also { it.initialize() }
+            val appContext = context.applicationContext
+            val directory = MithiTinyAssetInstaller(appContext).install()
+            val runtime = MithiTinyOnnxRuntime(appContext, directory)
+            try {
+                runtime.initialize()
+                return runtime
+            } catch (failure: Throwable) {
+                runtime.close()
+                throw failure
+            }
         }
     }
 }
