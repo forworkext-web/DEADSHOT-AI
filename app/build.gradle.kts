@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -134,11 +137,11 @@ val verifySharedOnnxRuntime by tasks.registering {
                 .mapNotNull { artifact ->
                     val archive = artifact.file
                     if (!archive.isFile) return@mapNotNull null
-                    java.util.zip.ZipFile(archive).use { zip ->
+                    ZipFile(archive).use { zip ->
                         val entry = zip.getEntry("jni/arm64-v8a/libonnxruntime.so")
                             ?: zip.getEntry("lib/arm64-v8a/libonnxruntime.so")
                             ?: return@use null
-                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        val digest = MessageDigest.getInstance("SHA-256")
                         zip.getInputStream(entry).use { input ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
