@@ -466,8 +466,8 @@ object ProfessionalSkillCatalog {
      * Runtime status for the currently wired adapters:
      * - research_verification has a live Crossref/Europe PMC metadata connector,
      *   but still lacks general-web research and independent claim verification.
-     * - voice_director has a real offline Android platform TTS WAV-generation adapter,
-     *   but the installed voice and audio quality still require target-device verification.
+     * - voice_director routes Bengali replies through Tiny-Swara and supported multilingual
+     *   replies through Mithi Tiny; actual voice quality, latency and memory still need device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
      * - professional_video_editor has a 960p review-preview path and a separate
@@ -478,8 +478,8 @@ object ProfessionalSkillCatalog {
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
      *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - the Creator production candidate now wires all 23 catalogued specialist roles
+     *   to executable host engines; independent device, rights and external-account acceptance remains.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
