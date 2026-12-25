@@ -27,7 +27,7 @@ object GitHubToolManifestIntegrity {
     fun verify(manifest: JSONObject): Boolean = runCatching {
         val supplied = manifest.optString("manifestHmacSha256")
         require(supplied.isNotBlank())
-        val key = loadExistingKey() ?: return false
+        val key = loadExistingKey() ?: throw IllegalStateException("Android Keystore manifest key is unavailable.")
         val expected = Base64.getDecoder().decode(supplied)
         val actual = Mac.getInstance("HmacSHA256").apply { init(key) }
             .doFinal(canonicalPayload(manifest).toByteArray(Charsets.UTF_8))
