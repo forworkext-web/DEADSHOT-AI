@@ -157,3 +157,15 @@ port must either obtain owner approval for a GPL-compatible distribution, or
 replace the frontend with a separately licensed implementation whose Bengali
 phoneme output is proven compatible with the model. Merely avoiding the Python
 package while embedding its GPL native payload is not a licence-safe workaround.
+
+## Bengali frontend implementation increment (2026-12-25)
+
+The Android Tiny-Swara path now performs a deterministic pre-G2P text
+normalization step before invoking the injected `TinySwaraBengaliPhonemizer`:
+Unicode NFC, boundary trimming, whitespace-run collapse, control-character
+rejection, and an 8,192-code-point input bound. Regression tests preserve
+Bengali join controls, combining marks, punctuation and Bengali numerals.
+This is a safe first frontend stage only; it does not generate IPA, resolve
+pronunciation, map the exact 77-token vocabulary, assign stress, or replace
+the missing Bengali G2P implementation. Tiny-Swara must remain unavailable
+for production narration until those exact model-specific steps are verified.

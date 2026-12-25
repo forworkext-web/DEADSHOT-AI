@@ -114,11 +114,11 @@ class TinySwaraOnnxRuntime(
     ): TinySwaraAudio = withContext(Dispatchers.Default) {
         currentCoroutineContext().ensureActive()
         check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        require(text.isNotBlank()) { "Tiny-Swara input text is empty." }
+        val normalizedText = TinySwaraBengaliTextNormalizer.normalize(text)
         require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
             "Tiny-Swara voice controls are outside the supported safe range."
         }
-        val sequence = phonemizer.phonemize(text)
+        val sequence = phonemizer.phonemize(normalizedText)
         currentCoroutineContext().ensureActive()
         check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
         require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS)
