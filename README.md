@@ -1,48 +1,64 @@
 # DEADSHOT AI
 
-DEADSHOT AI is an Android-first, local-first assistant and creator workspace. The current implementation is staged on integration/pr16-pr17-consolidation and proposed through Draft PR #20 into main. This draft has not changed main.
+DEADSHOT AI is one Android-first AI assistant with one local Master Brain. All specialist, research, phone-control, coding and documentary-production capabilities are backend tools invoked through natural-language chat.
+
+## Product interface contract
+
+The ordinary user-facing experience has only:
+- **Chat** — the single assistant surface and entry point for every capability.
+- **Chat History** — resume, inspect and manage conversations and saved workflows.
+- **AI Orb** — the assistant's visual interaction state within the unified experience.
+
+There is no Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard in the primary navigation. Production progress, contextual previews and explicit approval requests may appear only when needed for an active chat workflow. Specialist agents, skills and workflow orchestration remain backend implementation details.
 
 ## Architecture
 
-- Local Master Brain: Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. Qwen3 is the only active local model. Gemini is an optional, user-keyed cloud provider; it is not a second local brain.
-- Tool execution: the Android host owns the allowlisted SkillRegistry. Qwen can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
-- Private data: local conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content.
-- Background work: WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
+- **Only local Master Brain:** Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. No retired model or alternate local fallback is permitted.
+- **Supplementary online provider:** Gemini is optional and user-keyed; it is not a second Master Brain.
+- **Tool execution:** the Android host owns the allowlisted SkillRegistry. The model can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
+- **Private data:** conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content without explicit consent.
+- **Background work:** WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
+- **Target:** Android 11+, arm64-v8a, no root; physical acceptance target is Infinix HOT 11S class hardware.
 
-## Implemented foundations
+## Implemented foundations (not equivalent to release acceptance)
 
-- Local chat/provider routing, encrypted history/project-memory foundations and a strict Qwen-to-host tool bridge.
-- Read-only GitHub repository inspection and a Qwen-callable dependency security audit over the app's Gradle-resolved runtime inventory.
-- Conventional local Photo Studio operations: crop, rotate, brightness, contrast, saturation, bounded resize, output hashing and Gallery export.
-- Research metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web fact verification.
-- Creator timeline materialization, procedural Canvas motion, trusted imported-asset references, bounded image/video frame decoding and H.264/AAC owner-review previews.
-- Android platform TTS WAV narration, narration-only PCM mixing, procedural thumbnail PNG output, media QA and project-history foundations.
-- Sequential three-Short review workflows for Cosmic Lens, including vertical timelines, narration masters, review previews, metadata and procedural thumbnail sets.
-- YouTube OAuth/Data API/Analytics API foundations with owner-approval gates for mutations, plus a Qwen-callable read-only connected-channel analytics adapter.
+- Local Qwen3 chat/provider routing, encrypted history/project-memory foundations and a host-controlled tool bridge.
+- Read-only GitHub repository inspection, Gradle dependency inventory and security-audit foundations.
+- Scholarly metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web claim verification.
+- Creator timeline materialization, procedural motion, trusted imported-asset references, bounded image/video decoding, H.264/AAC owner-review previews and independent MP4 QA foundations.
+- Android platform TTS narration, narration-only PCM mixing, procedural thumbnail PNG output and project-history foundations.
+- Sequential three-Short review workflows for Cosmic Lens, including vertical timelines, narration masters, review previews and metadata/thumbnail foundations.
+- YouTube OAuth/Data API/Analytics API foundations with owner-approval gates; live account acceptance is still required.
+- Coding Engineer isolated-worker and bounded repair-loop foundations; in-app Qwen-to-worker dispatch and end-to-end live acceptance remain separate gates.
+- Tiny-Swara six-input ONNX adapter and asset-integrity pipeline. The exact Bengali phonemizer/frontend and end-to-end intelligible audio acceptance remain incomplete.
+- Mithi Tiny Safetensors asset classification and upstream pipeline analysis. Native Android inference is not implemented; browser-demo ONNX graphs are not treated as the native runtime.
 
-## Not production-complete
+## Known release blockers
 
-- Autonomous repository coding still lacks an isolated inspect/edit/build/test/repair worker. GitHub intelligence is read-only.
-- Dynamic third-party engine installation and Engine Forge production signing are intentionally excluded; dependency vulnerability auditing remains a separate read-only capability.
-- Generative photo editing, object removal, segmentation, neural denoise/deblur/super-resolution and layered editing are not integrated.
-- Procedural animation and imported-media editing do not provide autonomous generative footage, full character/3D animation or complete structured chart/map rendering.
-- Tiny-Swara and Mithi Tiny weights are bundled and hash-verified, but native Android inference adapters are not integrated. Android platform TTS is the active narration adapter.
-- Licensed music/ambience/SFX sourcing, full cinematic soundtrack mixing, final mastered delivery packaging and complete three-Short promotion through final QA remain incomplete.
-- YouTube account acceptance requires the owner's OAuth client and consent. A complete channel/community dashboard, durable resumable-upload recovery and broad multi-platform social connectors are not integrated.
-- Physical Infinix HOT 11S / Android 11 validation, stable release signing and install-over-existing acceptance remain outstanding.
+- Tiny-Swara's exact Bengali frontend (normalization, G2P/IPA inventory, lexicon, stress and token mapping) and real model-generated Bengali speech.
+- Mithi Tiny's complete native Safetensors execution pipeline and real Bengali audio acceptance.
+- Full 42-Superpower source-of-truth reconciliation and executable integration audit. Do not count text-only specialist profiles as production engines.
+- General-web claim-level verification, licensed music/ambience/SFX sourcing, multitrack mastering and rights-complete export.
+- Fully autonomous documentary rendering and final delivery acceptance: one documentary, exactly three Shorts, validated thumbnails and metadata/references.
+- Complete YouTube OAuth, resumable upload/recovery, analytics and approval-based comment workflow against an owner-authorized account.
+- Complete app-to-isolated-worker Coding Engineer dispatch, adversarial security testing and rollback acceptance.
+- Physical Infinix HOT 11S / Android 11 validation, release signing and install-over-existing acceptance.
 
-## Verification
+## ONNX Runtime dependency alignment
 
-The Android GitHub Actions workflow restores and checks the archived source snapshot, verifies bundled offline speech assets, runs CI helper tests, validates the Android project, runs JVM unit tests and assembles a debug APK. Every CI result applies only to the exact commit SHA shown in that run; an older green run does not validate later commits.
+Sherpa-ONNX 1.13.5 uses ONNX Runtime 1.27.1, while Maven Central's Android AAR for that release line is 1.27.0. The CI workflow therefore prepares the matching 1.27.1 Android AAR from the upstream release archive, verifies the published SHA-256, installs it into a temporary local Maven repository and checks that the Sherpa and direct ONNX Runtime native payloads are byte-identical before APK assembly.
 
-See docs/CAPABILITY_READINESS_AUDIT.md, docs/CREATOR_MEDIA_ENGINE_STATUS.md, docs/ENGINE_RUNTIME_STATUS.md and docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md.
-
-## Build
-
-The CI workflow is the canonical build environment. For a local build, use the repository Gradle wrapper with JDK 17 and the Android SDK/NDK versions declared by the project:
+For local builds, prepare that verified artifact first:
 
 ~~~bash
+python3 tools/ci/prepare_onnxruntime_android.py --repo-root .
 ./gradlew testDebugUnitTest assembleDebug
 ~~~
 
-Do not treat a debug APK as a production-signed release or as proof of physical-device acceptance.
+The preparer requires network access to the pinned upstream release and rejects any archive whose SHA-256 differs from the published digest.
+
+## Verification and release policy
+
+A CI result applies only to the exact commit SHA shown in that run. Source integration, unit tests, APK assembly, release signing, installation and physical-device acceptance are separate milestones. Do not describe a debug APK as a production-signed release or claim device acceptance without an actual Infinix HOT 11S test.
+
+Keep `main`, historical source snapshots, backups, tags and user data intact. Work on reviewable branches and draft PRs. Never merge, publish publicly, upload to a real channel, alter production accounts or perform destructive operations without the required owner approval.
