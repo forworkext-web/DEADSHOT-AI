@@ -80,7 +80,7 @@ jobs:
           # the TTS asset bundler and native-runtime verifiers. Restore the complete
           # committed CI tool directory so the build never executes stale snapshot
           # scripts against the current Android project.
-          git checkout HEAD -- tools/ci
+          git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
           test -f tools/ci/universal_project.py
           test -f tools/ci/bundle_tts_assets.py
           test -f tools/ci/verify_tts_native_runtime.py
