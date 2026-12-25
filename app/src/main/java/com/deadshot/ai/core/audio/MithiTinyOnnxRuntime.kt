@@ -48,7 +48,7 @@ class MithiTinyOnnxRuntime private constructor(
     private val sessionLifecycle = TinySwaraSessionLifecycle()
     private val initializeMutex = Mutex()
     private val generationMutex = Mutex()
-    private val phonemizer = MithiTinyPhonemizer(EspeakPhonemizer(EspeakNative::phonemize))
+    private lateinit var phonemizer: MithiTinyPhonemizer
 
     @Volatile private var initialized = false
     @Volatile private var stopRequested = false
@@ -81,6 +81,9 @@ class MithiTinyOnnxRuntime private constructor(
             require(speakers.containsAll(listOf("satvik", "charvi"))) {
                 "Mithi Tiny speaker metadata is incomplete."
             }
+            val espeakFrontend = EspeakPhonemizer(EspeakNative::phonemize)
+            val englishFrontend = MithiTinyEnglishFrontend.fromFiles(modelDirectory, espeakFrontend)
+            phonemizer = MithiTinyPhonemizer(espeakFrontend, englishFrontend)
             depth = MithiTinyDepth(modelDirectory, metadata)
 
             val options = OrtSession.SessionOptions().apply {
