@@ -27,9 +27,15 @@ data class TinySwaraPhonemeSequence(
     init {
         require(tokenIds.isNotEmpty() && tokenIds.size == stress.size)
         require(tokenIds.size <= MAX_TOKENS)
+        require(tokenIds.all { it in 0L until VOCAB_SIZE.toLong() }) {
+            "Tiny-Swara token IDs must be within the pinned 77-entry training vocabulary."
+        }
         require(stress.all { it in 0L..2L }) { "Tiny-Swara stress values must be 0, 1 or 2." }
     }
-    companion object { const val MAX_TOKENS = 512 }
+    companion object {
+        const val MAX_TOKENS = 512
+        const val VOCAB_SIZE = 77
+    }
 }
 
 /** Production frontend must be the Bengali-patched eSpeak NG implementation. */
