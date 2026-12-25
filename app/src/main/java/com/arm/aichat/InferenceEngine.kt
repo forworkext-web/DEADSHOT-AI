@@ -44,6 +44,9 @@ interface InferenceEngine {
      */
     suspend fun bench(pp: Int, tg: Int, pl: Int, nr: Int = 1): String
 
+    /** Requests generation cancellation without unloading the loaded model. */
+    fun cancelGeneration()
+
     /**
      * Unloads the currently loaded model.
      */

@@ -335,6 +335,7 @@ internal class InferenceEngineImpl private constructor(
 
         try {
             Log.i(TAG, "Sending user prompt...")
+            _cancelGeneration = false
             _readyForSystemPrompt = false
             _state.value = InferenceEngine.State.ProcessingUserPrompt
 
@@ -391,6 +392,15 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.ModelReady
             }
         }
+
+    /** Requests a cooperative stop at the next native token boundary. */
+    override fun cancelGeneration() {
+        if (_state.value is InferenceEngine.State.ProcessingUserPrompt ||
+            _state.value is InferenceEngine.State.Generating
+        ) {
+            _cancelGeneration = true
+        }
+    }
 
     /**
      * Unloads the model and frees resources, or reset error states

@@ -156,6 +156,7 @@ fun AssistantChatScreen(
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var activePromptJob by remember { mutableStateOf<Job?>(null) }
     var workflowProcessing by remember { mutableStateOf(false) }
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
@@ -430,7 +431,7 @@ fun AssistantChatScreen(
                     }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
-                    scope.launch {
+                    activePromptJob = scope.launch {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
@@ -879,6 +880,7 @@ fun AssistantChatScreen(
                         )
                         busy = false
                         workflowProcessing = false
+                        activePromptJob = null
                         AudioUiStateStore.thinkingFinished(
                             listeningAgain = AudioCaptureController.isActive
                         )
@@ -1418,12 +1420,31 @@ fun AssistantChatScreen(
                     enabled = !busy && !isListening && !isSpeaking,
                     modifier = Modifier.height(52.dp)
                 ) { Text("MIC") }
-                Button(
-                    onClick = { submitPrompt() },
-                    enabled = !busy && historyRestored && draft.isNotBlank(),
-                    modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                ) { Text(if (busy) "WAIT" else "SEND", fontSize = 10.sp) }
+                if (busy) {
+                    OutlinedButton(
+                        onClick = {
+                            brain.cancelCurrentGeneration()
+                            activePromptJob?.cancel(CancellationException("Stopped by owner."))
+                            activePromptJob = null
+                            busy = false
+                            workflowProcessing = false
+                            speakNextResponse = false
+                            lines += ChatLine(nextId++, false, "Generation stopped by owner.")
+                            AudioUiStateStore.thinkingFinished(
+                                listeningAgain = AudioCaptureController.isActive
+                            )
+                        },
+                        modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) { Text("STOP", fontSize = 10.sp) }
+                } else {
+                    Button(
+                        onClick = { submitPrompt() },
+                        enabled = historyRestored && draft.isNotBlank(),
+                        modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) { Text("SEND", fontSize = 10.sp) }
+                }
             }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)

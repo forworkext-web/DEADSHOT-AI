@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class BrainCallableTool(
@@ -27,6 +28,7 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
     private val activeToolExecutionCount = AtomicInteger(0)
+    private val activeProviderCalls = ConcurrentHashMap<ModelProvider, AtomicInteger>()
     private val mutableToolExecutionActive = MutableStateFlow(false)
     val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
 
@@ -94,6 +96,25 @@ class DeadshotBrain(
         profiles = professionalSkillProfiles
     )
 
+    /** Stop the currently active model provider without unloading its model. */
+    fun cancelCurrentGeneration() {
+        activeProviderCalls.keys.toList().forEach { provider ->
+            runCatching { provider.cancelCurrentGeneration() }
+        }
+    }
+
+    private fun registerActiveProvider(provider: ModelProvider) {
+        activeProviderCalls.compute(provider) { _, count ->
+            (count ?: AtomicInteger()).also { it.incrementAndGet() }
+        }
+    }
+
+    private fun unregisterActiveProvider(provider: ModelProvider) {
+        activeProviderCalls.computeIfPresent(provider) { _, count ->
+            if (count.decrementAndGet() <= 0) null else count
+        }
+    }
+
     fun health(): BrainHealth {
         val ids = modelRouter.configuredProviderIds()
         return BrainHealth(
@@ -132,6 +153,7 @@ class DeadshotBrain(
         var lastFailure: Exception? = null
         val failures = mutableListOf<String>()
         for (provider in candidates) {
+            registerActiveProvider(provider)
             try {
                 val response = provider.generate(request).getOrThrow()
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
@@ -238,6 +260,8 @@ class DeadshotBrain(
             } catch (error: Exception) {
                 lastFailure = error
                 failures += "${provider.id}: ${error.message ?: error::class.simpleName ?: "unknown error"}"
+            } finally {
+                unregisterActiveProvider(provider)
             }
         }
         return Result.failure(IllegalStateException(
