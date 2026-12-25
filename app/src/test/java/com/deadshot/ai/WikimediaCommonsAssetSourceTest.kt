@@ -66,7 +66,7 @@ class WikimediaCommonsAssetSourceTest {
                 JSONObject().put("query", JSONObject().put("pages", JSONObject().put("124", page)))
             },
             download = { _, destination, _ ->
-                destination.writeBytes(byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte(), 1, 2, 3))
+                destination.writeBytes(byteArrayOf(0x1a.toByte(), 0x45.toByte(), 0xdf.toByte(), 0xa3.toByte(), 1, 2, 3))
             }
         )
         val assetsRoot = File(temporary.root, "video-project/assets")
