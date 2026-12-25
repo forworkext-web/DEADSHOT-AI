@@ -13,6 +13,8 @@ import java.util.UUID
 import kotlin.math.abs
 
 /** Backend router for the two bundled offline neural TTS engines. */
+internal object CreatorNarratorIdentityLock { val monitor = Any() }
+
 class BundledTtsNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
 
@@ -121,8 +123,7 @@ class BundledTtsNarrationEngine(context: Context) {
         }
     }
 
-    @Synchronized
-    private fun lockNarrator(channelId: String, enginePackage: String, voiceName: String, languageTag: String) {
+    private fun lockNarrator(channelId: String, enginePackage: String, voiceName: String, languageTag: String) = synchronized(CreatorNarratorIdentityLock.monitor) {
         val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
         val prefix = channelId.lowercase(Locale.ROOT)
         val voiceKey = prefix + ".voice_name"
