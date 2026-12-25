@@ -189,7 +189,7 @@ class CreatorShortsBatchSkill(
     }
 
     private fun field(instruction: String, name: String, pattern: Regex): String {
-        val value = Regex("(?im)^\\${Regex.escape(name)}:[ \\t]*(.{1,180})$").find(instruction)
+        val value = Regex("(?im)^${Regex.escape(name)}:[ \\t]*(.{1,180})$").find(instruction)
             ?.groupValues?.get(1)?.trim()
             ?: throw IllegalArgumentException("Missing $name.")
         require(pattern.matches(value)) { "$name is invalid." }
@@ -214,6 +214,6 @@ class CreatorShortsBatchSkill(
         const val MAX_REPORT_STAGE_CHARS = 900
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
         val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
-        val SHA256 = Regex("(?i)(?:^|\\\\b)([a-f0-9]{64})(?:$|\\\\b)")
+        val SHA256 = Regex("(?i)(?:^|\\b)([a-f0-9]{64})(?:$|\\b)")
     }
 }
