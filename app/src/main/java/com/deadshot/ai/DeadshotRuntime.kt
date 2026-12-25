@@ -71,6 +71,8 @@ import kotlinx.coroutines.sync.Mutex
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
+import com.deadshot.ai.core.skills.CodingEngineerWorkerSkill
+import com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
@@ -200,6 +202,8 @@ class DeadshotRuntime(context: Context) {
 
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
+        // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
+        skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
         skillRegistry.register(
             CreatorYouTubePublishSkill(
