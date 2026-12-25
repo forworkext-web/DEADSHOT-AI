@@ -6,6 +6,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MithiTinyPhonemizerTest {
+    @Test fun phonemeEncoderPreservesEveryCodePointAndAddsBoundaryTokens() {
+        val vocabulary = org.json.JSONObject("""{"a":1,"b":2,"ʤ":3}""")
+        assertEquals(
+            listOf(0, 1, 2, 3, 0),
+            encodeMithiPhonemes("abʤ", vocabulary).toList()
+        )
+    }
+
+    @Test fun phonemeEncoderRejectsUnknownSymbolsInsteadOfSilentlyDroppingThem() {
+        val vocabulary = org.json.JSONObject("""{"a":1,"b":2}""")
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            encodeMithiPhonemes("aɧb", vocabulary)
+        }
+        assertTrue(error.message.orEmpty().contains("ɧ"))
+    }
+
+    @Test fun phonemeEncoderRejectsEmptyOutput() {
+        assertThrows(IllegalArgumentException::class.java) {
+            encodeMithiPhonemes("  ", org.json.JSONObject("""{"a":1}"""))
+        }
+    }
+
     private data class Call(val text: String, val language: String)
 
     @Test fun routesLatinRunsToEnglishAndBengaliScriptToRequestedLanguage() {
