@@ -38,6 +38,9 @@ class CreatorCommandIntentParserTest {
     @Test fun ordinaryQuestionsDoNotStartProduction() {
         assertNull(CreatorCommandIntentParser.parse("What is a documentary about black holes?"))
         assertNull(CreatorCommandIntentParser.parse("How do I create three Shorts about black holes?"))
+        assertNull(CreatorCommandIntentParser.parse("How can I make a documentary about Mars?"))
+        assertNull(CreatorCommandIntentParser.parse("What should I create about black holes?"))
+        assertNull(CreatorCommandIntentParser.parse("কীভাবে ব্ল্যাক হোল নিয়ে ডকুমেন্টারি তৈরি করবো?"))
         assertNull(CreatorCommandIntentParser.parse("Create a documentary"))
     }
 
