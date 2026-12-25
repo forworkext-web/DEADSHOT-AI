@@ -7,10 +7,13 @@ import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 /** Bounded role-conditioned debate using the one existing local Qwen Master Brain. */
 class DualCharacterDebateSkill(
-    private val generate: suspend (ModelRequest) -> Result<ModelResponse>
+    private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
+    private val persistTranscript: suspend (String) -> Unit = {}
 ) : DescribedDeadshotSkill {
     override val id: String = "dual_character_debate"
     override val displayName: String = "Dual Character Debate"
@@ -24,6 +27,9 @@ class DualCharacterDebateSkill(
             "Debate topic must contain 1 to " + MAX_TOPIC_CHARS + " characters."
         }
 
+        val sessionJob = currentCoroutineContext()[Job]
+            ?: throw IllegalStateException("Debate requires a cancellable coroutine session.")
+        DualCharacterDebateSessionController.begin(sessionJob, task.instruction)
         val turns = listOf(
             Turn("NORMAL — INDEPENDENT PROPOSAL", NORMAL_PROPOSAL),
             Turn("DARK — CRITICAL COUNTER-ANALYSIS", DARK_CRITIQUE),
@@ -31,7 +37,9 @@ class DualCharacterDebateSkill(
             Turn("JOINT COUNCIL — FINAL SYNTHESIS", JOINT_SYNTHESIS)
         )
         val transcript = mutableListOf<String>()
+        try {
         for (turn in turns) {
+            DualCharacterDebateSessionController.awaitRoundPermission()
             val prompt = buildString {
                 appendLine("DEADSHOT DUAL CHARACTER DEBATE")
                 appendLine("This is a role-conditioned reasoning protocol executed by one shared local model, not independent model instances.")
@@ -60,6 +68,11 @@ class DualCharacterDebateSkill(
                 "Debate round returned an empty or oversized contribution."
             }
             transcript += "## " + turn.title + "\n" + contribution
+            persistTranscript(
+                "# DEADSHOT Dual Character Debate\\n\\n**Topic:** ${task.instruction}\\n\\n" +
+                    transcript.joinToString("\\n\\n") +
+                    "\\n\\n**Session state:** ${DualCharacterDebateSessionController.state.value.state.name}"
+            )
         }
 
         Result.success(
@@ -73,6 +86,14 @@ class DualCharacterDebateSkill(
                 appendLine("This is a reasoned synthesis, not independent multi-model consensus. Claims requiring current facts, external sources, code execution or device tests remain unverified until separately checked.")
             }.trim()
         )
+        }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        } finally {
+            DualCharacterDebateSessionController.finish()
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
