@@ -130,6 +130,7 @@ class GitHubToolSourceInstaller(
 
     private fun extractSafely(archive: File, destination: File): Pair<Int, Long> {
         var count = 0
+        var entryCount = 0
         var total = 0L
         var archiveRoot: String? = null
         val seenEntries = mutableSetOf<String>()
@@ -137,8 +138,10 @@ class GitHubToolSourceInstaller(
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
+                entryCount++
+                require(entryCount <= MAX_ENTRIES) { "Archive contains too many entries." }
                 val rawName = entry.name.replace('\\', '/').trimEnd('/')
-                require(rawName.isNotBlank() && !rawName.startsWith("/") &&
+                require(rawName.length <= MAX_ENTRY_PATH_CHARS && rawName.isNotBlank() && !rawName.startsWith("/") &&
                     !rawName.split('/').any { it == ".." || it.isBlank() }) {
                     "Archive contains an unsafe path."
                 }
@@ -243,6 +246,8 @@ class GitHubToolSourceInstaller(
         private const val MAX_EXPANDED_BYTES = 250L * 1024L * 1024L
         private const val MAX_FILE_BYTES = 50L * 1024L * 1024L
         private const val MAX_FILES = 3_000
+        private const val MAX_ENTRIES = 4_000
+        private const val MAX_ENTRY_PATH_CHARS = 1_024
         private const val MANIFEST_FILE = ".deadshot-source.json"
     }
 }
