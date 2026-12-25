@@ -99,16 +99,13 @@ class GitHubToolDiscoveryClient(
     }
 
     private fun buildSearchQuery(task: String, target: GitHubToolExecutionTarget): String {
+        // Search broadly across GitHub languages. Platform classification happens
+        // after metadata inspection so useful Python/JS/server candidates are not
+        // silently hidden from the owner merely because this device is Android.
         val terms = task.trim().replace(Regex("[^A-Za-z0-9 +._-]"), " ")
             .split(Regex("\\s+")).filter { it.length >= 2 }.take(8).joinToString(" ")
-        val languageQualifier = when (target) {
-            GitHubToolExecutionTarget.ANDROID_NATIVE -> "language:Kotlin OR language:Java"
-            GitHubToolExecutionTarget.ANDROID_NDK -> "language:C++ OR language:C"
-            GitHubToolExecutionTarget.BACKGROUND_WORKER -> "language:Kotlin OR language:Java"
-            GitHubToolExecutionTarget.REMOTE_WORKER,
-            GitHubToolExecutionTarget.REFERENCE_ONLY -> ""
-        }
-        return listOf(terms, languageQualifier, "archived:false").filter { it.isNotBlank() }.joinToString(" ")
+        return listOf(terms, "in:name,description,readme", "archived:false")
+            .filter { it.isNotBlank() }.joinToString(" ")
     }
 
     private fun detectTarget(language: String, topics: List<String>, requested: GitHubToolExecutionTarget) =
