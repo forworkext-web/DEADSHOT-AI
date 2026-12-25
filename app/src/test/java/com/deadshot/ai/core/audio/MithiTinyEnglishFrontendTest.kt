@@ -42,6 +42,15 @@ class MithiTinyEnglishFrontendTest {
         assertEquals("ɹˈʌnɪŋ", frontend.phonemize("running"))
     }
 
+    @Test fun doesNotCarryFutureVowelAcrossSentenceBoundary() {
+        val frontend = MithiTinyEnglishFrontend.forTesting(
+            gold = JSONObject().put("apple", "ˈæpəl"),
+            silver = JSONObject(),
+            espeak = EspeakPhonemizer { _, _ -> "ə" }
+        )
+        assertEquals("ðə. ˈæpəl", frontend.phonemize("the. apple"))
+    }
+
     @Test fun expandsYearsAndOrdinalsBeforeLexiconLookup() {
         val frontend = MithiTinyEnglishFrontend.forTesting(
             gold = JSONObject()
