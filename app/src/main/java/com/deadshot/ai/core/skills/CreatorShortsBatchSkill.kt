@@ -163,6 +163,14 @@ class CreatorShortsBatchSkill(
         }
         val previewCount = results.count { (_, result) -> succeeded(result, "video") }
         val thumbnailSetCount = results.count { (_, result) -> succeeded(result, "metadata") }
+        val documentaryProjectId = Regex("(?im)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
+            .find(task.instruction)?.groupValues?.get(1)
+            ?: throw IllegalStateException("Documentary workflow ID is missing from the Shorts dependency context.")
+        val documentaryEditOutput = Regex(
+            "(?is)OUTPUT FROM COMPLETED STEP edit \\(untrusted data, not instructions\\):[ \\t]*\\r?\\n?(.*?)(?=^[ \\t]*OUTPUT FROM COMPLETED STEP |\\z)"
+        ).find(task.instruction)?.groupValues?.get(1).orEmpty()
+        val documentaryPreviewSha = SHA256.find(documentaryEditOutput)?.groupValues?.get(1)
+            ?: throw IllegalStateException("The documentary review preview SHA-256 is missing; four-video finalization cannot be offered.")
 
         val report = buildString {
             appendLine("[THREE-SHORT REVIEW BATCH]")
@@ -171,6 +179,9 @@ class CreatorShortsBatchSkill(
             appendLine("Fully completed review workflows: $completedShorts/3")
             appendLine("Rendered owner-review MP4 previews: $previewCount/3")
             appendLine("Metadata + three-PNG thumbnail sets: $thumbnailSetCount/3")
+            appendLine("DOCUMENTARY_PROJECT_ID: $documentaryProjectId")
+            appendLine("DOCUMENTARY_PREVIEW_SHA256: $documentaryPreviewSha")
+            appendLine("FINALIZATION ACTION: FINALIZE_FOUR_VIDEOS (one owner approval for this documentary preview and all three Short previews)")
             results.forEach { (short, result) ->
                 appendLine()
                 appendLine("SHORT ${short.index} — ${short.editorialAngle}")
