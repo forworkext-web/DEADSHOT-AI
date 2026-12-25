@@ -63,8 +63,6 @@ class BundledTtsNarrationEngine(context: Context) {
         require(locale.language.isNotBlank() && locale.language != "und")
         val voiceName = if (engineId == ENGINE_TINY_SWARA) "BF" else "mithi:" + locale.language + ":charvi"
         val enginePackage = if (engineId == ENGINE_TINY_SWARA) PACKAGE_TINY_SWARA else PACKAGE_MITHI_TINY
-        lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag())
-
         val runId = UUID.randomUUID().toString().replace("-", "").take(12)
         val outputDirectory = File(appContext.filesDir, "creator-projects/" + projectId + "/generated/narration/" + runId)
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
@@ -79,6 +77,9 @@ class BundledTtsNarrationEngine(context: Context) {
             }
             val manifest = File(outputDirectory, "narration-manifest.json")
             writeManifest(manifest, projectId, channelId, locale.toLanguageTag(), voiceName, enginePackage, engineId, generated)
+            // Persist the channel's exact narrator only after synthesis and manifest
+            // validation succeed; failed runs must not permanently lock a channel.
+            lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag())
             CreatorNarrationResult(
                 projectId, locale.toLanguageTag(), voiceName, enginePackage,
                 outputDirectory, manifest, generated, generated.sumOf { it.bytes }
