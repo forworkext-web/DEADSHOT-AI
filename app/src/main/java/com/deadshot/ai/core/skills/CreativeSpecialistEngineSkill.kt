@@ -62,7 +62,6 @@ class CreativeSpecialistEngineSkill(
     private data class Contract(
         val description: String,
         val format: String,
-        val requiredSections: List<String> = emptyList(),
         val validate: (String) -> String
     )
 
@@ -104,7 +103,6 @@ class CreativeSpecialistEngineSkill(
                 [RETENTION AND PAYOFF]
                 [EVIDENCE SAFETY]
             """.trimIndent(),
-            listOf("CENTRAL QUESTION", "AUDIENCE PROMISE", "STORY ARC", "CHAPTER MAP", "RETENTION AND PAYOFF", "EVIDENCE SAFETY"),
             { text -> requireSections(text, listOf("CENTRAL QUESTION", "AUDIENCE PROMISE", "STORY ARC", "CHAPTER MAP", "RETENTION AND PAYOFF", "EVIDENCE SAFETY")) }
         ),
         "documentary_scriptwriter" to scriptContract(),
@@ -118,7 +116,6 @@ class CreativeSpecialistEngineSkill(
                 [ASSET REQUIREMENTS]
                 [UNSUPPORTED VISUALS]
             """.trimIndent(),
-            listOf("VISUAL THESIS", "SHOT LIST", "NARRATION ALIGNMENT", "CONTINUITY RULES", "ASSET REQUIREMENTS", "UNSUPPORTED VISUALS"),
             { text -> requireSections(text, listOf("VISUAL THESIS", "SHOT LIST", "NARRATION ALIGNMENT", "CONTINUITY RULES", "ASSET REQUIREMENTS", "UNSUPPORTED VISUALS")) }
         ),
         "motion_graphics_typography" to Contract(
@@ -131,7 +128,6 @@ class CreativeSpecialistEngineSkill(
                 [SAFE AREAS AND ACCESSIBILITY]
                 [RENDERER HANDOFF]
             """.trimIndent(),
-            listOf("MOTION THESIS", "BEAT TIMELINE", "TYPOGRAPHY SYSTEM", "ANIMATION CUES", "SAFE AREAS AND ACCESSIBILITY", "RENDERER HANDOFF"),
             { text -> requireSections(text, listOf("MOTION THESIS", "BEAT TIMELINE", "TYPOGRAPHY SYSTEM", "ANIMATION CUES", "SAFE AREAS AND ACCESSIBILITY", "RENDERER HANDOFF")) }
         )
     )
