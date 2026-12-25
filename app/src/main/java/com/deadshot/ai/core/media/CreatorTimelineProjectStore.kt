@@ -55,6 +55,15 @@ class CreatorTimelineProjectStore(
         return readEncryptedProject(current, projectId)
     }
 
+    /** Returns existing encrypted timeline project IDs, newest activity first. */
+    @Synchronized
+    fun listProjectIds(): List<String> =
+        projectsDirectory.listFiles().orEmpty()
+            .filter { it.isDirectory && File(it, CURRENT_FILE).isFile &&
+                it.name.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
+            .sortedByDescending { File(it, CURRENT_FILE).lastModified() }
+            .map { it.name }
+
     @Synchronized
     fun listVersions(projectId: String): List<String> {
         val directory = versionDirectory(projectId)
