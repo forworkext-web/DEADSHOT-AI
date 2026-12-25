@@ -5,34 +5,35 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class MithiTinyAssetPolicyTest {
-    @Test fun safetensorsAreNativeWeights() {
+    @Test fun safetensorsRemainPinnedReferenceWeights() {
         assertEquals(
-            MithiTinyAssetKind.NATIVE_SAFETENSORS_WEIGHT,
+            MithiTinyAssetKind.NATIVE_SAFETENSORS_REFERENCE_WEIGHT,
             MithiTinyAssetPolicy.classify("mithi-tiny/decoder.safetensors")
         )
+        MithiTinyAssetPolicy.requireReferenceWeight("mithi-tiny/decoder.safetensors")
     }
 
-    @Test fun runPyIsNativeReferencePipeline() {
+    @Test fun referencePipelineAndTokenizerMetadataAreClassified() {
         assertEquals(
             MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE,
             MithiTinyAssetPolicy.classify("mithi-tiny/run.py")
         )
-    }
-
-    @Test fun tokenizerAndConfigAreNativeInputs() {
+        assertEquals(
+            MithiTinyAssetKind.NATIVE_REFERENCE_PIPELINE,
+            MithiTinyAssetPolicy.classify("mithi-tiny/onnx/mithi.json")
+        )
         assertEquals(
             MithiTinyAssetKind.NATIVE_TOKENIZER_OR_CONFIG,
-            MithiTinyAssetPolicy.classify("mithi-tiny/chars.json")
+            MithiTinyAssetPolicy.classify("mithi-tiny/config.json")
         )
     }
 
-    @Test fun browserDemoOnnxCannotBeUsedAsNativeWeight() {
-        assertEquals(
-            MithiTinyAssetKind.BROWSER_DEMO_GRAPH,
-            MithiTinyAssetPolicy.classify("mithi-tiny/onnx/decoder.onnx.gzasset")
-        )
+    @Test fun modularOnnxGraphsAreNativeRuntimeInputs() {
+        val path = "mithi-tiny/onnx/decoder.onnx.gzasset"
+        assertEquals(MithiTinyAssetKind.NATIVE_ONNX_GRAPH, MithiTinyAssetPolicy.classify(path))
+        MithiTinyAssetPolicy.requireNativeGraph(path)
         assertThrows(IllegalArgumentException::class.java) {
-            MithiTinyAssetPolicy.requireNativeWeight("mithi-tiny/onnx/decoder.onnx.gzasset")
+            MithiTinyAssetPolicy.requireReferenceWeight(path)
         }
     }
 
