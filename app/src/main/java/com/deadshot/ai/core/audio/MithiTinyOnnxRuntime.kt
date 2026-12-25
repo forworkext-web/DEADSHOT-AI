@@ -231,6 +231,31 @@ class MithiTinyOnnxRuntime private constructor(
                 "Mithi Tiny graph '$name' contract mismatch. Missing inputs=$missingInputs outputs=$missingOutputs."
             }
         }
+        fun tensorType(graph: String, input: String, expected: OnnxJavaType) {
+            val info = sessions.getValue(graph).inputInfo[input]?.info as? TensorInfo
+                ?: error("Mithi Tiny graph '$graph' input '$input' is not a tensor.")
+            check(info.type == expected) {
+                "Mithi Tiny graph '$graph' input '$input' has type ${info.type}; expected $expected."
+            }
+        }
+        fun outputType(graph: String, output: String, expected: OnnxJavaType) {
+            val info = sessions.getValue(graph).outputInfo[output]?.info as? TensorInfo
+                ?: error("Mithi Tiny graph '$graph' output '$output' is not a tensor.")
+            check(info.type == expected) {
+                "Mithi Tiny graph '$graph' output '$output' has type ${info.type}; expected $expected."
+            }
+        }
+        mapOf(
+            "word_encoder" to mapOf("chars" to OnnxJavaType.INT64, "word_mask" to OnnxJavaType.BOOL, "lang" to OnnxJavaType.INT64),
+            "reader" to mapOf("enc_ids" to OnnxJavaType.INT64, "word_vec" to OnnxJavaType.FLOAT, "has_word" to OnnxJavaType.BOOL, "spk" to OnnxJavaType.INT64, "lang" to OnnxJavaType.INT64),
+            "writer_mem" to mapOf("H" to OnnxJavaType.FLOAT, "lang" to OnnxJavaType.INT64),
+            "writer_kv" to mapOf("hrow" to OnnxJavaType.FLOAT, "dec_id" to OnnxJavaType.INT64, "prev" to OnnxJavaType.INT64, "first" to OnnxJavaType.BOOL, "past_k" to OnnxJavaType.FLOAT, "past_v" to OnnxJavaType.FLOAT, "mem_k" to OnnxJavaType.FLOAT, "mem_v" to OnnxJavaType.FLOAT),
+            "decoder" to mapOf("ids" to OnnxJavaType.INT64, "aln" to OnnxJavaType.FLOAT, "f0" to OnnxJavaType.FLOAT, "en" to OnnxJavaType.FLOAT, "style" to OnnxJavaType.FLOAT)
+        ).forEach { (graph, inputs) -> inputs.forEach { (name, type) -> tensorType(graph, name, type) } }
+        contracts.forEach { (graph, contract) ->
+            contract.second.forEach { output -> outputType(graph, output, OnnxJavaType.FLOAT) }
+        }
+
         // The writer KV cache and decoder alignment must be truly dynamic.
         // A fixed-length browser/demo export would pass name checks but fail
         // after the first autoregressive token or when sentence length varies.
