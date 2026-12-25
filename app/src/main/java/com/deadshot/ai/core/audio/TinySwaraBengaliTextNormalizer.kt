@@ -21,7 +21,7 @@ object TinySwaraBengaliTextNormalizer {
 
         val canonical = Normalizer.normalize(input, Normalizer.Form.NFKC)
         return canonical
-            .replace(Regex("[‘’‚‛\`´]"), "'")
+            .replace(Regex("[‘’‚‛\u0060´]"), "'")
             .replace(Regex("[“„”‟«»]"), "\"")
             .replace(Regex("[–―]"), "—")
             .replace(Regex("[।॥]"), ".")
