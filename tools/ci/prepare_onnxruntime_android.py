@@ -105,11 +105,19 @@ def prepare(repo_root: Path, archive_path: Path | None = None) -> Path:
                 bad = bundle.testzip()
                 if bad:
                     fail(f"ONNX Runtime archive failed CRC validation at {bad}")
-                prefix = ARCHIVE_ROOT + "/"
-                names = [name for name in bundle.namelist() if name.startswith(prefix)]
-                if not names:
-                    fail(f"Archive does not contain the expected {ARCHIVE_ROOT}/ directory.")
+                names = bundle.namelist()
+                manifests = [name for name in names if name.rstrip("/").endswith("/AndroidManifest.xml") or name == "AndroidManifest.xml"]
+                if len(manifests) != 1:
+                    fail("Archive must contain exactly one AndroidManifest.xml at the AAR root.")
+                aar_root = manifests[0].rsplit("/", 1)[0] if "/" in manifests[0] else ""
+                prefix = aar_root + "/" if aar_root else ""
+                expected_entries = [prefix + name for name in REQUIRED_FILES]
+                missing_entries = [name for name in expected_entries if name not in names]
+                if missing_entries:
+                    fail("Pinned archive is missing required AAR entries: " + ", ".join(missing_entries))
                 for name in names:
+                    if not name.startswith(prefix):
+                        continue
                     relative = name[len(prefix):]
                     if not relative:
                         continue
