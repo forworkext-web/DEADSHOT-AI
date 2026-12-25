@@ -65,6 +65,7 @@ class GitHubToolInstalledCatalog(context: Context) {
         val manifestFile = File(canonical, MANIFEST_FILE).canonicalFile
         require(manifestFile.parentFile == canonical && manifestFile.isFile && manifestFile.length() <= MAX_MANIFEST_BYTES)
         val json = JSONObject(manifestFile.readText(Charsets.UTF_8))
+        require(GitHubToolManifestIntegrity.verify(json)) { "Installed tool receipt failed its Android Keystore authentication check." }
         require(json.optInt("schemaVersion", 0) == 1)
         val repository = json.getString("repository")
         require(repository.matches(REPOSITORY))
