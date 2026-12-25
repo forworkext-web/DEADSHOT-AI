@@ -23,6 +23,22 @@ class IndependentTruthAuditorEngineTest {
         assertEquals("1", receipt.output["independent_support_sources"])
     }
 
+    @Test fun siblingSubdomainsOfOnePublisherDoNotCountAsIndependent() = runBlocking {
+        val receipt = engine.execute(
+            SuperpowerContext(),
+            SuperpowerRequest(
+                requestId = "sibling-subdomains",
+                claimId = "claim-siblings",
+                evidence = listOf(
+                    evidence("claim-siblings", "journal-a.publisher.example.org", "Study A", true),
+                    evidence("claim-siblings", "journal-b.publisher.example.org", "Study B", true)
+                )
+            )
+        )
+        assertEquals("INSUFFICIENT_EVIDENCE", receipt.output["verdict"])
+        assertEquals("1", receipt.output["independent_support_sources"])
+    }
+
     @Test fun twoIndependentHostsCanCorroborateAClaim() = runBlocking {
         val receipt = engine.execute(
             SuperpowerContext(),
