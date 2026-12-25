@@ -108,7 +108,7 @@ class GitHubToolSourceInstaller(
         ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val rawName = entry.name.replace('\\', '/')
+                val rawName = entry.name.replace('\\', '/').trimEnd('/')
                 require(rawName.isNotBlank() && !rawName.startsWith("/") &&
                     !rawName.split('/').any { it == ".." || it.isBlank() }) {
                     "Archive contains an unsafe path."
