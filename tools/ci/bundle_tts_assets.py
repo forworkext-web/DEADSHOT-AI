@@ -12,6 +12,7 @@ import gzip
 import json
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -125,6 +126,31 @@ def asset_role(model: str, source_path: str) -> str:
     return "source_documentation_or_license"
 
 
+def open_url_with_retries(request: urllib.request.Request, *, timeout: int):
+    """Retry transient CDN/Hugging Face failures without weakening pinned hashes."""
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    last_error: Exception | None = None
+    for attempt in range(1, 6):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code not in transient_statuses or attempt == 5:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = float(retry_after) if retry_after else min(2 ** (attempt - 1), 16)
+            except ValueError:
+                delay = min(2 ** (attempt - 1), 16)
+            time.sleep(max(0.5, min(delay, 20.0)))
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+            if attempt == 5:
+                raise
+            time.sleep(min(2 ** (attempt - 1), 16))
+    raise RuntimeError(f"Asset fetch exhausted retries: {last_error}")
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -148,7 +174,7 @@ def fetch(
     digest = hashlib.sha256()
     total = 0
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
+        with open_url_with_retries(request, timeout=90) as response:
             length = response.headers.get("Content-Length")
             if length is not None and int(length) > remaining_bytes:
                 raise RuntimeError("TTS asset Content-Length exceeds the remaining bundle limit.")
@@ -191,7 +217,7 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
     digest = hashlib.sha256()
     payload = bytearray()
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with open_url_with_retries(request, timeout=60) as response:
             while True:
                 block = response.read(BUFFER_BYTES)
                 if not block:
