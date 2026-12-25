@@ -73,7 +73,22 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
             }
             require(temp.length() in 1..maxPackageBytes) { "Delivery archive is empty or exceeds the package size limit." }
             val hash = sha256(temp)
-            if (!temp.renameTo(destination)) throw IllegalStateException("Could not finalize delivery archive.")
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: Exception) {
+                java.nio.file.Files.move(
+                    temp.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            require(destination.isFile && destination.length() in 1..maxPackageBytes &&
+                sha256(destination).equals(hash, true)) {
+                "Final delivery archive failed post-commit integrity verification."
+            }
             return CreatorDeliveryPackageReceipt(destination, names.toList(), hash, destination.length())
         } catch (error: Exception) {
             temp.delete()
