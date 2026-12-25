@@ -130,18 +130,21 @@ def open_url_with_retries(request: urllib.request.Request, *, timeout: int):
     """Retry transient CDN/Hugging Face failures without weakening pinned hashes."""
     transient_statuses = {408, 425, 429, 500, 502, 503, 504}
     last_error: Exception | None = None
-    for attempt in range(1, 6):
+    # Hosted CI can hit transient Hugging Face/GitHub raw CDN connection caps
+    # while several PR builds run in parallel. Keep retrying transient failures
+    # with a bounded backoff; immutable revision + SHA checks still gate every byte.
+    for attempt in range(1, 9):
         try:
             return urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError as exc:
             last_error = exc
-            if exc.code not in transient_statuses or attempt == 5:
+            if exc.code not in transient_statuses or attempt == 8:
                 raise
             retry_after = exc.headers.get("Retry-After") if exc.headers else None
             try:
-                delay = float(retry_after) if retry_after else min(2 ** (attempt - 1), 16)
+                delay = float(retry_after) if retry_after else min(2 ** (attempt - 1), 30)
             except ValueError:
-                delay = min(2 ** (attempt - 1), 16)
+                delay = min(2 ** (attempt - 1), 30)
             if exc.fp is not None:
                 exc.close()
             time.sleep(max(0.5, min(delay, 20.0)))
@@ -149,7 +152,7 @@ def open_url_with_retries(request: urllib.request.Request, *, timeout: int):
             last_error = exc
             if attempt == 5:
                 raise
-            time.sleep(min(2 ** (attempt - 1), 16))
+            time.sleep(min(2 ** (attempt - 1), 30))
     raise RuntimeError(f"Asset fetch exhausted retries: {last_error}")
 
 
