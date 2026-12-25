@@ -124,6 +124,62 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         return matches.single()
     }
 
+    /**
+     * Copies the exact source project's evidence records into a derived video project.
+     * The source documentary ledger remains authoritative; a later copy propagates owner
+     * review decisions without changing claim IDs or evidence-record IDs.
+     */
+    fun copyRecordsTo(destination: CreatorResearchEvidenceLedger): Int {
+        require(root.canonicalFile != destination.root.canonicalFile) {
+            "Research evidence cannot be copied into the same project ledger."
+        }
+        return destination.importRecords(listRecords())
+    }
+
+    @Synchronized
+    fun importRecords(records: List<CreatorResearchEvidence>): Int {
+        require(records.size <= MAX_IMPORTED_RECORDS) { "Research evidence import exceeds the supported record count." }
+        var imported = 0
+        records.forEach { record ->
+            validateId(record.claimId)
+            validateId(record.evidenceRecordId)
+            require(record.claimText.length in 1..4_000 && record.sourceTitle.length in 1..500)
+            require(isSafeHttpsSource(record.sourceUrl))
+            require(record.supportingExcerpt.length in 1..10_000)
+            require(record.publishedDate == null || record.publishedDate.length <= 32)
+            if (record.status == CreatorClaimReviewStatus.PENDING) {
+                require(record.reviewedBy.isNullOrBlank() && record.reviewedAtEpochMillis == null) {
+                    "Pending evidence cannot carry a completed owner-review receipt."
+                }
+            } else {
+                require(!record.reviewedBy.isNullOrBlank() &&
+                    record.reviewedAtEpochMillis != null &&
+                    record.reviewedAtEpochMillis in 1L..System.currentTimeMillis()
+                ) { "Reviewed evidence must carry its exact reviewer and review timestamp." }
+            }
+            val existing = listRecords().firstOrNull { it.evidenceRecordId == record.evidenceRecordId }
+            if (existing != null) {
+                val sameEvidence = existing.claimId == record.claimId &&
+                    existing.claimText == record.claimText &&
+                    existing.sourceTitle == record.sourceTitle &&
+                    existing.sourceUrl == record.sourceUrl &&
+                    existing.supportingExcerpt == record.supportingExcerpt &&
+                    existing.publishedDate == record.publishedDate
+                require(sameEvidence) {
+                    "An evidence-record ID already exists with different source content."
+                }
+                if (existing != record) {
+                    write(record)
+                    imported++
+                }
+            } else {
+                write(record)
+                imported++
+            }
+        }
+        return imported
+    }
+
     @Synchronized
     fun timelineTrustContext(assetLibrary: CreatorTrustedAssetLibrary): CreatorTimelineTrustContext =
         CreatorTimelineTrustContext(
@@ -261,6 +317,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
 
     private companion object {
         const val MIN_INDEPENDENT_SOURCE_HOSTS = 2
+        const val MAX_IMPORTED_RECORDS = 512
         val ID = Regex("^[A-Za-z0-9_-]{1,96}$")
     }
 }
