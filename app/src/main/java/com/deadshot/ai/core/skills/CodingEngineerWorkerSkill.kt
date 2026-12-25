@@ -23,7 +23,7 @@ class CodingEngineerWorkerSkill(
     override val id: String = SKILL_ID
     override val displayName: String = "Coding Engineer Worker"
     override val description: String =
-        "Check the exact SHA's isolated validation run, or request a fixed FULL validation dispatch. Dispatch requires the owner to explicitly approve the same 40-character SHA in the original message."
+        "Use exactly ACTION: CHECK_STATUS\\nSOURCE_SHA: <40-hex> to read a run, or ACTION: DISPATCH_FULL_VALIDATION\\nSOURCE_SHA: <40-hex> to request fixed FULL validation. Dispatch requires the owner to explicitly approve the same 40-character SHA in the original message."
     override val actionKind: ActionKind = ActionKind.READ_CONNECTED_ACCOUNT
     override val executionReadiness: String = "GITHUB_APP_TOKEN_REQUIRED · DISPATCH_REQUIRES_OWNER_APPROVAL"
 
