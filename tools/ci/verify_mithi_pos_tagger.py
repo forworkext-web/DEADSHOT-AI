@@ -55,6 +55,18 @@ def main() -> None:
     descriptors = meta.get("tensors")
     if not isinstance(descriptors, list) or len(descriptors) != 28:
         fail("Misaki POS tensor descriptor count is invalid.")
+    expected_shapes = {
+        "embed0": [5000, 96], "embed1": [1000, 96],
+        "embed2": [2500, 96], "embed3": [2500, 96],
+        "embed4": [50, 96], "embed5": [50, 96],
+        "embedMaxoutW": [96, 3, 576], "embedMaxoutB": [96, 3],
+        "embedLnG": [96], "embedLnB": [96],
+        **{f"cnn{i}W": [96, 3, 288] for i in range(4)},
+        **{f"cnn{i}B": [96, 3] for i in range(4)},
+        **{f"cnn{i}G": [96] for i in range(4)},
+        **{f"cnn{i}b": [96] for i in range(4)},
+        "tagW": [50, 96], "tagB": [50],
+    }
     ranges: list[tuple[int, int, str]] = []
     names: set[str] = set()
     for tensor in descriptors:
@@ -64,6 +76,8 @@ def main() -> None:
         if not isinstance(name, str) or name in names:
             fail("Misaki POS tensor name is missing or duplicated.")
         names.add(name)
+        if expected_shapes.get(name) != shape:
+            fail(f"Misaki POS tensor {name} shape does not match the pinned inference contract.")
         if not isinstance(shape, list) or not shape or len(shape) > 4:
             fail(f"Misaki POS tensor {name} has an unsupported rank.")
         if any(not isinstance(d, int) or d <= 0 or d > 10_000 for d in shape):
