@@ -60,7 +60,7 @@ ESPEAK_DATA_FILES = [
     ("lang/inc/as", "23991ad7d3b0d0f31891290b5da62bb5ae2f1169"),
     ("lang/inc/bn", "c79180269e431d6116bb97102f6301e881432e36"),
     ("lang/inc/gu", "fcdacd21e9e98e4ca56adcea3a5c3b8ef61aa58b"),
-    ("lang/inc/hi", "16e5462959431fcb901c242525817669042a93f"),
+    ("lang/inc/hi", "16ea3892959431fcb901c242525817669042a93f"),
     ("lang/inc/mr", "d9181f908b6dd2a3767e0c89326d767bce3b5293"),
     ("lang/inc/or", "95a990ecdc1f4fa0b267e03c32a6840ca0ecafa9"),
     ("lang/inc/pa", "0e9552d33dcd14c7cd4f6aa244d1706c8ab2648e"),
