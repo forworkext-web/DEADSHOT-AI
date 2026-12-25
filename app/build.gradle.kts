@@ -57,7 +57,12 @@ android {
         // ApplicationInfo.nativeLibraryDir. Modern APK packaging otherwise
         // leaves these .so files unextracted inside the APK ZIP, so the native
         // directory scan finds zero backends on Android 11+.
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // Keep one native ORT copy only after the verification task proves
+            // the Sherpa and direct ONNX Runtime payloads are byte-identical.
+            pickFirsts += "**/libonnxruntime.so"
+        }
         resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") }
     }
 }
@@ -118,9 +123,47 @@ $dependenciesJson
         file.writeText(inventory, Charsets.UTF_8)
     }
 }
+// sherpa-onnx 1.13.5 updates its bundled ONNX Runtime to 1.27.1.
+// Verify duplicate arm64 payloads are byte-identical before packaging one copy.
+val verifySharedOnnxRuntime by tasks.registering {
+    doLast {
+        val configurationsToCheck = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
+        configurationsToCheck.forEach { configurationName ->
+            val copies = configurations.getByName(configurationName).resolvedConfiguration.resolvedArtifacts
+                .filter { it.type == "aar" }
+                .mapNotNull { artifact ->
+                    val archive = artifact.file
+                    if (!archive.isFile) return@mapNotNull null
+                    java.util.zip.ZipFile(archive).use { zip ->
+                        val entry = zip.getEntry("jni/arm64-v8a/libonnxruntime.so")
+                            ?: zip.getEntry("lib/arm64-v8a/libonnxruntime.so")
+                            ?: return@use null
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        zip.getInputStream(entry).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        artifact.moduleVersion.id.toString() to digest.digest().joinToString("") { "%02x".format(it) }
+                    }
+                }
+            require(copies.size >= 2) {
+                "$configurationName must resolve both native AAR payloads; found ${copies.size}."
+            }
+            val hashes = copies.map { it.second }.distinct()
+            require(hashes.size == 1) {
+                "$configurationName contains incompatible libonnxruntime.so binaries: " +
+                    copies.joinToString { "${it.first}=${it.second}" }
+            }
+        }
+    }
+}
 android.sourceSets.getByName("main").assets.srcDir(dependencyAuditAssetRoot.get().asFile)
 tasks.named("preBuild").configure {
-    dependsOn(generateDependencyAuditInventory)
+    dependsOn(generateDependencyAuditInventory, verifySharedOnnxRuntime)
 }
 
 dependencies {
@@ -135,7 +178,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.commonmark:commonmark:0.24.0")
     // CPU ONNX inference for the bundled Tiny-Swara Bengali acoustic graph.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // Explicit, local-only Bengali/English OCR for one-shot screen understanding.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
