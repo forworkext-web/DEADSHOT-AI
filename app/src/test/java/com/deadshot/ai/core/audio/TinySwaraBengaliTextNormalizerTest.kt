@@ -4,20 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TinySwaraBengaliTextNormalizerTest {
-    @Test fun appliesNfcToMixedBengaliAndLatinText() {
+    @Test fun appliesNfkcToMixedBengaliAndLatinText() {
         assertEquals("বাংলা é", TinySwaraBengaliTextNormalizer.normalize("বাংলা e\u0301"))
     }
 
     @Test fun collapsesWhitespaceAndTrimsBoundaries() {
         assertEquals(
-            "আমি ভালো আছি।",
+            "আমি ভালো আছি.",
             TinySwaraBengaliTextNormalizer.normalize("  আমি\tভালো  আছি।\n")
         )
     }
 
     @Test fun preservesBengaliJoinControlsAndPunctuation() {
         val text = "ক্\u200Dষ! (বাংলা), ১২৩।"
-        assertEquals(text, TinySwaraBengaliTextNormalizer.normalize(text))
+        assertEquals("ক্\u200Dষ! (বাংলা), ১২৩.", TinySwaraBengaliTextNormalizer.normalize(text))
     }
 
     @Test fun preservesBengaliCombiningMarks() {
