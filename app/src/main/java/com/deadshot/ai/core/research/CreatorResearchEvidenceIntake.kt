@@ -10,14 +10,7 @@ data class CreatorEvidenceIntakeResult(
     val rejectedClaims: Int
 )
 
-/**
- * Converts model-proposed claims into PENDING evidence only.
- *
- * The model may select a source by its 1-based index and quote an excerpt, but
- * the host attaches title/URL/date from the retrieved provider record and checks
- * that the excerpt is an exact substring of the retrieved abstract. No model
- * response can mark a claim VERIFIED.
- */
+/** Converts proposed claims into PENDING multi-source evidence only. */
 class CreatorResearchEvidenceIntake(
     private val ledger: CreatorResearchEvidenceLedger
 ) {
@@ -33,40 +26,74 @@ class CreatorResearchEvidenceIntake(
                 continue
             }
             val claimText = item.optString("claimText").trim()
-            val excerpt = item.optString("supportingExcerpt").trim()
-            val sourceIndexValue = item.opt("sourceIndex")
-            val sourceIndex = (sourceIndexValue as? Number)?.toInt() ?: -1
-            if (claimText.length !in 1..MAX_CLAIM_CHARS ||
-                excerpt.length !in MIN_EXCERPT_CHARS..MAX_EXCERPT_CHARS ||
-                sourceIndex !in 1..report.sources.size
-            ) {
-                rejected++
-                continue
-            }
-            val source = report.sources[sourceIndex - 1]
-            if (source.title.isBlank() || source.url.isBlank() ||
-                source.abstractText.isBlank() || !source.abstractText.contains(excerpt)
-            ) {
+            if (claimText.length !in 1..MAX_CLAIM_CHARS) {
                 rejected++
                 continue
             }
             val claimId = "clm_" + sha256(
-                source.url + "\n" + claimText + "\n" + excerpt
+                claimText.lowercase().replace(Regex("\\s+"), " ").trim()
             ).take(24)
-            val record = runCatching {
-                ledger.savePending(
-                    claimId = claimId,
-                    claimText = claimText,
-                    sourceTitle = source.title,
-                    sourceUrl = source.url,
-                    excerpt = excerpt,
-                    publishedDate = source.year.takeIf { it.isNotBlank() }
-                )
-            }.getOrNull()
-            if (record == null) rejected++ else saved += record
+            val sourceArray = item.optJSONArray("sources")
+            if (sourceArray != null && sourceArray.length() > MAX_SOURCES_PER_CLAIM) {
+                rejected++
+                continue
+            }
+            val entries = if (sourceArray != null) {
+                (0 until sourceArray.length()).mapNotNull { sourceOffset ->
+                    sourceArray.optJSONObject(sourceOffset)?.let { source ->
+                        val direction = source.optString("direction", "SUPPORTS").trim().uppercase()
+                        if (direction !in setOf("SUPPORTS", "CONTRADICTS")) {
+                            null
+                        } else {
+                            Triple(
+                                source.opt("sourceIndex"),
+                                source.optString("supportingExcerpt").trim(),
+                                direction == "SUPPORTS"
+                            )
+                        }
+                    }
+                }
+            } else {
+                listOf(Triple(item.opt("sourceIndex"), item.optString("supportingExcerpt").trim(), true))
+            }
+            if (entries.isEmpty()) {
+                rejected++
+                continue
+            }
+            var savedForClaim = 0
+            entries.forEach { (sourceIndexValue, excerpt, supportsClaim) ->
+                val sourceIndex = (sourceIndexValue as? Number)?.toInt() ?: -1
+                if (excerpt.length !in MIN_EXCERPT_CHARS..MAX_EXCERPT_CHARS ||
+                    sourceIndex !in 1..report.sources.size
+                ) {
+                    return@forEach
+                }
+                val source = report.sources[sourceIndex - 1]
+                if (source.title.isBlank() || source.url.isBlank() ||
+                    source.abstractText.isBlank() || !source.abstractText.contains(excerpt)
+                ) {
+                    return@forEach
+                }
+                val record = runCatching {
+                    ledger.savePending(
+                        claimId = claimId,
+                        claimText = claimText,
+                        sourceTitle = source.title,
+                        sourceUrl = source.url,
+                        excerpt = excerpt,
+                        publishedDate = source.year.takeIf { it.isNotBlank() },
+                        supportsClaim = supportsClaim
+                    )
+                }.getOrNull()
+                if (record != null) {
+                    saved += record
+                    savedForClaim++
+                }
+            }
+            if (savedForClaim == 0) rejected++
         }
         rejected += (claims.length() - limit).coerceAtLeast(0)
-        return CreatorEvidenceIntakeResult(saved.distinctBy { it.claimId }, rejected)
+        return CreatorEvidenceIntakeResult(saved.distinctBy { it.evidenceRecordId }, rejected)
     }
 
     private fun sha256(value: String): String =
@@ -76,6 +103,7 @@ class CreatorResearchEvidenceIntake(
 
     private companion object {
         const val MAX_CLAIMS = 32
+        const val MAX_SOURCES_PER_CLAIM = 8
         const val MAX_CLAIM_CHARS = 4_000
         const val MIN_EXCERPT_CHARS = 25
         const val MAX_EXCERPT_CHARS = 700

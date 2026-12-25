@@ -1,7 +1,13 @@
 package com.deadshot.ai
 
 import android.content.Context
+import android.app.Activity
+import android.content.ContextWrapper
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,12 +44,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
+import com.deadshot.ai.core.workflow.YouTubeDashboardWorkflowController
 import java.time.DayOfWeek
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,6 +92,7 @@ fun DeadshotDashboardScreen(
 
     var projects by remember { mutableStateOf<List<CreatorProjectRecord>>(emptyList()) }
     var projectsLoading by remember { mutableStateOf(true) }
+    var publishJobs by remember { mutableStateOf<List<CreatorYouTubePublishJob>>(emptyList()) }
     var timeText by remember { mutableStateOf("09:00") }
     var weeklyDayText by remember { mutableStateOf("MONDAY") }
     var delayMinutesText by remember { mutableStateOf("60") }
@@ -90,12 +108,27 @@ fun DeadshotDashboardScreen(
     val deviceVerifiedCount = profiles.count { it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE }
 
     LaunchedEffect(runtime) {
+        publishJobs = runtime.youtubePublishJobStore.listAll()
         projectsLoading = true
         projects = withContext(Dispatchers.IO) {
             runtime.creatorProjectHistoryStore.list()
                 .filter { !it.workflowStateJson.isNullOrBlank() }
         }
         projectsLoading = false
+    }
+
+    fun refreshPublishJobs() { publishJobs = runtime.youtubePublishJobStore.listAll() }
+
+    val youtubeWorkflow = remember(runtime, context) {
+        YouTubeDashboardWorkflowController(
+            jobs = runtime.youtubePublishJobStore,
+            isConnected = { runtime.youtubeOAuthSession.connectedState.value },
+            approvePrivateUpload = { jobId -> runtime.approveYouTubePrivateUpload(jobId) },
+            enqueuePrivateUpload = { jobId -> BackgroundYouTubeUploadScheduler.enqueue(context, jobId) },
+            publishVisibilityAction = { jobId, visibility ->
+                runtime.publishYouTubeVisibility(jobId, visibility)
+            }
+        )
     }
 
     fun refreshProjects() {
@@ -197,9 +230,9 @@ fun DeadshotDashboardScreen(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("42 SUPERPOWER TARGET", color = DashboardCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("ENGINE READINESS", color = DashboardCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text(
-                    "বর্তমান catalog-এ ${profiles.size}টি specialist profile এবং ${callableTools.size}টি runtime callable tool আছে। ৪২টি independent, fully-tested engine সম্পূর্ণ হয়েছে—এমন দাবি করা হচ্ছে না।",
+                    "বর্তমান catalog-এ ${profiles.size}টি specialist profile এবং ${callableTools.size}টি runtime callable tool আছে। এই সংখ্যা runtime registry-র বর্তমান অবস্থা; এটি সম্পূর্ণ engine-এর দাবি নয়।",
                     color = Color(0xFFDCE8F7), fontSize = 11.sp, lineHeight = 16.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -273,7 +306,7 @@ fun DeadshotDashboardScreen(
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("কোনো resumable workflow পাওয়া যায়নি।", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Chat-এ Master Brain দিয়ে project তৈরি ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
+                        "একটি project শুরু ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
                         color = DashboardMuted, fontSize = 10.sp, lineHeight = 15.sp
                     )
                 }
@@ -337,6 +370,141 @@ fun DeadshotDashboardScreen(
         }
         TextButton(onClick = { refreshProjects() }) { Text("REFRESH SAVED PROJECTS") }
 
+        SectionHeading("YOUTUBE PUBLISH CONSOLE", "প্রতিটি final video আলাদা draft, editable metadata, preview approval এবং resumable upload।")
+        val youtubeConnected by runtime.youtubeOAuthSession.connectedState
+        val youtubeStatus by runtime.youtubeOAuthSession.statusState
+        val activityResultLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult()
+        ) { result ->
+            val host = context.findActivity()
+            val connected = host?.let { runtime.youtubeOAuthSession.completeAuthorization(it, result.data) } ?: false
+            message = if (connected) "YouTube account connected." else "YouTube connection was not completed."
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = DashboardPanel),
+            shape = RoundedCornerShape(17.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Google / YouTube: $youtubeStatus", color = if (youtubeConnected) DashboardCyan else DashboardMuted, fontSize = 10.sp)
+                Button(
+                    onClick = {
+                        val host = context.findActivity()
+                        if (host == null) message = "Google authorization needs an Android Activity."
+                        else runtime.youtubeOAuthSession.beginAuthorization(host, activityResultLauncher)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (youtubeConnected) "RECONNECT YOUTUBE" else "CONNECT YOUTUBE ACCOUNT") }
+                Text(
+                    "Upload starts as PRIVATE. Title/description edits invalidate previous approval. UNLISTED or PUBLIC visibility is a separate owner action after upload.",
+                    color = DashboardMuted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+            }
+        }
+        if (projects.isNotEmpty()) {
+            projects.forEach { project ->
+                Button(
+                    onClick = {
+                        runCatching { runtime.createYouTubePrivateUploadDraft(project.id) }
+                            .onSuccess { refreshPublishJobs(); message = "Private upload draft created for ${project.title}." }
+                            .onFailure { message = "Draft not ready: ${it.message}" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF234B76))
+                ) { Text("CREATE YOUTUBE DRAFT · ${project.title.take(32)}") }
+            }
+        }
+        if (publishJobs.isEmpty()) {
+            Text("এখনো কোনো YouTube upload draft নেই। Owner-approved final export থাকলে project থেকে draft তৈরি করুন।", color = DashboardMuted, fontSize = 10.sp)
+        } else {
+            publishJobs.forEach { job ->
+                YouTubePublishDraftCard(
+                    job = job,
+                    onSave = { title, description ->
+                        runCatching {
+                            youtubeWorkflow.saveDraftMetadata(job.id, title, description)
+                        }.onSuccess { refreshPublishJobs(); message = "Metadata draft saved; approval reset." }
+                            .onFailure { message = "Metadata save failed: ${it.message}" }
+                    },
+                    onApproveUpload = { title, description ->
+                        runCatching {
+                            youtubeWorkflow.approveAndQueuePrivateUpload(job.id, title, description)
+                        }.onSuccess { refreshPublishJobs(); message = "Owner-approved PRIVATE upload queued." }
+                            .onFailure { message = "Upload was not queued: ${it.message}" }
+                    },
+                    onPublish = { visibility ->
+                        scope.launch {
+                            runCatching { youtubeWorkflow.publishVisibility(job.id, visibility) }
+                                .onSuccess { refreshPublishJobs(); message = "YouTube visibility updated to $visibility." }
+                                .onFailure { message = "Visibility update failed: ${it.message}" }
+                        }
+                    },
+                    onUploadThumbnail = { uri ->
+                        scope.launch {
+                            runCatching {
+                                check(youtubeConnected) { "Connect YouTube before uploading a thumbnail." }
+                                val thumbnail = withContext(Dispatchers.IO) {
+                                    val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+                                    val extension = when (mime) {
+                                        "image/png" -> "png"
+                                        "image/jpeg", "image/jpg" -> "jpg"
+                                        else -> throw IllegalArgumentException("Choose a PNG or JPEG thumbnail.")
+                                    }
+                                    val root = runtime.creatorProjectsRootDirectory.canonicalFile
+                                    val folder = File(root, "${job.projectId}/youtube-thumbnails").canonicalFile
+                                    require(folder.toPath().startsWith(root.toPath()) && folder != root)
+                                    if (!folder.exists() && !folder.mkdirs()) error("Cannot create private thumbnail folder.")
+                                    val target = File(folder, "youtube-thumbnail-${System.currentTimeMillis()}.$extension")
+                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                        FileOutputStream(target).use { output ->
+                                            val buffer = ByteArray(16 * 1024)
+                                            var total = 0L
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                total += count
+                                                require(total <= 2_000_000L) { "Thumbnail exceeds YouTube's 2 MB upload limit." }
+                                                output.write(buffer, 0, count)
+                                            }
+                                            output.fd.sync()
+                                        }
+                                    } ?: error("Cannot read the selected thumbnail.")
+                                    require(target.length() > 0L)
+                                    val header = ByteArray(8)
+                                    val headerCount = target.inputStream().use { it.read(header) }
+                                    val valid = if (extension == "png") {
+                                        headerCount == 8 && header.contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))
+                                    } else {
+                                        headerCount >= 3 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() && header[2] == 0xff.toByte()
+                                    }
+                                    require(valid) { "Selected thumbnail bytes do not match the image type." }
+                                    target
+                                }
+                                val videoId = job.youtubeVideoId ?: error("Private YouTube upload is not complete.")
+                                val digest = thumbnail.sha256File()
+                                val payload = "thumbnail:$videoId:$digest".sha256Text()
+                                val now = System.currentTimeMillis()
+                                runtime.youtubeChannelManager.uploadThumbnail(
+                                    videoId, thumbnail,
+                                    CreatorYouTubeChannelActionApproval(
+                                        action = CreatorYouTubeActionKind.UPLOAD_THUMBNAIL,
+                                        resourceId = videoId,
+                                        payloadSha256 = payload,
+                                        approvedAtEpochMillis = now,
+                                        expiresAtEpochMillis = now + 10L * 60L * 1000L,
+                                        ownerConfirmed = true
+                                    )
+                                )
+                            }.onSuccess { message = "Thumbnail uploaded to the selected YouTube video." }
+                                .onFailure { message = "Thumbnail upload failed: ${it.message}" }
+                        }
+                    }
+                )
+            }
+        }
+        TextButton(onClick = { refreshPublishJobs() }) { Text("REFRESH YOUTUBE JOBS") }
+
         SectionHeading("LIVE WORK QUEUE", "Persisted WorkManager state; foreground notification appears while a task executes.")
         if (workInfos.isEmpty()) {
             Text("এই মুহূর্তে কোনো task queue পাওয়া যায়নি।", color = DashboardMuted, fontSize = 11.sp)
@@ -378,6 +546,94 @@ fun DeadshotDashboardScreen(
         }
         Spacer(Modifier.height(18.dp))
     }
+}
+
+
+@Composable
+private fun YouTubePublishDraftCard(
+    job: CreatorYouTubePublishJob,
+    onSave: (String, String) -> Unit,
+    onApproveUpload: (String, String) -> Unit,
+    onPublish: (CreatorYouTubeVisibility) -> Unit,
+    onUploadThumbnail: (Uri) -> Unit
+) {
+    var title by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.title) }
+    var description by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.description) }
+    val thumbnailPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onUploadThumbnail(uri)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = DashboardPanel),
+        shape = RoundedCornerShape(15.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DashboardBorder)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            AndroidView(
+                factory = { viewContext ->
+                    android.widget.VideoView(viewContext).apply {
+                        setVideoPath(job.videoPath)
+                        setOnPreparedListener { player ->
+                            player.isLooping = true
+                            start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(190.dp)
+            )
+            Text(job.metadata.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Job: ${job.id} · ${job.state} · ${job.visibility}", color = DashboardMuted, fontSize = 9.sp)
+            Text("Video SHA-256: ${job.videoSha256.take(16)}…", color = DashboardMuted, fontSize = 8.sp)
+            if (job.state == CreatorYouTubeJobState.DRAFT) {
+                OutlinedTextField(value = title, onValueChange = { title = it.take(100) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("YouTube title (max 100)") })
+                OutlinedTextField(value = description, onValueChange = { description = it.take(5_000) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("YouTube description") }, minLines = 4)
+                Text("Tags: ${job.metadata.tags.joinToString(", ")}", color = DashboardMuted, fontSize = 8.sp)
+                Text("Thumbnail: ${job.metadata.thumbnailPath ?: "No thumbnail selected"}", color = DashboardMuted, fontSize = 8.sp)
+                Button(onClick = { onSave(title, description) }, modifier = Modifier.fillMaxWidth()) { Text("SAVE METADATA") }
+                Button(onClick = { onApproveUpload(title, description) }, modifier = Modifier.fillMaxWidth(),
+                    enabled = title.isNotBlank() && description.isNotBlank()) {
+                    Text("APPROVE & UPLOAD PRIVATE")
+                }
+            } else {
+                Text("Title: ${job.metadata.title}", color = Color(0xFFDCE8F7), fontSize = 10.sp)
+                if (!job.youtubeVideoId.isNullOrBlank()) {
+                    Text("https://youtu.be/${job.youtubeVideoId}", color = DashboardCyan, fontSize = 10.sp)
+                }
+                if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
+                    Text("Private upload complete. Select a thumbnail and choose a separate visibility action:", color = DashboardMuted, fontSize = 9.sp)
+                    Button(onClick = { thumbnailPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("SELECT & UPLOAD THUMBNAIL")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { onPublish(CreatorYouTubeVisibility.UNLISTED) }, modifier = Modifier.weight(1f)) { Text("UNLISTED") }
+                        Button(onClick = { onPublish(CreatorYouTubeVisibility.PUBLIC) }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8A3B43))) { Text("PUBLIC") }
+                    }
+                }
+                if (!job.lastError.isNullOrBlank()) Text(job.lastError, color = Color(0xFFFF9E9E), fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+private fun File.sha256File(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private fun String.sha256Text(): String = MessageDigest.getInstance("SHA-256")
+    .digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

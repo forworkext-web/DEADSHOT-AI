@@ -29,13 +29,16 @@ import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.CreativeSpecialistEngineSkill
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorShortsBatchSkill
 import com.deadshot.ai.core.skills.WorkflowOrchestratorSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
-import com.deadshot.ai.core.skills.RealTimeEditingCopilotSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.RealTimeEditingCopilotSkill
+import com.deadshot.ai.core.skills.UniversalEventSchedulerSkill
+import com.deadshot.ai.core.skills.WorkManagerEventScheduleGateway
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailSkill
 import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
@@ -46,6 +49,7 @@ import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -78,11 +82,11 @@ import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
+import com.deadshot.ai.core.skills.CreatorExternalVisualSourcingSkill
+import com.deadshot.ai.core.skills.CreatorCopyrightLicensingAuditSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
-import com.deadshot.ai.core.skills.UniversalEventSchedulerSkill
-import com.deadshot.ai.core.skills.WorkManagerEventScheduleGateway
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
@@ -94,8 +98,8 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
-import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.LiveScreenShareSession
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -135,6 +139,10 @@ class DeadshotRuntime(context: Context) {
         creatorProjectsRootDirectory,
         AndroidKeystoreCreatorProjectDataProtector()
     )
+    val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
+        creatorProjectsRootDirectory,
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
@@ -149,8 +157,8 @@ class DeadshotRuntime(context: Context) {
     lateinit var superpowerHub: SuperpowerEngineHub
         private set
 
-    // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
-    // Real external engines remain separately gated and are never implied by this registration.
+    // Dedicated creative-specialist engines produce validated role-specific artefacts;
+    // media, research, account and device work is dispatched only to its concrete host engine.
     /**
      * Specialist roles execute only through registered backend tools; the front
      * end exposes Chat and History, not a Creator Studio destination. Real media
@@ -207,9 +215,17 @@ class DeadshotRuntime(context: Context) {
 
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
+        // External images are staged as UNREVIEWED and need exact owner approval before export.
+        skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
+        skillRegistry.register(
+            CreatorCopyrightLicensingAuditSkill(
+                profile = professionalSkillProfiles.first { it.id == "copyright_licensing_auditor" },
+                projectsRootDirectory = creatorProjectsRootDirectory
+            )
+        )
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
-        // WorkManager-backed scheduling is a Qwen-callable backend tool; every schedule mutation requires owner approval.
+        // Qwen-callable schedules are stored durably and every mutation requires owner approval.
         skillRegistry.register(UniversalEventSchedulerSkill(creatorProjectHistoryStore::get, WorkManagerEventScheduleGateway(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
         skillRegistry.register(
@@ -226,13 +242,12 @@ class DeadshotRuntime(context: Context) {
                 channelManager = youtubeChannelManager
             )
         )
-        skillRegistry.register(
-            CreatorDeliveryPackagingSkill(
-                profile = professionalSkillProfiles.first { it.id == "creator_delivery_packager" },
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                previewArtifactStore = creatorPreviewArtifactStore
-            )
+        val deliveryPackagingSkill = CreatorDeliveryPackagingSkill(
+            profile = professionalSkillProfiles.first { it.id == "creator_delivery_packager" },
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            previewArtifactStore = creatorPreviewArtifactStore
         )
+        skillRegistry.register(deliveryPackagingSkill)
         skillRegistry.register(
             EngineForgeDependencyAuditSkill(
                 profile = professionalSkillProfiles.first { it.id == "engine_forge_dependency_audit" },
@@ -247,11 +262,24 @@ class DeadshotRuntime(context: Context) {
             asr = offlineAsr,
             brain = brain,
         )
+        listOf(
+            "documentary_story_architect",
+            "documentary_scriptwriter",
+            "cinematic_storyboard_director",
+            "motion_graphics_typography"
+        ).forEach { specialistId ->
+            val profile = professionalSkillProfiles.first { it.id == specialistId }
+            skillRegistry.register(
+                CreativeSpecialistEngineSkill(profile) { request ->
+                    brain.generateTextOnly(request)
+                }
+            )
+        }
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -279,15 +307,15 @@ class DeadshotRuntime(context: Context) {
         )
         val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
         val previewArtifactStore = creatorPreviewArtifactStore
-        skillRegistry.register(
-            CreatorVideoEditorSkill(
-                profile = editorProfile,
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                timelineStore = timelineStore,
-                previewArtifactStore = previewArtifactStore
-            )
+        val videoEditorSkill = CreatorVideoEditorSkill(
+            profile = editorProfile,
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            timelineStore = timelineStore,
+            previewArtifactStore = previewArtifactStore,
+            approvalStore = creatorPreviewApprovalStore
         )
-        // Reversible timeline edits are exposed as a backend Qwen tool; no separate Studio tab is added.
+        skillRegistry.register(videoEditorSkill)
+        // Reversible timeline edits remain backend tools; no standalone Creator/Studio destination.
         skillRegistry.register(RealTimeEditingCopilotSkill(timelineStore))
         val thumbnailProfile = professionalSkillProfiles.first { it.id == "thumbnail_metadata_strategist" }
         skillRegistry.register(
@@ -301,13 +329,12 @@ class DeadshotRuntime(context: Context) {
         val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
-        skillRegistry.register(
-            CreatorQualityControllerSkill(
-                projectsRootDirectory = creatorProjectsRootDirectory,
-                previewArtifacts = previewArtifactStore,
-                projectHistory = projectArchivistHistory
-            )
+        val qualityControllerSkill = CreatorQualityControllerSkill(
+            projectsRootDirectory = creatorProjectsRootDirectory,
+            previewArtifacts = previewArtifactStore,
+            projectHistory = projectArchivistHistory
         )
+        skillRegistry.register(qualityControllerSkill)
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
         skillRegistry.register(
             OpenScholarlyResearchSkill(
@@ -318,7 +345,16 @@ class DeadshotRuntime(context: Context) {
             )
         )
         val shortsBatchProfile = professionalSkillProfiles.first { it.id == "creator_shorts_batch" }
-        skillRegistry.register(CreatorShortsBatchSkill(shortsBatchProfile, brain.workflowOrchestrator))
+        skillRegistry.register(
+            CreatorShortsBatchSkill(
+                profile = shortsBatchProfile,
+                workflows = brain.workflowOrchestrator,
+                projectsRootDirectory = creatorProjectsRootDirectory,
+                videoFinalizer = videoEditorSkill,
+                qualityGate = qualityControllerSkill,
+                deliveryPackager = deliveryPackagingSkill
+            )
+        )
         val workflowProfile = professionalSkillProfiles.first { it.id == "workflow_orchestrator" }
         skillRegistry.register(WorkflowOrchestratorSkill(workflowProfile, brain.workflowOrchestrator))
         skillRegistry.register(YouTubeChannelAnalystSkill(CreatorYouTubeAnalyticsReadGateway(youtubeChannelManager)))
@@ -453,7 +489,7 @@ class DeadshotRuntime(context: Context) {
         }
         val metadata = CreatorYouTubeMetadataDraftFactory.create(
             project = timeline,
-            evidence = emptyList(),
+            evidence = CreatorResearchEvidenceLedger(File(creatorProjectsRootDirectory, projectId)).listRecords(),
             language = "en",
             categoryId = "27",
             madeForKids = false

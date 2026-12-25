@@ -48,24 +48,29 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, sound.readiness)
-        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, shortsBatch.readiness)
         assertTrue(shortsBatch.expectedOutputs.any { it.contains("nine procedural 1280x720 thumbnail PNGs") })
         assertTrue(shortsBatch.qualityGates.any { it.id == "thumbnail_integrity" })
-        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, workflowOrchestrator.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, workflowOrchestrator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, channelAnalyst.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, thumbnails.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, archivist.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
-        assertTrue(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "creator_delivery_packager" }.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_private_upload_executor" }.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_community_reader" }.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "engine_forge_dependency_audit" }.readiness)
+        assertFalse(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertTrue(profiles.all { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
                 "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
-                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst",
-                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager"
+                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst", "copyright_licensing_auditor",
+                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager", "documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
@@ -84,15 +89,17 @@ class ProfessionalSkillCatalogTest {
         val editor = ProfessionalSkillCatalog.find("professional_video_editor")
         assertNotNull(sound)
         assertNotNull(editor)
-        assertEquals(5, sound!!.qualityGates.size)
-        assertEquals(6, editor!!.qualityGates.size)
+        assertEquals(6, sound!!.qualityGates.size)
+        assertEquals(7, editor!!.qualityGates.size)
         assertTrue(sound.requiredEngines.containsAll(
-            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer")
+            listOf("pcm_wav_mixer", "gated_integrated_lufs_master", "oversampled_inter_sample_peak_estimator", "streaming_pcm_audio_analyzer")
         ))
         assertTrue(editor.requiredEngines.containsAll(
-            listOf("timeline_engine", "android_media_codec_encoder", "mp4_muxer", "independent_media_probe", "preview_approval_gate")
+            listOf("timeline_engine", "android_media_codec_encoder", "2k_final_export_pipeline", "mp4_muxer", "independent_media_probe", "preview_approval_gate", "wikimedia_commons_asset_source", "external_asset_owner_rights_gate")
         ))
         assertTrue(editor.qualityGates.any { it.id == "preview_approval" })
+        assertTrue(editor.qualityGates.any { it.id == "external_asset_rights" })
+        assertTrue(sound.qualityGates.any { it.id == "integrated_loudness" })
     }
 
     @Test

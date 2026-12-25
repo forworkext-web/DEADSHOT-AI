@@ -383,13 +383,23 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
-    fun reviewEvidence(claimId: String, status: CreatorClaimReviewStatus) {
+    fun reviewEvidence(
+        evidenceRecordId: String,
+        status: CreatorClaimReviewStatus,
+        supportsClaim: Boolean? = null
+    ) {
         if (busy) return
         busy = true
         renderJob = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
+                    evidenceLedger.review(
+                        evidenceRecordId = evidenceRecordId,
+                        status = status,
+                        reviewer = "Project owner",
+                        reviewedAtEpochMillis = System.currentTimeMillis(),
+                        supportsClaim = supportsClaim
+                    )
                 }
                 evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
                 val updatedTrust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
@@ -397,7 +407,7 @@ fun CreatorTimelinePreviewScreen(
                 if (project?.let { CreatorTimelineValidator.validate(it, updatedTrust).mayRenderFinal } != true) {
                     finalFile = null
                 }
-                stage = "Evidence review saved. Timeline trust has been recalculated."
+                stage = "Exact source record review saved. Timeline trust has been recalculated."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Evidence review failed."
             } finally {
@@ -670,15 +680,37 @@ fun CreatorTimelinePreviewScreen(
                 body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
                 warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
             )
-            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { claim ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.VERIFIED) }, enabled = !busy) { Text("VERIFY") }
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) }, enabled = !busy) { Text("MORE SOURCES") }
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.REJECTED) }, enabled = !busy) { Text("REJECT") }
+            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { evidence ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "SOURCE DIRECTION · ${if (evidence.supportsClaim) "SUPPORTING" else "CONTRADICTING"}",
+                        color = PreviewMuted,
+                        fontSize = 10.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, true) },
+                            enabled = !busy
+                        ) { Text("VERIFY SUPPORT") }
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, false) },
+                            enabled = !busy
+                        ) { Text("VERIFY CONTRADICTION") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) },
+                            enabled = !busy
+                        ) { Text("MORE SOURCES") }
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.REJECTED) },
+                            enabled = !busy
+                        ) { Text("REJECT") }
+                    }
                 }
             }
             val verifiedClaims = evidenceRecords.filter { it.status == CreatorClaimReviewStatus.VERIFIED }
