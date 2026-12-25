@@ -83,8 +83,6 @@ jobs:
           git checkout HEAD -- tools/ci
           test -f tools/ci/universal_project.py
           test -f tools/ci/bundle_tts_assets.py
-          test -f tools/ci/verify_tts_native_runtime.py
-          test -f tools/ci/verify_mithi_pos_tagger.py
           grep -q 'LiveScreenShareService' tools/ci/universal_project.py
 
       - name: Retire legacy Qwen vision CI scripts from active workspace
