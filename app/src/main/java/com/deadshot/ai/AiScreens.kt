@@ -504,28 +504,53 @@ fun AssistantChatScreen(
                                     if (isDirectToolReceipt) "" else response.text,
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
-                                val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
+                                val commandIntent = if (
+                                    resumeCheckpoint == null &&
+                                    !prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
+                                ) com.deadshot.ai.core.workflow.CreatorCommandIntentParser.parse(prompt) else null
+                                val isCreatorStudioRun =
+                                    prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
+                                        resumeCheckpoint != null || commandIntent != null
                                 val creatorFormat = resumeProject?.format ?: prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Content format:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
-                                    .ifBlank { "YouTube Documentary" }
+                                    .ifBlank { commandIntent?.format ?: "YouTube Documentary" }
                                 val creatorTopic = resumeProject?.topic ?: prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Owner-selected topic:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
+                                    .ifBlank { commandIntent?.topic.orEmpty() }
+                                val studioProfilePreferences = context.getSharedPreferences(
+                                    "deadshot_creator_studio_profiles",
+                                    android.content.Context.MODE_PRIVATE
+                                )
+                                val selectedStudioChannelId = studioProfilePreferences
+                                    .getString("selected_channel_id", "the_cosmic_lens") ?: "the_cosmic_lens"
                                 val creatorChannelId = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Channel ID:") }
                                     ?.substringAfter(":")?.trim()?.takeIf { it.matches(Regex("[a-zA-Z0-9._-]{3,48}")) }
-                                    ?: "the_cosmic_lens"
+                                    ?: selectedStudioChannelId
+                                val selectedStudioChannelName = when (selectedStudioChannelId) {
+                                    "the_cosmic_lens" -> "The Cosmic Lens"
+                                    "personal_channel" -> studioProfilePreferences.getString("personal_channel_name", "My Personal Channel").orEmpty()
+                                    else -> studioProfilePreferences.getString("other_channel_name", "Other Channel").orEmpty()
+                                }.ifBlank { "The Cosmic Lens" }
                                 val creatorChannelName = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Channel name:") }
                                     ?.substringAfter(":")?.trim()?.take(100)
                                     .orEmpty()
-                                    .ifBlank { "The Cosmic Lens" }
+                                    .ifBlank { selectedStudioChannelName }
+                                val selectedStudioChannelMemory = when (selectedStudioChannelId) {
+                                    "the_cosmic_lens" -> "The Cosmic Lens is an educational science documentary channel for global English-speaking viewers and students. Use evidence-led cinematic storytelling, scene-specific visuals, one consistent primary narrator, and a strict 2K maximum."
+                                    "personal_channel" -> studioProfilePreferences.getString("personal_channel_profile", "").orEmpty()
+                                    else -> studioProfilePreferences.getString("other_channel_profile", "").orEmpty()
+                                }.ifBlank {
+                                    "No custom channel memory was supplied. Follow the selected topic and never invent an audience, niche or channel identity."
+                                }
                                 val creatorChannelProfileMemory = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Channel profile memory:") }
                                     ?.substringAfter(":")?.trim()?.take(2_000)
                                     .orEmpty()
-                                    .ifBlank { "No custom channel memory was supplied. Follow the selected topic and never invent an audience, niche or channel identity." }
+                                    .ifBlank { selectedStudioChannelMemory.take(2_000) }
                                 val modelWorkflowPlan = resumeCheckpoint?.plan ?: parsedWorkflow.plan?.let { plan ->
                                     if (isCreatorStudioRun) {
                                         val topicBoundPlan = if (creatorTopic.isNotBlank()) {
