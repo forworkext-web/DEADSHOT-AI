@@ -78,22 +78,50 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             # Parse names from git's own diff parser; reject malformed or binary patches.
             if "GIT binary patch" in diff or "Binary files " in diff:
                 raise ValueError("binary patches are forbidden")
+            # Parse and validate paths BEFORE applying the patch. Post-apply checks
+            # alone are insufficient because a malicious diff could traverse a
+            # symlink already present in the base worktree.
+            if re.search(r"(?m)^(?:new file mode|new mode|old mode) 120000$", diff):
+                raise ValueError("symlink entries are forbidden in Coding Engineer patches")
+            numstat = subprocess.run(["git", "apply", "--numstat", "-z", "--"],
+                                     cwd=worktree, input=patch, capture_output=True)
+            if numstat.returncode != 0:
+                raise ValueError("patch cannot be parsed: " + numstat.stderr.decode("utf-8", "replace")[-2000:])
+            fields = numstat.stdout.split(b"\\0")
+            paths, index = [], 0
+            while index < len(fields) and fields[index]:
+                columns = fields[index].split(b"\\t", 2)
+                index += 1
+                if len(columns) != 3:
+                    raise ValueError("malformed git numstat record")
+                if columns[2]:
+                    paths.append(columns[2].decode("utf-8", "strict"))
+                else:
+                    if index + 1 >= len(fields):
+                        raise ValueError("malformed rename/copy path record")
+                    paths.extend((fields[index].decode("utf-8", "strict"),
+                                  fields[index + 1].decode("utf-8", "strict")))
+                    index += 2
+            validate_paths(paths)
+            for name in paths:
+                _reject_symlink_components(worktree, name)
+
             proc = subprocess.run(["git", "apply", "--index", "--check", "--"],
                                   cwd=worktree, input=diff, text=True,
                                   capture_output=True)
-            # git apply reads stdin; '--' terminates options and '-' is not a path.
             if proc.returncode != 0:
                 raise ValueError("patch does not apply cleanly: " + proc.stderr[-2000:])
             subprocess.run(["git", "apply", "--index", "--"], cwd=worktree, input=diff,
                            text=True, check=True, capture_output=True)
             names = run_checked(["git", "diff", "--cached", "--name-only", "-z"],
-                                cwd=worktree, timeout=30).stdout.split("\0")
-            paths = [p for p in names if p]
-            validate_paths(paths)
-            for name in paths:
-                # Reject symlinks at every existing path component, not just the
-                # leaf, so an allowed-looking path cannot escape via a parent link.
+                                cwd=worktree, timeout=30).stdout.split("\\0")
+            applied_paths = [p for p in names if p]
+            validate_paths(applied_paths)
+            if set(applied_paths) != set(paths):
+                raise ValueError("applied patch paths differ from prevalidated patch paths")
+            for name in applied_paths:
                 _reject_symlink_components(worktree, name)
+
 
             # unshare --net is mandatory. If the kernel/container disallows it,
             # the worker fails closed instead of silently running with networking.
