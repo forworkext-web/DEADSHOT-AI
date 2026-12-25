@@ -421,20 +421,20 @@ internal fun explicitlyApprovesEventScheduleChange(
     toolInstruction: String
 ): Boolean {
     if (skillId != "universal_event_scheduler") return false
-    val action = Regex("(?im)^ACTION:[ \\\\t]*(SCHEDULE_ONCE|SCHEDULE_DAILY|SCHEDULE_WEEKLY|CANCEL)[ \\\\t]*$")
+    val action = Regex("""(?im)^ACTION:[ \t]*(SCHEDULE_ONCE|SCHEDULE_DAILY|SCHEDULE_WEEKLY|CANCEL)[ \t]*$""")
         .find(toolInstruction)?.groupValues?.get(1) ?: return false
     val prompt = originalUserPrompt.trim()
     if (prompt.isBlank() || prompt.length > 8_000) return false
     val negated = Regex(
-        "(?i)(\\\\bdo not\\\\s+(?:schedule|cancel)\\\\b|\\\\bdon't\\\\s+(?:schedule|cancel)\\\\b|\\\\bnot\\\\s+(?:schedule|cancel)\\\\b|শিডিউল করো না|সময়সূচি করো না|বাতিল করো না)"
+        """(?i)(\bdo not\s+(?:schedule|cancel)\b|\bdon't\s+(?:schedule|cancel)\b|\bnot\s+(?:schedule|cancel)\b|শিডিউল করো না|সময়সূচি করো না|বাতিল করো না)"""
     ).containsMatchIn(prompt)
     if (negated) return false
     return when (action) {
         "CANCEL" -> Regex(
-            "(?i)(\\\\bplease\\\\s+cancel\\\\b|\\\\bcancel\\\\s+(?:it|this|the|my|that)\\\\b|\\\\bstop\\\\s+(?:the\\\\s+)?(?:schedule|scheduled)\\\\b|\\\\bcan you\\\\s+cancel\\\\b|বাতিল করো|সময়সূচি বন্ধ করো)"
+            """(?i)(\bplease\s+cancel\b|\bcancel\s+(?:it|this|the|my|that)\b|\bstop\s+(?:the\s+)?(?:schedule|scheduled)\b|\bcan you\s+cancel\b|বাতিল করো|সময়সূচি বন্ধ করো)"""
         ).containsMatchIn(prompt)
         else -> Regex(
-            "(?i)(\\\\bplease\\\\s+(?:schedule|set up|run)\\\\b|\\\\b(?:schedule|set up)\\\\s+(?:it|this|the|a|my|our)\\\\b|\\\\bcan you\\\\s+(?:please\\\\s+)?(?:schedule|set up|run)\\\\b|\\\\bgo ahead and\\\\s+(?:schedule|set up|run)\\\\b|\\\\bi want you to\\\\s+(?:schedule|set up|run)\\\\b|\\\\brun\\\\s+(?:it|this|the|my)\\\\s+(?:daily|weekly|every|tomorrow|at)\\\\b|শিডিউল করো|সময়সূচি নির্ধারণ করো|প্রতিদিন চালাও|সাপ্তাহিক চালাও)"
+            """(?i)(\bplease\s+(?:schedule|set up|run)\b|\b(?:schedule|set up)\s+(?:it|this|the|a|my|our)\b|\bcan you\s+(?:please\s+)?(?:schedule|set up|run)\b|\bgo ahead and\s+(?:schedule|set up|run)\b|\bi want you to\s+(?:schedule|set up|run)\b|\brun\s+(?:it|this|the|my)\s+(?:daily|weekly|every|tomorrow|at)\b|শিডিউল করো|সময়সূচি নির্ধারণ করো|প্রতিদিন চালাও|সাপ্তাহিক চালাও)"""
         ).containsMatchIn(prompt)
     }
 }
