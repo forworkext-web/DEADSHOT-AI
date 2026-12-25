@@ -143,24 +143,38 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         require(parent.isDirectory || parent.mkdirs()) { "Could not create research ledger parent directory." }
         val token = java.util.UUID.randomUUID().toString()
         val stagedDirectory = File(parent, ".${root.name}.sync-$token")
-        val backupDirectory = File(parent, ".${root.name}.backup-$token")
         require(stagedDirectory.mkdirs()) { "Could not create staged research ledger." }
-        var backedUp = false
+        val marker = File(root, SYNC_MARKER)
         try {
             CreatorResearchEvidenceLedger(stagedDirectory).importRecords(records)
-            if (root.exists()) {
-                require(root.renameTo(backupDirectory)) { "Could not stage the previous research ledger." }
-                backedUp = true
+            require(root.isDirectory || root.mkdirs()) { "Could not create destination research ledger." }
+            require(marker.exists() || marker.createNewFile()) {
+                "Could not mark research ledger synchronization in progress."
             }
-            if (!stagedDirectory.renameTo(root)) {
-                if (backedUp) backupDirectory.renameTo(root)
-                throw IllegalStateException("Could not atomically replace the derived research ledger.")
-            }
-            if (backedUp) backupDirectory.deleteRecursively()
+            val expectedNames = records.map { "${it.evidenceRecordId}.properties" }.toSet()
+            stagedDirectory.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".properties") }
+                ?.forEach { staged ->
+                    val target = File(root, staged.name)
+                    java.nio.file.Files.move(
+                        staged.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                }
+            root.listFiles()
+                ?.filter { file ->
+                    file.isFile && file.extension == "properties" &&
+                        file.name !in expectedNames && isEvidencePropertiesFile(file)
+                }
+                ?.forEach { stale ->
+                    require(stale.delete()) { "Could not remove stale derived evidence record ${stale.name}." }
+                }
+            require(marker.delete()) { "Could not finalize the research ledger synchronization marker." }
             return records.size
         } finally {
             stagedDirectory.deleteRecursively()
-            if (backedUp && backupDirectory.exists() && !root.exists()) backupDirectory.renameTo(root)
         }
     }
 
@@ -217,6 +231,9 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
 
     @Synchronized
     fun listRecords(): List<CreatorResearchEvidence> {
+        check(!File(root, SYNC_MARKER).exists()) {
+            "Research evidence synchronization is incomplete; retry the source-ledger sync before using claims."
+        }
         if (!root.isDirectory) return emptyList()
         return root.listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".properties") }
@@ -278,6 +295,11 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             supportsClaim = supportsClaim
         )
     }
+
+    private fun isEvidencePropertiesFile(file: File): Boolean = runCatching {
+        java.util.Properties().apply { file.inputStream().use(::load) }
+            .getProperty("evidenceRecordId") != null
+    }.getOrDefault(false)
 
     private fun write(record: CreatorResearchEvidence) {
         validateId(record.claimId)
@@ -346,6 +368,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
     private companion object {
         const val MIN_INDEPENDENT_SOURCE_HOSTS = 2
         const val MAX_IMPORTED_RECORDS = 512
+        const val SYNC_MARKER = ".evidence-sync-in-progress"
         val ID = Regex("^[A-Za-z0-9_-]{1,96}$")
     }
 }
