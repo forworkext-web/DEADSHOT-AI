@@ -2,8 +2,7 @@
 
 A trusted local coding-agent executable proposes a unified diff. The host-side
 orchestrator passes it to isolated_worker.py, which applies it in a disposable
-detached worktree and runs only its fixed offline Gradle tasks under mandatory
-unshare --net isolation.
+detached worktree and runs only its fixed offline Gradle tasks inside a Docker container with mandatory `--network none` isolation.
 
 The provider reads a JSON request on stdin and writes JSON on stdout:
 {"patch": "diff --git ..."}
