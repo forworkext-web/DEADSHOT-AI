@@ -100,6 +100,9 @@ import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
+import com.deadshot.ai.core.character.CharacterModeController
+import com.deadshot.ai.core.character.DualCharacterDebateIntent
+import com.deadshot.ai.core.character.DualCharacterDebateSessionController
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
@@ -283,6 +286,41 @@ fun AssistantChatScreen(
                     mainHandler.post { voiceStatus = message }
                 }
                 if (result.text.isNotBlank()) {
+                    val characterTransition = CharacterModeController.applyVoiceCommand(context, result.text)
+                    val debateControl = if (characterTransition == null) {
+                        DualCharacterDebateSessionController.handleVoiceCommand(result.text)
+                    } else null
+                    val debateTopic = if (characterTransition == null && debateControl == null) {
+                        DualCharacterDebateIntent.extractTopic(result.text)
+                    } else null
+                    if (characterTransition != null || debateControl != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        val acknowledgement = characterTransition?.responseText ?: debateControl.orEmpty()
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        voiceStatus = "Voice command completed."
+                        speakResponse(acknowledgement)
+                        AudioUiStateStore.idle("Voice command completed.")
+                        return@launch
+                    }
+                    if (debateTopic != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        lines += ChatLine(nextId++, false, "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।")
+                        speakResponse("Normal ও Dark Debate শুরু হয়েছে।")
+                        scope.launch {
+                            val outcome = runCatchingCancellable {
+                                brain.executeSkillToolCall(
+                                    skillId = "dual_character_debate",
+                                    instruction = debateTopic,
+                                    sensitivity = DataSensitivity.PERSONAL
+                                ).message
+                            }
+                            val transcript = outcome.getOrElse { "Debate failed: ${it.message ?: "unknown local error"}" }
+                            lines += ChatLine(nextId++, false, transcript)
+                            speakResponse(transcript)
+                        }
+                        AudioUiStateStore.idle("Debate running in the background; voice controls remain available.")
+                        return@launch
+                    }
                     draft = result.text
                     voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     if (autoSubmitNextVoiceResult) {
@@ -327,6 +365,9 @@ fun AssistantChatScreen(
             val utteranceId = UUID.randomUUID().toString()
             activeUtteranceId = utteranceId
             tts.stop()
+            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
+            tts.setSpeechRate(voiceProfile.speed)
+            tts.setPitch(voiceProfile.pitch)
             isSpeaking = true
             AudioUiStateStore.speaking()
             voiceStatus = "DEADSHOT is speaking…"
