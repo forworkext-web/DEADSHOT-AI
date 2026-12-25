@@ -24,9 +24,12 @@ added.
   asset manifest. The native JNI bridge serializes eSpeak calls and bounds
   input/output sizes.
 - **Asset lifecycle:** all source assets are size/SHA-256 checked before
-  materialization. Mithi gzip graphs are expanded into app-private storage
-  using temporary files, output hashes and atomic replacement. ONNX sessions
-  have bounded CPU threads and explicit close/cancellation lifecycle.
+  materialization. Mithi gzip graphs and G2P assets are expanded into
+  app-private storage using temporary files, output hashes and atomic
+  replacement. ONNX sessions have bounded CPU threads and explicit
+  close/cancellation lifecycle. eSpeak NG uses a reference-counted native lease;
+  the last TTS runtime closing calls `espeak_Terminate`, releasing voice data.
+  Lexicon, POS-tagging and depth tensors are dereferenced on runtime close.
 - **Narration integration:** language bn automatically selects Tiny-Swara;
   the other Mithi Tiny languages select Mithi Tiny. Mithi can also be selected
   explicitly for Bengali. Unsupported languages use the existing Android
