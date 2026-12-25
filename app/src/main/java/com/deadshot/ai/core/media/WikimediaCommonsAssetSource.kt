@@ -96,7 +96,7 @@ class WikimediaCommonsAssetSource(
                 "image/webp" -> "webp"
                 else -> return@mapNotNull null
             }
-            val staging = File(assetsRoot.parentFile ?: assetsRoot, ".commons-$id.$extension.part")
+            val staging = File(assetsRoot.parentFile ?: assetsRoot, ".commons-$id.part.$extension")
             try {
                 download(candidate.imageUrl, staging, maxAssetBytes)
                 require(staging.isFile && staging.length() in 1..maxAssetBytes) {
@@ -133,10 +133,10 @@ class WikimediaCommonsAssetSource(
 
     private fun isCommercialDerivativeLicense(value: String): Boolean {
         val normalized = value.uppercase().replace(Regex("\\s+"), " ").trim()
-        return normalized == "CC0" ||
+        if (normalized.contains("-NC") || normalized.contains("-ND")) return false
+        return normalized == "CC0" || normalized.startsWith("CC0 ") ||
             normalized.contains("PUBLIC DOMAIN") ||
-            normalized.startsWith("CC BY ") ||
-            normalized.startsWith("CC BY-SA ")
+            Regex("^CC BY(?:-SA)?(?: [0-9]+(?:\\\\.[0-9]+)?(?: [A-Z]+)?)?$").matches(normalized)
     }
 
     private fun isAllowedImageUrl(raw: String): Boolean = runCatching {
