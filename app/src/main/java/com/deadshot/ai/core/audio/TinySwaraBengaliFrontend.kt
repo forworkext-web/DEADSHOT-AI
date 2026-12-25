@@ -206,7 +206,6 @@ class TinySwaraBengaliFrontend internal constructor(
                 private val LANGUAGE_TAG = Regex("""\((?:_?[a-z0-9]_?){2,3}(?:-(?:_?[a-z0-9]_?)+)*\)""")
 
         suspend fun create(context: Context): TinySwaraBengaliFrontend {
-            EspeakNative.initialize(context)
             val store = BundledTtsAssets(context)
             val config = JSONObject(store.materializeVerified("tiny-swara/config.json").readText())
             val inventory = JSONObject(store.materializeVerified("tiny-swara/inventory.json").readText())
