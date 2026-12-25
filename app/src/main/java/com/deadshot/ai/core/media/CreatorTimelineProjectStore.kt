@@ -81,26 +81,21 @@ class CreatorTimelineProjectStore(
         }
         val file = File(versionDirectory(projectId), "$versionId.dscp")
         if (!file.isFile) return false
-        // Consume the selected history entry instead of calling save(): save() would
-        // snapshot the current revision and make repeated UNDO toggle between two states.
-        // Stage the encrypted snapshot so a failed restore can put it back safely.
-        val staged = File(file.parentFile, ".$versionId.restore")
-        Files.move(file.toPath(), staged.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        // Authenticate the historical snapshot before any mutation. A same-filesystem
+        // rename then atomically consumes that snapshot while replacing the current file;
+        // repeated undo therefore advances through history instead of toggling revisions.
+        readEncryptedProject(file, projectId)
+        val current = File(projectDirectory(projectId), CURRENT_FILE)
         try {
-            readEncryptedProject(staged, projectId) // authenticate and validate before replacing current
-            atomicWrite(File(projectDirectory(projectId), CURRENT_FILE), staged.readBytes())
-            if (!staged.delete()) throw IOException("Could not consume the restored timeline snapshot.")
-            return true
-        } catch (error: Exception) {
-            if (staged.exists() && !file.exists()) {
-                try {
-                    Files.move(staged.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                } catch (restoreError: Exception) {
-                    error.addSuppressed(restoreError)
-                }
-            }
-            throw error
+            Files.move(
+                file.toPath(), current.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(file.toPath(), current.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        return true
     }
 
     @Synchronized
