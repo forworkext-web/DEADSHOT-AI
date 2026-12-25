@@ -97,18 +97,18 @@ class LocalFileIntelligenceEngine(
         require(roots.isNotEmpty()) { "No folders are selected. Open Security and add a folder first." }
         val budget = ScanBudget()
         val hits = mutableListOf<FileIntelligenceHit>()
-        roots.filter { it.accessible }.forEach { root ->
-            if (budget.visited >= MAX_FILES || budget.bytesRead >= MAX_TOTAL_BYTES) return@forEach
+        roots.filter { it.accessible }.forEach rootLoop@ { root ->
+            if (budget.visited >= MAX_FILES || budget.bytesRead >= MAX_TOTAL_BYTES) return@rootLoop
             try {
                 val rootId = DocumentsContract.getTreeDocumentId(root.uri)
-                collectFiles(root.uri, rootId, 0, budget).forEach { document ->
-                    if (budget.bytesRead >= MAX_TOTAL_BYTES) return@forEach
+                collectFiles(root.uri, rootId, 0, budget).forEach fileLoop@ { document ->
+                    if (budget.bytesRead >= MAX_TOTAL_BYTES) return@fileLoop
                     budget.visited += 1
                     if (document.sizeBytes !in 1..MAX_FILE_BYTES ||
                         budget.bytesRead + document.sizeBytes > MAX_TOTAL_BYTES
                     ) {
                         budget.skipped += 1
-                        return@forEach
+                        return@fileLoop
                     }
                     try {
                         val extracted = extract(document)
