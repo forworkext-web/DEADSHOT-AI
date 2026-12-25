@@ -6,10 +6,12 @@ private storage. Asset presence is not native inference readiness.
 
 ## Current implementation increment
 
-- TinySwaraOnnxRuntime now implements the published six-input ONNX tensor
+- TinySwaraOnnxRuntime implements the published six-input ONNX tensor
   contract, CPU session limits, 24 kHz mono PCM16 WAV output, SHA-256 and
-  MediaPlayer playback. It deliberately receives a Bengali phonemizer through
-  an interface; the real Android eSpeak NG frontend is not yet wired.
+  MediaPlayer playback. It now validates both graph outputs (audio and token
+  durations), stress range, token/duration alignment and finite waveform
+  samples. It deliberately receives a Bengali phonemizer through an interface;
+  the real Android eSpeak NG frontend is not yet wired.
 - MithiTinyAssetPolicy and the bundler manifest explicitly mark Safetensors
   as native weights, run.py/config/chars as native reference inputs, and
   every published Mithi ONNX graph as browser-demo-only. No Mithi native
@@ -29,10 +31,20 @@ Tiny-Swara remains not production-ready.
 ## Mithi Tiny requirements
 
 Mithi Tiny's published ONNX files are a collection of browser/demo graphs,
-not a single drop-in TTS model. Native inference needs the exact tokenizer and
-pre/post-processing, model graph order, recurrent/state tensor handling,
-speaker selection, audio framing and output conversion for all supported
-languages. The current Android app does not implement that complete pipeline or execute the Safetensors weights. A policy now prevents browser-demo ONNX graphs from being selected as native model weights. Therefore Mithi Tiny remains not production-ready.
+not a single drop-in TTS model. The upstream run.py source has now been
+inspected: its native execution path is not a generic Safetensors-to-ONNX
+loader. It builds a Kokoro text encoder/iSTFTNet decoder, a prosody writer,
+a word encoder, and per-voice style packs from decoder.safetensors,
+writer.safetensors, word_encoder.safetensors, and voices.safetensors.
+For each utterance it normalizes text, runs language-specific misaki/eSpeak G2P,
+constructs phoneme IDs and word-to-token alignment, obtains word vectors,
+runs the writer read/sample stages, decodes duration/F0/energy prosody, aligns
+the phoneme sequence to frame durations, then runs the Kokoro text encoder and
+waveform decoder. The published onnx/ folder is separately documented as
+browser-demo material. The Android app does not yet implement those native
+stages or execute the Safetensors weights. A policy prevents browser-demo ONNX
+graphs from being selected as native model weights. Therefore Mithi Tiny
+remains not production-ready.
 
 ## Release gate
 
@@ -47,4 +59,7 @@ Do not route Creator Studio narration to either model until:
    on the Infinix HOT 11S (Android 11, 6 GB RAM).
 
 The existing Android system TTS route remains a fallback only; it must not be
-reported as Tiny-Swara or Mithi Tiny synthesis.
+reported as Tiny-Swara or Mithi Tiny synthesis. The two model adapters must be
+registered with Creator narration only after their full native text-to-WAV
+paths pass these gates; merely having an ONNX Runtime dependency or model files
+in the APK is not acceptance.
