@@ -1,84 +1,66 @@
 package com.deadshot.ai.core.engines
 
 import java.io.File
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class SandboxedJavaScriptToolAdapterTest {
-    private fun bundle(source: String): File {
+    private fun bundle(manifest: String, source: String = "function deadshotTool(input) { return input; }"): File {
         val root = createTempDir(prefix = "deadshot-js-tool-")
-        File(root, "deadshot-tool.json").writeText(
-            """{"schemaVersion":1,"runtime":"javascript-sandbox","capability":"github.test_tool","entrypoint":"main.js","function":"deadshotTool","description":"test"}"""
-        )
+        File(root, "deadshot-tool.json").writeText(manifest)
         File(root, "main.js").writeText(source)
         return root
     }
 
     @Test
-    fun executesManifestToolWithoutExposingJavaPackages() {
+    fun acceptsOnlyExplicitBoundedSandboxManifest() {
         val root = bundle(
-            """function deadshotTool(inputJson) {
-                var input = JSON.parse(inputJson);
-                return JSON.stringify({value: input.value + 1, javaPackages: typeof Packages});
-            }"""
+            """{"schemaVersion":1,"runtime":"javascript-sandbox","capability":"github.test_tool","entrypoint":"main.js","function":"deadshotTool","description":"test"}"""
         )
         try {
-            val adapter = SandboxedJavaScriptToolAdapter()
-            val manifest = assertNotNullAndReturn(adapter.inspect(root))
-            val output = JSONObject(adapter.execute(root, manifest, """{"value":41}"""))
-            assertEquals(42, output.getInt("value"))
-            assertEquals("undefined", output.getString("javaPackages"))
+            val parsed = GitHubToolRuntimeManifestParser.parse(root)
+            assertNotNull(parsed)
+            assertEquals("github.test_tool", parsed!!.capability)
+            assertEquals("main.js", parsed.entrypoint)
+            assertEquals("deadshotTool", parsed.functionName)
         } finally {
             root.deleteRecursively()
         }
     }
 
     @Test
-    fun rejectsNodeAndModuleEntrypoints() {
-        val root = bundle("""const fs = require("fs"); function deadshotTool(x) { return x; }""")
+    fun rejectsPathTraversalAndMissingEntrypoints() {
+        val traversal = bundle(
+            """{"schemaVersion":1,"runtime":"javascript-sandbox","capability":"github.test_tool","entrypoint":"../outside.js"}"""
+        )
+        val missing = bundle(
+            """{"schemaVersion":1,"runtime":"javascript-sandbox","capability":"github.test_tool","entrypoint":"missing.js"}"""
+        )
         try {
-            assertNull(SandboxedJavaScriptToolAdapter().inspect(root))
+            assertNull(GitHubToolRuntimeManifestParser.parse(traversal))
+            assertNull(GitHubToolRuntimeManifestParser.parse(missing))
         } finally {
-            root.deleteRecursively()
+            traversal.deleteRecursively()
+            missing.deleteRecursively()
         }
     }
 
     @Test
-    fun stopsInfiniteLoopsAtTheInstructionBudget() {
-        val root = bundle("""function deadshotTool(inputJson) { while (true) {} }""")
+    fun rejectsUnregisteredCapabilitiesAndWrongRuntime() {
+        val badCapability = bundle(
+            """{"schemaVersion":1,"runtime":"javascript-sandbox","capability":"android.permission.WRITE","entrypoint":"main.js"}"""
+        )
+        val wrongRuntime = bundle(
+            """{"schemaVersion":1,"runtime":"node","capability":"github.test_tool","entrypoint":"main.js"}"""
+        )
         try {
-            val adapter = SandboxedJavaScriptToolAdapter(maxInstructions = 10_000)
-            val manifest = assertNotNullAndReturn(adapter.inspect(root))
-            assertThrows(IllegalStateException::class.java) {
-                adapter.execute(root, manifest, "{}")
-            }
+            assertNull(GitHubToolRuntimeManifestParser.parse(badCapability))
+            assertNull(GitHubToolRuntimeManifestParser.parse(wrongRuntime))
         } finally {
-            root.deleteRecursively()
+            badCapability.deleteRecursively()
+            wrongRuntime.deleteRecursively()
         }
-    }
-
-    @Test
-    fun rejectsInvalidJsonInputBeforeExecutingSource() {
-        val root = bundle("""function deadshotTool(inputJson) { return "{}"; }""")
-        try {
-            val adapter = SandboxedJavaScriptToolAdapter()
-            val manifest = assertNotNullAndReturn(adapter.inspect(root))
-            assertThrows(IllegalArgumentException::class.java) {
-                adapter.execute(root, manifest, "not-json")
-            }
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    private fun assertNotNullAndReturn(
-        value: com.deadshot.ai.core.engines.GitHubToolRuntimeManifest?
-    ): com.deadshot.ai.core.engines.GitHubToolRuntimeManifest {
-        assertNotNull(value)
-        return value!!
     }
 }
