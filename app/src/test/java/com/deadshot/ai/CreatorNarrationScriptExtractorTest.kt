@@ -69,6 +69,22 @@ class CreatorNarrationScriptExtractorTest {
     }
 
     @Test
+    fun rejectsDuplicateNarrationBoundaryMarkers() {
+        val start = CreatorNarrationScriptExtractor.START_MARKER
+        val end = CreatorNarrationScriptExtractor.END_MARKER
+        assertThrows(IllegalArgumentException::class.java) {
+            CreatorNarrationScriptExtractor.extract(
+                instruction("$start\\nFirst block\\n$end\\n$start\\nSecond block\\n$end")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CreatorNarrationScriptExtractor.extract(
+                instruction("$start\\nNarration\\n$end\\n$end")
+            )
+        }
+    }
+
+    @Test
     fun rejectsMissingWorkflowIdentityAndInvalidLanguage() {
         val validPayload = CreatorNarrationScriptExtractor.START_MARKER + "\nHello.\n" +
             CreatorNarrationScriptExtractor.END_MARKER
