@@ -61,12 +61,12 @@ class CreatorResearchEvidenceLedgerTest {
             val claimId = "claim_sibling_hosts"
             val first = ledger.savePending(
                 claimId, "A bounded claim.", "Publisher journal A",
-                "https://journal-a.publisher.example.org/a",
+                "https://journal-a.example.org/a",
                 "First exact source excerpt with enough words."
             )
             val second = ledger.savePending(
                 claimId, "A bounded claim.", "Publisher journal B",
-                "https://journal-b.publisher.example.org/b",
+                "https://journal-b.example.org/b",
                 "Second exact source excerpt with enough words."
             )
             ledger.review(first.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L, true)
