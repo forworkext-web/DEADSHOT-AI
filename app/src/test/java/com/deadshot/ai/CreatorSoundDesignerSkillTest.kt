@@ -100,8 +100,9 @@ class CreatorSoundDesignerSkillTest {
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
         assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)
-        assertTrue(result.contains("Peak-mastered output:"))
-        assertTrue(result.contains("clipped samples: 0"))
+        assertTrue(result.contains("LUFS/true-peak staged master:"))
+        assertTrue(result.contains("Integrated loudness before/after:"))
+        assertTrue(result.contains("inter-sample peak estimate before/after:"))
         assertTrue(result.contains("SHA-256:"))
     }
 
