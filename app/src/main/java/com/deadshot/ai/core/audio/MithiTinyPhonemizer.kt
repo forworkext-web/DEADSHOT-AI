@@ -31,12 +31,21 @@ class MithiTinyPhonemizer(
                 }
                 piece.length == 1 && piece.first() in PUNCTUATION -> output.append(piece)
                 else -> {
-                    val protected = EspeakG2pMapping.protectPunctuation(piece)
-                    val mapped = EspeakG2pMapping.withClausePunctuation(protected) { segment ->
-                        val raw = espeak.phonemize(segment, language)
-                        EspeakG2pMapping.generic(raw)
+                    val leading = piece.takeWhile(Char::isWhitespace)
+                    val trailing = piece.takeLastWhile(Char::isWhitespace)
+                    val content = piece.trim()
+                    if (content.isEmpty()) {
+                        output.append(piece)
+                    } else {
+                        val protected = EspeakG2pMapping.protectPunctuation(content)
+                        val mapped = EspeakG2pMapping.withClausePunctuation(protected) { segment ->
+                            val raw = espeak.phonemize(segment, language)
+                            EspeakG2pMapping.generic(raw)
+                        }
+                        output.append(leading)
+                        output.append(EspeakG2pMapping.restoreParens(mapped))
+                        output.append(trailing)
                     }
-                    output.append(EspeakG2pMapping.restoreParens(mapped))
                 }
             }
         }
