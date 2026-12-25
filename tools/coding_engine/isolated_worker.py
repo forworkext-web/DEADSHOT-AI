@@ -71,9 +71,9 @@ def _copy_prepared_build_inputs(repo: Path, worktree: Path) -> None:
         source = repo / relative
         if not source.is_dir() or source.is_symlink():
             raise ValueError(f"required prepared build input is missing or unsafe: {relative}")
-        source_root = source.resolve()
+        repo_root = repo.resolve()
         for item in source.rglob("*"):
-            if item.is_symlink() and not item.resolve().is_relative_to(source_root):
+            if item.is_symlink() and not item.resolve().is_relative_to(repo_root):
                 raise ValueError(f"prepared build input contains an escaping symlink: {relative}/{item.relative_to(source)}")
         destination = worktree / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
