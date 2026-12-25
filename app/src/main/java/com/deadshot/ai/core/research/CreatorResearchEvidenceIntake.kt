@@ -34,12 +34,15 @@ class CreatorResearchEvidenceIntake(
                 claimText.lowercase().replace(Regex("\\s+"), " ").trim()
             ).take(24)
             val sourceArray = item.optJSONArray("sources")
+            if (sourceArray != null && sourceArray.length() > MAX_SOURCES_PER_CLAIM) {
+                rejected++
+                continue
+            }
             val entries = if (sourceArray != null) {
-                (0 until minOf(sourceArray.length(), MAX_SOURCES_PER_CLAIM)).mapNotNull { sourceOffset ->
+                (0 until sourceArray.length()).mapNotNull { sourceOffset ->
                     sourceArray.optJSONObject(sourceOffset)?.let { source ->
                         val direction = source.optString("direction", "SUPPORTS").trim().uppercase()
                         if (direction !in setOf("SUPPORTS", "CONTRADICTS")) {
-                            rejected++
                             null
                         } else {
                             Triple(
@@ -48,10 +51,6 @@ class CreatorResearchEvidenceIntake(
                                 direction == "SUPPORTS"
                             )
                         }
-                    }
-                }.also {
-                    if (sourceArray.length() > MAX_SOURCES_PER_CLAIM) {
-                        rejected += sourceArray.length() - MAX_SOURCES_PER_CLAIM
                     }
                 }
             } else {
@@ -67,7 +66,6 @@ class CreatorResearchEvidenceIntake(
                 if (excerpt.length !in MIN_EXCERPT_CHARS..MAX_EXCERPT_CHARS ||
                     sourceIndex !in 1..report.sources.size
                 ) {
-                    rejected++
                     return@forEach
                 }
                 val source = report.sources[sourceIndex - 1]
@@ -88,7 +86,7 @@ class CreatorResearchEvidenceIntake(
                         supportsClaim = supportsClaim
                     )
                 }.getOrNull()
-                if (record == null) rejected++ else {
+                if (record != null) {
                     saved += record
                     savedForClaim++
                 }
