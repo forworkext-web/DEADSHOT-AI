@@ -102,7 +102,7 @@ def asset_role(model: str, source_path: str) -> str:
     """Keep native weights/runtime inputs distinct from browser-only demo graphs."""
     if model == "mithi-tiny":
         if source_path.startswith("english-g2p/"):
-            return "native_english_g2p_lexicon"
+            return "native_english_g2p_frontend"
         if source_path.endswith(".safetensors"):
             return "native_safetensors_weight"
         if source_path == "run.py":
@@ -440,7 +440,7 @@ def main() -> None:
                 "license": "MIT",
                 "voices": [],
                 "model_asset": "mithi-tiny/english-g2p/",
-                "source": f"https://github.com/{MITHI_ENGLISH_G2P_REPO}/tree/{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki/data",
+                "source": f"https://github.com/{MITHI_ENGLISH_G2P_REPO}/tree/{MITHI_ENGLISH_G2P_REV}/app/src/main/assets/misaki",
                 "note": "Pinned gold/silver dictionaries used for Mithi Tiny English and code-mixed Latin runs.",
             },
             {
