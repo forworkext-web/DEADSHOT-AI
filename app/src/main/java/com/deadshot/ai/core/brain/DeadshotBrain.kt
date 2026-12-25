@@ -183,6 +183,10 @@ class DeadshotBrain(
                                     originalUserPrompt = request.prompt,
                                     skillId = toolCall.skillId,
                                     toolInstruction = toolCall.instruction
+                                ) || explicitlyApprovesCodingWorkerDispatch(
+                                    originalUserPrompt = request.prompt,
+                                    skillId = toolCall.skillId,
+                                    toolInstruction = toolCall.instruction
                                 )
                             )
                         } finally {
@@ -368,4 +372,35 @@ internal fun explicitlyApprovesProceduralSoundRights(
         "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|অনুমোদন করো না|অনুমোদন দিচ্ছি না)"
     ).containsMatchIn(prompt)
     return affirmative && audioSubject && !negated
+}
+
+
+/**
+ * The model cannot self-approve an external workflow dispatch. Approval is
+ * accepted only when the owner's original message names the exact immutable
+ * source SHA and explicitly approves a Coding Engineer validation run.
+ */
+internal fun explicitlyApprovesCodingWorkerDispatch(
+    originalUserPrompt: String,
+    skillId: String,
+    toolInstruction: String
+): Boolean {
+    if (skillId != "coding_engineer_worker") return false
+    if (!Regex("(?im)^ACTION:[ \\t]*DISPATCH_FULL_VALIDATION[ \\t]*$")
+            .containsMatchIn(toolInstruction)) return false
+    val sourceSha = Regex("(?im)^SOURCE_SHA:[ \\t]*([0-9a-f]{40})[ \\t]*$")
+        .find(toolInstruction)?.groupValues?.get(1) ?: return false
+    val prompt = originalUserPrompt.trim()
+    if (prompt.isBlank() || prompt.length > 8_000) return false
+    val affirmative = Regex(
+        "(?i)(\\bi\\s+approve\\b|\\bapprove\\b|\\bapproved\\b|\\bgo\\s+ahead\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|চালু করো)"
+    ).containsMatchIn(prompt)
+    val workerSubject = Regex(
+        "(?i)(\\bcoding\\s+engineer\\b|\\bvalidation\\s+worker\\b|\\bisolated\\s+worker\\b)"
+    ).containsMatchIn(prompt)
+    val exactShaNamed = prompt.contains(sourceSha, ignoreCase = true)
+    val negated = Regex(
+        "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|\\bdo not run\\b|\\bdon't run\\b|অনুমোদন করো না|অনুমোদন দিচ্ছি না)"
+    ).containsMatchIn(prompt)
+    return affirmative && workerSubject && exactShaNamed && !negated
 }
