@@ -187,6 +187,10 @@ class DeadshotBrain(
                                     originalUserPrompt = request.prompt,
                                     skillId = toolCall.skillId,
                                     toolInstruction = toolCall.instruction
+                                ) || explicitlyApprovesGitHubToolInstall(
+                                    originalUserPrompt = request.prompt,
+                                    skillId = toolCall.skillId,
+                                    toolInstruction = toolCall.instruction
                                 )
                             )
                         } finally {
@@ -403,4 +407,33 @@ internal fun explicitlyApprovesCodingWorkerDispatch(
         "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|\\bdo not run\\b|\\bdon't run\\b|অনুমোদন করো না|অনুমোদন দিচ্ছি না)"
     ).containsMatchIn(prompt)
     return affirmative && workerSubject && exactShaNamed && !negated
+}
+
+
+/**
+ * A GitHub source bundle is installed only after a separate owner message
+ * explicitly approves the exact repository selection shown by discovery.
+ * A model-generated install instruction alone is never sufficient.
+ */
+internal fun explicitlyApprovesGitHubToolInstall(
+    originalUserPrompt: String,
+    skillId: String,
+    toolInstruction: String
+): Boolean {
+    if (skillId != "github_tool_acquisition") return false
+    if (!Regex("(?i)\\binstall\\s+(?:the\\s+)?github\\s+tools?\\s*:").containsMatchIn(toolInstruction)) return false
+    val selected = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
+        .findAll(toolInstruction).map { it.value.lowercase() }.toSet()
+    if (selected.isEmpty()) return false
+    val prompt = originalUserPrompt.trim()
+    if (prompt.isBlank() || prompt.length > 8_000) return false
+    val affirmative = Regex(
+        "(?i)(\\bapprove\\b|\\bapproved\\b|\\bi\\s+agree\\b|\\bgo\\s+ahead\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|ইনস্টল করতে অনুমতি)"
+    ).containsMatchIn(prompt)
+    val exactSelection = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
+        .findAll(prompt).map { it.value.lowercase() }.toSet()
+    val negated = Regex(
+        "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|\\bdo not install\\b|\\bdon't install\\b|অনুমোদন করো না|ইনস্টল করো না)"
+    ).containsMatchIn(prompt)
+    return affirmative && selected.all { it in exactSelection } && !negated
 }
