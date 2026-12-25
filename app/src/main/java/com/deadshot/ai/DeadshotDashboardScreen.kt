@@ -56,6 +56,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
 import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
+import com.deadshot.ai.core.workflow.YouTubeDashboardWorkflowController
 import java.time.DayOfWeek
 import java.io.File
 import java.io.FileOutputStream
@@ -117,6 +118,18 @@ fun DeadshotDashboardScreen(
     }
 
     fun refreshPublishJobs() { publishJobs = runtime.youtubePublishJobStore.listAll() }
+
+    val youtubeWorkflow = remember(runtime, context) {
+        YouTubeDashboardWorkflowController(
+            jobs = runtime.youtubePublishJobStore,
+            isConnected = { runtime.youtubeOAuthSession.connectedState.value },
+            approvePrivateUpload = { jobId -> runtime.approveYouTubePrivateUpload(jobId) },
+            enqueuePrivateUpload = { jobId -> BackgroundYouTubeUploadScheduler.enqueue(context, jobId) },
+            publishVisibilityAction = { jobId, visibility ->
+                runtime.publishYouTubeVisibility(jobId, visibility)
+            }
+        )
+    }
 
     fun refreshProjects() {
         scope.launch {
@@ -410,26 +423,19 @@ fun DeadshotDashboardScreen(
                     job = job,
                     onSave = { title, description ->
                         runCatching {
-                            runtime.youtubePublishJobStore.updateDraftMetadata(
-                                job.id, job.metadata.copy(title = title, description = description)
-                            )
+                            youtubeWorkflow.saveDraftMetadata(job.id, title, description)
                         }.onSuccess { refreshPublishJobs(); message = "Metadata draft saved; approval reset." }
                             .onFailure { message = "Metadata save failed: ${it.message}" }
                     },
                     onApproveUpload = { title, description ->
                         runCatching {
-                            check(youtubeConnected) { "Connect YouTube before uploading." }
-                            runtime.youtubePublishJobStore.updateDraftMetadata(
-                                job.id, job.metadata.copy(title = title, description = description)
-                            )
-                            runtime.approveYouTubePrivateUpload(job.id)
-                            BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                            youtubeWorkflow.approveAndQueuePrivateUpload(job.id, title, description)
                         }.onSuccess { refreshPublishJobs(); message = "Owner-approved PRIVATE upload queued." }
                             .onFailure { message = "Upload was not queued: ${it.message}" }
                     },
                     onPublish = { visibility ->
                         scope.launch {
-                            runCatching { runtime.publishYouTubeVisibility(job.id, visibility) }
+                            runCatching { youtubeWorkflow.publishVisibility(job.id, visibility) }
                                 .onSuccess { refreshPublishJobs(); message = "YouTube visibility updated to $visibility." }
                                 .onFailure { message = "Visibility update failed: ${it.message}" }
                         }
