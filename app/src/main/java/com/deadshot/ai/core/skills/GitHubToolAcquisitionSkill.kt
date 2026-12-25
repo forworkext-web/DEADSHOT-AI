@@ -90,15 +90,15 @@ class GitHubToolAcquisitionSkill(
                 appendLine()
             }
             appendLine("Task: $query")
-            appendLine("Found \${request.candidates.size} pinned candidates. Nothing has been downloaded or installed yet.")
+            appendLine("Found ${request.candidates.size} pinned candidates. Nothing has been downloaded or installed yet.")
             request.candidates.forEachIndexed { index, candidate ->
                 appendLine()
-                appendLine("\${index + 1}. \${candidate.repository}")
-                appendLine("   Stars: \${candidate.stars} · Licence: \${candidate.licenseSpdx ?: "UNRESOLVED"}")
-                appendLine("   Commit: \${candidate.pinnedCommitSha}")
-                appendLine("   Target: \${candidate.executionTarget} · Android compatible: \${candidate.compatible}")
+                appendLine("${index + 1}. ${candidate.repository}")
+                appendLine("   Stars: ${candidate.stars} · Licence: ${candidate.licenseSpdx ?: "UNRESOLVED"}")
+                appendLine("   Commit: ${candidate.pinnedCommitSha}")
+                appendLine("   Target: ${candidate.executionTarget} · Android compatible: ${candidate.compatible}")
                 candidate.warnings.forEach { appendLine("   Warning: $it") }
-                appendLine("   https://github.com/\${candidate.repository}")
+                appendLine("   https://github.com/${candidate.repository}")
             }
             appendLine()
             appendLine("To request installation, select one or more exact repository names using:")
@@ -126,8 +126,8 @@ class GitHubToolAcquisitionSkill(
         GitHubToolAcquisitionPolicy.validateDecision(request, decision)
         val ids = GitHubToolInstallWorker.enqueueOwnerApproved(appContext, request, decision)
         return Result.success(
-            "Owner-approved background source installation queued for \${ids.size} tool(s). " +
-                "Work IDs: \${ids.joinToString()}. Exact pinned commits will be downloaded and safely extracted. " +
+            "Owner-approved background source installation queued for ${ids.size} tool(s). " +
+                "Work IDs: ${ids.joinToString()}. Exact pinned commits will be downloaded and safely extracted. " +
                 "Packages remain SOURCE_ONLY_INACTIVE: no untrusted code or build script executes automatically. " +
                 "A reviewed native adapter and app release are required before a staged tool can run."
         )
