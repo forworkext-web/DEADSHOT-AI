@@ -84,6 +84,7 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
         private const val INPUT_MARKER = "input_json:"
         private const val MAX_QUERY_CHARS = 240
         private val LIST_COMMAND = Regex("(?i)^\\s*list\\s+installed\\s+github\\s+tools\\s*$")
+        private val FIND_COMMAND = Regex("(?i)^\\s*find\\s+relevant\\s+installed\\s+github\\s+tools?\\s*(?:for|to)\\s*:?\\s*")
         private val RUN_COMMAND = Regex("(?i)run\\s+installed\\s+github\\s+tool\\s*:")
         private val REPOSITORY = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
     }
