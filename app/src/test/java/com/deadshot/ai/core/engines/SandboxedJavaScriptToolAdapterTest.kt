@@ -8,7 +8,7 @@ import org.junit.Test
 
 class SandboxedJavaScriptToolAdapterTest {
     private fun bundle(manifest: String, source: String = "function deadshotTool(input) { return input; }"): File {
-        val root = createTempDir(prefix = "deadshot-js-tool-")
+        val root = java.nio.file.Files.createTempDirectory("deadshot-js-tool-").toFile()
         File(root, "deadshot-tool.json").writeText(manifest)
         File(root, "main.js").writeText(source)
         return root
