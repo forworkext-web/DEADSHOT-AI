@@ -81,9 +81,26 @@ class CreatorTimelineProjectStore(
         }
         val file = File(versionDirectory(projectId), "$versionId.dscp")
         if (!file.isFile) return false
-        val restored = readEncryptedProject(file, projectId)
-        save(restored)
-        return true
+        // Consume the selected history entry instead of calling save(): save() would
+        // snapshot the current revision and make repeated UNDO toggle between two states.
+        // Stage the encrypted snapshot so a failed restore can put it back safely.
+        val staged = File(file.parentFile, ".$versionId.restore")
+        Files.move(file.toPath(), staged.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        try {
+            readEncryptedProject(staged, projectId) // authenticate and validate before replacing current
+            atomicWrite(File(projectDirectory(projectId), CURRENT_FILE), staged.readBytes())
+            if (!staged.delete()) throw IOException("Could not consume the restored timeline snapshot.")
+            return true
+        } catch (error: Exception) {
+            if (staged.exists() && !file.exists()) {
+                try {
+                    Files.move(staged.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (restoreError: Exception) {
+                    error.addSuppressed(restoreError)
+                }
+            }
+            throw error
+        }
     }
 
     @Synchronized
