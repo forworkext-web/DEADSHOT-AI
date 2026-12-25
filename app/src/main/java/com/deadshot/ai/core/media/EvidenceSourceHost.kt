@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.media
 
 import java.net.URI
+import java.util.Locale
 
 /**
  * Conservative eTLD+1 grouping for source independence checks. This prevents
@@ -15,18 +16,18 @@ internal object EvidenceSourceHost {
         "co.in", "firm.in", "net.in", "org.in",
         "com.bd", "com.br", "com.cn", "com.hk", "com.my",
         "com.ph", "com.pk", "com.sg", "com.tr", "com.tw",
-        "com.za", "co.jp", "co.kr", "org.za",
+        "co.za", "com.za", "co.jp", "co.kr", "org.za",
         "ne.jp", "or.jp"
     )
 
     fun fromUrl(raw: String): String? = runCatching {
-        val host = URI(raw).host?.trimEnd('.')?.lowercase()
+        val host = URI(raw).host?.trimEnd('.')?.lowercase(Locale.ROOT)
             ?.takeIf { it.isNotBlank() } ?: return null
         if (host.contains(':') || host.matches(Regex("[0-9.]+"))) return host
         val labels = host.split('.')
         if (labels.size <= 2) return host
         val suffix = labels.takeLast(2).joinToString(".")
-        val registrableLabelCount = if (suffix in multiLabelPublicSuffixes) 3 else 2
-        labels.takeLast(minOf(labels.size, registrableLabelCount + 1)).joinToString(".")
+        val publicSuffixLabelCount = if (suffix in multiLabelPublicSuffixes) 2 else 1
+        labels.takeLast(minOf(labels.size, publicSuffixLabelCount + 1)).joinToString(".")
     }.getOrNull()
 }
