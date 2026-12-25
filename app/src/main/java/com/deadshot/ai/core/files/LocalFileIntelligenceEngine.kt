@@ -113,7 +113,9 @@ class LocalFileIntelligenceEngine(
         val budget = ScanBudget()
         val hits = mutableListOf<FileIntelligenceHit>()
         accessibleRoots.forEach rootLoop@ { root ->
-            if (budget.visited >= MAX_FILES || budget.bytesRead >= MAX_TOTAL_BYTES) return@rootLoop
+            if (budget.visited >= MAX_FILES || budget.entriesVisited >= MAX_DIRECTORY_ENTRIES ||
+                budget.bytesRead >= MAX_TOTAL_BYTES
+            ) return@rootLoop
             try {
                 val rootId = DocumentsContract.getTreeDocumentId(root.uri)
                 collectFiles(root.uri, rootId, 0, budget).forEach fileLoop@ { document ->
