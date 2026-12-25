@@ -29,7 +29,7 @@ class GitHubToolAcquisitionSkill(
     override val id: String = SKILL_ID
     override val displayName: String = "GitHub Tool Discovery & Acquisition"
     override val description: String =
-        "Discover tools for a task with 'discover tools for ...', compare GitHub repositories, and after the owner explicitly approves exact repository names, stage selected Android source bundles in the background."
+        "Discover tools for a task with 'discover tools for ...', compare GitHub repositories, and after the owner explicitly approves exact repository-and-commit pins, stage selected source bundles and activate only supported sandbox adapters."
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         INSTALL_COMMAND.containsMatchIn(task.instruction)
@@ -67,9 +67,9 @@ class GitHubToolAcquisitionSkill(
             platform = GitHubToolExecutionTarget.ANDROID_NATIVE,
             limit = GitHubToolDiscoveryClient.DEFAULT_LIMIT
         )
-        val previouslyStaged = installedCatalog.findRelevant(query)
+        val previouslyStaged = installedCatalog.findRelevant(query, runnableOnly = false)
         val candidates = discovered.filterNot { candidate ->
-            installedCatalog.find(candidate.repository, candidate.pinnedCommitSha) != null
+            installedCatalog.find(candidate.repository, candidate.pinnedCommitSha)?.executionState == "SANDBOX_READY"
         }
         if (candidates.isEmpty()) {
             val stagedMessage = if (previouslyStaged.isEmpty()) {
@@ -92,7 +92,7 @@ class GitHubToolAcquisitionSkill(
         val output = buildString {
             appendLine("GITHUB TOOL OPTIONS · OWNER DECISION REQUIRED")
             if (previouslyStaged.isNotEmpty()) {
-                appendLine("Previously staged source bundles (not executable until a reviewed adapter is integrated):")
+                appendLine("Previously staged matching bundles:")
                 previouslyStaged.forEach { bundle ->
                     appendLine("- ${bundle.repository} · ${bundle.commitSha.take(12)} · ${bundle.executionState}")
                 }
@@ -113,7 +113,7 @@ class GitHubToolAcquisitionSkill(
             appendLine("To request installation, select one or more exact repository names using:")
             appendLine("install github tools: owner/repo@FULL_40_CHAR_COMMIT_SHA, owner/repo@FULL_40_CHAR_COMMIT_SHA")
             appendLine("DEADSHOT will ask for explicit owner approval before any background download.")
-            appendLine("Only source is staged. It remains inactive until a reviewed native adapter exists; repository build scripts are never run automatically.")
+            appendLine("A valid self-contained JavaScript manifest can run only through AndroidX out-of-process sandbox. Python, Node.js, Go, Docker and native/dependency-heavy bundles stay SOURCE_ONLY_INACTIVE until a reviewed runtime adapter is available. Repository build scripts are never run.")
         }.take(MAX_OUTPUT_CHARS)
         return Result.success(output)
     }
