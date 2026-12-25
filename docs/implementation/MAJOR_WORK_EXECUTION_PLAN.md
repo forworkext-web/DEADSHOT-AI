@@ -7,20 +7,29 @@ The Mermaid diagrams render directly in GitHub Markdown.
 
 ```mermaid
 flowchart TD
-    A["Baseline: review PR #28 and current main; preserve backups"] --> B["Coding Engineer: OAuth grant + Keystore wiring + app dispatch"]
-    B --> C["Coding Engineer: isolated worker end-to-end repair/PR acceptance"]
-    C --> D["Tiny-Swara + Mithi Tiny: identify model formats, licenses and runtime contracts"]
-    D --> E["Implement Android-native inference adapters"]
-    E --> F["Adapter tests: model load, Bengali/English synthesis, cancellation, memory"]
-    F --> G["Creator Studio: research and source verification"]
-    G --> H["Script and claim-to-scene mapping"]
-    H --> I["Visual assets, narration, sound and timeline"]
-    I --> J["Render, QC, resume and approval gate"]
-    J --> K["YouTube OAuth, private upload and post-upload verification"]
-    K --> L["Superpower execution audit: wire every registered engine to real tools"]
-    L --> M["Real-ESRGAN and generative inpainting implementation or documented blocker"]
-    M --> N["Integrated regression, APK build and artifact"]
-    N --> O["Physical acceptance on Infinix HOT 11S"]
+    A["Shared baseline: preserve main/backups; inspect active integration branch"]
+    A --> B1["Coding Engineer: OAuth, Keystore, owner-approved app dispatch"]
+    A --> B2["Tiny-Swara: Bengali frontend + ONNX CPU inference adapter"]
+    A --> B3["Mithi Tiny: native model/runtime compatibility + inference adapter"]
+    A --> B4["Creator Studio: research → verification → script → scene mapping"]
+    A --> B5["Image engines: genuine Real-ESRGAN + generative inpainting"]
+    A --> B6["YouTube: OAuth + private upload + processing verification"]
+    A --> B7["Existing Superpowers: execution-depth audit + real tool wiring"]
+    B1 --> C1["Isolated worker dispatch, bounded repair and PR acceptance"]
+    B2 --> C2["Golden phoneme/tensor/WAV fixtures; Bengali + code-mix tests"]
+    B3 --> C3["Tokenizer, graph/state tensors, audio framing and WAV fixtures"]
+    B4 --> C4["Visuals + one narrator + sound + timeline + 2K render + QC"]
+    C4 --> C5["Owner review, rights/evidence gate, three Shorts + metadata/thumbnails"]
+    B5 --> C6["Real model inference, provenance, memory and failure tests"]
+    B6 --> C7["Private test upload of approved rendered artifact"]
+    C5 --> D["Integrated regression and APK artifact"]
+    C1 --> D
+    C2 --> D
+    C3 --> D
+    C6 --> D
+    C7 --> D
+    B7 --> D
+    D --> E["Physical acceptance on Infinix HOT 11S"]
 ```
 
 ## Work packages and completion gates
