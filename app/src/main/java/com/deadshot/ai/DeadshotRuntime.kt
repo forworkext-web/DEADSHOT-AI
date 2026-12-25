@@ -79,6 +79,7 @@ import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.skills.CreatorExternalVisualSourcingSkill
+import com.deadshot.ai.core.skills.CreatorCopyrightLicensingAuditSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
@@ -210,6 +211,12 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
+        skillRegistry.register(
+            CreatorCopyrightLicensingAuditSkill(
+                profile = professionalSkillProfiles.first { it.id == "copyright_licensing_auditor" },
+                projectsRootDirectory = creatorProjectsRootDirectory
+            )
+        )
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
@@ -251,7 +258,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
