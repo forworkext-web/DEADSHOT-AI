@@ -28,8 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-coding-sandbox-${{ github.run_id }}
-  cancel-in-progress: false
+  group: deadshot-coding-sandbox-${{ github.event.pull_request.number || inputs.source_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   isolated-android-validation:
