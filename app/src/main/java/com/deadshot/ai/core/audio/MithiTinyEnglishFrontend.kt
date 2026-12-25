@@ -148,7 +148,10 @@ class MithiTinyEnglishFrontend private constructor(
         if (word.length < 2 || word != word.uppercase(Locale.ROOT)) return null
         val letters = word.map { lookup(it.toString()) ?: return null }
         val joined = letters.joinToString("")
-        return if (joined.isBlank()) null else joined
+        if (joined.isBlank()) return null
+        if ('ˈ' in joined || 'ˌ' in joined) return joined
+        val vowel = joined.indexOfFirst { it in VOWELS }
+        return if (vowel < 0) joined else joined.substring(0, vowel) + "ˌ" + joined.substring(vowel)
     }
 
     private fun fallback(word: String): String {
@@ -159,6 +162,7 @@ class MithiTinyEnglishFrontend private constructor(
     companion object {
         private val TOKEN = Regex("""[A-Za-z]+(?:['’][A-Za-z]+)*|\d+(?:[.,]\d+)*|[^A-Za-z0-9\s]""")
         private val US_TAUS = "AIOWYiuæɑəɛɪɹʊʌ".toSet()
+        private val VOWELS = "AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ".toSet()
 
         fun fromFiles(directory: File, espeak: EspeakPhonemizer): MithiTinyEnglishFrontend {
             val goldFile = File(directory, "us_gold.json")
