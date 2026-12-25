@@ -431,7 +431,9 @@ jobs:
           # Match any APK below outputs/apk rather than assuming one fixed depth.
           mapfile -t APKS < <(find -L ./app/build/outputs/apk -type f -name '*.apk' \
             -path '*/build/outputs/apk/*' \
-            -not -path '*/build/intermediates/*' | sort)
+            -not -path '*/build/intermediates/*' \
+            -not -path '*/androidTest/*' \
+            -not -name '*androidTest*.apk' | sort)
           if [ "${#APKS[@]}" -eq 0 ]; then
             echo "::error::Gradle finished but no debug APK was found under build/outputs/apk/."
             exit 1
@@ -459,6 +461,12 @@ jobs:
             exit 1
           fi
           echo "Verified side-by-side repair package ID: $PACKAGE_ID"
+
+      - name: Verify bundled Tiny-Swara and Mithi native TTS runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_tts_native_runtime.py --apk "\${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
