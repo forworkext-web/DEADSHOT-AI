@@ -31,7 +31,8 @@ data class CodingEngineDispatchReceipt(
     val acceptedAtEpochMillis: Long
 )
 
-internal fun interface CodingEngineDispatchTransport {
+/** Public because it is an injectable constructor dependency of the public dispatcher. */
+fun interface CodingEngineDispatchTransport {
     fun dispatch(token: String, sourceCommitSha: String, profile: CodingEngineValidationProfile): Int
 }
 
