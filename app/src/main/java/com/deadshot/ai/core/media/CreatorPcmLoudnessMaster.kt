@@ -32,9 +32,11 @@ data class CreatorLoudnessMasterResult(
 /**
  * Bounded-memory EBU-R128-style stereo loudness analysis and gain staging for
  * the app's 48 kHz PCM production path. K-weighted 400 ms blocks use 100 ms hops,
- * absolute -70 LUFS and relative -10 LU gating. Inter-sample peak is estimated
- * with 4x cubic interpolation; it is deliberately labelled an estimate rather
- * than a standards-certified oversampled true-peak measurement.
+ * absolute -70 LUFS and relative -10 LU gating. Inter-sample peak uses the
+ * 48-tap, four-phase 192 kHz FIR coefficient set in ITU-R BS.1770-5 Annex 2.
+ * This is a standards-based implementation, not a certification claim: formal
+ * EBU Tech 3341 conformance vectors and independent meter validation remain
+ * release requirements.
  */
 class CreatorPcmLoudnessMaster {
     fun analyze(file: File, checkActive: () -> Unit = {}): CreatorLoudnessMeasurement {
@@ -202,14 +204,6 @@ class CreatorPcmLoudnessMaster {
             x2 = x1; x1 = x; y2 = y1; y1 = y
             return y
         }
-    }
-
-    private fun cubic(p0: Double, p1: Double, p2: Double, p3: Double, t: Double): Double {
-        val t2 = t * t
-        val t3 = t2 * t
-        return 0.5 * ((2.0 * p1) + (-p0 + p2) * t +
-            (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
-            (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
     }
 
     private fun lufsToEnergy(lufs: Double): Double = 10.0.pow((lufs + 0.691) / 10.0)
