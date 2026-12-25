@@ -65,7 +65,9 @@ internal class MithiTinyDepth(dir: File, val meta: JSONObject) {
             val part = descriptor.getString("part")
             require(part in setOf("q", "f", "s")) { "Unknown Mithi depth tensor part '$part'." }
             val shape = descriptor.getJSONArray("shape")
-            require(shape.length() in 1..4) { "Mithi depth tensor rank is invalid." }
+            require(shape.length() in 1..2 && (part != "s" || shape.length() == 1)) {
+                "Mithi depth tensor rank is invalid for part '$part'."
+            }
             var elements = 1L
             for (index in 0 until shape.length()) {
                 val dimension = shape.getLong(index)
