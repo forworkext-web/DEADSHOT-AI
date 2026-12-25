@@ -1,15 +1,12 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
-import com.deadshot.ai.core.media.CreatorDeliveryPackageRequest
-import com.deadshot.ai.core.media.CreatorDeliveryPackager
+import com.deadshot.ai.core.media.CreatorDeliveryArtifactStore
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 data class CreatorDeliveryPackagingRequest(
     val documentaryProjectId: String,
@@ -84,14 +81,13 @@ private fun safeRelativeCreatorPath(path: String): Boolean =
         path.matches(Regex("^[A-Za-z0-9._/-]+$"))
 
 /**
- * Qwen-callable final delivery ZIP builder. It accepts only exact final-export
+ * Qwen-callable separate-file delivery builder. It accepts only exact final-export
  * artifacts already persisted by independent QA and owner approval.
  */
 class CreatorDeliveryPackagingSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val previewArtifactStore: CreatorPreviewArtifactStore,
-    private val packager: CreatorDeliveryPackager = CreatorDeliveryPackager(),
     private val independentQa: CreatorIndependentMediaQa = CreatorIndependentMediaQa()
 ) : DeadshotSkill {
     override val id: String = profile.id
@@ -158,22 +154,16 @@ class CreatorDeliveryPackagingSkill(
             "At least one final video failed standalone independent MP4 QA."
         }
 
-        val destination = File(destinationDirectory, "deadshot-final-delivery.zip")
-        val packageReceipt = withContext(Dispatchers.IO) {
-            packager.packageFinal(
-                CreatorDeliveryPackageRequest(
-                    finalDocumentary = documentary,
-                    shorts = shorts,
-                    metadataText = metadata,
-                    thumbnailOptions = thumbnails,
-                    videoQaReceipts = receipts
-                ),
-                destination
-            )
-        }
+        val receipt = CreatorDeliveryArtifactStore(root).create(
+            projectId = request.documentaryProjectId,
+            documentary = documentary,
+            shorts = shorts,
+            metadataText = metadata,
+            thumbnails = thumbnails
+        )
         Result.success(
             buildString {
-                appendLine("[FINAL CREATOR DELIVERY ZIP GENERATED]")
+                appendLine("[SEPARATE CREATOR DELIVERY FILES GENERATED]")
                 appendLine("Documentary project: ${request.documentaryProjectId}")
                 appendLine("Documentary SHA-256: ${request.documentarySha256}")
                 appendLine("Independently verified Shorts: 3")
@@ -181,13 +171,15 @@ class CreatorDeliveryPackagingSkill(
                     appendLine("Short ${index + 1}: ${pair.first} · ${pair.second}")
                 }
                 appendLine("Thumbnail options: ${thumbnails.size}")
-                appendLine("Metadata: main documentary + 3 Shorts + references")
-                appendLine("Archive: ${packageReceipt.archive.absolutePath}")
-                appendLine("Archive bytes: ${packageReceipt.byteCount}")
-                appendLine("Archive SHA-256: ${packageReceipt.sha256}")
-                appendLine("Entries:")
-                packageReceipt.entryNames.forEach { appendLine("- $it") }
-                append("This packages already-approved artifacts only. It does not upload or publish to YouTube.")
+                appendLine("Metadata: documentary + 3 Shorts + references")
+                appendLine("Delivery folder: ${receipt.directory.absolutePath}")
+                receipt.artifacts.forEach { item ->
+                    appendLine("${item.kind}: ${item.file.absolutePath}")
+                    appendLine("  SHA-256: ${item.sha256} · ${item.byteCount} bytes")
+                }
+                appendLine("METADATA_AND_REFERENCES: ${File(receipt.directory, "metadata/Creator-Metadata.txt").absolutePath}")
+                appendLine("Manifest: ${receipt.manifest.absolutePath}")
+                append("All files are independent deliverables; no ZIP/archive is created. YouTube upload remains a separate owner-approved Dashboard action.")
             }
         )
     } catch (cancelled: CancellationException) {
