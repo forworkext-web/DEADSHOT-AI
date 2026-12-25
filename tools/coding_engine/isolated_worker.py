@@ -80,9 +80,18 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             paths = [p for p in names if p]
             validate_paths(paths)
             for name in paths:
-                target = (worktree / name)
-                if target.is_symlink() or not target.resolve().is_relative_to(worktree.resolve()):
-                    raise ValueError(f"symlink/path escape rejected: {name}")
+                target = worktree / name
+                # Reject symlinks at every existing path component, not just the
+                # leaf. A trusted-base directory symlink could otherwise redirect
+                # an allowed-looking Kotlin path outside the disposable worktree.
+                current = worktree
+                for component in Path(name).parts:
+                    current = current / component
+                    if current.is_symlink():
+                        raise ValueError(f"symlink path component rejected: {name}")
+                resolved = target.resolve(strict=False)
+                if not resolved.is_relative_to(worktree.resolve()):
+                    raise ValueError(f"path escape rejected: {name}")
 
             # unshare --net is mandatory. If the kernel/container disallows it,
             # the worker fails closed instead of silently running with networking.
