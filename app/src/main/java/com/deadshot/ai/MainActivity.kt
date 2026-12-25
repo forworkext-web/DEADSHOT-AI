@@ -755,6 +755,14 @@ private fun SecurityScreen(
     val githubTokenStore = remember(context) {
         com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore(context)
     }
+    LaunchedEffect(githubTokenStore) {
+        val storedToken = withContext(Dispatchers.IO) { githubTokenStore.accessToken() }
+        githubConnectionStatus = if (storedToken.isNullOrBlank()) {
+            "NOT CONNECTED"
+        } else {
+            "CONNECTED · ENCRYPTED TOKEN AVAILABLE"
+        }
+    }
     var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
     var youtubeProjectId by remember { mutableStateOf("") }
     var youtubeQueueStatus by remember { mutableStateOf("") }
