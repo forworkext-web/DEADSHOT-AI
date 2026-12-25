@@ -15,10 +15,19 @@ import kotlinx.coroutines.withContext
 /** Google Identity OAuth session. Access tokens remain in memory; no refresh token or client secret is stored on-device. */
 class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     @Volatile private var token: String? = null
     @Volatile private var connected: Boolean = false
-    @Volatile private var scopes: Set<String> = emptySet()
+    // Persist consent metadata only; OAuth access tokens are never written to disk.
+    @Volatile private var scopes: Set<String> = preferences.getStringSet(KEY_GRANTED_SCOPES, emptySet())
+        .orEmpty().toSet()
     @Volatile private var tokenExpiresAtMillis: Long = 0L
+
+    init {
+        connected = SCOPE_YOUTUBE_READ in scopes
+        connectedState.value = connected
+        statusState.value = if (connected) "CONSENT RESTORED · TOKEN WILL BE REACQUIRED" else "NOT CONNECTED"
+    }
 
     val connectedState = androidx.compose.runtime.mutableStateOf(false)
     val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
@@ -61,6 +70,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         }.getOrElse { error ->
             token = null
             scopes = emptySet()
+            preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
@@ -72,6 +82,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     fun disconnectLocalSession() {
         token = null
         scopes = emptySet()
+        preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
         tokenExpiresAtMillis = 0L
         connectedState.value = false
         connected = false
@@ -94,7 +105,12 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     }
 
     override suspend fun grantedScopes(): Set<String> = scopes
-    override suspend fun isConnected(): Boolean = scopes.contains(SCOPE_YOUTUBE_READ) && connected
+
+    override suspend fun isConnected(): Boolean {
+        if (SCOPE_YOUTUBE_READ !in scopes) return false
+        // A persisted grant is not an access token. Reacquire silently after process death.
+        return runCatching { !accessToken().isNullOrBlank() }.getOrDefault(false)
+    }
 
     private fun accept(accessToken: String?, grantedScopes: List<String>?) {
         val granted = grantedScopes.orEmpty().toSet()
@@ -102,6 +118,11 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
             scopes = granted
+            if (SCOPE_YOUTUBE_READ in granted) {
+                preferences.edit().putStringSet(KEY_GRANTED_SCOPES, granted.toSet()).apply()
+            } else {
+                preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
+            }
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
@@ -110,6 +131,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         }
         token = received
         scopes = granted
+        preferences.edit().putStringSet(KEY_GRANTED_SCOPES, granted.toSet()).apply()
         // Google access tokens are short-lived; reacquire through authorize() before expiry.
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
@@ -122,6 +144,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         .build()
 
     private companion object {
+        const val PREFERENCES_NAME = "deadshot_youtube_oauth"
+        const val KEY_GRANTED_SCOPES = "granted_scopes"
         const val SCOPE_YOUTUBE_READ = "https://www.googleapis.com/auth/youtube.readonly"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
         val REQUESTED_SCOPES = listOf(
