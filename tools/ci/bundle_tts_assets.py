@@ -96,8 +96,14 @@ def asset_role(model: str, source_path: str) -> str:
             return "native_reference_preprocessing_and_inference"
         if source_path in {"chars.json", "config.json"}:
             return "native_reference_tokenizer_and_config"
+        if source_path.startswith("onnx/") and source_path.endswith(".onnx.gz"):
+            return "native_onnx_runtime_graph"
+        if source_path in {
+            "onnx/depth.bin.gz", "onnx/depth.json", "onnx/mithi.json", "onnx/voices.json"
+        }:
+            return "native_dynamic_inference_metadata"
         if source_path.startswith("onnx/"):
-            return "browser_demo_only_not_android_runtime"
+            return "reference_only_or_unused_in_tiny_runtime"
     if model == "tiny-swara":
         if source_path == "onnx/tiny-swara-int8.onnx":
             return "native_onnx_inference_graph"
