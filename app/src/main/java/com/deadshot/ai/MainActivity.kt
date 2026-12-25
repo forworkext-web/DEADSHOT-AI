@@ -251,16 +251,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )
             }
-            composable("studio") {
-                CreatorStudioHomeScreen(
-                    onStartProduction = { prompt ->
-                        pendingChatPrompt = prompt
-                        nav.navigate("chat") { launchSingleTop = true }
-                    },
-                    onOpenResearch = { nav.navigate("research-evidence") },
-                    onOpenHistory = { nav.navigate("history") }
-                )
-            }
             composable("history") {
                 ConversationHistoryScreen(
                     onResumeProject = { projectId ->
