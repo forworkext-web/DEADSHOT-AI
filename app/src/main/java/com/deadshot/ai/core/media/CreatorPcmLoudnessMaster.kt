@@ -12,13 +12,12 @@ data class CreatorLoudnessMeasurement(
     val integratedLufs: Float,
     val truePeakDbtp: Float,
     val samplePeakDbfs: Float,
+    val frameCount: Long,
+    val durationMillis: Long
 ) {
     @Deprecated("Use truePeakDbtp; measured with the ITU-R BS.1770-5 Annex 2 4-phase FIR.")
     val truePeakDbtpEstimate: Float get() = truePeakDbtp
-
-    val frameCount: Long,
-    val durationMillis: Long
-)
+}
 
 data class CreatorLoudnessMasterResult(
     val output: File,
