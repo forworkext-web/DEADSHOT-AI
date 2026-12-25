@@ -466,7 +466,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/verify_tts_native_runtime.py --apk "\${{ steps.apk.outputs.apk_path }}"
+          python3 tools/ci/verify_tts_native_runtime.py --apk "${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
