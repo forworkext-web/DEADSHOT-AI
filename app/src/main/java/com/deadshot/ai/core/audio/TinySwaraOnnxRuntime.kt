@@ -291,6 +291,11 @@ class TinySwaraOnnxRuntime(
         check(input("voice").type == OnnxJavaType.INT64)
         check(listOf("speed", "pitch_shift", "pitch_range").all { input(it).type == OnnxJavaType.FLOAT })
         check(output("audio").type == OnnxJavaType.FLOAT && output("durations").type == OnnxJavaType.INT64)
+        listOf("voice", "speed", "pitch_shift", "pitch_range").forEach { name ->
+            check(input(name).shape.contentEquals(longArrayOf(1L))) {
+                "Tiny-Swara '$name' input must have the fixed [1] batch shape."
+            }
+        }
         listOf("tokens", "stress").forEach { name ->
             val shape = input(name).shape
             check(shape.size == 2 && shape[0] == 1L && shape[1] == -1L) {
