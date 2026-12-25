@@ -57,7 +57,7 @@ class CodingRepairLoopTests(unittest.TestCase):
             report = repair.run_repair_loop(
                 base="d"*40, task="repair",
                 provider=lambda _: json.dumps({"patch":
-                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\\n"}),
+                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"}),
                 worker=lambda _: {
                     "ok": True, "phase": "isolated_build",
                     "changed_files": ["app/src/main/java/com/deadshot/ai/A.kt"],
@@ -75,7 +75,7 @@ class CodingRepairLoopTests(unittest.TestCase):
             report = repair.run_repair_loop(
                 base="e"*40, task="repair",
                 provider=lambda _: json.dumps({"patch":
-                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\\n"}),
+                    "diff --git a/app/src/main/java/com/deadshot/ai/A.kt b/app/src/main/java/com/deadshot/ai/A.kt\n"}),
                 worker=lambda _: {
                     "ok": True, "phase": "isolated_build", "changed_files": [],
                     "tasks": ["testDebugUnitTest", "assembleDebug"],
