@@ -187,6 +187,10 @@ class DeadshotBrain(
                                     originalUserPrompt = request.prompt,
                                     skillId = toolCall.skillId,
                                     toolInstruction = toolCall.instruction
+                                ) || explicitlyApprovesGitHubToolInstall(
+                                    originalUserPrompt = request.prompt,
+                                    skillId = toolCall.skillId,
+                                    toolInstruction = toolCall.instruction
                                 )
                             )
                         } finally {
@@ -403,4 +407,45 @@ internal fun explicitlyApprovesCodingWorkerDispatch(
         "(?i)(\\bdo not approve\\b|\\bdon't approve\\b|\\bnot approved\\b|\\bdo not run\\b|\\bdon't run\\b|অনুমোদন করো না|অনুমোদন দিচ্ছি না)"
     ).containsMatchIn(prompt)
     return affirmative && workerSubject && exactShaNamed && !negated
+}
+
+
+/**
+ * A GitHub source bundle is installed only after a separate owner message
+ * explicitly approves the exact repository selection shown by discovery.
+ * A model-generated install instruction alone is never sufficient.
+ */
+internal fun explicitlyApprovesGitHubToolInstall(
+    originalUserPrompt: String,
+    skillId: String,
+    toolInstruction: String
+): Boolean {
+    if (skillId != "github_tool_acquisition") return false
+    if (!Regex("(?i)\\binstall\\s+(?:the\\s+)?github\\s+tools?\\s*:").containsMatchIn(toolInstruction)) return false
+    val pairPattern = Regex("(?i)(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})@([a-f0-9]{40})(?![A-Za-z0-9])")
+    val selectedMatches = pairPattern.findAll(toolInstruction).toList()
+    if (selectedMatches.isEmpty() || selectedMatches.size > 8) return false
+    val selected = selectedMatches.associate {
+        it.groupValues[1].lowercase() to it.groupValues[2].lowercase()
+    }
+    if (selected.size != selectedMatches.size) return false
+
+    val prompt = originalUserPrompt.trim()
+    if (prompt.isBlank() || prompt.length > 8_000) return false
+    val affirmative = Regex(
+        "(?i)(\\bapprove\\b|\\bapproved\\b|\\bi\\s+agree\\b|\\bgo\\s+ahead\\b|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমতি দিচ্ছি|ইনস্টল করতে অনুমতি)"
+    ).containsMatchIn(prompt)
+    val promptPairs = pairPattern.findAll(prompt).map {
+        it.groupValues[1].lowercase() to it.groupValues[2].lowercase()
+    }.toList()
+    val exactPairsPresent = selected.all { (repository, sha) -> (repository to sha) in promptPairs }
+    val conflictingPins = promptPairs.any { (repository, sha) ->
+        selected[repository]?.let { approvedSha -> approvedSha != sha } == true
+    }
+    // Fail closed on contrast/qualification so "approve A, but not B" can
+    // never be interpreted as approval for both selected repositories.
+    val qualifiedOrNegated = Regex(
+        "(?i)(\\bnot\\b|\\bno\\b|\\bbut\\b|\\bonly\\b|\\bexcept\\b|\\bunless\\b|\\bhowever\\b|অনুমোদন করো না|অনুমতি দিচ্ছি না|ইনস্টল করো না|শুধু|কেবল|বাদে|কিন্তু|তবে|নয়|না)"
+    ).containsMatchIn(prompt)
+    return affirmative && exactPairsPresent && !conflictingPins && !qualifiedOrNegated
 }

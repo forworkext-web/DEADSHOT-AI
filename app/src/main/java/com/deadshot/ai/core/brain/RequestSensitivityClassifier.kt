@@ -19,13 +19,20 @@ object RequestSensitivityClassifier {
         """(?i)\b(?:my|mine|me|myself|our|ours|we|us|i|আমার|আমাকে|আমাদের|নিজের)\b"""
     )
     private val explicitPublicLookupPattern = Regex(
-        """(?i)\b(?:START AUTONOMOUS CONTENT WORKFLOW|research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স)\b"""
+        """(?i)\b(?:START AUTONOMOUS CONTENT WORKFLOW|research|look up|find public information|public sources|public repository|search public|check public|verify public|find sources|research topic|গবেষণা করো|তথ্য খুঁজে বের করো|পাবলিক তথ্য|প্রকাশ্য তথ্য|পাবলিক সোর্স|search github tools|find github tools|github repository tools|গিটহাব থেকে টুল খুঁজে|গিটহাব টুল খুঁজে)\b"""
     )
 
     fun classify(prompt: String): DataSensitivity {
         if (credentialPattern.containsMatchIn(prompt) || personalDataPattern.containsMatchIn(prompt) || localOnlyPattern.containsMatchIn(prompt)) {
             return DataSensitivity.CONFIDENTIAL
         }
+        val explicitGitHubToolLookup = Regex(
+            "(?i)(search|find|discover|look up|খুঁজে).{0,50}(github|গিটহাব).{0,50}(tool|repository|repo|টুল|রিপোজিটরি)"
+        ).containsMatchIn(prompt)
+        val explicitGitHubToolApproval = Regex(
+            "(?i)(approve|approved|go\\s+ahead|অনুমোদন করছি|অনুমোদন দিচ্ছি|অনুমতি দিচ্ছি).{0,100}[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}"
+        ).containsMatchIn(prompt)
+        if (explicitGitHubToolLookup || explicitGitHubToolApproval) return DataSensitivity.PUBLIC
         if (explicitPublicLookupPattern.containsMatchIn(prompt) &&
             !personalContextPattern.containsMatchIn(prompt)
         ) {
