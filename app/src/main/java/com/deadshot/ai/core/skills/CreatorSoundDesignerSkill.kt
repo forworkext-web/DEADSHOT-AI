@@ -3,8 +3,6 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
-import com.deadshot.ai.core.media.CreatorPcmPeakMaster
-import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeEngine
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
@@ -111,15 +109,15 @@ class CreatorSoundDesignerSkill(
             "PCM mixer did not produce a complete WAV file."
         }
         val masteredOutput = File(outputDirectory, "narration-master.wav")
-        val mastering = CreatorPcmPeakMaster().normalizeToWav(
+        val mastering = CreatorPcmLoudnessMaster().masterToWav(
             source = result.output,
             destination = masteredOutput,
-            targetPeakDbfs = -1.0f,
-            maxGain = 4.0f
+            targetIntegratedLufs = -14.0f,
+            targetTruePeakDbtp = -1.0f,
+            maxGainDb = 12.0f
         )
-        val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
-        require(analysis.clippedSampleCount == 0L) {
-            "Peak-mastered soundtrack contains clipped PCM samples."
+        require(mastering.after.truePeakDbtpEstimate <= -0.85f) {
+            "Post-master inter-sample peak estimate exceeds the safety ceiling."
         }
         val digest = sha256(masteredOutput)
         CreatorSoundtrackManifestLoader.writeMasterReceipt(
@@ -131,12 +129,14 @@ class CreatorSoundDesignerSkill(
                 appendLine("[REAL LOCAL MULTI-TRACK SOUND MIX GENERATED]")
                 appendLine("Project: $projectId")
                 appendLine("Mix stem: ${result.output.absolutePath}")
-                appendLine("Peak-mastered output: ${masteredOutput.absolutePath}")
+                appendLine("LUFS/true-peak staged master: ${masteredOutput.absolutePath}")
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
                 appendLine("Duration: ${result.durationMillis} ms · frames: ${result.frameCount}")
                 appendLine("Bytes: ${masteredOutput.length()} · SHA-256: $digest")
-                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; gain: ${mastering.appliedGain}")
-                appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
+                appendLine("Integrated loudness before/after: ${mastering.before.integratedLufs} / ${mastering.after.integratedLufs} LUFS; target: ${mastering.targetIntegratedLufs} LUFS")
+                appendLine("4x oversampled inter-sample peak estimate before/after: ${mastering.before.truePeakDbtpEstimate} / ${mastering.after.truePeakDbtpEstimate} dBTP; ceiling: ${mastering.targetTruePeakDbtp} dBTP")
+                appendLine("Applied gain: ${mastering.appliedGainDb} dB; peak-limited: ${mastering.peakLimited}")
+                appendLine("Sample peak after mastering: ${mastering.after.samplePeakDbfs} dBFS; frames: ${mastering.after.frameCount}; duration: ${mastering.after.durationMillis} ms")
                 appendLine("Narration chunks: ${narration.chunks.size}")
                 appendLine("Owner-reviewed imported soundtrack stems: ${soundtrack?.tracks?.size ?: 0}")
                 appendLine("Original procedural music / ambience / transition SFX stems: ${generatedSoundscape?.generatedTrackCount ?: 0}")
@@ -150,7 +150,7 @@ class CreatorSoundDesignerSkill(
                 if (soundtrack != null) {
                     appendLine("External soundtrack rights declarations are recorded; independent licence review remains required before final export.")
                 }
-                append("The exact master is hash-receipted for the MP4 preview renderer. Peak mastering is not LUFS/true-peak mastering.")
+                append("The exact master is hash-receipted for the MP4 preview renderer. Inter-sample peak is a 4x cubic estimate, not a standards-certified oversampling meter; final listening QC remains required.")
             }
         )
         } catch (cancelled: CancellationException) {
