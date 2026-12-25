@@ -39,7 +39,7 @@ class CreatorDeliveryPackagingRequestTest {
     @Test fun autoModeSelectsGeneratedDocumentaryThumbnailSetAndMetadataComposer() {
         val automatic = validRequest()
             .replace("METADATA_PATH: exports/metadata-and-references.txt", "METADATA_PATH: AUTO")
-            .replace("THUMBNAIL_1_PATH: thumbnails/thumb-1.png\n        THUMBNAIL_2_PATH: thumbnails/thumb-2.png\n        THUMBNAIL_3_PATH: thumbnails/thumb-3.webp", "THUMBNAILS: AUTO")
+            .replace(Regex("(?m)^THUMBNAIL_1_PATH:.*\\nTHUMBNAIL_2_PATH:.*\\nTHUMBNAIL_3_PATH:.*$"), "THUMBNAILS: AUTO")
         val result = parseCreatorDeliveryPackagingRequest(automatic)
         assertEquals("AUTO", result.metadataRelativePath)
         assertEquals(
