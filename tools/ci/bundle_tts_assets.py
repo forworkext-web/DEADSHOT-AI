@@ -142,7 +142,8 @@ def open_url_with_retries(request: urllib.request.Request, *, timeout: int):
                 delay = float(retry_after) if retry_after else min(2 ** (attempt - 1), 16)
             except ValueError:
                 delay = min(2 ** (attempt - 1), 16)
-            exc.close()
+            if exc.fp is not None:
+                exc.close()
             time.sleep(max(0.5, min(delay, 20.0)))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_error = exc
