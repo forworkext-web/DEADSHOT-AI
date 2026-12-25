@@ -111,7 +111,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             # because the root Gradle wrapper is materialized from the preserved source.
             run_checked([sys.executable, "migration/restore_snapshot.py", "--repo-root", str(worktree)],
                         cwd=worktree, timeout=180)
-            run_checked(["git", "checkout", "HEAD", "--", "tools/ci"],
+            run_checked(["git", "checkout", "HEAD", "--", "tools/ci", "tools/coding_engine"],
                         cwd=worktree, timeout=30)
 
             proc = subprocess.run(["git", "apply", "--index", "--check", "--"],
