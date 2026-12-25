@@ -12,13 +12,14 @@ data class CreatorCommandIntent(
  */
 object CreatorCommandIntentParser {
     private val creationVerb = Regex(
-        """(?i)\b(?:create|make|produce|generate|start|prepare|তৈরি\s*করো|বানাও|তৈরি\s*করুন)\b"""
+        """(?i)(?:\b(?:create|make|produce|generate|start|prepare)\b|তৈরি\s*করো|বানাও|তৈরি\s*করুন)"""
     )
-    private val topicMarker = Regex(
-        """(?i)(?:\babout\b|\bon\b|\bregarding\b|নিয়ে|সম্পর্কে)\s+(.+)$"""
+    private val englishTopicMarker = Regex(
+        """(?i)\b(?:about|on|regarding)\b\s+(.+)$"""
     )
+    private val bengaliTopicMarker = Regex("""(?i)(.+?)(?:নিয়ে|সম্পর্কে)""")
     private val batchShorts = Regex(
-        """(?i)(?:\b3\b|\bthree\b|৩)\s*(?:youtube\s*)?shorts?\b|(?:তিনটি|৩টি)\s*(?:ইউটিউব\s*)?শর্টস"""
+        """(?i)(?:\b3\b|\bthree\b|৩)\s*(?:youtube\s*)?shorts?\b|(?:তিনটি|৩টি|৩টা|তিনটা)\s*(?:ইউটিউব\s*)?শর্টস"""
     )
     private val anyShorts = Regex("""(?i)\bshorts?\b|শর্টস""")
     private val documentary = Regex("""(?i)\bdocumentar(?:y|ies)\b|ডকুমেন্টারি""")
@@ -27,8 +28,16 @@ object CreatorCommandIntentParser {
         val normalized = command.replace(Regex("\\s+"), " ").trim()
         if (normalized.isBlank() || normalized.length > 4_000) return null
         if (!creationVerb.containsMatchIn(normalized)) return null
-        val topic = topicMarker.find(normalized)?.groupValues?.getOrNull(1)
+        val cleanedBengaliCommand = normalized
+            .replace(creationVerb, " ")
+            .replace(batchShorts, " ")
+            .replace(anyShorts, " ")
+            .replace(documentary, " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val topic = englishTopicMarker.find(normalized)?.groupValues?.getOrNull(1)
             ?.trim()
+            ?: bengaliTopicMarker.find(cleanedBengaliCommand)?.groupValues?.getOrNull(1)?.trim()
             ?.trimEnd('.', '!', '?', '।')
             ?.take(300)
             .orEmpty()
