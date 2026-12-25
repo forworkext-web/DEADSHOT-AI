@@ -4,8 +4,6 @@ import android.content.Context
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.engines.GitHubToolInstalledCatalog
 import com.deadshot.ai.core.engines.SandboxedJavaScriptToolAdapter
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Executes only previously owner-approved packages whose manifest passed the
@@ -19,7 +17,7 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
     override val id: String = "installed_github_tools"
     override val displayName: String = "Installed GitHub Tools"
     override val description: String =
-        "List or run owner-approved installed GitHub tools. Use 'list installed github tools' or 'run installed github tool: owner/repo; input_json: {JSON}'. Only SANDBOX_READY JavaScript tools with a valid deadshot-tool.json manifest are callable; source-only packages remain inactive. Tool code has no Java, Android, filesystem, network, Node.js or host access."
+        "List or run owner-approved installed GitHub tools. Use 'list installed github tools' or 'run installed github tool: owner/repo; input_json: {JSON}'. Only SANDBOX_READY self-contained JavaScript tools with a valid deadshot-tool.json manifest are callable; source-only packages remain inactive. Code runs in AndroidX out-of-process JavaScriptSandbox with a bounded heap/time and no app files, Java objects, Android APIs or host bridge."
 
     override suspend fun execute(task: BrainTask): Result<String> = runCatching {
         require(task.skillId == id) { "Task was routed to the wrong installed-tool skill." }
