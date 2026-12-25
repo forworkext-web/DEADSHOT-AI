@@ -98,3 +98,35 @@ Tiny-Swara disabled for production narration until a candidate passes the
 above checks. Do not silently fall back to Android system TTS and label it
 Tiny-Swara. Do not add GPL dependencies or change the project licence without
 explicit owner approval.
+
+## Mithi Tiny native Android implementation gate (2026-12-25)
+
+Upstream model-card inspection confirms that the 24.6 MB repository contains
+four Safetensors files plus `run.py`, `config.json`, and `chars.json`; the
+`onnx/` directory is explicitly for the browser demo. Upstream demonstrates
+CPU inference through PyTorch, not a ready-to-use Android native runtime.
+The model card also documents two voices (Satvik and Charvi), sentence-wise
+synthesis, and no published automated or human listening evaluation.
+
+Therefore the present Android asset classifier is only a safety boundary; it
+is not an inference adapter. A real port must reproduce the upstream reference
+pipeline and tensor semantics, including text normalization, Bengali language
+front-end, phoneme/character mapping, word encoder, writer/prosody stages,
+Kokoro encoder/decoder and voice style selection. It must not feed browser-demo
+ONNX files to the Safetensors path or claim that a model asset policy is TTS.
+
+Before implementation can be marked complete:
+1. Audit every direct and transitive dependency and its licence, especially
+   `espeakng-loader`, `phonemizer-fork`, `misaki`, and model/tokenizer assets.
+2. Extract and document all tensor names, shapes, dtypes and operation order
+   from the pinned `run.py` and Safetensors headers.
+3. Select an Android-capable execution backend that supports the actual graph
+   operators and memory footprint; prove it with a minimal end-to-end Bengali
+   inference fixture, not a mocked tensor test.
+4. Compare generated audio against pinned upstream CPU reference WAVs for both
+   voices; validate sample rate, duration, finite samples, and audible quality.
+5. Measure peak RAM, cold-start, synthesis latency, cancellation and thermal
+   behavior on the target Infinix HOT 11S before enabling automatic routing.
+
+Decision: Mithi Tiny remains bundled as reference assets only. Android system
+TTS is not a substitute for Mithi and must not be reported as Mithi output.
