@@ -463,13 +463,15 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "github_repository_intelligence",
-            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor",
-            "sound_designer", "youtube_channel_analyst" ->
+            "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
+            "youtube_channel_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "creator_shorts_batch", "workflow_orchestrator",
-            "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader",
-            "creator_delivery_packager" ->
+            // The seven audited production paths still have release-critical
+            // stages missing; a registered adapter or partial pipeline is not complete.
+            "research_verification", "professional_video_editor", "sound_designer",
+            "creator_shorts_batch", "creator_delivery_packager",
+            "youtube_private_upload_executor", "youtube_community_reader",
+            "workflow_orchestrator", "engine_forge_dependency_audit" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
