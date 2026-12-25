@@ -21,24 +21,45 @@ class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer()
-) : DeadshotSkill {
+) : ApprovalAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        ACTION.find(task.instruction)?.groupValues?.get(1)?.equals(
+            "APPROVE_PROCEDURAL_SOUND_RIGHTS", ignoreCase = true
+        ) == true
+
+    override suspend fun executeWithOwnerApproval(
+        task: BrainTask,
+        ownerApproved: Boolean
+    ): Result<String> {
+        if (!requiresOwnerApproval(task)) return execute(task)
+        if (!ownerApproved) return Result.failure(IllegalStateException(
+            "Host owner approval is required before recording generated sound rights review."
+        ))
+        return try {
+            require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
+            val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
+                ?: throw IllegalArgumentException("Creator workflow ID is missing from the rights-approval task.")
+            val note = APPROVAL_NOTE.find(task.instruction)?.groupValues?.get(1)?.trim()
+                ?: "Owner approved the exact SHA-256-pinned original procedural audio stems."
+            Result.success(CreatorProceduralSoundscapeRights.approve(
+                projectsRootDirectory, projectId, ownerApprovalConfirmed = true, approvalNote = note
+            ))
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
         require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
         val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("Creator workflow ID is missing from the sound-design task.")
-        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
-        if (action == "APPROVE_PROCEDURAL_SOUND_RIGHTS") {
-            val ownerApproved = OWNER_APPROVAL.find(task.instruction)?.groupValues?.get(1) == "YES"
-            val note = APPROVAL_NOTE.find(task.instruction)?.groupValues?.get(1)?.trim()
-                ?: throw IllegalArgumentException("APPROVAL_NOTE is required for the owner rights decision.")
-            Result.success(CreatorProceduralSoundscapeRights.approve(
-                projectsRootDirectory, projectId, ownerApproved, note
-            ))
-        } else {
+        if (requiresOwnerApproval(task)) {
+            throw IllegalStateException("Generated sound rights approval must pass through the host owner-approval gate.")
+        }
         val narration = CreatorNarrationManifestLoader.loadLatest(
             projectsRoot = projectsRootDirectory,
             projectId = projectId,
@@ -131,7 +152,6 @@ class CreatorSoundDesignerSkill(
                 append("The exact master is hash-receipted for the MP4 preview renderer. Peak mastering is not LUFS/true-peak mastering.")
             }
         )
-        }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -155,7 +175,6 @@ class CreatorSoundDesignerSkill(
         const val OUTPUT_CHANNELS = 2
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
         val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
-        val OWNER_APPROVAL = Regex("(?im)^OWNER_APPROVAL:[ \\t]*(YES|NO)[ \\t]*$")
         val APPROVAL_NOTE = Regex("(?im)^APPROVAL_NOTE:[ \\t]*(.{1,500})$")
     }
 }
