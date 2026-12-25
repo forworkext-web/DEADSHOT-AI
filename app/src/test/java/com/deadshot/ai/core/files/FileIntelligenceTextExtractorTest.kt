@@ -7,12 +7,19 @@ import org.junit.Test
 class FileIntelligenceTextExtractorTest {
     @Test
     fun cleanTextRemovesHtmlAndPreservesBengaliAndEnglish() {
-        val cleaned = FileIntelligenceTextExtractor.cleanText(
+        val cleaned = FileIntelligenceTextExtractor.cleanHtml(
             "<html><style>secret{display:none}</style><body>বাংলা report &amp; English</body></html>"
         )
         assertTrue(cleaned.contains("বাংলা"))
         assertTrue(cleaned.contains("report & English"))
         assertTrue(!cleaned.contains("display:none"))
+    }
+
+    @Test
+    fun plainTextPreservesCodeLikeMarkup() {
+        val cleaned = FileIntelligenceTextExtractor.cleanText("Use List<T> and Map<String, Int> in Kotlin.")
+        assertTrue(cleaned.contains("List<T>"))
+        assertTrue(cleaned.contains("Map<String, Int>"))
     }
 
     @Test
