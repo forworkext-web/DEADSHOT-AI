@@ -13,7 +13,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.abs
 
@@ -77,7 +76,7 @@ class TinySwaraOnnxRuntime(
 ) : AutoCloseable {
     private val appContext = context.applicationContext
     private val env = OrtEnvironment.getEnvironment()
-    private val closed = AtomicBoolean(false)
+    private val sessionLifecycle = TinySwaraSessionLifecycle()
     private val session: OrtSession
 
     init {
@@ -114,14 +113,14 @@ class TinySwaraOnnxRuntime(
         pitchRange: Float = 1.0f
     ): TinySwaraAudio = withContext(Dispatchers.Default) {
         currentCoroutineContext().ensureActive()
-        check(!closed.get()) { "Tiny-Swara runtime is closed." }
+        check(!sessionLifecycle.isClosed()) { "Tiny-Swara runtime is closed." }
         require(text.isNotBlank()) { "Tiny-Swara input text is empty." }
         require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
             "Tiny-Swara voice controls are outside the supported safe range."
         }
         val sequence = phonemizer.phonemize(text)
         currentCoroutineContext().ensureActive()
-        check(!closed.get()) { "Tiny-Swara runtime is closed." }
+        check(!sessionLifecycle.isClosed()) { "Tiny-Swara runtime is closed." }
         require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS)
         val tensors = linkedMapOf<String, OnnxTensor>()
         try {
@@ -135,7 +134,7 @@ class TinySwaraOnnxRuntime(
             tensors["speed"] = floatTensor(speed)
             tensors["pitch_shift"] = floatTensor(pitchShift)
             tensors["pitch_range"] = floatTensor(pitchRange)
-            session.run(tensors).use { result ->
+            sessionLifecycle.withSession { session.run(tensors).use { result ->
                 val audioOutput = result.get("audio").orElseThrow {
                     IllegalStateException("Tiny-Swara returned no audio output.")
                 }
@@ -156,7 +155,7 @@ class TinySwaraOnnxRuntime(
                     "Tiny-Swara returned non-finite audio samples."
                 }
                 currentCoroutineContext().ensureActive()
-                check(!closed.get()) { "Tiny-Swara runtime is closed." }
+                check(!sessionLifecycle.isClosed()) { "Tiny-Swara runtime is closed." }
                 val wav = File(appContext.cacheDir, "tiny-swara-${System.nanoTime()}.wav")
                 try {
                     writePcm16Wav(wav, waveform)
@@ -167,7 +166,7 @@ class TinySwaraOnnxRuntime(
                     throw failure
                 }
             }
-        } finally {
+        } } finally {
             tensors.values.forEach { runCatching { it.close() } }
         }
     }
@@ -224,7 +223,7 @@ class TinySwaraOnnxRuntime(
     }
 
     override fun close() {
-        if (closed.compareAndSet(false, true)) session.close()
+        sessionLifecycle.close { session.close() }
     }
 
     private fun writePcm16Wav(file: File, samples: FloatArray) {
