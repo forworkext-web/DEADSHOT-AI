@@ -497,6 +497,7 @@ object ProfessionalSkillCatalog {
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+            "file_intelligence" -> profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
     }
