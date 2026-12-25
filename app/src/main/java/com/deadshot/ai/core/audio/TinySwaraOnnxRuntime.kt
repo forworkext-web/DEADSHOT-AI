@@ -41,7 +41,7 @@ enum class TinySwaraVoice(val graphIndex: Long) { BF(0), BM(1) }
 
 data class TinySwaraAudio(
     val file: File,
-    val sampleRateHz: Int = SAMPLE_RATE_HZ,
+    val sampleRateHz: Int = 24_000,
     val channels: Int = 1,
     val voice: TinySwaraVoice,
     val durationSamples: Int,
