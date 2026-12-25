@@ -46,9 +46,10 @@ class LocalScreenOcrMultimodalAnalyzer(
             val ocr = try {
                 recognize(frame)
             } catch (error: Exception) {
-                publishOcrError(error.message ?: "Local screen OCR failed.")
+                if (isSharing()) publishOcrError(error.message ?: "Local screen OCR failed.")
                 throw error
             }
+            check(isSharing()) { "Screen sharing ended while local OCR was running." }
             val extractedText = ocr.text.trim().take(MAX_OCR_CHARS)
             publishOcr(extractedText)
             if (extractedText.isBlank()) {
