@@ -54,7 +54,7 @@ class GitHubToolDiscoveryClient(
             if (!FULL_SHA.matches(head)) continue
 
             val license = runCatching {
-                JSONObject(transport.getJson("https://api.github.com/repos/$fullName/license"))
+                JSONObject(transport.getJson("https://api.github.com/repos/$fullName/license?ref=$head"))
                     .optJSONObject("license")?.optString("spdx_id")
             }.getOrNull()?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
             val language = repo.optString("language").lowercase()
