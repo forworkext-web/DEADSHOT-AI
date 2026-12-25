@@ -262,9 +262,9 @@ class LocalFileIntelligenceEngine(
 
     private suspend fun extractImage(document: DocumentRef): ExtractedDocument {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(document.uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        } ?: throw IllegalArgumentException("Image could not be inspected.")
+        val boundsStream = resolver.openInputStream(document.uri)
+            ?: throw IllegalArgumentException("Image could not be inspected.")
+        boundsStream.use { input -> BitmapFactory.decodeStream(input, null, bounds) }
         require(bounds.outWidth in 1..MAX_SOURCE_IMAGE_SIDE && bounds.outHeight in 1..MAX_SOURCE_IMAGE_SIDE) {
             "Image dimensions exceed the local document-processing limit."
         }
