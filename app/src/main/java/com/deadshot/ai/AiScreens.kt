@@ -298,13 +298,14 @@ fun AssistantChatScreen(
                         val acknowledgement = characterTransition?.responseText ?: debateControl.orEmpty()
                         lines += ChatLine(nextId++, false, acknowledgement)
                         voiceStatus = "Voice command completed."
-                        speakResponse(acknowledgement)
                         AudioUiStateStore.idle("Voice command completed.")
+                        speakResponse(acknowledgement)
                         return@launch
                     }
                     if (debateTopic != null) {
                         lines += ChatLine(nextId++, true, result.text)
                         lines += ChatLine(nextId++, false, "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।")
+                        AudioUiStateStore.idle("Debate running in the background; voice controls remain available.")
                         speakResponse("Normal ও Dark Debate শুরু হয়েছে।")
                         scope.launch {
                             val outcome = runCatchingCancellable {
@@ -318,7 +319,6 @@ fun AssistantChatScreen(
                             lines += ChatLine(nextId++, false, transcript)
                             speakResponse(transcript)
                         }
-                        AudioUiStateStore.idle("Debate running in the background; voice controls remain available.")
                         return@launch
                     }
                     draft = result.text
