@@ -55,6 +55,11 @@ jobs:
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
           git checkout HEAD -- tools/ci tools/coding_engine
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -66,39 +71,317 @@ jobs:
         with:
           gradle-version: '9.5.0'
 
-      - name: Install Android SDK components
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.31.6'
+      - name: Retire legacy Qwen vision CI scripts from active workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The cryptographically verified legacy archive remains untouched.
+          # Remove obsolete Qwen-only scripts from the active CI checkout so they
+          # cannot be run as current tests or reintroduce the retired projector.
+          rm -f tools/ci/bundle_model_assets.py \
+                tools/ci/bundle_qwen_vision_projector.py \
+                tools/ci/test_bundle_qwen_vision_projector.py \
+                tools/ci/test_qwen_vision_contract.py
 
-      - name: Select current Android project root
+      - name: Select the reconstructed repository-root Android project
         id: prepare
         shell: bash
         run: |
           set -euo pipefail
           if [ -f "$GITHUB_WORKSPACE/app/build.gradle.kts" ] && [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
-            required=(
-              "app/src/main/java/com/deadshot/ai/core/domain/ActionRisk.kt"
-              "app/src/main/java/com/deadshot/ai/core/security/SecureVault.kt"
-              "app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt"
-              "app/src/main/java/com/deadshot/ai/core/skills/SkillRegistry.kt"
-              "app/src/main/java/com/deadshot/ai/core/device/DeviceProfile.kt"
-            )
-            for item in "${required[@]}"; do
-              test -f "$GITHUB_WORKSPACE/$item" || { echo "::error::Missing current project source: $item"; exit 1; }
-            done
+            # The committed root project contains the current media engines,
+            # agent adapters, research evidence flow and remodeled Compose UI.
+            # The legacy archives are integrity-verified above and remain
+            # recovery inputs; they are not the latest build source.
+            REPO_ROOT="$GITHUB_WORKSPACE" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["REPO_ROOT"])
+          required = [
+              "app/src/main/java/com/deadshot/ai/core/domain/ActionRisk.kt",
+              "app/src/main/java/com/deadshot/ai/core/security/SecureVault.kt",
+              "app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/SkillRegistry.kt",
+              "app/src/main/java/com/deadshot/ai/core/device/DeviceProfile.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorTrustedAssetLibrary.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4PreviewPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4ExportPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorSoundDesignerSkill.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorVideoEditorSkill.kt",
+          ]
+          missing = [path for path in required if not (root / path).is_file()]
+          if missing:
+              raise SystemExit("Root project is incomplete; missing required migrated/current files: " + ", ".join(missing))
+          print("Verified five restored legacy foundations and five current creator-engine files.")
+          PY
             echo "project_root=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+            echo "source_mode=current-reconstructed-root" >> "$GITHUB_OUTPUT"
+            echo "Building the current root Android project; old archives are verified recovery backups."
           else
-            python3 tools/ci/reconstruct_project.py --repo-root "$GITHUB_WORKSPACE" --github-output "$GITHUB_OUTPUT"
+            python3 tools/ci/reconstruct_project.py \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --github-output "$GITHUB_OUTPUT"
           fi
 
-      - name: Test fail-closed Coding Engineer patch policy
+      - name: Install pinned SentencePiece tokenizer for DEADSHOT wake phrase
         shell: bash
-        run: python3 tools/ci/test_coding_engine_isolated_worker.py -v
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-input sentencepiece==0.2.1
 
-      - name: Test autonomous repair loop
+      - name: Generate DEADSHOT BPE keyword asset from pinned sherpa model
         shell: bash
-        run: python3 tools/ci/test_coding_engine_repair_loop.py -v
+        run: |
+          set -euo pipefail
+          python tools/ci/generate_deadshot_keywords.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle Wake Word, Whisper Tiny and Silero VAD models in the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Validate all pinned Mithi Tiny Safetensors headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_safetensors.py \
+            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
+
+      - name: Validate Mithi Tiny quantized depth and prosody tensors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Validate Misaki English POS tagger weights and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_photo_restoration.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle pinned Bengali and English local screen OCR models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Prepare SHA-256-pinned ONNX Runtime Android 1.27.1 AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Test current repository CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The legacy source snapshot materializes historical test files into
+          # tools/ci for audit/recovery. Run only CI tests tracked by the active
+          # integration commit; legacy tests are preserved but are not current
+          # contracts for the reconstructed Android app.
+          while IFS= read -r -d '' test_file; do
+            echo "::group::${test_file}"
+            python3 "$test_file"
+            echo "::endgroup::"
+          done < <(git ls-files -z -- 'tools/ci/test_*.py')
+
+      - name: Detect Android SDK requirements from Gradle
+        id: sdk-config
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" sdk \
+            --project-root "$PWD" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install required Android SDK components
+        shell: bash
+        env:
+          COMPILE_SDK: ${{ steps.sdk-config.outputs.compile_sdk }}
+          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
+          MIN_SDK: ${{ steps.sdk-config.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.sdk-config.outputs.target_sdk }}
+          NDK_VERSION: ${{ steps.sdk-config.outputs.ndk_version }}
+          CMAKE_VERSION: ${{ steps.sdk-config.outputs.cmake_version }}
+        run: |
+          set -euo pipefail
+
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for candidate in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/Android/Sdk"; do
+              if [ -d "$candidate" ]; then SDK="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK directory was not found on this GitHub runner."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            for candidate in "$SDK"/cmdline-tools/*/bin/sdkmanager "$SDK"/tools/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager was not found. Checked PATH and Android SDK command-line tools."
+            exit 1
+          fi
+
+          echo "Using Android SDK: $SDK"
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "Required Android SDK levels: compileSdk=$COMPILE_SDK, minSdk=$MIN_SDK, targetSdk=$TARGET_SDK"
+          echo "Required native toolchain: NDK=${NDK_VERSION:-not required}, CMake=${CMAKE_VERSION:-not required}"
+
+          # sdkmanager may prompt several times. Keep the sdkmanager exit status
+          # while avoiding a false failure from yes receiving SIGPIPE at EOF.
+          set +o pipefail
+          if yes | "$SDKMANAGER" --licenses >/dev/null; then
+            LICENSE_STATUS=0
+          else
+            LICENSE_STATUS=$?
+          fi
+          set -o pipefail
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "::error::Android SDK license acceptance failed (exit $LICENSE_STATUS)."
+            exit "$LICENSE_STATUS"
+          fi
+
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
+          if [ -n "$BUILD_TOOLS" ]; then
+            PACKAGES+=("build-tools;${BUILD_TOOLS}")
+          fi
+          if [ -n "$NDK_VERSION" ]; then
+            PACKAGES+=("ndk;${NDK_VERSION}")
+          fi
+          if [ -n "$CMAKE_VERSION" ]; then
+            PACKAGES+=("cmake;${CMAKE_VERSION}")
+          fi
+          "$SDKMANAGER" --install "${PACKAGES[@]}"
+
+          if [ -n "$NDK_VERSION" ] && [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+            echo "::error::Required Android NDK $NDK_VERSION was not installed."
+            exit 1
+          fi
+          if [ -n "$CMAKE_VERSION" ] && [ ! -d "$SDK/cmake/$CMAKE_VERSION" ]; then
+            echo "::error::Required CMake $CMAKE_VERSION was not installed."
+            exit 1
+          fi
+
+          if [ ! -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar" ]; then
+            echo "::error::Required Android platform android-${COMPILE_SDK} was not installed."
+            exit 1
+          fi
+          if [ -n "$BUILD_TOOLS" ] && [ ! -x "$SDK/build-tools/${BUILD_TOOLS}/aapt" ]; then
+            echo "::error::Requested Android Build Tools ${BUILD_TOOLS} were not installed correctly."
+            exit 1
+          fi
+
+      - name: Fetch pinned llama.cpp source for Android local inference
+        shell: bash
+        env:
+          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+        run: |
+          set -euo pipefail
+          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
+          mkdir -p "$LLAMA_DIR"
+          git -C "$LLAMA_DIR" init
+          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
+          FETCHED=false
+          for attempt in 1 2 3 4 5; do
+            if git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              echo "Transient llama.cpp fetch failure (attempt $attempt/5); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned llama.cpp commit after 5 attempts."
+            exit 1
+          fi
+          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
+          test -f "$LLAMA_DIR/CMakeLists.txt"
+          echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
+
+      - name: Fetch pinned eSpeak NG source and include GPL license notice
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          mkdir -p "$ESPEAK_DIR"
+          git -C "$ESPEAK_DIR" init
+          git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
+          git -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"
+          git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
+          test -f "$ESPEAK_DIR/COPYING"
+          test -f "$ESPEAK_DIR/src/include/espeak-ng/speak_lib.h"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$ESPEAK_DIR/COPYING" "$LICENSE_DIR/ESPEAK-NG-GPL-3.0.txt"
+          cat > "$LICENSE_DIR/ESPEAK-NG-SOURCE.txt" <<EOF
+          eSpeak NG 1.52.0, GPL-3.0-or-later.
+          Exact source commit: $ESPEAK_NG_SHA
+          Corresponding source: https://github.com/espeak-ng/espeak-ng/tree/$ESPEAK_NG_SHA
+          The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
+          EOF
+
+      - name: Build host-native eSpeak NG data compiler for Android cross-compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          HOST_BUILD="$PROJECT_ROOT/.ci/espeak-ng-native"
+          # eSpeak's CMake data rules execute espeak-ng to compile intonation,
+          # phoneme and dictionary assets. An Android arm64 executable cannot
+          # run on the x86_64 GitHub runner; build the exact same pinned source
+          # natively and let the Android cross-build call this host tool.
+          cmake -S "$ESPEAK_DIR" -B "$HOST_BUILD" \
+            -DCOMPILE_INTONATIONS=OFF \
+            -DENABLE_TESTS=OFF \
+            -DUSE_ASYNC=OFF \
+            -DUSE_MBROLA=OFF \
+            -DUSE_LIBSONIC=OFF \
+            -DUSE_LIBPCAUDIO=OFF \
+            -DUSE_SPEECHPLAYER=OFF
+          cmake --build "$HOST_BUILD" --target espeak-ng-bin --parallel 2
+          test -x "$HOST_BUILD/src/espeak-ng"
+          file "$HOST_BUILD/src/espeak-ng"
+          "$HOST_BUILD/src/espeak-ng" --version
+          echo "Host eSpeak compiler ready: $HOST_BUILD/src/espeak-ng"
+
+      - name: Validate Android project and Knowledge Foundation JSON
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
+            --project-root "$PWD"
 
       - name: Validate fixed task allowlist and materialize Gradle wrapper
         shell: bash
@@ -118,7 +401,6 @@ jobs:
           fi
           chmod +x ./gradlew
           echo "Only testDebugUnitTest and assembleDebug can execute in the isolated worker."
-
       - name: Run lint and unit tests
         if: github.event_name == 'pull_request' || inputs.profile == 'full'
         shell: bash
