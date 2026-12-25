@@ -348,19 +348,26 @@ def validate_android_entry_points(project: Path) -> None:
         permission.get(android_ns + "name") == capture_permission
         for permission in manifest.findall("uses-permission")
     ):
-        fail("One-shot screen vision requires FOREGROUND_SERVICE_MEDIA_PROJECTION permission.")
+        fail("Live screen sharing requires FOREGROUND_SERVICE_MEDIA_PROJECTION permission.")
 
-    capture_service_name = "com.deadshot.ai.core.device.OneShotScreenCaptureService"
+    capture_service_name = "com.deadshot.ai.core.device.LiveScreenShareService"
     capture_service = next((
         item for item in application.findall("service")
         if item.get(android_ns + "name") == capture_service_name
     ), None)
     if capture_service is None:
-        fail("One-shot screen capture foreground service is missing from AndroidManifest.xml.")
+        fail("Live screen sharing foreground service is missing from AndroidManifest.xml.")
     if capture_service.get(android_ns + "exported") != "false":
-        fail("One-shot screen capture service must be non-exported.")
+        fail("Live screen sharing service must be non-exported.")
     if capture_service.get(android_ns + "foregroundServiceType") != "mediaProjection":
-        fail("One-shot screen capture service must declare foregroundServiceType=mediaProjection.")
+        fail("Live screen sharing service must declare foregroundServiceType=mediaProjection.")
+
+    retired_one_shot_name = "com.deadshot.ai.core.device.OneShotScreenCaptureService"
+    if any(
+        item.get(android_ns + "name") == retired_one_shot_name
+        for item in application.findall("service")
+    ):
+        fail("Retired One Shot capture service must not be registered; use LiveScreenShareService.")
 
 
 def validate(project: Path, repo: Path) -> None:

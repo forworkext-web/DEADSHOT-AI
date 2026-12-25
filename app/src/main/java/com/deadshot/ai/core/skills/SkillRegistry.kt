@@ -1,11 +1,28 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
 
 interface DeadshotSkill {
     val id: String
     val displayName: String
+    val actionKind: ActionKind get() = ActionKind.CREATE_LOCAL_DRAFT
     suspend fun execute(task: BrainTask): Result<String>
+}
+
+interface DescribedDeadshotSkill : DeadshotSkill {
+    val description: String
+}
+
+/** Lets the host enforce skill-specific approval without accepting approval from model input. */
+interface ApprovalAwareDeadshotSkill : DeadshotSkill {
+    fun requiresOwnerApproval(task: BrainTask): Boolean
+    suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String>
+}
+
+/** Optional live execution-readiness signal for tools backed by dynamic engine registries. */
+interface ReadinessAwareDeadshotSkill : DeadshotSkill {
+    val executionReadiness: String
 }
 
 class SkillRegistry {

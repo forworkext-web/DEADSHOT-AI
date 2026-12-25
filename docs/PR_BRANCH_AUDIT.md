@@ -1,5 +1,7 @@
 # Legacy branch and production-engine audit
 
+Historical migration record. Current branch comparison is maintained through Draft PR #20 on integration/pr16-pr17-consolidation; use docs/CAPABILITY_READINESS_AUDIT.md for the active engine status.
+
 Reviewed: 2026-12-20
 
 ## Baseline preservation
@@ -46,7 +48,7 @@ The following source changes are committed in the new repository but are **not y
 3. **Three Shorts:** The current Shorts plan creates one Short per run. A dedicated three-project batch workflow with independent IDs, narration manifests, vertical timelines, render receipts and QA is still required.
 4. **Delivery ZIP:** The packager class exists, but the app does not yet orchestrate the exact final package. It must contain one documentary MP4, exactly three Shorts MP4s, one metadata/references TXT and three or five validated thumbnail images—no extra project files.
 5. **YouTube:** API/OAuth code is backend-only. Channel dashboard, least-privilege scopes, metadata review, exact-payload owner approval and durable resumable-upload recovery are incomplete. Publishing remains disabled until these are complete.
-6. **History UX:** Final MP4 receipts are surfaced in History, and permanent deletion purges associated media. Rework the four top-level destinations to Chat, History, Studio and Security; retain archive, restore, soft delete, permanent delete and version history.
+6. **History and primary UI:** Keep the primary experience to Chat, Chat History and the selected AI Orb. There must be no Content Studio or Documentary Studio tab, screen, dashboard or menu. Invoke creator/documentary capabilities through Master Brain chat; show only contextual progress, preview and approval interfaces. Retain archive, restore, soft delete, permanent delete and version history.
 7. **TTS:** Android offline system TTS is the active narration fallback. Tiny-Swara/Mithi model weights do not yet have complete native adapters. Keep those packs optional/on-demand rather than claiming they are active.
 8. **Device acceptance:** Validate wake-word accuracy, offline speech, memory/thermal behavior, audio, AccessibilityService, screen capture, MediaCodec and 2K rendering on the target Android 11 device.
 

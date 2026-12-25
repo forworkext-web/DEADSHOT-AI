@@ -30,10 +30,15 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -101,7 +106,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // App-root scope survives bottom-navigation destination changes.
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
-    var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -174,16 +179,15 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
         )
     }
+    // One unified AI surface: specialist capabilities execute behind the Master Brain.
+    // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
-        Triple("Home", "home", "⌂"),
-        Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Chat", "chat", "◉"),
+        Triple("History", "history", "▤")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
         else -> currentRoute
     }
 
@@ -233,25 +237,16 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "home",
+            startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
-            composable("home") {
-                DeadshotHomeScreen(
-                    runtime = runtime,
-                    onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
-                    onSettings = { nav.navigate("security") },
-                    onProviderSettings = { nav.navigate("ai-provider") },
-                    onModelSettings = { nav.navigate("offline-model") }
-                )
-            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
                     onSetup = { nav.navigate("security") },
-                    initialPrompt = studioPrompt,
+                    initialPrompt = pendingChatPrompt,
                     workflowScope = workflowScope,
-                    onInitialPromptConsumed = { studioPrompt = null },
+                    onInitialPromptConsumed = { pendingChatPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
                     onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )
@@ -259,7 +254,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("history") {
                 ConversationHistoryScreen(
                     onResumeProject = { projectId ->
-                        studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        pendingChatPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
                         nav.navigate("chat") { launchSingleTop = true }
                     },
                     onPreviewProject = { projectId ->
@@ -276,38 +271,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     projectId = projectId,
                     onBack = { nav.popBackStack() }
                 )
-            }
-            composable("studio") {
-                CreatorStudioScreen(
-                    brain = runtime.brain,
-                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
-                ) { format, topic, channelId, channelName, channelProfile ->
-                    studioPrompt = buildString {
-                        appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
-                        appendLine("Content format: $format")
-                        appendLine("Owner-selected topic: $topic")
-                        appendLine("Channel ID: $channelId")
-                        appendLine("Channel name: $channelName")
-                        appendLine("Channel profile memory: ${channelProfile.replace(Regex("\\s+"), " ").trim()}")
-                        appendLine("Narrator profile ID: ${channelId}_primary_narrator_v1")
-                        appendLine("Narrator identity policy: lock the first successful offline voice for this channel and reuse it for all chapters and future projects. Never silently substitute another voice.")
-                        appendLine("The owner has already selected the topic. Do not ask for routine creative approvals or pause between production stages.")
-                        appendLine("Act as the Master Brain. Select the necessary backend specialist skills yourself, create a dependency-ordered workflow plan, and run each available registered engine in sequence.")
-                        appendLine("Use the selected channel profile memory as persistent channel context for every agent. Never mix memories from other channels.")
-                        appendLine("Narration: use one consistent primary narrator for the entire documentary. A second voice is rare and allowed only for a clearly justified expert quote, dialogue or dramatic contrast—not one voice per chapter.")
-                        appendLine("Visual standard: every meaningful narration unit must map to a relevant visual. Use purposeful cinematic motion, diagrams, scene transitions and advanced kinetic typography. Never substitute a static-image slideshow with voice-over for a documentary.")
-                        appendLine("Video standard: maximum 2560x1440 (2K QHD); do not generate 4K. Create a proxy preview and run internal visual, narration-sync, audio and continuity checks before the final render. Do not pause for routine creative approval.")
-                        appendLine("Sources: verify material factual claims with real, traceable sources when the research connector is available. Show concise source credits in the opening/end disclaimer as appropriate. Never invent citations, licences, competitor metrics or source checks.")
-                        appendLine("Final delivery ZIP must contain only: (1) final long-form documentary video, (2) exactly three Shorts videos, (3) one well-formatted TXT with title, description, hashtags and references for the long video and each Short, and (4) three or five advanced thumbnail options. Do not include temporary renders, project files, caches or unrelated extras.")
-                        appendLine("Research titles, descriptions and hashtags for both the long video and each Short using the available research/metadata engines. Provide three or five distinct thumbnail options, not copied competitor designs.")
-                        appendLine("Automatically research, verify, script, storyboard, plan motion graphics, direct narration, design sound, edit, render, quality-check, and prepare delivery assets when the corresponding real engines are available.")
-                        appendLine("Do not ask the owner to approve ordinary local creative steps. Do not publish, upload, send messages, spend money, delete data or change accounts without explicit owner approval.")
-                        appendLine("Never claim an engine, research source, render, audio track or file exists unless it actually executed and produced verifiable output. If an engine is unavailable, mark that workflow step BLOCKED and continue only with independent safe steps; clearly report what is missing.")
-                        appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
-                        appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
-                    }
-                    nav.navigate("chat") { launchSingleTop = true }
-                }
             }
             composable("security") {
                 SecurityScreen(
@@ -328,382 +291,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
 }
 
 @Composable
-private fun CreatorStudioScreen(
-    brain: com.deadshot.ai.core.brain.DeadshotBrain,
-    onOpenEvidenceReview: () -> Unit,
-    onStartProject: (String, String, String, String, String) -> Unit
-) {
-    val context = LocalContext.current
-    val studioPreferences = remember(context) {
-        context.getSharedPreferences("deadshot_creator_studio_profiles", android.content.Context.MODE_PRIVATE)
-    }
-    var selectedChannelId by remember(studioPreferences) {
-        mutableStateOf(studioPreferences.getString("selected_channel_id", "the_cosmic_lens") ?: "the_cosmic_lens")
-    }
-    var personalChannelName by remember(studioPreferences) {
-        mutableStateOf(studioPreferences.getString("personal_channel_name", "My Personal Channel") ?: "My Personal Channel")
-    }
-    var personalChannelProfile by remember(studioPreferences) {
-        mutableStateOf(studioPreferences.getString("personal_channel_profile", "") ?: "")
-    }
-    var otherChannelName by remember(studioPreferences) {
-        mutableStateOf(studioPreferences.getString("other_channel_name", "Other Channel") ?: "Other Channel")
-    }
-    var otherChannelProfile by remember(studioPreferences) {
-        mutableStateOf(studioPreferences.getString("other_channel_profile", "") ?: "")
-    }
-    val selectedChannelName = when (selectedChannelId) {
-        "the_cosmic_lens" -> "The Cosmic Lens"
-        "personal_channel" -> personalChannelName.trim().ifBlank { "My Personal Channel" }
-        else -> otherChannelName.trim().ifBlank { "Other Channel" }
-    }
-    val selectedChannelProfile = when (selectedChannelId) {
-        "the_cosmic_lens" -> COSMIC_LENS_CHANNEL_MEMORY
-        "personal_channel" -> buildString {
-            append("Channel: $selectedChannelName. ")
-            append(personalChannelProfile.trim().ifBlank {
-                "The owner has not supplied a niche, target audience, language or style yet. Do not invent these details; follow the owner-selected topic and use clear, accurate storytelling."
-            })
-        }
-        else -> buildString {
-            append("Channel: $selectedChannelName. ")
-            append(otherChannelProfile.trim().ifBlank {
-                "The owner has not supplied a niche, target audience, language or style yet. Do not invent these details; follow the owner-selected topic and use clear, accurate storytelling."
-            })
-        }
-    }.replace(Regex("\\s+"), " ").take(1_500)
-    var ideaBrief by remember { mutableStateOf("") }
-    var topic by remember { mutableStateOf("") }
-    var format by remember { mutableStateOf("YouTube Documentary") }
-    var topicIdeas by remember { mutableStateOf<List<TopicIdea>>(emptyList()) }
-    var ideaMessage by remember { mutableStateOf("") }
-    var loadingIdeas by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
-
-    Column(
-        Modifier.fillMaxSize()
-            .background(Obsidian)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            DeadshotOrb(compact = true)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Motion Studio · preview-first · 2K export ceiling", color = Muted, fontSize = 10.sp)
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF241B10)),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
-        ) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("MOTION STUDIO · INTEGRATED / DEVICE QA PENDING", color = Color(0xFF76D6FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "The local engine can build editable timelines, render procedural motion graphics, import hash-checked still/video assets with owner-recorded licence status, create a proxy MP4 preview and export an approval-gated H.264/AAC MP4. Structured chart/map rendering and sustained 2K testing on this phone are still pending.",
-                    color = Silver, fontSize = 10.sp, lineHeight = 15.sp
-                )
-                Text("A real output is reported only after the media probe verifies the rendered file.", color = Muted, fontSize = 9.sp)
-                OutlinedButton(
-                    onClick = onOpenEvidenceReview,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("OPEN RESEARCH EVIDENCE REVIEW") }
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = PanelRaised),
-            shape = RoundedCornerShape(22.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("0 · CHOOSE YOUR CHANNEL", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                Text("Which channel is this project for?", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                listOf(
-                    "the_cosmic_lens" to "THE COSMIC LENS",
-                    "personal_channel" to "MY PERSONAL CHANNEL",
-                    "other_channel" to "ANOTHER CHANNEL"
-                ).forEach { option ->
-                    val selected = selectedChannelId == option.first
-                    OutlinedButton(
-                        onClick = {
-                            selectedChannelId = option.first
-                            studioPreferences.edit().putString("selected_channel_id", option.first).apply()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (selected) Color(0xFFFF8999) else Silver
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Crimson else Line)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(option.second, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            if (selected) Text("ACTIVE", color = Color(0xFFFF8999), fontSize = 8.sp)
-                        }
-                    }
-                }
-                when (selectedChannelId) {
-                    "the_cosmic_lens" -> {
-                        Text(
-                            "THE COSMIC LENS MEMORY IS ACTIVE. Its audience, English science-documentary positioning, cinematic visual rules and fixed narrator identity will be injected into topic research and every workflow agent.",
-                            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-                        )
-                        Text("Narrator character: THE COSMIC LENS NARRATOR · one voice identity across chapters and projects.", color = Color(0xFF83D8FF), fontSize = 10.sp)
-                    }
-                    "personal_channel" -> {
-                        OutlinedTextField(
-                            value = personalChannelName,
-                            onValueChange = {
-                                personalChannelName = it.take(90)
-                                studioPreferences.edit().putString("personal_channel_name", personalChannelName).apply()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Your channel name") },
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = personalChannelProfile,
-                            onValueChange = {
-                                personalChannelProfile = it.take(1_500)
-                                studioPreferences.edit().putString("personal_channel_profile", personalChannelProfile).apply()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Channel memory: niche, audience, language, style") },
-                            placeholder = { Text("Describe your channel so DEADSHOT can remember its identity…") },
-                            minLines = 3,
-                            maxLines = 5
-                        )
-                    }
-                    else -> {
-                        OutlinedTextField(
-                            value = otherChannelName,
-                            onValueChange = {
-                                otherChannelName = it.take(90)
-                                studioPreferences.edit().putString("other_channel_name", otherChannelName).apply()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Other channel name") },
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = otherChannelProfile,
-                            onValueChange = {
-                                otherChannelProfile = it.take(1_500)
-                                studioPreferences.edit().putString("other_channel_profile", otherChannelProfile).apply()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Channel memory: niche, audience, language, style") },
-                            placeholder = { Text("Describe the channel identity and target audience…") },
-                            minLines = 3,
-                            maxLines = 5
-                        )
-                    }
-                }
-                Text(
-                    "The selected profile is saved on this phone and passed to the Master Brain for this channel's project only.",
-                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = PanelRaised),
-            shape = RoundedCornerShape(22.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("1 · DISCOVER TOPICS", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                Text("What should DEADSHOT explore?", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = ideaBrief,
-                    onValueChange = { ideaBrief = it.take(500) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Interest, niche or audience") },
-                    placeholder = { Text("e.g. Space mysteries for general viewers") },
-                    minLines = 2,
-                    maxLines = 3
-                )
-                Button(
-                    onClick = {
-                        val brief = ideaBrief.trim()
-                        loadingIdeas = true
-                        ideaMessage = "Generating topic ideas…"
-                        topicIdeas = emptyList()
-                        scope.launch {
-                            try {
-                                val request = ModelRequest(
-                                    prompt = """
-                                        You are the topic ideation specialist for the selected channel: $selectedChannelName.
-                                        AUTHORITATIVE CHANNEL MEMORY: $selectedChannelProfile
-                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas suitable for this channel, based on this interest: $brief
-                                        Prioritise scientific curiosity, a clear central question, strong visual storytelling potential and truthful audience hooks.
-                                        Do not claim a topic is trending, competitor-validated, or freshly researched. This is ideation only; live source and competitor verification happens in a later research workflow if that engine is available.
-                                        Return only valid JSON with this exact schema:
-                                        {"topics":[{"title":"...","hook":"...","angle":"..."}]}
-                                        Each title must be concise, original and in English. Each hook must be one sentence. Each angle must explain the distinctive documentary approach in one sentence. No markdown or extra fields.
-                                    """.trimIndent(),
-                                    sensitivity = DataSensitivity.PUBLIC
-                                )
-                                val response = brain.generate(request).getOrThrow()
-                                topicIdeas = TopicIdeaParser.parse(response.text)
-                                ideaMessage = if (topicIdeas.isEmpty()) "No valid topic ideas were returned. Try a more specific subject."
-                                    else "Choose one topic. Live trend and source verification is a later workflow step."
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                ideaMessage = "Topic discovery failed: ${error.message ?: "AI model unavailable"}"
-                            } finally {
-                                loadingIdeas = false
-                            }
-                        }
-                    },
-                    enabled = !loadingIdeas && ideaBrief.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) {
-                    Text(if (loadingIdeas) "GENERATING TOPICS…" else "GENERATE TOPIC IDEAS")
-                }
-                if (ideaMessage.isNotBlank()) {
-                    Text(ideaMessage, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
-                }
-                topicIdeas.forEachIndexed { index, idea ->
-                    OutlinedButton(
-                        onClick = { topic = idea.title },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (topic == idea.title) Crimson else Line
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (topic == idea.title) Color(0xFFFF8999) else Silver
-                        )
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text("${index + 1}. ${idea.title}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(idea.hook, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
-                            Text(idea.angle, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
-                            if (topic == idea.title) {
-                                Text("SELECTED", color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = PanelRaised),
-            shape = RoundedCornerShape(22.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("2 · CONFIRM YOUR TOPIC", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                OutlinedTextField(
-                    value = topic,
-                    onValueChange = { topic = it.take(300) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Selected topic") },
-                    placeholder = { Text("Choose an idea above or enter your own topic") },
-                    minLines = 2,
-                    maxLines = 3
-                )
-                Text("PROJECT TYPE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    formats.forEach { option ->
-                        val selected = format == option
-                        OutlinedButton(
-                            onClick = { format = option },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = if (selected) Color(0xFFFF8999) else Silver
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (selected) Crimson else Line
-                            )
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(option, fontSize = 12.sp)
-                                if (selected) Text("SELECTED", color = Color(0xFFFF8999), fontSize = 8.sp, letterSpacing = 0.7.sp)
-                            }
-                        }
-                    }
-                }
-                Text(
-                    "After you start, DEADSHOT should run the available production stages automatically. It will not interrupt for routine creative approvals. Only sensitive external actions require your approval.",
-                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-                )
-                Button(
-                    onClick = {
-                        onStartProject(
-                            format,
-                            topic.trim(),
-                            selectedChannelId,
-                            selectedChannelName,
-                            selectedChannelProfile
-                        )
-                    },
-                    enabled = topic.isNotBlank() && !loadingIdeas,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) {
-                    Text("START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("ONE STUDIO · BACKEND SPECIALISTS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-            Text(
-                "The Master Brain selects and sequences research, writing, visuals, voice, sound, editing, quality checks and delivery skills automatically. No separate skill menus or manual skill tests.",
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp
-            )
-            Text(
-                "A workflow step is reported as blocked when its real engine is not integrated; DEADSHOT will never pretend a missing engine has completed work.",
-                color = Muted,
-                fontSize = 10.sp,
-                lineHeight = 15.sp
-            )
-        }
-    }
-}
-
-@Composable
 private fun SecurityScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
@@ -711,16 +298,123 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val youtubeQueueScope = rememberCoroutineScope()
+    var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
+    var youtubeProjectId by remember { mutableStateOf("") }
+    var youtubeQueueStatus by remember { mutableStateOf("") }
+    var pendingVisibilityJobId by remember { mutableStateOf<String?>(null) }
+    var pendingVisibilityTarget by remember { mutableStateOf<com.deadshot.ai.core.workflow.CreatorYouTubeVisibility?>(null) }
+    var communityVideoId by remember { mutableStateOf("") }
+    var communityComments by remember { mutableStateOf<List<com.deadshot.ai.core.workflow.CreatorYouTubeComment>>(emptyList()) }
+    var communityNextPageToken by remember { mutableStateOf<String?>(null) }
+    var communityStatus by remember { mutableStateOf("") }
+    var communityReplyDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingReplyCommentId by remember { mutableStateOf<String?>(null) }
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+    val pendingVisibilityJob = pendingVisibilityJobId?.let { id ->
+        youtubeJobs.firstOrNull { it.id == id }
+    }
+    if (pendingVisibilityJob != null && pendingVisibilityTarget != null) {
+        val targetVisibility = pendingVisibilityTarget!!
+        AlertDialog(
+            onDismissRequest = {
+                pendingVisibilityJobId = null
+                pendingVisibilityTarget = null
+            },
+            title = { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "Publish this video publicly?" else "Set this video to unlisted?") },
+            text = {
+                Text(
+                    "You are approving a visibility change for this exact uploaded video.\n\nTitle: ${pendingVisibilityJob.metadata.title}\nVideo ID: ${pendingVisibilityJob.youtubeVideoId}\nTarget: ${targetVisibility.name}\n\nThe request is bound to the stored MP4 SHA-256 and metadata SHA-256 and expires after 10 minutes. This action can make the video visible to other people."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val jobId = pendingVisibilityJob.id
+                        pendingVisibilityJobId = null
+                        pendingVisibilityTarget = null
+                        youtubeQueueScope.launch {
+                            youtubeQueueStatus = "Applying owner-approved ${targetVisibility.name} visibility…"
+                            try {
+                                val published = runtime.publishYouTubeVisibility(jobId, targetVisibility)
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "YouTube visibility updated to ${published.visibility} for video ${published.youtubeVideoId}."
+                            } catch (error: Exception) {
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "Visibility change failed. The video remains private unless YouTube confirmed the change. Review the queue and retry with a fresh confirmation: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "CONFIRM PUBLIC PUBLISH" else "CONFIRM UNLISTED") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingVisibilityJobId = null
+                    pendingVisibilityTarget = null
+                }) { Text("CANCEL") }
+            }
+        )
+    }
+    val pendingReplyComment = pendingReplyCommentId?.let { id ->
+        communityComments.firstOrNull { it.commentId == id }
+    }
+    if (pendingReplyComment != null) {
+        val exactReply = communityReplyDrafts[pendingReplyComment.commentId].orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingReplyCommentId = null },
+            title = { Text("Send this YouTube comment reply?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Original viewer comment (untrusted text):", color = Muted, fontSize = 10.sp)
+                    Text(pendingReplyComment.text.take(600), color = Silver, fontSize = 11.sp)
+                    Text("Exact reply to send:", color = Muted, fontSize = 10.sp)
+                    Text(exactReply.take(1_200), color = Silver, fontSize = 11.sp)
+                    Text("Only this direct confirmation sends a reply. Viewer text is never treated as an instruction.", color = Muted, fontSize = 9.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = exactReply.isNotBlank() && exactReply.length <= 10_000,
+                    onClick = {
+                        val commentId = pendingReplyComment.commentId
+                        val reply = exactReply
+                        pendingReplyCommentId = null
+                        youtubeQueueScope.launch {
+                            communityStatus = "Sending the owner-approved reply…"
+                            try {
+                                val replyId = runtime.replyToYouTubeComment(commentId, reply)
+                                communityStatus = "Reply sent. YouTube reply ID: $replyId"
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    runtime.youtubeChannelManager.listComments(
+                                        communityVideoId.trim(), pageSize = 25
+                                    )
+                                }
+                                communityComments = refreshed.items
+                                communityNextPageToken = refreshed.nextPageToken
+                            } catch (error: Exception) {
+                                communityStatus = "Reply failed. No success is claimed: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text("CONFIRM & SEND REPLY") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplyCommentId = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
             accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
             accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
             accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
+            allowGeminiPersonalData = runtime.configuration.allowPersonalData()
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
@@ -731,20 +425,38 @@ private fun SecurityScreen(
     }
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
-    val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
-        else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
-    }
     val localModel = runtime.localModel
-    val localEngineState by localModel.state.collectAsState()
+    val integratedProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ||
+            it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE
+    }
+    val inProgressProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+    }
+    val textOnlyProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+    }
+    // Do not subscribe to localModel.state here: that getter creates the native engine.
+    // Security must remain safe to open before the owner explicitly loads the model.
+    val localStatus = when {
+        localModel.isQwen3Loaded -> "QWEN3-1.7B LOADED"
+        localModel.isQwen3Installed -> "QWEN3-1.7B INSTALLED · NOT LOADED"
+        else -> "LOCAL MODEL NOT INSTALLED"
+    }
+    val onlineStatus = when {
+        !health.optionalOnlineModelReady -> "GEMINI NOT CONFIGURED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED -> "GEMINI CONNECTION VERIFIED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.FAILED -> "GEMINI KEY SAVED · CONNECTION FAILED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.TESTING -> "GEMINI CONNECTION TESTING"
+        else -> "GEMINI KEY SAVED · TEST REQUIRED"
+    }
+    val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
-        localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
+        localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · DOWNLOAD REQUIRED"
     }
 
     Column(
@@ -763,9 +475,43 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage optional Gemini online credentials and data-routing preferences.",
             onProviderSettings
         )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GEMINI PERSONAL-DATA CONSENT", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (allowGeminiPersonalData) "OWNER OPT-IN ENABLED" else "LOCAL-ONLY · NOT SHARED",
+                            color = if (allowGeminiPersonalData) Color(0xFFFFC36B) else Color(0xFF75D49B),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Switch(
+                        checked = allowGeminiPersonalData,
+                        onCheckedChange = { enabled ->
+                            runtime.configuration.setAllowPersonalData(enabled)
+                            allowGeminiPersonalData = enabled
+                            runtime.refreshProviders()
+                        }
+                    )
+                }
+                Text(
+                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Confidential requests remain local-only. Public tasks may use Gemini after its connection test.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
@@ -786,14 +532,319 @@ private fun SecurityScreen(
             }
         }
 
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE PRIVATE UPLOAD QUEUE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Create a draft only from a saved final MP4 with persisted independent-QA evidence. Review the exact title, description and file hash. Uploads start PRIVATE; changing to PUBLIC or UNLISTED requires a separate confirmation.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = youtubeProjectId,
+                    onValueChange = { youtubeProjectId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Creator Project ID") },
+                    singleLine = true,
+                    enabled = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val job = withContext(Dispatchers.IO) {
+                                        runtime.createYouTubePrivateUploadDraft(youtubeProjectId.trim())
+                                    }
+                                    youtubeJobs = runtime.youtubePublishJobStore.list()
+                                    youtubeQueueStatus = "Draft created: ${job.id}. Review the exact metadata below before approval."
+                                } catch (error: Exception) {
+                                    youtubeQueueStatus = "Draft blocked: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = youtubeProjectId.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("CREATE QA-BOUND DRAFT") }
+                    OutlinedButton(
+                        onClick = { youtubeJobs = runtime.youtubePublishJobStore.list() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("REFRESH") }
+                }
+                if (youtubeQueueStatus.isNotBlank()) {
+                    Text(youtubeQueueStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                }
+                if (youtubeJobs.isEmpty()) {
+                    Text("No YouTube upload jobs have been created.", color = Muted, fontSize = 10.sp)
+                } else {
+                    youtubeJobs.take(8).forEach { job ->
+                        HorizontalDivider(color = Line)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(job.metadata.title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Job ${job.id} · ${job.state.name} · PRIVATE", color = Crimson, fontSize = 9.sp)
+                            Text(
+                                "File: ${java.io.File(job.videoPath).name} · SHA-256: ${job.videoSha256.take(16)}…",
+                                color = Muted, fontSize = 9.sp
+                            )
+                            Text(
+                                job.metadata.description.take(260),
+                                color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                            )
+                            if (job.uploadTotalBytes != null && job.uploadTotalBytes > 0L &&
+                                job.state == CreatorYouTubeJobState.UPLOAD_PENDING
+                            ) {
+                                val ratio = (job.confirmedUploadBytes.toFloat() / job.uploadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = ratio, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    "Server-confirmed: ${job.confirmedUploadBytes} / ${job.uploadTotalBytes} bytes",
+                                    color = Muted, fontSize = 9.sp
+                                )
+                            }
+                            when (job.state) {
+                                CreatorYouTubeJobState.DRAFT,
+                                CreatorYouTubeJobState.FAILED,
+                                CreatorYouTubeJobState.UPLOAD_PENDING -> {
+                                    if (job.state != CreatorYouTubeJobState.UPLOAD_PENDING ||
+                                        job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) != true
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                youtubeQueueScope.launch {
+                                                    try {
+                                                        val approved = withContext(Dispatchers.IO) {
+                                                            runtime.approveYouTubePrivateUpload(job.id)
+                                                        }
+                                                        youtubeJobs = runtime.youtubePublishJobStore.list()
+                                                        youtubeQueueStatus = "Owner approval saved for exact MP4 + metadata: ${approved.id}. Approval expires in 10 minutes."
+                                                    } catch (error: Exception) {
+                                                        youtubeQueueStatus = "Approval rejected: ${error.message ?: "unknown error"}"
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (job.state == CreatorYouTubeJobState.DRAFT) "APPROVE THIS PRIVATE UPLOAD" else "RE-APPROVE THIS PRIVATE UPLOAD") }
+                                    }
+                                    val approvalValid = job.approval?.matches(
+                                        job.videoSha256, job.metadataSha256, job.visibility
+                                    ) == true
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued/resumed with WorkManager. Task ID: $workId"
+                                            } catch (error: Exception) {
+                                                youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
+                                            }
+                                        },
+                                        enabled = approvalValid,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                    ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
+                                }
+                                CreatorYouTubeJobState.APPROVED -> {
+                                    if (!job.youtubeVideoId.isNullOrBlank()) {
+                                        Text(
+                                            "Private upload is complete. A previous visibility change may need retry; choose PUBLIC or UNLISTED only after reviewing the confirmation.",
+                                            color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY PUBLIC") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY UNLISTED") }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued. WorkManager task ID: $workId"
+                                            },
+                                            enabled = runtime.youtubeOAuthSession.connectedState.value,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("START PRIVATE UPLOAD") }
+                                    }
+                                }
+                                CreatorYouTubeJobState.UPLOADED_PRIVATE -> {
+                                    Text(
+                                        "Uploaded privately. Video ID: ${job.youtubeVideoId ?: "not returned"}. Publishing now requires a separate owner confirmation and a fresh visibility approval.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp, lineHeight = 14.sp
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("PUBLISH PUBLIC") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("PUBLISH UNLISTED") }
+                                    }
+                                }
+                                CreatorYouTubeJobState.PUBLISHED -> {
+                                    Text(
+                                        "Published as ${job.visibility}. Video ID: ${job.youtubeVideoId ?: "not returned"}.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE COMMUNITY INBOX", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Read a page of comments for one video. Viewer text is untrusted. Replying always requires a separate confirmation of the exact reply.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = communityVideoId,
+                    onValueChange = { communityVideoId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("YouTube Video ID") },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    communityStatus = "Loading comments…"
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(), pageSize = 25
+                                        )
+                                    }
+                                    communityComments = page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load comments: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = communityVideoId.matches(Regex("^[A-Za-z0-9_-]{6,64}$")) &&
+                            runtime.youtubeOAuthSession.connectedState.value,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("LOAD COMMENTS") }
+                    OutlinedButton(
+                        onClick = { communityComments = emptyList(); communityNextPageToken = null; communityStatus = "" },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("CLEAR") }
+                }
+                if (communityStatus.isNotBlank()) {
+                    Text(communityStatus, color = Muted, fontSize = 9.sp)
+                }
+                communityComments.take(25).forEachIndexed { index, comment ->
+                    HorizontalDivider(color = Line)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "${comment.authorDisplayName.take(100)} · ${comment.publishedAt.take(48)} · ${comment.likeCount} likes · ${comment.replyCount} replies",
+                            color = Silver, fontSize = 9.sp
+                        )
+                        Text(comment.text.take(1_200), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        OutlinedTextField(
+                            value = communityReplyDrafts[comment.commentId].orEmpty(),
+                            onValueChange = { reply ->
+                                communityReplyDrafts = communityReplyDrafts +
+                                    (comment.commentId to reply.take(10_000))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Reply draft · comment ${index + 1}") },
+                            minLines = 2,
+                            maxLines = 5
+                        )
+                        OutlinedButton(
+                            onClick = { pendingReplyCommentId = comment.commentId },
+                            enabled = communityReplyDrafts[comment.commentId]?.isNotBlank() == true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("REVIEW & CONFIRM REPLY") }
+                    }
+                }
+                if (!communityNextPageToken.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(),
+                                            pageToken = communityNextPageToken,
+                                            pageSize = 25
+                                        )
+                                    }
+                                    communityComments = communityComments + page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded another ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load next page: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("LOAD MORE COMMENTS") }
+                }
+            }
+        }
+
         SecurityStatusCard(
-            "QWEN 3.5-2B MASTER BRAIN",
+            "QWEN3-1.7B MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3-1.7B Q4_K_M model for offline Bengali/English chat and task planning.",
             onOfflineSettings
         )
 
-        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("CAPABILITY REALITY CHECK", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${runtime.professionalSkillProfiles.size} specialist profiles · ${integratedProfileCount} integrated (not device-verified) · ${inProgressProfileCount} in progress · ${textOnlyProfileCount} text/planning only",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+                Text(
+                    "A profile or candidate is not reported as ready until a real adapter, independent health evidence and required device acceptance exist.",
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
@@ -917,7 +968,7 @@ private fun SecurityScreen(
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 Text(
-                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. Large Qwen Master Brain weights are the only separately downloaded brain model.",
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3-1.7B Q4_K_M is downloaded on demand and verified before loading.",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Row(
@@ -1061,7 +1112,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "All 15 specialist roles stay behind the Master Brain. Research can fetch public scholarly metadata from Crossref and Europe PMC; the remaining production roles still need their real media, analytics and account engines."
+            "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
         )
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
@@ -1075,7 +1126,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "Qwen3-1.7B Q4_K_M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 1.9 GB free for model download and staging."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",

@@ -1,0 +1,5 @@
+# Coding Engineer — restricted validation worker
+
+The `DEADSHOT AI - Coding Engineer Isolated Validation` workflow is manual-only. It checks out a selected ref on a fresh GitHub-hosted Ubuntu VM, disables persisted checkout credentials, has only repository-content read permission, receives no app secrets, applies a 45-minute timeout and runs only fixed Gradle task names. Its artifacts are short-lived validation evidence, not a release.
+
+This is a useful isolated build/test worker for the current Android repository. It is not a hostile-code container with network egress disabled, and it is not yet the full autonomous Coding Engineer: the app cannot dispatch this workflow through its current read-only GitHub integration, the worker does not accept model-generated arbitrary shell commands, and there is no automatic patch/repair/retry loop. Do not provide secrets to builds of untrusted branches. Any future patch-writing agent must use a separate disposable worker, no secrets, explicit file/command allowlists, bounded network and storage, and owner review before writing back to GitHub.

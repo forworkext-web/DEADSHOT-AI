@@ -12,12 +12,17 @@ class CreatorWorkflowPlanFactoryTest {
     @Test
     fun documentaryFallbackBuildsSequentialMultiSkillPipeline() {
         val plan = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
-        assertEquals(14, plan.steps.size)
+        assertEquals(16, plan.steps.size)
         assertEquals("Venus", plan.steps.first().instruction.substringAfter("OWNER-SELECTED TOPIC: "))
         assertEquals("research_verification", plan.steps.first().skillId)
         assertEquals("documentary_quality_controller", plan.steps.first { it.id == "qa" }.skillId)
+        assertEquals("documentary_quality_controller", plan.steps.first { it.id == "delivery" }.skillId)
+        assertTrue(plan.steps.first { it.id == "shorts" }.dependsOn.containsAll(listOf("research", "script", "storyboard", "voice", "sound", "edit")))
+        assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.contains("qa"))
+        assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.contains("shorts"))
+        assertTrue(plan.steps.first { it.id == "archive" }.dependsOn.contains("delivery"))
         assertTrue(plan.steps.first { it.id == "qa" }.dependsOn.containsAll(
-            listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")
+            listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging", "shorts")
         ))
         assertTrue(plan.steps.first { it.id == "timeline" }.dependsOn.containsAll(
             listOf("research", "script", "storyboard", "motion", "voice")
@@ -28,6 +33,7 @@ class CreatorWorkflowPlanFactoryTest {
     fun shortsAndResearchFormatsUseSmallerPipelines() {
         val shorts = CreatorWorkflowPlanFactory.create("creator-short01", "YouTube Shorts", "Mars")
         val research = CreatorWorkflowPlanFactory.create("creator-research01", "Research & Script", "Oceans")
+        val threeShorts = CreatorWorkflowPlanFactory.create("creator-batch01", "Three YouTube Shorts", "Oceans")
         assertTrue(shorts.steps.size < 13)
         assertEquals(5, research.steps.size)
         assertTrue(shorts.steps.all { it.actionKind.name == "CREATE_LOCAL_DRAFT" })
@@ -36,6 +42,27 @@ class CreatorWorkflowPlanFactoryTest {
         ))
     }
 
+
+    @Test
+    fun threeShortsFallbackInvokesOnlyTheSequentialBatchSpecialist() {
+        val plan = CreatorWorkflowPlanFactory.create(
+            "creator-batch01",
+            "Three YouTube Shorts",
+            "How deep ocean ecosystems survive without sunlight"
+        )
+
+        assertEquals(1, plan.steps.size)
+        assertEquals("creator_shorts_batch", plan.steps.single().skillId)
+        assertTrue(plan.steps.single().instruction.startsWith("TOPIC: How deep ocean ecosystems survive without sunlight"))
+        assertTrue(plan.steps.single().instruction.contains("do not upload or publish"))
+        assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("Three YouTube Shorts", plan).isEmpty())
+
+        val incomplete = plan.copy(steps = emptyList())
+        assertEquals(
+            listOf("creator_shorts_batch"),
+            CreatorWorkflowPlanFactory.missingRequiredSkillIds("Three YouTube Shorts", incomplete)
+        )
+    }
 
     @Test
     fun creatorResearchStepUsesAuthoritativeOwnerSelectedTopic() {
@@ -76,10 +103,12 @@ class CreatorWorkflowPlanFactoryTest {
         val documentary = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
         val shorts = CreatorWorkflowPlanFactory.create("creator-short01", "YouTube Shorts", "Mars")
         val research = CreatorWorkflowPlanFactory.create("creator-research01", "Research & Script", "Oceans")
+        val threeShorts = CreatorWorkflowPlanFactory.create("creator-batch01", "Three YouTube Shorts", "Oceans")
 
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("YouTube Documentary", documentary).isEmpty())
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("YouTube Shorts", shorts).isEmpty())
         assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("Research & Script", research).isEmpty())
+        assertTrue(CreatorWorkflowPlanFactory.missingRequiredSkillIds("Three YouTube Shorts", threeShorts).isEmpty())
     }
 
     @Test

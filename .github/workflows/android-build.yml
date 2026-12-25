@@ -2,7 +2,29 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
+    # Main gets direct push builds. Feature branches are validated by their PR
+    # event only, avoiding duplicate push + pull_request builds for one commit.
     branches: [main]
+    paths:
+      - 'migration/source-snapshot/**'
+      - 'migration/source-snapshot-binary/**'
+      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
+      - 'migration/restore_snapshot.py'
+      - 'app/**'
+      - 'source-overlay/**'
+      - 'source-overlay.b64.*'
+      - 'source-overlay.zip'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tools/ci/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    # Also validate stacked implementation PRs targeting this integration branch.
+    branches: [main, work/deadshot-unified-final-2026-12-24]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -26,7 +48,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # PR head branches and main pushes use one run each; feature branches do not
+  # trigger a second push build while their PR validation is running.
+  group: deadshot-android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +70,31 @@ jobs:
         run: |
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Restore active repository CI tools after legacy snapshot verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Snapshot restoration writes original blobs into the working tree for
+          # audit purposes. Some legacy paths overlap current CI tool names.
+          # Restore only the committed project validator, while retaining useful
+          # legacy helper scripts (keyword generation and offline model bundlers)
+          # that later CI steps intentionally invoke.
+          git checkout HEAD -- tools/ci/universal_project.py
+          test -f tools/ci/universal_project.py
+          grep -q 'LiveScreenShareService' tools/ci/universal_project.py
+
+      - name: Retire legacy Qwen vision CI scripts from active workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The cryptographically verified legacy archive remains untouched.
+          # Remove obsolete Qwen-only scripts from the active CI checkout so they
+          # cannot be run as current tests or reintroduce the retired projector.
+          rm -f tools/ci/bundle_model_assets.py \
+                tools/ci/bundle_qwen_vision_projector.py \
+                tools/ci/test_bundle_qwen_vision_projector.py \
+                tools/ci/test_qwen_vision_contract.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -137,28 +186,37 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_qwen_vision_projector.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
       - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Test CI helper scripts
+      - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s "$GITHUB_WORKSPACE/tools/ci" -p 'test_*.py' -v
+          python3 tools/ci/bundle_photo_restoration.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle pinned Bengali and English local screen OCR models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Test current repository CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The legacy source snapshot materializes historical test files into
+          # tools/ci for audit/recovery. Run only CI tests tracked by the active
+          # integration commit; legacy tests are preserved but are not current
+          # contracts for the reconstructed Android app.
+          while IFS= read -r -d '' test_file; do
+            echo "::group::${test_file}"
+            python3 "$test_file"
+            echo "::endgroup::"
+          done < <(git ls-files -z -- 'tools/ci/test_*.py')
 
       - name: Detect Android SDK requirements from Gradle
         id: sdk-config
@@ -321,7 +379,7 @@ jobs:
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebug
 
       - name: Locate generated debug APK
         id: apk
@@ -351,12 +409,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          python3 tools/ci/verify_qwen3_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt | sort | tail -n1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt is required to verify the repair APK application ID."
+            exit 1
+          fi
+          PACKAGE_ID="$("$AAPT" dump badging "${{ steps.apk.outputs.apk_path }}" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          if [ "$PACKAGE_ID" != "com.deadshot.ai.repair" ]; then
+            echo "::error::Expected side-by-side repair package com.deadshot.ai.repair, got '$PACKAGE_ID'."
+            exit 1
+          fi
+          echo "Verified side-by-side repair package ID: $PACKAGE_ID"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug-apk
+          name: deadshot-ai-repair-debug-apk
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14
