@@ -228,7 +228,7 @@ class WikimediaCommonsAssetSource(
         if (normalized.contains("-NC") || normalized.contains("-ND")) return false
         return normalized == "CC0" || normalized.startsWith("CC0 ") ||
             normalized.contains("PUBLIC DOMAIN") ||
-            Regex("^CC BY(?:-SA)?(?: [0-9]+(?:\\\\.[0-9]+)?(?: [A-Z]+)?)?$").matches(normalized)
+            Regex("^CC BY(?:-SA)?(?: [0-9]+(?:\\.[0-9]+)?(?: [A-Z]+)?)?$").matches(normalized)
     }
 
     private fun isAllowedImageUrl(raw: String): Boolean = runCatching {
