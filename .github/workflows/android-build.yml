@@ -420,6 +420,49 @@ jobs:
           The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
           EOF
 
+      - name: Fetch pinned sonic source for network-isolated eSpeak NG builds
+        shell: bash
+        env:
+          SONIC_SHA: fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          SONIC_DIR="$PROJECT_ROOT/.ci/sonic"
+          rm -rf "$SONIC_DIR"
+          mkdir -p "$SONIC_DIR"
+          git -C "$SONIC_DIR" init
+          git -C "$SONIC_DIR" remote add origin https://github.com/waywardgeek/sonic.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$SONIC_DIR" fetch --depth 1 origin "$SONIC_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient sonic fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned sonic commit after 8 attempts."
+            exit 1
+          fi
+          git -C "$SONIC_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$SONIC_DIR" rev-parse HEAD)" = "$SONIC_SHA"
+          test -f "$SONIC_DIR/sonic.c"
+          test -f "$SONIC_DIR/sonic.h"
+          test -f "$SONIC_DIR/LICENSE"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$SONIC_DIR/LICENSE" "$LICENSE_DIR/SONIC-APACHE-2.0.txt"
+          cat > "$LICENSE_DIR/SONIC-SOURCE.txt" <<EOF
+          Sonic, Apache-2.0.
+          Exact source commit: $SONIC_SHA
+          Corresponding source: https://github.com/waywardgeek/sonic/tree/$SONIC_SHA
+          The DEADSHOT Android eSpeak NG phonemizer links the locally prepared sonic source.
+          EOF
       - name: Build host-native eSpeak NG data compiler for Android cross-compilation
         shell: bash
         run: |
