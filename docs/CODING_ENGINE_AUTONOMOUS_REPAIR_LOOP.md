@@ -21,3 +21,19 @@ python3 tools/coding_engine/autonomous_repair_loop.py --repo . --base FULL_SHA
 
 Success writes validated.patch and repair-report.json. It does not commit,
 push, merge or publish. Device and human release acceptance remain required.
+
+## CI execution proof
+
+The full Coding Engineer validation workflow now runs a real orchestration smoke
+test after its normal unit-test/build pass. A deterministic, test-only provider
+returns a harmless Kotlin source patch; the production repair-loop orchestrator
+then creates a disposable Git worktree and invokes the real isolated worker,
+which must apply the patch and run the fixed offline Gradle tasks under
+`unshare --net`. The workflow stores the repair report and validated patch as
+short-lived evidence.
+
+This proves the provider/patch protocol, worktree application, path policy,
+network-isolated worker invocation and Gradle validation path. It does **not**
+claim that Qwen generated the patch or that the Android app can yet invoke the
+repair loop end-to-end. The fixture provider is never used for user changes;
+a trusted local provider is still required for real autonomous repairs.
