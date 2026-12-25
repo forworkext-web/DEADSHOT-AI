@@ -84,6 +84,34 @@ jobs:
         shell: bash
         run: ./gradlew --no-daemon --max-workers=2 assembleDebug
 
+      # Exercise the real orchestrator and disposable Git worktree worker.
+      # The deterministic fixture provider is test-only; it does not claim to
+      # be Qwen-generated. The worker must enforce --offline and unshare --net.
+      - name: Execute isolated autonomous repair-loop smoke test
+        if: inputs.profile == 'full'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(git rev-parse HEAD)"
+          OUTPUT_DIR="$RUNNER_TEMP/deadshot-repair-loop"
+          python3 tools/coding_engine/autonomous_repair_loop.py \
+            --repo . \
+            --base "$BASE_SHA" \
+            --task "CI-only isolated repair-loop smoke test; compile the temporary RepairLoopSmoke Kotlin source." \
+            --output-dir "$OUTPUT_DIR" \
+            --max-iterations 1 \
+            --provider-bin python3 \
+            --provider-arg tools/coding_engine/ci_fixture_provider.py
+          python3 - "$OUTPUT_DIR/repair-report.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          assert report.get("status") == "validated", report
+          assert report.get("attempts_used") == 1, report
+          assert report["attempts"][0]["worker_report"].get("network") == "unshare --net", report
+          print("Real repair-loop orchestration and isolated Gradle worker validated.")
+          PY
+
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -95,4 +123,6 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-debug.*
             app/build/outputs/apk/debug/*.apk
+            ${{ runner.temp }}/deadshot-repair-loop/repair-report.json
+            ${{ runner.temp }}/deadshot-repair-loop/validated.patch
 
