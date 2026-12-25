@@ -466,11 +466,12 @@ fun DeadshotDashboardScreen(
                                         }
                                     } ?: error("Cannot read the selected thumbnail.")
                                     require(target.length() > 0L)
-                                    val header = target.inputStream().use { it.readNBytes(8) }
+                                    val header = ByteArray(8)
+                                    val headerCount = target.inputStream().use { it.read(header) }
                                     val valid = if (extension == "png") {
-                                        header.size == 8 && header.contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))
+                                        headerCount == 8 && header.contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))
                                     } else {
-                                        header.size >= 3 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() && header[2] == 0xff.toByte()
+                                        headerCount >= 3 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() && header[2] == 0xff.toByte()
                                     }
                                     require(valid) { "Selected thumbnail bytes do not match the image type." }
                                     target
