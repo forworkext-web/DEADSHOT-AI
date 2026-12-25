@@ -114,7 +114,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             subprocess.run(["git", "apply", "--index", "--"], cwd=worktree, input=diff,
                            text=True, check=True, capture_output=True)
             names = run_checked(["git", "diff", "--cached", "--name-only", "-z"],
-                                cwd=worktree, timeout=30).stdout.split("\\0")
+                                cwd=worktree, timeout=30).stdout.split("\0")
             applied_paths = [p for p in names if p]
             validate_paths(applied_paths)
             if set(applied_paths) != set(paths):
