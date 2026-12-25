@@ -98,7 +98,7 @@ class OpenScholarlyResearchSkillTest {
             }
             val result = skill.execute(BrainTask(
                 id = "short.research.relay",
-                instruction = "WORKFLOW: derived_short01\\nREUSE_PROJECT_LEDGER_FROM: source_doc_01\\nOWNER-SELECTED TOPIC: Venus atmosphere",
+                instruction = "WORKFLOW: derived_short01\nREUSE_PROJECT_LEDGER_FROM: source_doc_01\nOWNER-SELECTED TOPIC: Venus atmosphere",
                 skillId = profile.id,
                 sensitivity = DataSensitivity.PUBLIC
             )).getOrThrow()
