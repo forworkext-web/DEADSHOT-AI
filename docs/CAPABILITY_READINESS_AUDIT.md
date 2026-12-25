@@ -6,6 +6,34 @@ Release state: Not production-ready; target-device acceptance and several core e
 
 A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
 
+## 2026-12-25 — Master execution reconciliation
+
+The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and the AI Orb. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
+
+The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 23 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
+
+The retrieved approved 42-Superpower blueprint explicitly identifies entries 28–42:
+
+| No. | Approved name |
+|---:|---|
+| 28 | GitHub Repository Intelligence |
+| 29 | Autonomous Engine Forge |
+| 30 | Autonomous Coding Engineer |
+| 31 | Safe Code Execution Engine |
+| 32 | Multimodal File Intelligence |
+| 33 | Intelligent Photo Studio |
+| 34 | Image Restoration Guardian |
+| 35 | Motion & Animation Director |
+| 36 | Real-time Editing Copilot |
+| 37 | Social Media Command Center |
+| 38 | Community Intelligence |
+| 39 | Real-time Voice Intelligence |
+| 40 | Screen & UI Operator |
+| 41 | Universal Event Scheduler |
+| 42 | Intelligent Data Analyst |
+
+The exact original names/order for entries 1–27 are not present in the repository's recovered blueprint or current conversation evidence. Do not invent replacements, infer them from the 15 Meta-Intelligence IDs, or substitute the 21 earlier U/A feature codes. Continue auditing and implementing all independently evidenced existing engines; keep the 1–27 mapping explicitly unresolved until the original approved source is recovered.
+
 ## Master Brain, tools and workflow
 
 Implemented foundations:
