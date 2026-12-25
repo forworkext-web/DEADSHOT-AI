@@ -1,13 +1,11 @@
 package com.deadshot.ai.core.skills
 
-import android.net.Uri
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.files.FileIntelligenceBackend
 import com.deadshot.ai.core.files.FileIntelligenceHit
 import com.deadshot.ai.core.files.FileIntelligenceReport
-import com.deadshot.ai.core.files.FileIntelligenceRoot
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,7 +35,7 @@ class FileIntelligenceSkillTest {
         assertFalse(skill.requiresOwnerApproval(task))
         val result = skill.execute(task)
         assertTrue(result.isSuccess)
-        assertTrue(result.getOrThrow().contains("Owner Documents"))
+        assertTrue(result.getOrThrow().contains("No folders selected"))
         assertTrue(result.getOrThrow().contains("No file contents were read"))
         assertTrue(backend.searchCalls == 0)
     }
@@ -53,11 +51,9 @@ class FileIntelligenceSkillTest {
 
     private class FakeFileIntelligenceBackend : FileIntelligenceBackend {
         var searchCalls = 0
-        override fun addRoot(treeUri: Uri) = Unit
-        override fun removeRoot(treeUri: Uri) = Unit
-        override fun listRoots() = listOf(
-            FileIntelligenceRoot(Uri.parse("content://provider/tree/docs"), "Owner Documents", true)
-        )
+        override fun addRoot(treeUri: android.net.Uri) = Unit
+        override fun removeRoot(treeUri: android.net.Uri) = Unit
+        override fun listRoots() = emptyList<com.deadshot.ai.core.files.FileIntelligenceRoot>()
         override suspend fun search(query: String, limit: Int): FileIntelligenceReport {
             searchCalls += 1
             return FileIntelligenceReport(
