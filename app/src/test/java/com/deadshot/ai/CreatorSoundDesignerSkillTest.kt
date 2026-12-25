@@ -100,7 +100,7 @@ class CreatorSoundDesignerSkillTest {
         val rightsVerification = skill.execute(
             BrainTask(
                 id = "sound-rights-verify",
-                instruction = "WORKFLOW: $projectId\\nACTION: VERIFY_SOUND_RIGHTS",
+                instruction = "WORKFLOW: $projectId\nACTION: VERIFY_SOUND_RIGHTS",
                 skillId = "sound_designer"
             )
         ).getOrThrow()
