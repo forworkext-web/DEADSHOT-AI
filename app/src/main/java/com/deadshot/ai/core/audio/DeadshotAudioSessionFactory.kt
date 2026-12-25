@@ -304,11 +304,26 @@ class DeadshotAudioSessionFactory(
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
             val responseText = characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
-                brain.executeSkillToolCall(
-                    skillId = "dual_character_debate",
-                    instruction = debateTopic,
-                    sensitivity = DataSensitivity.PERSONAL
-                ).message
+                // Detach the long-running debate from the wake-word callback. Returning immediately
+                // re-arms the shared microphone so Pause/Resume/Stop commands remain reachable.
+                scope.launch {
+                    try {
+                        val result = brain.executeSkillToolCall(
+                            skillId = "dual_character_debate",
+                            instruction = debateTopic,
+                            sensitivity = DataSensitivity.PERSONAL
+                        )
+                        AudioUiStateStore.response(interactionId, result.message)
+                        AudioSpeechOutput.speak(context, result.message)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        val message = "Debate failed: ${error.message ?: "unknown local error"}"
+                        AudioUiStateStore.error(message)
+                        AudioSpeechOutput.speak(context, message)
+                    }
+                }
+                "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।"
             } else if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
