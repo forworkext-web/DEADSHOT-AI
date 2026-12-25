@@ -8,8 +8,11 @@ import com.deadshot.ai.core.brain.TaskOrchestrator
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
 class CreatorFourVideoFinalizationTest {
+    @get:Rule val temporary = TemporaryFolder()
     private class FakeVideoFinalizer : CreatorVideoFinalizationEngine {
         val approved = mutableListOf<Pair<String, String>>()
         val finalized = mutableListOf<String>()
@@ -79,6 +82,7 @@ class CreatorFourVideoFinalizationTest {
         return CreatorShortsBatchSkill(
             profile = ProfessionalSkillCatalog.find("creator_shorts_batch")!!,
             workflows = WorkflowOrchestrator(TaskOrchestrator(registry), registry, ProfessionalSkillCatalog.runtimeProfiles()),
+            projectsRootDirectory = temporary.newFolder(),
             videoFinalizer = video,
             qualityGate = quality,
             deliveryPackager = delivery
