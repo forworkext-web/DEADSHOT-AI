@@ -43,7 +43,7 @@ class GitHubAppDeviceFlowClient(
     private val wait: suspend (Long) -> Unit = { delay(it) }
 ) {
     init {
-        require(clientId.matches(Regex("[A-Za-z0-9]{10,100}"))) {
+        require(clientId.matches(Regex("^(?:Iv1\\.[A-Za-z0-9]{8,96}|[A-Za-z0-9]{10,100})$"))) {
             "A valid GitHub App client ID must be configured before connecting GitHub."
         }
     }
