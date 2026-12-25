@@ -9,8 +9,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
 class CreatorShortsBatchExecutionTest {
+    @get:Rule val temporary = TemporaryFolder()
     private class FakeSkill(override val id: String) : DeadshotSkill {
         override val displayName: String = id
         override suspend fun execute(task: BrainTask): Result<String> = Result.success(
@@ -47,6 +50,7 @@ class CreatorShortsBatchExecutionTest {
     fun createsThreeShortReviewWorkflowsAndCarriesDocumentaryPreviewReceipt() = runBlocking {
         val registry = SkillRegistry()
         listOf(
+            "research_verification",
             "documentary_scriptwriter",
             "cinematic_storyboard_director",
             "motion_graphics_typography",
@@ -64,6 +68,7 @@ class CreatorShortsBatchExecutionTest {
         val batch = CreatorShortsBatchSkill(
             profile = ProfessionalSkillCatalog.find("creator_shorts_batch")!!,
             workflows = orchestrator,
+            projectsRootDirectory = temporary.newFolder(),
             videoFinalizer = FakeVideoFinalizer(),
             qualityGate = FakeQuality(),
             deliveryPackager = FakeDelivery()
