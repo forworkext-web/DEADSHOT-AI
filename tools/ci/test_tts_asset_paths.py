@@ -28,8 +28,7 @@ class TransientAssetRetryTests(unittest.TestCase):
                 raise urllib.error.HTTPError("https://example.invalid/pinned", 503, "busy", {}, None)
             return io.BytesIO(b"pinned")
 
-        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=flaky_urlopen), \\
-             patch.object(bundle_tts_assets.time, "sleep"):
+        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=flaky_urlopen), patch.object(bundle_tts_assets.time, "sleep"):
             with bundle_tts_assets.open_url_with_retries(request, timeout=1) as response:
                 self.assertEqual(b"pinned", response.read())
         self.assertEqual(2, calls["count"])
@@ -42,8 +41,7 @@ class TransientAssetRetryTests(unittest.TestCase):
             calls["count"] += 1
             raise urllib.error.HTTPError("https://example.invalid/missing", 404, "missing", {}, None)
 
-        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=missing), \\
-             patch.object(bundle_tts_assets.time, "sleep"):
+        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=missing), patch.object(bundle_tts_assets.time, "sleep"):
             with self.assertRaises(urllib.error.HTTPError):
                 bundle_tts_assets.open_url_with_retries(request, timeout=1)
         self.assertEqual(1, calls["count"])
