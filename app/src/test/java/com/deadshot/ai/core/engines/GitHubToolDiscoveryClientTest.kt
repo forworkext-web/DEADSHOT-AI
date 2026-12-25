@@ -70,4 +70,16 @@ class GitHubToolDiscoveryClientTest {
         assertEquals(GitHubToolExecutionTarget.REMOTE_WORKER, result.executionTarget)
         assertFalse(result.compatible)
     }
+    @Test
+    fun preservesBengaliSearchTermsWhenBuildingGitHubQuery() = runBlocking {
+        var searchUrl = ""
+        val transport = GitHubToolHttpTransport { url ->
+            searchUrl = url
+            """{"items":[]}"""
+        }
+        GitHubToolDiscoveryClient(transport).discover("বাংলা OCR টুল")
+        assertTrue(searchUrl.contains("%E0%A6%AC"))
+        assertTrue(searchUrl.contains("in%3Aname%2Cdescription%2Creadme"))
+    }
+
 }
