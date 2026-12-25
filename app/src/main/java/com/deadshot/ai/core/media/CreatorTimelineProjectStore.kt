@@ -38,7 +38,7 @@ class CreatorTimelineProjectStore(
             val previous = readEncryptedProject(current, project.id)
             val previousJson = CreatorTimelineProjectCodec.encode(previous)
             if (previousJson != json) {
-                val versionId = "v-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+                val versionId = nextVersionId(project.id)
                 atomicWrite(File(versionDirectory(project.id), "$versionId.dscp"), current.readBytes())
                 pruneVersions(project.id)
             }
@@ -69,7 +69,7 @@ class CreatorTimelineProjectStore(
         val directory = versionDirectory(projectId)
         return directory.listFiles()
             ?.filter { it.isFile && it.name.endsWith(".dscp") }
-            ?.sortedByDescending { it.lastModified() }
+            ?.sortedWith(compareByDescending<File> { versionTimestamp(it.name) }.thenByDescending { it.name })
             ?.map { it.name.removeSuffix(".dscp") }
             ?: emptyList()
     }
@@ -125,6 +125,17 @@ class CreatorTimelineProjectStore(
 
     private fun versionDirectory(id: String): File =
         File(projectDirectory(id), "versions").also(::ensureDirectory)
+
+    private fun nextVersionId(projectId: String): String {
+        val latestTimestamp = versionDirectory(projectId).listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".dscp") }
+            .maxOfOrNull { versionTimestamp(it.name) } ?: 0L
+        val timestamp = maxOf(System.currentTimeMillis(), Math.addExact(latestTimestamp, 1L))
+        return "v-$timestamp-${UUID.randomUUID().toString().take(8)}"
+    }
+
+    private fun versionTimestamp(fileName: String): Long =
+        fileName.removeSuffix(".dscp").removePrefix("v-").substringBefore('-').toLongOrNull() ?: 0L
 
     private fun pruneVersions(projectId: String) {
         val files = versionDirectory(projectId).listFiles()
