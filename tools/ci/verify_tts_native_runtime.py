@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 EXPECTED_FRONTEND = "54cece4f400be1fbb56c30bbeedbcdcf5d432702e6d8c6389f44fbb79dc4c94b"
-EXPECTED_MODELS = {"tiny-swara", "mithi-tiny", "espeak-ng"}
+EXPECTED_MODELS = {"tiny-swara", "mithi-tiny", "mithi-english-g2p", "espeak-ng"}
 TINY_FILES = (
     "tiny-swara/config.json",
     "tiny-swara/inventory.json",
@@ -43,6 +43,8 @@ MITHI_METADATA = (
     "mithi-tiny/onnx/voices.json",
     "mithi-tiny/onnx/depth.json",
     "mithi-tiny/onnx/depth.bin.gzasset",
+    "mithi-tiny/english-g2p/us_gold.json.gzasset",
+    "mithi-tiny/english-g2p/us_silver.json.gzasset",
 )
 
 
@@ -124,7 +126,11 @@ def main() -> None:
             if digest != record.get("sha256"):
                 fail(f"TTS asset SHA-256 mismatch: {relative}")
 
-        for relative in MITHI_GRAPHS + ("mithi-tiny/onnx/depth.bin.gzasset",):
+        for relative in MITHI_GRAPHS + (
+            "mithi-tiny/onnx/depth.bin.gzasset",
+            "mithi-tiny/english-g2p/us_gold.json.gzasset",
+            "mithi-tiny/english-g2p/us_silver.json.gzasset",
+        ):
             if not archive.read("assets/tts/" + relative).startswith(b"\x1f\x8b"):
                 fail(f"Mithi compressed runtime asset is not valid gzip data: {relative}")
 
