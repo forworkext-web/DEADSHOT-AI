@@ -18,12 +18,26 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
     override val id: String = "installed_github_tools"
     override val displayName: String = "Installed GitHub Tools"
     override val description: String =
-        "List or run owner-approved installed GitHub tools. Use 'list installed github tools' or 'run installed github tool: owner/repo; input_json: {JSON}'. Only SANDBOX_READY self-contained JavaScript tools with a valid deadshot-tool.json manifest are callable; source-only packages remain inactive. Code runs in AndroidX out-of-process JavaScriptSandbox with a bounded heap/time and no app files, Java objects, Android APIs or host bridge."
+        "Find, list or run owner-approved installed GitHub tools. Use 'find relevant installed github tools for: task', 'list installed github tools' or 'run installed github tool: owner/repo; input_json: {JSON}'. Only SANDBOX_READY self-contained JavaScript tools with a valid deadshot-tool.json manifest are callable; source-only packages remain inactive. Code runs in AndroidX out-of-process JavaScriptSandbox with a bounded heap/time and no app files, Java objects, Android APIs or host bridge."
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task was routed to the wrong installed-tool skill." }
         require(task.instruction.length <= MAX_INSTRUCTION_CHARS) { "Installed-tool request is too long." }
-        if (LIST_COMMAND.containsMatchIn(task.instruction)) {
+        if (FIND_COMMAND.containsMatchIn(task.instruction)) {
+            val query = task.instruction.replace(FIND_COMMAND, "").trim().take(MAX_QUERY_CHARS)
+            require(query.isNotBlank()) { "Provide a task description after 'find relevant installed github tools for:'." }
+            val matches = catalog.findRelevant(query, limit = 8)
+            Result.success(
+                if (matches.isEmpty()) "No SANDBOX_READY installed GitHub tools match: $query."
+                else buildString {
+                    appendLine("Runnable installed GitHub tools for: $query")
+                    matches.forEach { bundle ->
+                        appendLine("- ${bundle.repository} @ ${bundle.commitSha.take(12)} · ${bundle.capabilities.joinToString()}")
+                    }
+                    appendLine("Run a selected tool with its exact owner/repo and bounded JSON input.")
+                }
+            )
+        } else if (LIST_COMMAND.containsMatchIn(task.instruction)) {
             val bundles = catalog.all()
             Result.success(
                 if (bundles.isEmpty()) "No GitHub tool sources are installed."
@@ -46,8 +60,8 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
             require(bundle.executionState == "SANDBOX_READY") {
                 "This package is SOURCE_ONLY_INACTIVE. Its language, manifest or adapter is not supported by the current safe runtime."
             }
-            val manifest = adapter.inspect(bundle.directory)
-                ?: throw IllegalStateException("The AndroidX JavaScript sandbox is unavailable or the tool manifest/entrypoint failed validation.")
+            val manifest = GitHubToolRuntimeManifestParser.parse(bundle.directory)
+                ?: throw IllegalStateException("The authenticated tool manifest or entrypoint is invalid.")
             val inputJson = task.instruction.substringAfter(INPUT_MARKER, "").trim()
             require(inputJson.isNotBlank() && inputJson.length <= MAX_INPUT_CHARS) {
                 "Provide bounded JSON after 'input_json:'."
@@ -68,6 +82,7 @@ class GitHubInstalledToolSkill(context: Context) : DescribedDeadshotSkill {
         private const val MAX_INSTRUCTION_CHARS = 80_000
         private const val MAX_INPUT_CHARS = 64 * 1024
         private const val INPUT_MARKER = "input_json:"
+        private const val MAX_QUERY_CHARS = 240
         private val LIST_COMMAND = Regex("(?i)^\\s*list\\s+installed\\s+github\\s+tools\\s*$")
         private val RUN_COMMAND = Regex("(?i)run\\s+installed\\s+github\\s+tool\\s*:")
         private val REPOSITORY = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
