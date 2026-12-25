@@ -126,8 +126,9 @@ $dependenciesJson
         file.writeText(inventory, Charsets.UTF_8)
     }
 }
-// Maven Central publishes ONNX Runtime Android 1.27.0 (not 1.27.1).
-// Verify its arm64 native payload matches sherpa-onnx before packaging one copy.
+// Sherpa-ONNX 1.13.5 embeds ONNX Runtime 1.27.1. The matching Android AAR
+// is prepared from the SHA-256-pinned upstream release archive in CI.
+// Verify both resolved AARs contain byte-identical arm64 native payloads.
 val verifySharedOnnxRuntime by tasks.registering {
     doLast {
         val configurationsToCheck = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
@@ -181,7 +182,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.commonmark:commonmark:0.24.0")
     // CPU ONNX inference for the bundled Tiny-Swara Bengali acoustic graph.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // Explicit, local-only Bengali/English OCR for one-shot screen understanding.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
