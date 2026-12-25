@@ -29,10 +29,24 @@ class CreatorFourVideoFinalizationTest {
         }
     }
 
-    private class FakeDelivery : CreatorDeliveryFinalizationEngine {
+    private class FakeQuality(private val events: MutableList<String>) : CreatorFourVideoQualityGate {
+        var audited: List<Pair<String, String>> = emptyList()
+        override suspend fun auditFourVideos(
+            documentaryProjectId: String,
+            documentarySha256: String,
+            shorts: List<Pair<String, String>>
+        ): Result<String> {
+            audited = listOf(documentaryProjectId to documentarySha256) + shorts
+            events += "qa"
+            return Result.success("Status: PASS")
+        }
+    }
+
+    private class FakeDelivery(private val events: MutableList<String>) : CreatorDeliveryFinalizationEngine {
         override val id = "creator_delivery_packager"
         var request: BrainTask? = null
         override suspend fun packageFinalized(task: BrainTask): Result<String> {
+            events += "delivery"
             request = task
             return Result.success("[SEPARATE CREATOR DELIVERY FILES GENERATED]")
         }
@@ -56,21 +70,28 @@ class CreatorFourVideoFinalizationTest {
         skillId = "creator_shorts_batch"
     )
 
-    private fun engine(video: FakeVideoFinalizer, delivery: FakeDelivery): CreatorShortsBatchSkill {
+    private fun engine(
+        video: FakeVideoFinalizer,
+        quality: FakeQuality,
+        delivery: FakeDelivery
+    ): CreatorShortsBatchSkill {
         val registry = SkillRegistry()
         return CreatorShortsBatchSkill(
             profile = ProfessionalSkillCatalog.find("creator_shorts_batch")!!,
             workflows = WorkflowOrchestrator(TaskOrchestrator(registry), registry, ProfessionalSkillCatalog.runtimeProfiles()),
             videoFinalizer = video,
+            qualityGate = quality,
             deliveryPackager = delivery
         )
     }
 
     @Test
     fun finalizesDocumentaryAndThreeShortsThenPackagesSeparateFiles() = runBlocking {
+        val events = mutableListOf<String>()
         val video = FakeVideoFinalizer()
-        val delivery = FakeDelivery()
-        val result = engine(video, delivery).executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
+        val quality = FakeQuality(events)
+        val delivery = FakeDelivery(events)
+        val result = engine(video, quality, delivery).executeWithOwnerApproval(task(), ownerApproved = true).getOrThrow()
 
         assertEquals(
             listOf("doc-project", "short-one", "short-two", "short-three"),
@@ -78,6 +99,8 @@ class CreatorFourVideoFinalizationTest {
         )
         assertEquals(video.approved.map { it.first }, video.finalized)
         assertEquals(4, video.approved.size)
+        assertEquals(listOf("doc-project" to "1".repeat(64), "short-one" to "2".repeat(64), "short-two" to "3".repeat(64), "short-three" to "4".repeat(64)), quality.audited)
+        assertEquals(listOf("qa", "delivery"), events)
         val packageTask = delivery.request!!
         assertEquals("creator_delivery_packager", packageTask.skillId)
         assertTrue(packageTask.instruction.contains("DOCUMENTARY_SHA256: ${"1".repeat(64)}"))
@@ -91,12 +114,14 @@ class CreatorFourVideoFinalizationTest {
 
     @Test
     fun missingDocumentaryPreviewHashFailsBeforeAnyFinalExport() = runBlocking {
+        val events = mutableListOf<String>()
         val video = FakeVideoFinalizer()
-        val delivery = FakeDelivery()
+        val quality = FakeQuality(events)
+        val delivery = FakeDelivery(events)
         val invalid = task().copy(instruction = task().instruction.replace(
             "DOCUMENTARY_PREVIEW_SHA256: ${"a".repeat(64)}", "DOCUMENTARY_PREVIEW_SHA256: missing"
         ))
-        val result = engine(video, delivery).executeWithOwnerApproval(invalid, ownerApproved = true)
+        val result = engine(video, quality, delivery).executeWithOwnerApproval(invalid, ownerApproved = true)
         assertTrue(result.isFailure)
         assertTrue(video.approved.isEmpty())
         assertNull(delivery.request)
@@ -104,9 +129,11 @@ class CreatorFourVideoFinalizationTest {
 
     @Test
     fun ownerApprovalIsMandatoryForAllFourFinalExports() = runBlocking {
+        val events = mutableListOf<String>()
         val video = FakeVideoFinalizer()
-        val delivery = FakeDelivery()
-        val result = engine(video, delivery).executeWithOwnerApproval(task(), ownerApproved = false)
+        val quality = FakeQuality(events)
+        val delivery = FakeDelivery(events)
+        val result = engine(video, quality, delivery).executeWithOwnerApproval(task(), ownerApproved = false)
         assertTrue(result.isFailure)
         assertTrue(video.approved.isEmpty())
         assertNull(delivery.request)
