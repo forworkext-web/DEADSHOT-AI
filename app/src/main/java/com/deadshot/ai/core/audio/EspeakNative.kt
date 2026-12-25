@@ -22,6 +22,9 @@ object EspeakNative {
     private external fun nativePhonemize(text: String, language: String, tie: Boolean): String
     private external fun nativeTerminate(): Int
 
+    private val LANGUAGE_MARKER_REGEX =
+        Regex("""\\([a-z]{2}(?:-[a-z]{2,6})?\\)|lang:[a-z]{2}(?:-[a-z]{2,6})?""")
+
     suspend fun initialize(context: Context) {
         synchronized(initLock) {
             if (ready) {
@@ -68,9 +71,13 @@ object EspeakNative {
         require(normalizedLanguage.matches(Regex("[a-z]{2,3}(?:-[a-z0-9]{2,8})?"))) {
             "Invalid eSpeak language identifier."
         }
-        return nativePhonemize(text, normalizedLanguage, tie).trim().also {
-            check(it.isNotEmpty()) { "eSpeak NG returned no phonemes for the requested text." }
-        }
+        return nativePhonemize(text, normalizedLanguage, tie)
+            .replace(LANGUAGE_MARKER_REGEX, "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .also {
+                check(it.isNotEmpty()) { "eSpeak NG returned no phonemes for the requested text." }
+            }
     }
 }
 
