@@ -56,10 +56,12 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         require(normalizedExcerpt.length in 1..10_000) { "A source excerpt of at most 10,000 characters is required." }
         require(normalizedDate == null || normalizedDate.length <= 32) { "Published date is too long." }
 
-        val sameRecord = listRecords().firstOrNull {
-            it.claimId == claimId &&
-                it.claimText == normalizedClaim &&
-                it.sourceTitle == normalizedTitle &&
+        val existingForClaim = listRecords().filter { it.claimId == claimId }
+        require(existingForClaim.all { it.claimText == normalizedClaim }) {
+            "A claim ID cannot be reused for different claim text; create a new claim ID."
+        }
+        val sameRecord = existingForClaim.firstOrNull {
+            it.sourceTitle == normalizedTitle &&
                 it.sourceUrl == normalizedUrl &&
                 it.supportingExcerpt == normalizedExcerpt &&
                 it.publishedDate == normalizedDate &&
@@ -188,6 +190,9 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
     @Synchronized
     fun importRecords(records: List<CreatorResearchEvidence>): Int {
         require(records.size <= MAX_IMPORTED_RECORDS) { "Research evidence import exceeds the supported record count." }
+        require(records.groupBy { it.claimId }.values.all { group -> group.map { it.claimText }.distinct().size == 1 }) {
+            "Imported evidence reuses a claim ID for conflicting claim text."
+        }
         var imported = 0
         records.forEach { record ->
             validateId(record.claimId)
