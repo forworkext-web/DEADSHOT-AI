@@ -77,6 +77,7 @@ import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
 import com.deadshot.ai.core.skills.CreatorYouTubePublishSkill
 import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
+import com.deadshot.ai.core.skills.CreatorExternalVisualSourcingSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
@@ -202,6 +203,8 @@ class DeadshotRuntime(context: Context) {
 
     init {
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
+        // External images are staged as UNREVIEWED and need exact owner approval before export.
+        skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         // Qwen can request a bounded validation/status action; dispatch still needs exact-SHA owner approval.
         skillRegistry.register(CodingEngineerWorkerSkill(AndroidKeystoreGitHubTokenStore(context.applicationContext)))
         skillRegistry.register(IntelligentDataAnalystSkill())
