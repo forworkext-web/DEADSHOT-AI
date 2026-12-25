@@ -65,7 +65,7 @@ class ProfessionalSkillCatalogTest {
                 "creator_timeline_materializer", "professional_video_editor", "sound_designer",
                 "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
                 "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst", "copyright_licensing_auditor", "copyright_licensing_auditor",
-                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager"
+                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager", "documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
