@@ -89,9 +89,11 @@ class CreatorDeliveryPackagingSkill(
     private val projectsRootDirectory: File,
     private val previewArtifactStore: CreatorPreviewArtifactStore,
     private val independentQa: CreatorIndependentMediaQa = CreatorIndependentMediaQa()
-) : DeadshotSkill {
+) : DeadshotSkill, CreatorDeliveryFinalizationEngine {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+
+    override suspend fun packageFinalized(task: BrainTask): Result<String> = execute(task)
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the Creator delivery packager." }
