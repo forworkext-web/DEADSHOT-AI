@@ -160,7 +160,8 @@ class CreatorShortsBatchSkill(
                 appendLine("Project ID: ${short.projectId}")
                 val previewSha = result.steps.firstOrNull { it.stepId == "video" }
                     ?.message?.let { SHA256.find(it)?.groupValues?.get(1) }.orEmpty()
-                appendLine("Preview SHA-256: ${previewSha.ifBlank { "not available" }}")
+                appendLine("SHORT_${short.index}_PROJECT_ID: ${short.projectId}")
+                appendLine("SHORT_${short.index}_PREVIEW_SHA256: ${previewSha.ifBlank { "not available" }}")
                 appendLine("Workflow status: ${result.status}")
                 result.steps.filter { it.stepId in requiredSteps }.forEach { step ->
                     appendLine("${step.stepId}: ${step.status}")
