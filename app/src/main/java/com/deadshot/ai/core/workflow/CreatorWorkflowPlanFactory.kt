@@ -180,7 +180,7 @@ object CreatorWorkflowPlanFactory {
         step("edit", "professional_video_editor", topic,
             "Use the real timeline renderer, PCM/AAC/H.264/MP4 pipeline. Render owner-review preview first; require explicit approval before final render. Enforce the 2K ceiling, timeline hash, codec, dimensions, duration, frame rate and 48 kHz stereo QC. Do not call a plan a rendered video.", listOf("timeline", "storyboard", "motion", "voice", "sound")),
         step("rights", "copyright_licensing_auditor", topic,
-            "Create an asset provenance and licensing checklist. Mark all real asset licences as unverified until evidence is supplied.", listOf("storyboard", "sound", "edit")),
+            "Create an asset provenance and licensing checklist. Mark all external asset licences as unverified until evidence is supplied. If a procedural-soundscape manifest exists, verify every generated stem SHA-256 and provenance, keep final QA blocked while rights_status is pending, and request a separate explicit owner command before invoking sound_designer with ACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS. Never self-approve or infer owner consent.", listOf("storyboard", "sound", "edit")),
         step("packaging", "thumbnail_metadata_strategist", topic,
             "Create three or five distinct thumbnail concepts plus accurate title, description and hashtags for the long documentary and three Shorts.", listOf("script", "edit")),
         step("channel", "youtube_channel_analyst", topic,
