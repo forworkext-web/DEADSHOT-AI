@@ -15,8 +15,18 @@ enum class MithiTinyAssetKind {
 
 object MithiTinyAssetPolicy {
     fun classify(relativePath: String): MithiTinyAssetKind {
-        val path = relativePath.trim().removePrefix("mithi-tiny/")
-        if (path.isBlank() || path.startsWith("/") || path.split('/').any { it == ".." }) {
+        val normalizedInput = relativePath.trim()
+        // Treat asset names as portable relative paths. Reject Windows separators,
+        // drive-qualified paths, NULs and dot segments before stripping the model root.
+        if (normalizedInput.isBlank() ||
+            normalizedInput.contains('\\\\') ||
+            normalizedInput.contains('\u0000') ||
+            normalizedInput.startsWith("/") ||
+            Regex("^[A-Za-z]:").containsMatchIn(normalizedInput)
+        ) return MithiTinyAssetKind.UNKNOWN
+
+        val path = normalizedInput.removePrefix("mithi-tiny/")
+        if (path.isBlank() || path.split('/').any { it.isBlank() || it == "." || it == ".." }) {
             return MithiTinyAssetKind.UNKNOWN
         }
         return when {
