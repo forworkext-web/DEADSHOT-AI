@@ -96,9 +96,20 @@ class MainActivity : ComponentActivity() {
                     outline = if (darkIdentity) Color(0xFF59436F) else Line,
                     error = Color(0xFFFF667A)
                 ),
-                typography = Typography(
-                    defaultFontFamily = if (darkIdentity) FontFamily.Monospace else FontFamily.SansSerif
-                )
+                typography = if (darkIdentity) {
+                    val base = Typography()
+                    base.copy(
+                        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.Serif),
+                        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.Serif),
+                        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif),
+                        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif),
+                        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.Serif),
+                        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Serif),
+                        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif),
+                        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Serif)
+                    )
+                } else Typography()
             ) {
                 DeadshotApp(runtime) {
                     runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher)
