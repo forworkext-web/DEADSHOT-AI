@@ -138,6 +138,7 @@ class MithiTinyOnnxRuntime private constructor(
             val job = currentCoroutineContext()[Job]
             val langIndex = languages.indexOf(normalizedLanguage)
             val result = mutableListOf<FloatArray>()
+            var totalSamples = 0
             val normalized = Normalizer.normalize(text, Normalizer.Form.NFC)
                 .replace('।', '.')
                 .replace('॥', '.')
@@ -148,15 +149,24 @@ class MithiTinyOnnxRuntime private constructor(
                     check(!stopRequested) { "Mithi Tiny generation was stopped." }
                     val cut = if (remaining.length <= MAX_SENTENCE_CHARS) remaining.length
                     else remaining.lastIndexOf(' ', MAX_SENTENCE_CHARS).takeIf { it > 0 } ?: MAX_SENTENCE_CHARS
-                    val chunk = remaining.take(cut)
-                    remaining = remaining.drop(cut).trimStart()
+                    var safeCut = cut
+                    if (safeCut in 1 until remaining.length &&
+                        Character.isHighSurrogate(remaining[safeCut - 1]) &&
+                        Character.isLowSurrogate(remaining[safeCut])
+                    ) safeCut--
+                    val chunk = remaining.take(safeCut)
+                    remaining = remaining.drop(safeCut).trimStart()
                     val audio = sessionLifecycle.withSession {
                         synthesizeChunk(chunk, normalizedLanguage, langIndex, speaker, speed) {
                             stopRequested || job?.isActive == false
                         }
                     }
-                    require(audio.isNotEmpty() && audio.size <= MAX_AUDIO_SAMPLES && audio.all(Float::isFinite)) {
+                    require(audio.isNotEmpty() && audio.size <= MAX_AUDIO_SAMPLES && audio.all { it.isFinite() }) {
                         "Mithi Tiny produced an empty, oversized or non-finite waveform."
+                    }
+                    totalSamples = Math.addExact(totalSamples, audio.size)
+                    require(totalSamples <= MAX_COMBINED_AUDIO_SAMPLES) {
+                        "Mithi Tiny narration chunk exceeds the five-minute audio bound."
                     }
                     result += audio
                 }
@@ -439,6 +449,7 @@ class MithiTinyOnnxRuntime private constructor(
         private const val MAX_WRITER_STEPS = 820
         private const val MAX_OUTPUT_FRAMES = 1_200
         private const val MAX_AUDIO_SAMPLES = SAMPLE_RATE_HZ * 20
+        private const val MAX_COMBINED_AUDIO_SAMPLES = SAMPLE_RATE_HZ * 300
         private const val MIN_GRAPH_BYTES = 1_024L
         private val GRAPH_NAMES = listOf("word_encoder", "reader", "writer_mem", "writer_kv", "decoder")
 
