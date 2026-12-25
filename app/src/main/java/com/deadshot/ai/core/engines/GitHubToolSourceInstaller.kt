@@ -73,6 +73,21 @@ class GitHubToolSourceInstaller(
         require(candidateVerifier(candidate)) {
             "Repository, pinned commit or licence changed since discovery. Search again before installing."
         }
+        // WorkManager may retry after the atomic directory rename but before it
+        // records success. Reuse only a fully authenticated, integrity-checked bundle.
+        GitHubToolInstalledCatalog(appContext).find(candidate.repository, candidate.pinnedCommitSha)?.let { existing ->
+            return@withContext GitHubToolSourceReceipt(
+                repository = existing.repository,
+                commitSha = existing.commitSha,
+                licenseSpdx = existing.licenseSpdx,
+                archiveSha256 = existing.archiveSha256,
+                extractedFiles = existing.extractedFiles,
+                extractedBytes = existing.extractedBytes,
+                installDirectory = existing.directory.absolutePath,
+                installedAtEpochMillis = existing.installedAtEpochMillis,
+                executionState = existing.executionState
+            )
+        }
 
         root.mkdirs()
         require(root.isDirectory && root.canonicalFile == root) { "Tool source storage is unavailable." }
