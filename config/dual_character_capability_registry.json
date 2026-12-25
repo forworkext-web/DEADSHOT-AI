@@ -82,23 +82,10 @@
     "quality_assurance"
   ],
   "dark_additional_domains": [
-    "advanced_strategic_simulation",
-    "multi_hypothesis_investigation",
-    "causal_dependency_mapping",
-    "adversarial_reasoning",
-    "autonomous_engineering",
-    "multi_repository_analysis",
     "allowlisted_read_only_android_terminal_diagnostics",
     "osv_dependency_security_audit",
-    "public_repository_intelligence",
-    "exact_sha_coding_engineer_status",
-    "authorized_cybersecurity_assessment",
-    "defensive_threat_hunting",
-    "digital_forensics",
-    "incident_timeline_reconstruction",
-    "sandboxed_exploit_validation",
-    "advanced_recovery",
-    "parallel_mission_orchestration"
+    "public_repository_metadata_and_source_tree_audit",
+    "exact_sha_coding_engineer_status_check"
   ],
   "benchmark_targets": {
     "dark_advantage_target": "4_to_5x_on_defined_complex_mission_throughput_or_tool_coverage",
@@ -128,5 +115,14 @@
       "ENGINEERING_STATUS": "existing coding_engineer_worker CHECK_STATUS for exact source SHA"
     },
     "write_actions": "remain behind existing exact owner approval gates"
-  }
+  },
+  "deferred_not_executable": [
+    "authorized_penetration_testing",
+    "defensive_threat_hunting",
+    "digital_forensics",
+    "incident_timeline_reconstruction",
+    "sandboxed_exploit_validation",
+    "arbitrary_terminal_execution",
+    "unrestricted_parallel_mission_orchestration"
+  ]
 }
