@@ -158,7 +158,7 @@ object GitHubToolAcquisitionPolicy {
             "Approval contains a repository that was not presented to the owner."
         }
         val selected = request.candidates.filter {
-            it.canonicalRepository in decision.selectedRepositories.map(String::lowercase).toSet()
+            it.canonicalRepository in decision.selectedRepositories.map { value -> value.lowercase() }.toSet()
         }
         require(selected.all { it.compatible && !it.archived }) {
             "Incompatible or archived repositories cannot be approved for installation."
