@@ -275,13 +275,37 @@ def main() -> None:
     if total > MAX_TOTAL_BYTES:
         fail(f"TTS assets total {total:,} bytes, above {MAX_TOTAL_BYTES:,}-byte limit.")
 
+
+    # eSpeak NG data is used by both Android frontends. Each payload is pinned
+    # by the Git blob SHA-1 at an immutable commit and recorded with SHA-256.
+    for relative, expected_blob_sha1 in ESPEAK_DATA_FILES:
+        target = assets / "espeak-ng-data" / relative
+        entry = fetch_github_data(
+            relative, expected_blob_sha1, target, MAX_TOTAL_BYTES - total
+        )
+        entry.update({
+            "path": target.relative_to(assets).as_posix(),
+            "source_path": relative,
+            "storage_encoding": "identity",
+            "model": "espeak-ng",
+            "source_repo": ESPEAK_DATA_REPO,
+            "source_revision": ESPEAK_DATA_REV,
+            "role": "gpl_phonemizer_runtime_data",
+            "git_blob_sha1": expected_blob_sha1,
+        })
+        files.append(entry)
+        total += entry["size_bytes"]
+        if total > MAX_TOTAL_BYTES:
+            fail(f"TTS assets total {total:,} bytes, above {MAX_TOTAL_BYTES:,}-byte limit.")
+
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "assets_are_bundled": True,
         "total_size_bytes": total,
         "runtime_status": {
-            "tiny_swara": "ASSETS_BUNDLED_NATIVE_ESPEAK_NG_AND_ONNX_ADAPTER_REQUIRED",
-            "mithi_tiny": "ASSETS_BUNDLED_ONNX_DEMO_GRAPHS_NATIVE_ANDROID_PREPROCESSING_AND_ADAPTER_REQUIRED",
+            "tiny_swara": "NATIVE_ESPEAK_NG_AND_ONNX_RUNTIME_ADAPTER",
+            "mithi_tiny": "NATIVE_ONNX_RUNTIME_ADAPTER_WITH_DYNAMIC_GRAPH_PIPELINE",
+            "espeak_ng": "GPL_3_0_OR_LATER_NATIVE_PHONEMIZER",
         },
         "models": [
             {
@@ -304,17 +328,27 @@ def main() -> None:
                 "source": f"https://huggingface.co/{MITHI_REPO}/tree/{MITHI_ROOT_REV}",
                 "onnx_source_revision": MITHI_ONNX_REV,
                 "note": (
-                    "Published ONNX files are browser-demo material. Gzip assets are stored "
-                    "byte-for-byte with .gzasset suffix because AAPT strips terminal .gz; "
-                    "native Android preprocessing and inference are still required."
+                    "Android runs the modular ONNX graphs through ONNX Runtime with a dynamic "
+                    "reader/writer-KV/decoder pipeline. Gzip assets are stored byte-for-byte "
+                    "with .gzasset suffix because AAPT strips terminal .gz."
                 ),
+            },
+            {
+                "id": "espeak-ng",
+                "name": "eSpeak NG phonemizer runtime data",
+                "language": ["bn", "en", "as", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"],
+                "license": "GPL-3.0-or-later",
+                "voices": [],
+                "model_asset": "espeak-ng-data/",
+                "source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
+                "data_source": f"https://github.com/{ESPEAK_DATA_REPO}/tree/{ESPEAK_DATA_REV}/app/src/main/assets/espeak-ng-data",
             },
         ],
         "files": files,
         "notice": (
-            "All assets are fetched from immutable revisions. Files marked storage_encoding=gzip "
-            "remain gzip-compressed under .gzasset names; a native adapter must decompress them. "
-            "Preserve upstream licences, credits, source revisions and this manifest."
+            "All model and phonemizer data assets are fetched from immutable revisions. Files marked storage_encoding=gzip "
+            "remain gzip-compressed under .gzasset names; native adapters decompress them. "
+            "eSpeak NG source is built from the pinned GPL-3.0-or-later source in CI. Preserve upstream licences, credits, source revisions and this manifest."
         ),
     }
     (assets / "asset-manifest.json").write_text(
