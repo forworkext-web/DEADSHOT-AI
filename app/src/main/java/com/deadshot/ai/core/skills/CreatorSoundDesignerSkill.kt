@@ -6,6 +6,7 @@ import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeEngine
 import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import kotlinx.coroutines.CancellationException
 import java.io.File
