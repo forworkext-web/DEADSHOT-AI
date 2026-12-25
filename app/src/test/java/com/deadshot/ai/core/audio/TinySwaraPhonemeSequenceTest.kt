@@ -20,6 +20,18 @@ class TinySwaraPhonemeSequenceTest {
         }
     }
 
+    @Test fun rejectsTokenOutside77EntryVocabulary() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TinySwaraPhonemeSequence(longArrayOf(1, 77), longArrayOf(0, 0))
+        }
+    }
+
+    @Test fun rejectsNegativeTokenId() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TinySwaraPhonemeSequence(longArrayOf(1, -1), longArrayOf(0, 0))
+        }
+    }
+
     @Test fun rejectsStressOutsideTrainingContract() {
         assertThrows(IllegalArgumentException::class.java) {
             TinySwaraPhonemeSequence(longArrayOf(1, 2), longArrayOf(0, 3))
