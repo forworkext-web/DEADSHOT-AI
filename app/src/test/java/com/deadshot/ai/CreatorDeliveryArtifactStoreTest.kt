@@ -25,9 +25,9 @@ class CreatorDeliveryArtifactStoreTest {
                 metadataText = "Documentary title\nShorts metadata\nReferences",
                 thumbnails = thumbnails
             )
-            assertEquals(6, receipt.artifacts.size)
+            assertEquals(7, receipt.artifacts.size)
             assertTrue(java.io.File(receipt.directory, "documentary/final-documentary.mp4").isFile)
-            assertEquals(3, shorts.count { java.io.File(receipt.directory, "shorts/short-${shorts.indexOf(it)+1}.mp4").isFile })
+            assertEquals(3, shorts.count { java.io.File(receipt.directory, "shorts/short-0${shorts.indexOf(it)+1}.mp4").isFile })
             assertTrue(java.io.File(receipt.directory, "metadata/Creator-Metadata.txt").isFile)
             assertTrue(receipt.manifest.isFile)
             assertFalse(java.io.File(receipt.directory, "deadshot-final-delivery.zip").exists())
