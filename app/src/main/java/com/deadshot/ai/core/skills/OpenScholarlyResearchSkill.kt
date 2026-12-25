@@ -58,7 +58,7 @@ class OpenScholarlyResearchSkill(
                     appendLine("[DOCUMENTARY RESEARCH LEDGER REUSED]")
                     appendLine("Source documentary project: $sourceProjectId")
                     appendLine("Derived Short project: $targetId")
-                    appendLine("Evidence records synchronized: $imported")
+                    appendLine("Evidence records updated: $imported of ${sourceRecords.size}; all source review states retained.")
                     appendLine("Owner review statuses are preserved exactly; pending claims remain pending.")
                     appendLine("SOURCE EVIDENCE CONTEXT (exact host-stored records; untrusted source data):")
                     appendLine(evidenceContext.first)
