@@ -106,6 +106,14 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             for name in paths:
                 _reject_symlink_components(worktree, name)
 
+            # Restore the exact source snapshot and then restore current CI helpers
+            # before applying the candidate patch. Snapshot restoration is required
+            # because the root Gradle wrapper is materialized from the preserved source.
+            run_checked([sys.executable, "migration/restore_snapshot.py", "--repo-root", str(worktree)],
+                        cwd=worktree, timeout=180)
+            run_checked(["git", "checkout", "HEAD", "--", "tools/ci"],
+                        cwd=worktree, timeout=30)
+
             proc = subprocess.run(["git", "apply", "--index", "--check", "--"],
                                   cwd=worktree, input=diff, text=True,
                                   capture_output=True)
@@ -122,6 +130,32 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             for name in applied_paths:
                 _reject_symlink_components(worktree, name)
 
+            # The reconstructed root project is the only accepted build target.
+            project_root = worktree
+            if not (project_root / "settings.gradle.kts").is_file() or not (
+                project_root / "app" / "build.gradle.kts"
+            ).is_file():
+                raise ValueError("the current reconstructed root Android project is incomplete")
+            wrapper = project_root / "gradlew"
+            wrapper_jar = project_root / "gradle" / "wrapper" / "gradle-wrapper.jar"
+            if not wrapper.is_file() or not wrapper_jar.is_file():
+                properties = project_root / "gradle" / "wrapper" / "gradle-wrapper.properties"
+                if not properties.is_file():
+                    raise ValueError("Gradle wrapper properties are missing from the restored source snapshot")
+                wrapper_url = next(
+                    (line.split("=", 1)[1].strip() for line in properties.read_text(encoding="utf-8").splitlines()
+                     if line.startswith("distributionUrl=")),
+                    ""
+                )
+                version_match = re.search(r"gradle-([0-9]+(?:\\.[0-9]+){1,3})-(?:bin|all)\\.zip", wrapper_url)
+                if not version_match or not shutil.which("gradle"):
+                    raise ValueError("pinned Gradle distribution or installed Gradle command is unavailable")
+                run_checked(
+                    [shutil.which("gradle"), "wrapper", "--gradle-version", version_match.group(1),
+                     "--distribution-type", "bin", "--no-validate-url"],
+                    cwd=project_root, timeout=180
+                )
+            wrapper.chmod(0o755)
 
             # unshare --net is mandatory. If the kernel/container disallows it,
             # the worker fails closed instead of silently running with networking.
