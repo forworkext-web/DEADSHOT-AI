@@ -63,6 +63,7 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_community_reader" }.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "engine_forge_dependency_audit" }.readiness)
         assertFalse(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertTrue(profiles.all { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",
