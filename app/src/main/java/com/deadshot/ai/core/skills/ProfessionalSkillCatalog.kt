@@ -1,9 +1,9 @@
 package com.deadshot.ai.core.skills
 
 /**
- * Backend-only specialist contracts. Runtime readiness distinguishes bounded
- * text/planning adapters from the narrow live scholarly metadata connector;
- * neither status implies a complete production media engine.
+ * Backend-only specialist contracts. Runtime readiness distinguishes concrete
+ * host engines from production stages that still have explicit release gates;
+ * integration status never implies target-device verification or legal clearance.
  */
 enum class SkillReadiness {
     SPECIFIED_ONLY, MODEL_ASSISTED_TEXT_ONLY, ENGINE_INTEGRATION_IN_PROGRESS,
