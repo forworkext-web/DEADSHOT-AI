@@ -21,6 +21,7 @@ class CreatorShortsBatchSkill(
     private val profile: ProfessionalSkillProfile,
     private val workflows: WorkflowOrchestrator,
     private val videoFinalizer: CreatorVideoFinalizationEngine,
+    private val qualityGate: CreatorFourVideoQualityGate,
     private val deliveryPackager: CreatorDeliveryFinalizationEngine
 ) : ApprovalAwareDeadshotSkill {
     override val id: String = profile.id
@@ -61,6 +62,14 @@ class CreatorShortsBatchSkill(
                     ?: throw IllegalStateException("Video ${index + 1} final export did not return an exact SHA-256.")
                 finalized += projectId to finalSha
             }
+            val qaReport = qualityGate.auditFourVideos(
+                documentaryProjectId = finalized[0].first,
+                documentarySha256 = finalized[0].second,
+                shorts = finalized.drop(1)
+            ).getOrThrow()
+            require(qaReport.contains("Status: PASS")) {
+                "Four-video quality controller did not issue an exact final-media PASS."
+            }
             val metadataPath = field(task.instruction, "METADATA_PATH", METADATA_PATH)
             field(task.instruction, "THUMBNAILS", THUMBNAIL_MODE)
             val packageInstruction = buildString {
@@ -89,6 +98,8 @@ class CreatorShortsBatchSkill(
                     appendLine("SHORT_${index + 1}_SHA256: $sha")
                 }
                 appendLine("All four exact preview hashes were owner-approved, rendered through the final MP4 pipeline and independently QA-verified.")
+                appendLine()
+                appendLine(qaReport)
                 appendLine()
                 appendLine(packageResult)
                 append("The separate-file delivery set contains one documentary, three Shorts, metadata/references, thumbnails and a SHA-256 manifest. No ZIP, YouTube upload or public publication was performed.")
