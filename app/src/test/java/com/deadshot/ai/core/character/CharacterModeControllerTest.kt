@@ -32,13 +32,14 @@ class CharacterModeControllerTest {
     }
 
     @Test
-    fun darkVoiceProfileIsDeeperAndSlowerThanNormal() {
+    fun bothCharactersKeepFastPlaybackWhileDarkUsesLowerPitch() {
         val normal = CharacterMode.NORMAL.voicePlaybackProfile
         val dark = CharacterMode.DARK.voicePlaybackProfile
+        assertTrue(normal.speed >= 1.0f)
+        assertEquals(normal.speed, dark.speed, 0.0f)
         assertTrue(dark.pitch < normal.pitch)
-        assertTrue(dark.speed < normal.speed)
-        assertEquals("soft-natural", normal.styleName)
-        assertEquals("deep-dark", dark.styleName)
+        assertEquals("soft-natural-fast", normal.styleName)
+        assertEquals("deep-dark-fast", dark.styleName)
     }
 
     @Test
