@@ -184,7 +184,7 @@ object CreatorWorkflowPlanFactory {
         step("packaging", "thumbnail_metadata_strategist", topic,
             "Create three or five distinct thumbnail concepts plus accurate title, description and hashtags for the long documentary and three Shorts.", listOf("script", "edit")),
         step("channel", "youtube_channel_analyst", topic,
-            "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
+            "Call the read-only YouTube channel analyst for the connected owner's analytics and a bounded public topic_market_scan using the exact owner-selected topic. Compare sampled public video titles, channels, publish dates and available view/like/comment counts; label sample limits and do not claim private competitor analytics. Produce measurable packaging hypotheses without inventing metrics.", listOf("research", "packaging")),
         step("shorts", "creator_shorts_batch", topic,
             "ACTION: CREATE_THREE_SHORTS\\nUsing the verified documentary research ledger and approved documentary script, execute the exact-three Shorts production engine. Produce three distinct 45–60 second English vertical videos for this channel. Each Short must have its own script, storyboard, motion plan, same channel-locked narrator, verified WAV narration, mastered audio, editable 1080x1920 timeline, H.264/AAC review preview, metadata and persisted project ID plus SHA-256. Do not publish. Keep claims pending until reviewed and fail if any Short is missing.", listOf("research", "script", "storyboard", "voice", "sound", "edit")),
         step("qa", "documentary_quality_controller", topic,
