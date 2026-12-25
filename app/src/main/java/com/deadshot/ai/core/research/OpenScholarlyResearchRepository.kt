@@ -73,21 +73,28 @@ class OpenScholarlyResearchRepository(
             val europePmc = async(Dispatchers.IO) {
                 captureProvider { parseEuropePmc(getJson(europePmcUrl(normalized))) }
             }
+            val generalWeb = async(Dispatchers.IO) {
+                captureProvider { parseGdelt(getJson(gdeltUrl(normalized))) }
+            }
             val crossrefResult = crossref.await()
             val europePmcResult = europePmc.await()
+            val generalWebResult = generalWeb.await()
             val success = buildList {
                 if (crossrefResult.isSuccess) add("Crossref")
                 if (europePmcResult.isSuccess) add("Europe PMC")
+                if (generalWebResult.isSuccess) add("GDELT general-web index")
             }
             val warnings = buildList {
                 crossrefResult.exceptionOrNull()?.let { add("Crossref: ${safeError(it)}") }
                 europePmcResult.exceptionOrNull()?.let { add("Europe PMC: ${safeError(it)}") }
+                generalWebResult.exceptionOrNull()?.let { add("GDELT: ${safeError(it)}") }
             }
             if (success.isEmpty()) {
                 throw IOException("All open scholarly source providers failed. ${warnings.joinToString(" ")}")
             }
             val combined = crossrefResult.getOrDefault(emptyList()) +
-                europePmcResult.getOrDefault(emptyList())
+                europePmcResult.getOrDefault(emptyList()) +
+                generalWebResult.getOrDefault(emptyList())
             val deduplicated = combined
                 .distinctBy {
                     it.doi.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)
@@ -109,6 +116,10 @@ class OpenScholarlyResearchRepository(
     fun europePmcUrl(query: String): String =
         EUROPE_PMC_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
             "&format=json&pageSize=$RESULTS_PER_PROVIDER&resultType=core"
+
+    fun gdeltUrl(query: String): String =
+        GDELT_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
+            "&mode=ArtList&format=json&maxrecords=$GENERAL_WEB_RESULTS&sort=HybridRel"
 
     private suspend fun <T> captureProvider(block: () -> T): Result<T> = try {
         Result.success(block())
@@ -160,6 +171,39 @@ class OpenScholarlyResearchRepository(
                 )
             }
         }
+    }
+
+    /**
+     * General-web discovery through GDELT. The index supplies article metadata,
+     * not article text: these records are discovery leads only and cannot satisfy
+     * exact-excerpt or independent claim-verification gates.
+     */
+    private fun parseGdelt(root: JSONObject): List<PublicResearchSource> {
+        val articles = root.optJSONArray("articles") ?: JSONArray()
+        return buildList {
+            for (index in 0 until articles.length()) {
+                val item = articles.optJSONObject(index) ?: continue
+                val title = cleanText(item.optString("title"), 500)
+                val rawUrl = item.optString("url").trim()
+                val domain = item.optString("domain").trim().lowercase(Locale.ROOT)
+                if (title.isBlank() || !domain.matches(Regex("[a-z0-9.-]{3,253}"))) continue
+                val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: continue
+                if (uri.scheme != "https" || uri.host.isNullOrBlank() ||
+                    !(uri.host.equals(domain, true) || uri.host.endsWith(".$domain", true)) ||
+                    uri.userInfo != null) continue
+                val year = Regex("^([0-9]{4})").find(item.optString("seendate"))?.groupValues?.get(1).orEmpty()
+                add(PublicResearchSource(
+                    provider = "GDELT general-web index",
+                    title = title,
+                    authors = "",
+                    publication = domain,
+                    year = year,
+                    doi = "",
+                    url = uri.toASCIIString(),
+                    abstractText = ""
+                ))
+            }
+        }.distinctBy { it.url }.take(GENERAL_WEB_RESULTS)
     }
 
     private fun parseEuropePmc(root: JSONObject): List<PublicResearchSource> {
@@ -216,6 +260,9 @@ class OpenScholarlyResearchRepository(
             "https://api.crossref.org/works?query.bibliographic="
         private const val EUROPE_PMC_ENDPOINT =
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query="
+        private const val GDELT_ENDPOINT =
+            "https://api.gdeltproject.org/api/v2/doc/doc?query="
+        private const val GENERAL_WEB_RESULTS = 8
         private const val RESULTS_PER_PROVIDER = 6
         private const val MAX_TOTAL_RESULTS = 10
         private const val MAX_QUERY_CHARS = 180
@@ -226,7 +273,8 @@ class OpenScholarlyResearchRepository(
 
 private fun httpGetJson(url: String): JSONObject {
     require(url.startsWith("https://api.crossref.org/") ||
-        url.startsWith("https://www.ebi.ac.uk/europepmc/")) {
+        url.startsWith("https://www.ebi.ac.uk/europepmc/") ||
+        url.startsWith("https://api.gdeltproject.org/api/v2/doc/doc?")) {
         "Only the configured public research providers are allowed."
     }
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
