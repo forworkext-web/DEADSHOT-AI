@@ -10,6 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,9 +35,9 @@ internal data class OrbMotionProfile(
     val error: Boolean = false
 )
 
-internal fun orbMotionProfile(state: String): OrbMotionProfile {
+internal fun orbMotionProfile(state: String, darkMode: Boolean = false): OrbMotionProfile {
     val value = state.trim().uppercase()
-    return when {
+    val base = when {
         value.contains("ERROR") ->
             OrbMotionProfile(24_000, 1_350, 0.985f, 1.008f, 0.14f, true)
         value.contains("SPEAK") ->
@@ -47,6 +50,11 @@ internal fun orbMotionProfile(state: String): OrbMotionProfile {
         else ->
             OrbMotionProfile(22_000, 2_100, 0.985f, 1.018f, 0.30f)
     }
+    return if (darkMode) base.copy(
+        rotationMillis = (base.rotationMillis * 0.78f).toInt().coerceAtLeast(1_000),
+        pulseMillis = (base.pulseMillis * 0.82f).toInt().coerceAtLeast(250),
+        glowAlpha = (base.glowAlpha + 0.14f).coerceAtMost(0.95f)
+    ) else base
 }
 
 /**
@@ -61,7 +69,9 @@ fun DeadshotOrb(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val profile = orbMotionProfile(state)
+    val characterMode by CharacterModeController.mode.collectAsState()
+    val darkIdentity = characterMode == CharacterMode.DARK
+    val profile = orbMotionProfile(state, darkMode = darkIdentity)
     val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
     val rotation by motion.animateFloat(
         initialValue = 0f,
@@ -91,11 +101,11 @@ fun DeadshotOrb(
         val center = Offset(size.width / 2f, size.height / 2f)
         val unit = size.minDimension
         val scale = pulse
-        val cyan = Color(0xFF39C8FF)
-        val blue = Color(0xFF2369F5)
-        val violet = Color(0xFFAC5CFF)
-        val silver = Color(0xFFEAF4FF)
-        val dark = Color(0xFF07142D)
+        val cyan = if (darkIdentity) Color(0xFFC38AFF) else Color(0xFF39C8FF)
+        val blue = if (darkIdentity) Color(0xFF5B32A8) else Color(0xFF2369F5)
+        val violet = if (darkIdentity) Color(0xFFFF477E) else Color(0xFFAC5CFF)
+        val silver = if (darkIdentity) Color(0xFFE6D6FF) else Color(0xFFEAF4FF)
+        val dark = if (darkIdentity) Color(0xFF10091C) else Color(0xFF07142D)
         val glow = if (profile.error) Color(0xFFFF5B70) else cyan
 
         drawCircle(
