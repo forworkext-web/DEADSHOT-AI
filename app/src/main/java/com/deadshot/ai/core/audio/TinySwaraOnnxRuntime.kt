@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
@@ -79,6 +81,8 @@ class TinySwaraOnnxRuntime(
     private val appContext = context.applicationContext
     private val env = OrtEnvironment.getEnvironment()
     private val sessionLifecycle = TinySwaraSessionLifecycle()
+    private val generationMutex = Mutex()
+    @Volatile private var stopRequested = false
     private val session: OrtSession
 
     init {
@@ -113,51 +117,58 @@ class TinySwaraOnnxRuntime(
         speed: Float = 1.0f,
         pitchShift: Float = 0.0f,
         pitchRange: Float = 1.0f
-    ): TinySwaraAudio = withContext(Dispatchers.Default) {
-        currentCoroutineContext().ensureActive()
-        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        val normalizedText = TinySwaraBengaliTextNormalizer.normalize(text)
-        require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
-            "Tiny-Swara voice controls are outside the supported safe range."
-        }
-
-        // The checkpoint accepts at most 512 phoneme tokens per graph call.
-        // Split long scripts at sentence/word boundaries, then concatenate the
-        // independently synthesized waveforms into one deterministic WAV.
-        val textSegments = CreatorNarrationText.chunk(normalizedText, MAX_TEXT_SEGMENT_CHARS)
-        val waveforms = mutableListOf<FloatArray>()
-        textSegments.forEach { segment ->
+    ): TinySwaraAudio = generationMutex.withLock {
+        withContext(Dispatchers.Default) {
             currentCoroutineContext().ensureActive()
             check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-            val sequence = phonemizer.phonemize(segment)
-            require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
-                "Tiny-Swara text segment exceeds the 512-token graph limit."
+            stopRequested = false
+            val normalizedText = TinySwaraBengaliTextNormalizer.normalize(text)
+            require(speed in 0.5f..2.0f && pitchShift in -1.0f..1.0f && pitchRange in 0.25f..2.0f) {
+                "Tiny-Swara voice controls are outside the supported safe range."
             }
-            waveforms += synthesizeSequence(sequence, voice, speed, pitchShift, pitchRange)
-        }
-        val silenceSamples = if (waveforms.size > 1) SILENCE_SAMPLES else 0
-        val totalSamples = waveforms.sumOf { it.size } + silenceSamples * (waveforms.size - 1).coerceAtLeast(0)
-        require(totalSamples in 1..MAX_COMBINED_OUTPUT_SAMPLES) {
-            "Tiny-Swara combined narration exceeds the supported output duration."
-        }
-        val waveform = FloatArray(totalSamples)
-        var offset = 0
-        waveforms.forEachIndexed { index, part ->
-            part.copyInto(waveform, offset)
-            offset += part.size
-            if (index != waveforms.lastIndex) offset += silenceSamples
-        }
-        currentCoroutineContext().ensureActive()
-        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        val wav = File(appContext.cacheDir, "tiny-swara-" + System.nanoTime() + ".wav")
-        try {
-            writePcm16Wav(wav, waveform)
+
+            // The checkpoint accepts at most 512 phoneme tokens per graph call.
+            // Split long scripts at sentence/word boundaries, then concatenate the
+            // independently synthesized waveforms into one deterministic WAV.
+            val textSegments = CreatorNarrationText.chunk(normalizedText, MAX_TEXT_SEGMENT_CHARS)
+            val waveforms = mutableListOf<FloatArray>()
+            textSegments.forEach { segment ->
+                currentCoroutineContext().ensureActive()
+                check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+                val sequence = phonemizer.phonemize(segment)
+                require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
+                    "Tiny-Swara text segment exceeds the 512-token graph limit."
+                }
+                waveforms += synthesizeSequence(sequence, voice, speed, pitchShift, pitchRange)
+            }
+            val silenceSamples = if (waveforms.size > 1) SILENCE_SAMPLES else 0
+            val totalSamples = waveforms.sumOf { it.size } + silenceSamples * (waveforms.size - 1).coerceAtLeast(0)
+            require(totalSamples in 1..MAX_COMBINED_OUTPUT_SAMPLES) {
+                "Tiny-Swara combined narration exceeds the supported output duration."
+            }
+            val waveform = FloatArray(totalSamples)
+            var offset = 0
+            waveforms.forEachIndexed { index, part ->
+                part.copyInto(waveform, offset)
+                offset += part.size
+                if (index != waveforms.lastIndex) offset += silenceSamples
+            }
             currentCoroutineContext().ensureActive()
-            TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
-        } catch (failure: Throwable) {
-            wav.delete()
-            throw failure
+            check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
+            val wav = File(appContext.cacheDir, "tiny-swara-" + System.nanoTime() + ".wav")
+            try {
+                writePcm16Wav(wav, waveform)
+                currentCoroutineContext().ensureActive()
+                TinySwaraAudio(wav, voice = voice, durationSamples = waveform.size, sha256 = sha256(wav))
+            } catch (failure: Throwable) {
+                wav.delete()
+                throw failure
+            }
         }
+    }
+
+    fun cancelCurrentGeneration() {
+        stopRequested = true
     }
 
     private suspend fun synthesizeSequence(
@@ -168,7 +179,7 @@ class TinySwaraOnnxRuntime(
         pitchRange: Float
     ): FloatArray {
         currentCoroutineContext().ensureActive()
-        check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
+        check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
         val tokenIds = sequence.tokenIds
         val stress = sequence.stress
         val tensors = linkedMapOf<String, OnnxTensor>()
@@ -210,7 +221,7 @@ class TinySwaraOnnxRuntime(
                 "Tiny-Swara returned non-finite audio samples."
             }
             currentCoroutineContext().ensureActive()
-            check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
+            check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
             return waveform
         } finally {
             tensors.values.forEach { runCatching { it.close() } }
@@ -291,6 +302,7 @@ class TinySwaraOnnxRuntime(
     }
 
     override fun close() {
+        stopRequested = true
         sessionLifecycle.close { session.close() }
     }
 
