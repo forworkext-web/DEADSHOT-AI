@@ -130,7 +130,11 @@ class WikimediaCommonsAssetSource(
                 "video/mp4" -> "mp4"
                 else -> return@mapNotNull null
             }
-            val staging = File(assetsRoot.parentFile ?: assetsRoot, ".commons-$id.part.$extension")
+            val stagingParent = assetsRoot.parentFile ?: assetsRoot
+            require(stagingParent.isDirectory || stagingParent.mkdirs()) {
+                "Could not create the private Commons staging directory."
+            }
+            val staging = File(stagingParent, ".commons-$id.part.$extension")
             try {
                 download(candidate.imageUrl, staging, maxAssetBytes)
                 require(staging.isFile && staging.length() in 1..maxAssetBytes) {
@@ -188,7 +192,11 @@ class WikimediaCommonsAssetSource(
                 "image/webp" -> "webp"
                 else -> return@mapNotNull null
             }
-            val staging = File(assetsRoot.parentFile ?: assetsRoot, ".commons-$id.part.$extension")
+            val stagingParent = assetsRoot.parentFile ?: assetsRoot
+            require(stagingParent.isDirectory || stagingParent.mkdirs()) {
+                "Could not create the private Commons staging directory."
+            }
+            val staging = File(stagingParent, ".commons-$id.part.$extension")
             try {
                 download(candidate.imageUrl, staging, maxAssetBytes)
                 require(staging.isFile && staging.length() in 1..maxAssetBytes) {
