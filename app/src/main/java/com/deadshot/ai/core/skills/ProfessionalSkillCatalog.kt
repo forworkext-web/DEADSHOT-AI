@@ -428,10 +428,25 @@ object ProfessionalSkillCatalog {
             SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
         ),
         ProfessionalSkillProfile(
+            "file_intelligence", "Local File Intelligence",
+            "Search and extract text from owner-selected Android folders on demand. Support text, Markdown, CSV, JSON, HTML/XML, Office Open XML, PDF OCR and image OCR with strict size, depth and file-count limits. Never upload, modify or persistently copy document contents.",
+            listOf("storage_access_framework_grant", "bounded_local_extraction", "bengali_english_ocr", "local_relevance_search", "owner_approval"),
+            listOf("ranked local document matches", "source filenames and metadata", "bounded text excerpts", "scan and skipped-file receipt"),
+            listOf(
+                g("owner_selected_scope", "Only persisted SAF tree grants selected by the owner may be traversed."),
+                g("owner_approval", "Every document-content search requires a fresh host-side owner approval."),
+                g("local_only", "Document content is processed on-device and is never sent to a cloud provider."),
+                g("bounded_scan", "Depth, file count, per-file size, total bytes, archive entries and PDF pages are capped."),
+                g("read_only", "The engine cannot rename, delete, edit, share or upload source documents."),
+                g("source_provenance", "Every result retains the source filename, MIME type, size and modified timestamp.")
+            ),
+            SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+        ),
+        ProfessionalSkillProfile(
             "creator_delivery_packager", "Creator Final Delivery Packager",
-            "Assemble one independently-QA'd final documentary, exactly three separately approved final Shorts, a complete metadata/references TXT and three or five thumbnails into a hash-receipted ZIP. Never promote review previews to final exports.",
-            listOf("persisted_final_export_receipts", "independent_mp4_qa", "metadata_references_txt", "thumbnail_artifacts", "strict_delivery_zip"),
-            listOf("final documentary MP4", "exactly three final Shorts MP4s", "metadata and references TXT", "three or five thumbnail options", "SHA-256 delivery ZIP receipt"),
+            "Deliver one independently-QA'd final documentary, exactly three separately approved final Shorts, a complete metadata/references TXT and three or five thumbnails as separate app-private files with a SHA-256 manifest. Never promote review previews to final exports.",
+            listOf("persisted_final_export_receipts", "independent_mp4_qa", "metadata_references_txt", "thumbnail_artifacts", "separate_file_delivery_manifest"),
+            listOf("final documentary MP4", "exactly three final Shorts MP4s", "metadata and references TXT", "three or five thumbnail options", "SHA-256 manifest"),
             listOf(
                 g("documentary_final_export", "The exact documentary hash must resolve to a persisted final export receipt."),
                 g("three_short_final_exports", "Each Short must resolve to its own project final-export receipt and exact SHA-256."),
@@ -439,7 +454,7 @@ object ProfessionalSkillCatalog {
                 g("metadata_completeness", "Metadata TXT contains main documentary, all three Shorts and references sections."),
                 g("thumbnail_count_and_integrity", "Exactly three or five distinct readable thumbnail files are included."),
                 g("private_paths", "Every input path resolves inside app-private Creator project storage."),
-                g("archive_integrity", "The completed ZIP has a nonempty entry inventory and SHA-256 receipt.")
+                g("manifest_integrity", "Every delivered file is listed in a SHA-256 manifest and resolves inside app-private delivery storage.")
             ),
             SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
         )
@@ -451,8 +466,8 @@ object ProfessionalSkillCatalog {
      * Runtime status for the currently wired adapters:
      * - research_verification has a live Crossref/Europe PMC metadata connector,
      *   but still lacks general-web research and independent claim verification.
-     * - voice_director has a real offline Android platform TTS WAV-generation adapter,
-     *   but the installed voice and audio quality still require target-device verification.
+     * - voice_director routes Bengali replies through Tiny-Swara and supported multilingual
+     *   replies through Mithi Tiny; actual voice quality, latency and memory still need device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
      * - professional_video_editor has a 960p review-preview path and a separate
@@ -463,8 +478,8 @@ object ProfessionalSkillCatalog {
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
      *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - the Creator production candidate now wires all 23 catalogued specialist roles
+     *   to executable host engines; independent device, rights and external-account acceptance remains.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
@@ -482,6 +497,7 @@ object ProfessionalSkillCatalog {
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+            "file_intelligence" -> profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
     }
