@@ -31,6 +31,6 @@ class DualCharacterDebateSessionControllerTest {
         assertEquals(null, DualCharacterDebateSessionController.handleVoiceCommand("switch to dark mode"))
         assertEquals(DebateSessionState.RUNNING, DualCharacterDebateSessionController.state.value.state)
         job.cancel()
-        DualCharacterDebateSessionController.finish()
+        DualCharacterDebateSessionController.finish(job)
     }
 }
