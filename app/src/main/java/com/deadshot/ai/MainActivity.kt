@@ -748,6 +748,10 @@ private fun SecurityScreen(
     var githubDeviceAuthorization by remember { mutableStateOf<com.deadshot.ai.core.workflow.GitHubDeviceAuthorization?>(null) }
     var githubConnectionStatus by remember { mutableStateOf("NOT CONNECTED") }
     var githubConnectionBusy by remember { mutableStateOf(false) }
+    var githubSourceSha by remember { mutableStateOf("") }
+    var githubDispatchStatus by remember { mutableStateOf("WORKER NOT DISPATCHED") }
+    var githubDispatchBusy by remember { mutableStateOf(false) }
+    var pendingCodingDispatchSha by remember { mutableStateOf<String?>(null) }
     val githubTokenStore = remember(context) {
         com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore(context)
     }
@@ -767,6 +771,42 @@ private fun SecurityScreen(
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+    if (pendingCodingDispatchSha != null) {
+        val approvedSha = pendingCodingDispatchSha!!
+        AlertDialog(
+            onDismissRequest = { pendingCodingDispatchSha = null },
+            title = { Text("Run isolated Coding Engineer validation?") },
+            text = {
+                Text(
+                    "You are approving a FULL isolated Android validation run for this exact immutable commit:\n\n$approvedSha\n\nThe worker may run lint, unit tests and assemble a debug APK in an isolated runner. It cannot merge, publish, sign or deploy code."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingCodingDispatchSha = null
+                    githubDispatchBusy = true
+                    githubDispatchStatus = "DISPATCHING OWNER-APPROVED WORKER"
+                    youtubeQueueScope.launch {
+                        try {
+                            val receipt = withContext(Dispatchers.IO) {
+                                com.deadshot.ai.core.workflow.CodingEngineWorkerDispatcher(githubTokenStore)
+                                    .dispatch(approvedSha, com.deadshot.ai.core.workflow.CodingEngineValidationProfile.FULL, ownerApproved = true)
+                            }
+                            githubDispatchStatus = "ACCEPTED · ${receipt.sourceCommitSha} · ${receipt.profile.wireValue.uppercase()}"
+                        } catch (error: Exception) {
+                            githubDispatchStatus = "DISPATCH FAILED: ${error.message ?: "unknown error"}"
+                        } finally {
+                            githubDispatchBusy = false
+                        }
+                    }
+                }) { Text("APPROVE & DISPATCH") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCodingDispatchSha = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
     val pendingVisibilityJob = pendingVisibilityJobId?.let { id ->
         youtubeJobs.firstOrNull { it.id == id }
     }
@@ -1044,6 +1084,23 @@ private fun SecurityScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                     ) { Text(if (githubConnectionBusy) "WAITING…" else "I HAVE AUTHORIZED — FINISH CONNECTION") }
                 }
+                Text("ISOLATED CODING ENGINE WORKER", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = githubSourceSha,
+                    onValueChange = { githubSourceSha = it.filter { ch -> ch.isLetterOrDigit() }.take(40) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Exact 40-character source commit SHA") },
+                    singleLine = true,
+                    enabled = !githubDispatchBusy
+                )
+                Text(githubDispatchStatus, color = if (githubDispatchStatus.startsWith("ACCEPTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
+                Button(
+                    onClick = { pendingCodingDispatchSha = githubSourceSha.lowercase() },
+                    enabled = !githubDispatchBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) { Text(if (githubDispatchBusy) "DISPATCHING…" else "REVIEW & DISPATCH FULL VALIDATION") }
+                Text("Dispatch requires the sandbox workflow to be available on the repository default branch and the GitHub App to have Actions: write.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                 OutlinedButton(
                     onClick = {
                         githubTokenStore.clear()
