@@ -50,11 +50,45 @@ internal class MithiDepth(dir: File, val meta: JSONObject) {
     private val inf = meta.getJSONObject("inference")
 
     init {
-        val bin = File(dir, "depth.bin").readBytes()
+        val binFile = File(dir, "depth.bin")
+        require(binFile.isFile && binFile.length() in 1L..(64L * 1024L * 1024L)) {
+            "Mithi depth.bin is missing or exceeds the supported size."
+        }
+        val bin = binFile.readBytes()
         val ja = JSONObject(File(dir, "depth.json").readText()).getJSONArray("tensors")
+        val ranges = mutableListOf<Pair<Long, Long>>()
+        val descriptors = (0 until ja.length()).map(ja::getJSONObject)
+        require(descriptors.isNotEmpty() && descriptors.size <= 10_000) {
+            "Mithi depth tensor descriptor count is invalid."
+        }
+        descriptors.forEach { descriptor ->
+            val part = descriptor.getString("part")
+            require(part in setOf("q", "f", "s")) { "Unknown Mithi depth tensor part '$part'." }
+            val shape = descriptor.getJSONArray("shape")
+            require(shape.length() in 1..4) { "Mithi depth tensor rank is invalid." }
+            var elements = 1L
+            for (index in 0 until shape.length()) {
+                val dimension = shape.getLong(index)
+                require(dimension in 1L..1_000_000L) { "Mithi depth tensor dimension is invalid." }
+                elements = Math.multiplyExact(elements, dimension)
+            }
+            val offset = descriptor.getLong("offset")
+            val bytesPerElement = if (part == "q") 1L else 4L
+            val byteCount = Math.multiplyExact(elements, bytesPerElement)
+            val end = Math.addExact(offset, byteCount)
+            require(offset >= 0L && end <= bin.size.toLong()) {
+                "Mithi depth tensor range exceeds depth.bin."
+            }
+            ranges += offset to end
+        }
+        val orderedRanges = ranges.sortedBy { it.first }
+        for (index in 1 until orderedRanges.size) {
+            require(orderedRanges[index - 1].second <= orderedRanges[index].first) {
+                "Mithi depth tensor ranges overlap."
+            }
+        }
         val ts =
-            (0 until ja.length())
-                .map(ja::getJSONObject)
+            descriptors
                 .groupBy { it.getString("name") }
                 .mapValues { (_, parts) -> Mat(bin, parts.associateBy { it.getString("part") }) }
         heads =
