@@ -58,7 +58,7 @@ class FileIntelligenceSkill(
                     appendLine("[LOCAL FILE INTELLIGENCE · SEARCH]")
                     appendLine("Folders scanned: ${report.rootsScanned}")
                     appendLine("Files visited: ${report.filesVisited} · read: ${report.filesRead} · skipped: ${report.filesSkipped}")
-                    appendLine("Search ran on this device. Document contents were not uploaded or persistently copied.")
+                    appendLine("Source files were scanned on-device; this engine did not upload or persistently copy them. Chat routing follows the separate personal-data provider setting.")
                     if (report.hits.isEmpty()) appendLine("No matching text found in the selected folders.")
                     report.hits.forEachIndexed { index, hit ->
                         appendLine()
