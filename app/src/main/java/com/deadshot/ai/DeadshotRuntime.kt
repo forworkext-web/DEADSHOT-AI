@@ -90,13 +90,15 @@ import com.deadshot.ai.core.superpowers.ScientificResearchProvider
 import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
-import com.deadshot.ai.core.superpowers.LiveScreenShareGeminiAnalyzer
+import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.device.LocalScreenOcrEngine
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
+    private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
     private companion object {
         const val MAX_MODEL_PROBES = 3
     }
@@ -336,10 +338,10 @@ class DeadshotRuntime(context: Context) {
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
-            multimodalAnalyzer = LiveScreenShareGeminiAnalyzer(
+            multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },
                 isSharing = { LiveScreenShareSession.state.value.active },
-                cloudConsent = { LiveScreenShareSession.isCloudVisionConsentGranted },
+                recognize = { frame -> localScreenOcrEngine.recognize(frame) },
                 generate = { request -> brain.generateTextOnly(request) },
                 frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
             ),
@@ -399,7 +401,7 @@ class DeadshotRuntime(context: Context) {
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
             cloudDataTransferAllowed = { request ->
-                request.mediaReferences == listOf(LiveScreenShareGeminiAnalyzer.LIVE_SCREEN_REFERENCE) &&
+                request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
                     request.privateDataIncluded &&
                     LiveScreenShareSession.isCloudVisionConsentGranted
             }
