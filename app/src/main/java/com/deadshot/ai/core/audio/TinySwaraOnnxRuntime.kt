@@ -82,6 +82,7 @@ class TinySwaraOnnxRuntime(
     private val appContext = context.applicationContext
     private val env = OrtEnvironment.getEnvironment()
     private val sessionLifecycle = TinySwaraSessionLifecycle()
+    @Volatile private var phonemizer: TinySwaraBengaliFrontend? = phonemizer
     private val generationMutex = Mutex()
     private val espeakLeaseAcquired = AtomicBoolean(false)
     @Volatile private var stopRequested = false
@@ -137,7 +138,8 @@ class TinySwaraOnnxRuntime(
             textSegments.forEach { segment ->
                 currentCoroutineContext().ensureActive()
                 check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
-                val sequence = sessionLifecycle.withSession { phonemizer.phonemize(segment) }
+                val activePhonemizer = phonemizer ?: error("Tiny-Swara frontend has been released.")
+                val sequence = sessionLifecycle.withSession { activePhonemizer.phonemize(segment) }
                 require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
                     "Tiny-Swara text segment exceeds the 512-token graph limit."
                 }
@@ -308,6 +310,7 @@ class TinySwaraOnnxRuntime(
         try {
             sessionLifecycle.close { session.close() }
         } finally {
+            phonemizer = null
             if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
         }
     }
