@@ -25,6 +25,22 @@ class DualCharacterDebateSessionControllerTest {
     }
 
     @Test
+    fun staleStoppedSessionCannotClearANewerDebate() {
+        val oldJob = Job()
+        DualCharacterDebateSessionController.begin(oldJob, "old")
+        DualCharacterDebateSessionController.stopByVoice()
+
+        val newJob = Job()
+        DualCharacterDebateSessionController.begin(newJob, "new")
+        DualCharacterDebateSessionController.finish(oldJob)
+
+        assertEquals(DebateSessionState.RUNNING, DualCharacterDebateSessionController.state.value.state)
+        assertEquals("new", DualCharacterDebateSessionController.state.value.topic)
+        newJob.cancel()
+        DualCharacterDebateSessionController.finish(newJob)
+    }
+
+    @Test
     fun unrelatedVoiceCommandDoesNotChangeDebateState() {
         val job = Job()
         DualCharacterDebateSessionController.begin(job, "test task")
