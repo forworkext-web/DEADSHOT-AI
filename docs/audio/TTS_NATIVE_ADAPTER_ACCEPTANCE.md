@@ -130,3 +130,21 @@ Before implementation can be marked complete:
 
 Decision: Mithi Tiny remains bundled as reference assets only. Android system
 TTS is not a substitute for Mithi and must not be reported as Mithi output.
+
+## Mithi phonemizer dependency licence audit (2026-12-25)
+
+The upstream `misaki` project is Apache-2.0, but its optional `[en]` extra
+lists both `phonemizer-fork` and `espeakng-loader`. The latter's project
+repository declares MIT for its loader code, but the package is specifically
+designed to load a bundled eSpeak NG shared library; that native library has
+its own GPL-3.0-or-later licensing. The `phonemizer-fork` package explicitly
+declares GPL-3.0-or-later. Therefore the upstream Python environment cannot
+be copied into DEADSHOT as an assumed all-Apache/MIT runtime.
+
+This audit concerns the upstream optional dependency path. The current Android
+APK bundler downloads Mithi model/reference assets only; it does not currently
+bundle those Python wheels or the eSpeak shared library. Any future native
+port must either obtain owner approval for a GPL-compatible distribution, or
+replace the frontend with a separately licensed implementation whose Bengali
+phoneme output is proven compatible with the model. Merely avoiding the Python
+package while embedding its GPL native payload is not a licence-safe workaround.
