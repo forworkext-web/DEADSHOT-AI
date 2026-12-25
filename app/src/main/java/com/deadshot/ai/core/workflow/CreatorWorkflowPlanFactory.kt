@@ -17,10 +17,12 @@ object CreatorWorkflowPlanFactory {
         val normalizedFormat = format.trim().ifBlank { "YouTube Documentary" }
         val documentary = normalizedFormat.equals("YouTube Documentary", ignoreCase = true)
         val shorts = normalizedFormat.equals("YouTube Shorts", ignoreCase = true)
+        val threeShorts = normalizedFormat.equals("Three YouTube Shorts", ignoreCase = true)
         val title = "$normalizedFormat · $topic".take(160)
         val steps = when {
             documentary -> documentarySteps(topic)
             shorts -> shortsSteps(topic)
+            threeShorts -> threeShortsBatchSteps(topic)
             else -> researchScriptSteps(topic)
         }
         return WorkflowPlan(workflowId, title, steps)
@@ -98,6 +100,7 @@ object CreatorWorkflowPlanFactory {
         val required = when {
             format.equals("YouTube Documentary", ignoreCase = true) -> listOf(
                 "research_verification",
+                "creator_shorts_batch",
                 "documentary_story_architect",
                 "documentary_scriptwriter",
                 "cinematic_storyboard_director",
@@ -109,8 +112,9 @@ object CreatorWorkflowPlanFactory {
                 "copyright_licensing_auditor",
                 "thumbnail_metadata_strategist",
                 "youtube_channel_analyst",
-                "documentary_quality_controller",
-                "project_memory_archivist"
+            )
+            format.equals("Three YouTube Shorts", ignoreCase = true) -> listOf(
+                "creator_shorts_batch"
             )
             format.equals("YouTube Shorts", ignoreCase = true) -> listOf(
                 "research_verification",
@@ -154,13 +158,13 @@ object CreatorWorkflowPlanFactory {
 
     private fun documentarySteps(topic: String) = listOf(
         step("research", "research_verification", topic,
-            "Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
+            "Research public sources for the owner-selected topic. Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
         step("story", "documentary_story_architect", topic,
             "Design a compelling evidence-faithful long-form documentary story arc, hook, chapter map and retention payoffs.", listOf("research")),
         step("script", "documentary_scriptwriter", topic,
             "Write an original narration-ready documentary script with pacing, chapter timing, pronunciation and voice direction. Put the exact spoken narration between <<<DEADSHOT_NARRATION_START>>> and <<<DEADSHOT_NARRATION_END>>> markers.", listOf("research", "story")),
         step("storyboard", "cinematic_storyboard_director", topic,
-            "Map every meaningful narration unit to a specific cinematic visual, shot, diagram or animation. Do not use static-image slideshow coverage.", listOf("script")),
+            "Map every meaningful narration unit to a specific cinematic visual, shot, diagram or animation. For moving documentary footage, call creator_external_visual_sourcing with MEDIA_TYPE: VIDEO and a precise QUERY; use MEDIA_TYPE: IMAGE only when a still is intentionally appropriate. Imported Commons footage/stills remain UNREVIEWED until exact owner rights approval and must resolve through trusted asset IDs. Do not use static-image slideshow coverage.", listOf("script")),
         step("motion", "motion_graphics_typography", topic,
             "Create a scene-linked motion graphics and advanced kinetic typography plan with voice-synchronised cues.", listOf("storyboard")),
         step("voice", "voice_director", topic,
@@ -169,19 +173,18 @@ object CreatorWorkflowPlanFactory {
             "Compile the exact script, storyboard and motion direction into a saved editable frame-based timeline. Match every offline narration WAV chunk to its continuous moving visual beat. Resolve imported footage/images only by trusted asset ID through the app-private asset library; verify SHA-256 and provenance. Use the Android frame provider for real decoded image/video frames. Do not open model-provided paths or invent assets, measurements, sources or rights.\nCANVAS_PROFILE: LANDSCAPE_1920X1080",
             listOf("research", "script", "storyboard", "motion", "voice")),
         step("sound", "sound_designer", topic,
-            "Build the actual PCM audio mix from available WAV tracks with timeline offsets, fades and narration-aware ducking. Run peak mastering and streaming PCM analysis before AAC encoding; report measured peak/RMS/clipping/silence metrics. Never claim music/SFX assets exist unless files are present and rights are recorded. Clearly report missing sources.", listOf("voice", "storyboard")),
+            "Build the actual PCM audio mix from verified narration. If an owner-reviewed soundtrack manifest exists, validate and use its WAV stems; otherwise generate original deterministic music, ambience and scene-transition SFX locally with the procedural soundscape engine. Persist per-stem SHA-256, duration and provenance, mark generated stems owner-created but pending owner review, and keep them blocked from final export until the owner reviews rights. Apply timeline offsets, fades and narration-aware music ducking, then peak-master and stream-analyse the PCM before AAC encoding. Report measured peak/RMS/clipping/silence metrics and never describe a preview mix as final mastered audio.", listOf("voice", "storyboard")),
         step("edit", "professional_video_editor", topic,
-            "Use the real timeline renderer, PCM/AAC/H.264/MP4 pipeline. Render owner-review preview first; require explicit approval before final render. Enforce the 2K ceiling, timeline hash, codec, dimensions, duration, frame rate and 48 kHz stereo QC. Do not call a plan a rendered video.", listOf("timeline", "storyboard", "motion", "voice", "sound")),
+            "Use the real timeline renderer, PCM/AAC/H.264/MP4 pipeline. Render and persist the owner-review preview first. Stop and request the owner to issue ACTION: APPROVE_PREVIEW for this exact project preview; only after that host approval, issue ACTION: FINAL_EXPORT to run the separate H.264/AAC 2K final renderer, evidence/rights validation, independent MP4 QA and encrypted final-export receipt. A changed timeline or preview invalidates the approval. Enforce the 2K ceiling, timeline hash, codec, dimensions, duration, frame rate and 48 kHz stereo QC. Do not call a plan a rendered video.", listOf("timeline", "storyboard", "motion", "voice", "sound")),
         step("rights", "copyright_licensing_auditor", topic,
-            "Create an asset provenance and licensing checklist. Mark all real asset licences as unverified until evidence is supplied.", listOf("storyboard", "sound", "edit")),
+            "Create an asset provenance and licensing checklist. Mark all external asset licences as unverified until evidence is supplied. If a procedural-soundscape manifest exists, verify every generated stem SHA-256 and provenance, keep final QA blocked while rights_status is pending, and request a separate explicit owner command before invoking sound_designer with ACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS. Never self-approve or infer owner consent.", listOf("storyboard", "sound", "edit")),
         step("packaging", "thumbnail_metadata_strategist", topic,
             "Create three or five distinct thumbnail concepts plus accurate title, description and hashtags for the long documentary and three Shorts.", listOf("script", "edit")),
         step("channel", "youtube_channel_analyst", topic,
-            "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
-        step("qa", "documentary_quality_controller", topic,
-            "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
-        step("archive", "project_memory_archivist", topic,
-            "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("qa", "channel"))
+            "Call the read-only YouTube channel analyst for the connected owner's analytics and a bounded public topic_market_scan using the exact owner-selected topic. Compare sampled public video titles, channels, publish dates and available view/like/comment counts; label sample limits and do not claim private competitor analytics. Produce measurable packaging hypotheses without inventing metrics.", listOf("research", "packaging")),
+        step("shorts", "creator_shorts_batch", topic,
+            "ACTION: CREATE_THREE_SHORTS\nUsing the verified documentary research ledger and approved documentary script, execute the exact-three Shorts production engine. Produce three distinct 45–60 second English vertical videos for this channel. Each Short must have its own script, storyboard, motion plan, same channel-locked narrator, verified WAV narration, mastered audio, editable 1080x1920 timeline, H.264/AAC review preview, metadata and persisted project ID plus exact preview SHA-256. Return the three project IDs and preview hashes. Do not publish. Keep claims pending until reviewed and fail if any Short is missing. After the documentary preview and all three Short previews exist, wait for the owner to issue ACTION: FINALIZE_FOUR_VIDEOS with SHORT_1_PROJECT_ID, SHORT_1_PREVIEW_SHA256, SHORT_2_PROJECT_ID, SHORT_2_PREVIEW_SHA256, SHORT_3_PROJECT_ID, SHORT_3_PREVIEW_SHA256, DOCUMENTARY_PROJECT_ID, DOCUMENTARY_PREVIEW_SHA256, METADATA_PATH: AUTO and THUMBNAILS: AUTO. The batch specialist performs one host-approved sequential final-export pass over the documentary and those exact three Short previews, then immediately calls the strict delivery packager with the documentary and all three final SHA-256 receipts. The packager automatically composes the main documentary + three Short metadata and references from their local evidence ledgers, and selects the documentary's three generated thumbnails. It fails closed if any video, metadata or thumbnail is missing, changed or outside app-private storage; it creates separate documentary, three Shorts, metadata/references and thumbnail files with individual SHA-256 receipts and a delivery manifest; no ZIP is created.", listOf("edit", "research", "script")),
+
     )
 
     private fun shortsSteps(topic: String) = listOf(
@@ -197,6 +200,15 @@ object CreatorWorkflowPlanFactory {
         step("metadata", "thumbnail_metadata_strategist", topic, "Prepare accurate Short title, description, hashtags and thumbnail concepts.", listOf("script", "edit")),
         step("qa", "documentary_quality_controller", topic, "Run CreatorIndependentMediaQa against each actual documentary/Short MP4 to re-open and re-probe its tracks, compare checksum and export receipt, and check source evidence, asset hashes/rights, narration continuity, timeline coverage and audio metrics. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged QA receipt. Report pass/fail/not-run separately.", listOf("research", "script", "edit", "rights", "metadata")),
         step("archive", "project_memory_archivist", topic, "Prepare a version and delivery manifest; do not claim files were written.", listOf("qa"))
+    )
+
+    private fun threeShortsBatchSteps(topic: String) = listOf(
+        step(
+            "three_shorts_batch",
+            "creator_shorts_batch",
+            topic,
+            "TOPIC: $topic\nExecute the exact-three Shorts batch engine sequentially. Create three distinct 45–60 second English vertical videos for the selected channel. Each must have its own script, storyboard, motion plan, fixed channel narrator, verified local narration WAV, narration master, editable 1080x1920 timeline, owner-review H.264/AAC preview and metadata draft. Keep factual claims pending, do not invent asset rights, and do not upload or publish."
+        )
     )
 
     private fun researchScriptSteps(topic: String) = listOf(

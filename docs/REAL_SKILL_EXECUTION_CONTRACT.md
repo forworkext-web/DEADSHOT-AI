@@ -7,7 +7,7 @@
 
 A skill is usable only when selecting it causes a real, observable operation and produces its declared output. A model-generated plan, prompt, recommendation or textual description is not a media file and must never be presented as one.
 
-The skill menu must be generated from runtime capability registration, not from the design catalogue alone. Planned capabilities may be inspected, but must be marked **Planned / Not available** and cannot be launched as if operational.
+The runtime skill registry is backend-only and must not be exposed as a separate user-facing skill or Creator Studio menu. The Master Brain selects registered capabilities from natural-language chat requests. Only contextual progress, preview, approval and error interfaces may be shown. Planned capabilities must remain unavailable and cannot be launched as if operational.
 
 ## 2. Required execution layers
 

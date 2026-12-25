@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorSoundtrackImportStore
+import com.deadshot.ai.core.media.CreatorSoundtrackImportSpec
+import com.deadshot.ai.core.media.CreatorSoundtrackImportStatus
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -119,6 +123,9 @@ fun CreatorTimelinePreviewScreen(
         CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
+    val soundtrackImportStore = remember(context) {
+        CreatorSoundtrackImportStore(context.applicationContext, File(context.filesDir, "creator-projects"))
+    }
     val assetLibrary = remember(projectId) { CreatorTrustedAssetLibrary(File(context.filesDir, "creator-projects/$projectId/assets")) }
     val evidenceLedger = remember(projectId) { CreatorResearchEvidenceLedger(File(context.filesDir, "creator-projects/$projectId")) }
     val verifiedExportCoordinator = remember { CreatorVerifiedExportCoordinator() }
@@ -128,6 +135,11 @@ fun CreatorTimelinePreviewScreen(
     var project by remember(projectId) { mutableStateOf<CreatorTimelineProject?>(null) }
     var narrationTracks by remember(projectId) { mutableStateOf<List<CreatorAudioMixTrack>>(emptyList()) }
     var narrationVoice by remember(projectId) { mutableStateOf("") }
+    var soundtrackStatus by remember(projectId) { mutableStateOf<CreatorSoundtrackImportStatus?>(null) }
+    var soundtrackRole by remember(projectId) { mutableStateOf("MUSIC") }
+    var soundtrackRightsBasis by remember(projectId) { mutableStateOf("owner_created") }
+    var soundtrackRightsReference by remember(projectId) { mutableStateOf("Owner-created original soundtrack") }
+    var soundtrackGain by remember(projectId) { mutableStateOf("0.15") }
     var artifact by remember(projectId) { mutableStateOf<CreatorPreviewArtifact?>(null) }
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
     var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
@@ -190,6 +202,10 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
+    LaunchedEffect(projectId) {
+        soundtrackStatus = withContext(Dispatchers.IO) { soundtrackImportStore.status(projectId) }
+    }
+
     val projectValue = project
     val validator = remember(projectValue) {
         projectValue?.let { com.deadshot.ai.core.media.CreatorTimelineValidator.validate(it, trust) }
@@ -221,11 +237,16 @@ fun CreatorTimelinePreviewScreen(
                 }
                 val destination = File(previewDirectory, "review-preview.mp4")
                 val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val optionalSoundtrack = if (soundtrackStatus?.ownerApproved == true) {
+                    CreatorSoundtrackManifestLoader.load(
+                        File(context.filesDir, "creator-projects"), projectId
+                    )?.tracks.orEmpty()
+                } else emptyList()
                 val generated = try {
                     previewPipeline.renderPreview(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = narrationTracks + optionalSoundtrack,
                         destination = destination,
                         assetFrameProvider = frameProvider,
                         onProgress = { label, completed, total ->
@@ -248,6 +269,58 @@ fun CreatorTimelinePreviewScreen(
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Preview generation failed."
                 stage = "Preview blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val soundtrackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            renderJob = scope.launch {
+                busy = true
+                errorMessage = ""
+                try {
+                    val role = when (soundtrackRole.trim().uppercase(Locale.ROOT)) {
+                        "MUSIC" -> com.deadshot.ai.core.media.CreatorAudioRole.MUSIC
+                        "AMBIENCE" -> com.deadshot.ai.core.media.CreatorAudioRole.AMBIENCE
+                        "SOUND_EFFECT" -> com.deadshot.ai.core.media.CreatorAudioRole.SOUND_EFFECT
+                        else -> throw IllegalArgumentException("Role must be MUSIC, AMBIENCE or SOUND_EFFECT.")
+                    }
+                    val spec = CreatorSoundtrackImportSpec(
+                        role = role,
+                        rightsBasis = soundtrackRightsBasis.trim().lowercase(Locale.ROOT),
+                        rightsReference = soundtrackRightsReference.trim(),
+                        gain = soundtrackGain.toFloatOrNull()
+                            ?: throw IllegalArgumentException("Gain must be a number from 0 to 4.")
+                    )
+                    val updated = withContext(Dispatchers.IO) {
+                        soundtrackImportStore.importWav(projectId, uri, spec)
+                    }
+                    soundtrackStatus = updated
+                    stage = "Imported and SHA-256 verified ${updated.tracks.last().path}. Review the complete track list, then approve the manifest before it is mixed."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Soundtrack import failed."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    fun approveSoundtrackManifest() {
+        if (busy) return
+        renderJob = scope.launch {
+            busy = true
+            errorMessage = ""
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    soundtrackImportStore.approveCurrentManifest(projectId)
+                }
+                soundtrackStatus = updated
+                stage = "Soundtrack manifest owner-approved. ${updated.tracks.size} hash-verified stems will be included in the next render."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Soundtrack approval failed."
             } finally {
                 busy = false
             }
@@ -310,13 +383,23 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
-    fun reviewEvidence(claimId: String, status: CreatorClaimReviewStatus) {
+    fun reviewEvidence(
+        evidenceRecordId: String,
+        status: CreatorClaimReviewStatus,
+        supportsClaim: Boolean? = null
+    ) {
         if (busy) return
         busy = true
         renderJob = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
+                    evidenceLedger.review(
+                        evidenceRecordId = evidenceRecordId,
+                        status = status,
+                        reviewer = "Project owner",
+                        reviewedAtEpochMillis = System.currentTimeMillis(),
+                        supportsClaim = supportsClaim
+                    )
                 }
                 evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
                 val updatedTrust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
@@ -324,7 +407,7 @@ fun CreatorTimelinePreviewScreen(
                 if (project?.let { CreatorTimelineValidator.validate(it, updatedTrust).mayRenderFinal } != true) {
                     finalFile = null
                 }
-                stage = "Evidence review saved. Timeline trust has been recalculated."
+                stage = "Exact source record review saved. Timeline trust has been recalculated."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Evidence review failed."
             } finally {
@@ -414,11 +497,16 @@ fun CreatorTimelinePreviewScreen(
                     "final-documentary-${timelineHash.take(12)}-${receipt.previewSha256.take(12)}.mp4"
                 )
                 val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val optionalSoundtrack = if (soundtrackStatus?.ownerApproved == true) {
+                    CreatorSoundtrackManifestLoader.load(
+                        File(context.filesDir, "creator-projects"), projectId
+                    )?.tracks.orEmpty()
+                } else emptyList()
                 val verified = try {
                     verifiedExportCoordinator.exportAndInspect(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = narrationTracks + optionalSoundtrack,
                         approval = receipt,
                         destination = destination,
                         assetFrameProvider = frameProvider,
@@ -528,20 +616,101 @@ fun CreatorTimelinePreviewScreen(
                     }
                 }
             }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("SOUNDTRACK STEM IMPORT · OWNER REVIEW", color = PreviewText, fontSize = 11.sp)
+                    Text(
+                        "Import 16-bit PCM WAV music, ambience or sound effects. Every import invalidates the prior approval. Stems are mixed only after you approve the complete hash-verified manifest.",
+                        color = PreviewMuted, fontSize = 10.sp
+                    )
+                    OutlinedTextField(
+                        value = soundtrackRole, onValueChange = { soundtrackRole = it.take(24) },
+                        label = { Text("Role: MUSIC / AMBIENCE / SOUND_EFFECT") },
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = soundtrackRightsBasis, onValueChange = { soundtrackRightsBasis = it.take(32) },
+                        label = { Text("Rights basis: owner_created / licensed / public_domain / cc0 / cc_by / cc_by_sa") },
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = soundtrackRightsReference, onValueChange = { soundtrackRightsReference = it.take(1024) },
+                        label = { Text("Rights/source reference or owner-created declaration") },
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy
+                    )
+                    OutlinedTextField(
+                        value = soundtrackGain, onValueChange = { soundtrackGain = it.take(8) },
+                        label = { Text("Track gain (0–4)") },
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true
+                    )
+                    OutlinedButton(
+                        onClick = { soundtrackPicker.launch(arrayOf("audio/*")) },
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy && soundtrackRightsReference.isNotBlank()
+                    ) { Text("IMPORT WAV SOUNDTRACK STEM") }
+                    val imported = soundtrackStatus?.tracks.orEmpty()
+                    StatusPanel(
+                        title = "IMPORTED SOUNDTRACK · ${imported.size}",
+                        body = if (imported.isEmpty()) "No soundtrack stems imported." else imported.joinToString("\\n") {
+                            "${it.role} · ${it.path} · ${it.sizeBytes / 1024L} KB · ${it.rightsBasis} · SHA-256 ${it.sha256.take(12)}…"
+                        },
+                        warning = imported.isNotEmpty() && soundtrackStatus?.ownerApproved != true
+                    )
+                    if (imported.isNotEmpty()) {
+                        Text(
+                            if (soundtrackStatus?.ownerApproved == true) "OWNER-APPROVED · changes require a new review."
+                            else "PENDING OWNER REVIEW · confirm the complete list and rights declarations before approval.",
+                            color = if (soundtrackStatus?.ownerApproved == true) PreviewAccent else PreviewWarning,
+                            fontSize = 10.sp
+                        )
+                        Button(
+                            onClick = ::approveSoundtrackManifest,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && soundtrackStatus?.ownerApproved != true,
+                            colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+                        ) { Text("APPROVE COMPLETE SOUNDTRACK MANIFEST") }
+                    }
+                }
+            }
+
             StatusPanel(
                 title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
                 body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
                 warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
             )
-            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { claim ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.VERIFIED) }, enabled = !busy) { Text("VERIFY") }
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) }, enabled = !busy) { Text("MORE SOURCES") }
-                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.REJECTED) }, enabled = !busy) { Text("REJECT") }
+            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { evidence ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "SOURCE DIRECTION · ${if (evidence.supportsClaim) "SUPPORTING" else "CONTRADICTING"}",
+                        color = PreviewMuted,
+                        fontSize = 10.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, true) },
+                            enabled = !busy
+                        ) { Text("VERIFY SUPPORT") }
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, false) },
+                            enabled = !busy
+                        ) { Text("VERIFY CONTRADICTION") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) },
+                            enabled = !busy
+                        ) { Text("MORE SOURCES") }
+                        OutlinedButton(
+                            onClick = { reviewEvidence(evidence.evidenceRecordId, CreatorClaimReviewStatus.REJECTED) },
+                            enabled = !busy
+                        ) { Text("REJECT") }
+                    }
                 }
             }
             val verifiedClaims = evidenceRecords.filter { it.status == CreatorClaimReviewStatus.VERIFIED }
@@ -596,7 +765,7 @@ fun CreatorTimelinePreviewScreen(
                 body = if (narrationTracks.isEmpty()) {
                     "No complete SHA-256 verified offline Android TTS WAV manifest was found for this project."
                 } else {
-                    "$narrationVoice · ${narrationTracks.size} verified WAV chunks · music/ambience/SFX tracks have not been attached yet."
+                    "$narrationVoice · ${narrationTracks.size} verified narration WAV chunks · ${if (soundtrackStatus?.ownerApproved == true) (soundtrackStatus?.tracks?.size ?: 0) else 0} approved soundtrack stems."
                 },
                 warning = narrationTracks.isEmpty()
             )

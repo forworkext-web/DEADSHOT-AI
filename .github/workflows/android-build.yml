@@ -2,7 +2,29 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
+    # Main gets direct push builds. Feature branches are validated by their PR
+    # event only, avoiding duplicate push + pull_request builds for one commit.
     branches: [main]
+    paths:
+      - 'migration/source-snapshot/**'
+      - 'migration/source-snapshot-binary/**'
+      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
+      - 'migration/restore_snapshot.py'
+      - 'app/**'
+      - 'source-overlay/**'
+      - 'source-overlay.b64.*'
+      - 'source-overlay.zip'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tools/ci/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    # Also validate stacked implementation PRs targeting this integration branch.
+    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -26,7 +48,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # PR head branches and main pushes use one run each; feature branches do not
+  # trigger a second push build while their PR validation is running.
+  group: deadshot-android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +70,39 @@ jobs:
         run: |
           set -euo pipefail
           python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Restore active repository CI tools after legacy snapshot verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Snapshot restoration writes original blobs into the working tree for
+          # audit purposes. Legacy paths overlap current CI helper names, including
+          # the TTS asset bundler and native-runtime verifiers. Restore the complete
+          # committed CI tool directory so the build never executes stale snapshot
+          # scripts against the current Android project.
+          git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
+          # Snapshot restoration can materialize historical app files that are not
+          # tracked by the active integration tree. Resetting tracked paths does not
+          # remove those orphan files; they can introduce duplicate/stale Kotlin tests.
+          # Keep the committed Android project only before generating fresh assets.
+          git clean -fd -- app
+          test -f tools/ci/universal_project.py
+          test -f tools/ci/bundle_tts_assets.py
+          test -f tools/ci/verify_tts_native_runtime.py
+          test -f tools/ci/verify_mithi_pos_tagger.py
+          grep -q 'LiveScreenShareService' tools/ci/universal_project.py
+
+      - name: Retire legacy Qwen vision CI scripts from active workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The cryptographically verified legacy archive remains untouched.
+          # Remove obsolete Qwen-only scripts from the active CI checkout so they
+          # cannot be run as current tests or reintroduce the retired projector.
+          rm -f tools/ci/bundle_model_assets.py \
+                tools/ci/bundle_qwen_vision_projector.py \
+                tools/ci/test_bundle_qwen_vision_projector.py \
+                tools/ci/test_qwen_vision_contract.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -137,28 +194,62 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_qwen_vision_projector.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
       - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Test CI helper scripts
+      - name: Validate all pinned Mithi Tiny Safetensors headers
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s "$GITHUB_WORKSPACE/tools/ci" -p 'test_*.py' -v
+          python3 tools/ci/verify_mithi_safetensors.py \
+            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
+
+      - name: Validate Mithi Tiny quantized depth and prosody tensors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Validate Misaki English POS tagger weights and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_photo_restoration.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle pinned Bengali and English local screen OCR models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Prepare SHA-256-pinned ONNX Runtime Android 1.27.1 AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Test current repository CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The legacy source snapshot materializes historical test files into
+          # tools/ci for audit/recovery. Run only CI tests tracked by the active
+          # integration commit; legacy tests are preserved but are not current
+          # contracts for the reconstructed Android app.
+          while IFS= read -r -d '' test_file; do
+            echo "::group::${test_file}"
+            python3 "$test_file"
+            echo "::endgroup::"
+          done < <(git ls-files -z -- 'tools/ci/test_*.py')
 
       - name: Detect Android SDK requirements from Gradle
         id: sdk-config
@@ -268,24 +359,134 @@ jobs:
           git -C "$LLAMA_DIR" init
           git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
           FETCHED=false
-          for attempt in 1 2 3 4 5; do
-            if git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
               FETCHED=true
               break
             fi
-            if [ "$attempt" -lt 5 ]; then
+            if [ "$attempt" -lt 8 ]; then
               delay=$((5 * (2 ** (attempt - 1))))
-              echo "Transient llama.cpp fetch failure (attempt $attempt/5); retrying in ${delay}s."
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient llama.cpp fetch failure (attempt $attempt/8); retrying in ${delay}s."
               sleep "$delay"
             fi
           done
           if [ "$FETCHED" != "true" ]; then
-            echo "::error::Could not fetch the pinned llama.cpp commit after 5 attempts."
+            echo "::error::Could not fetch the pinned llama.cpp commit after 8 attempts."
             exit 1
           fi
           git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
           test -f "$LLAMA_DIR/CMakeLists.txt"
           echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
+
+      - name: Fetch pinned eSpeak NG source and include GPL license notice
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          mkdir -p "$ESPEAK_DIR"
+          git -C "$ESPEAK_DIR" init
+          git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient eSpeak NG fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch pinned eSpeak NG source after 8 attempts."
+            exit 1
+          fi
+          git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
+          test -f "$ESPEAK_DIR/COPYING"
+          test -f "$ESPEAK_DIR/src/include/espeak-ng/speak_lib.h"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$ESPEAK_DIR/COPYING" "$LICENSE_DIR/ESPEAK-NG-GPL-3.0.txt"
+          cat > "$LICENSE_DIR/ESPEAK-NG-SOURCE.txt" <<EOF
+          eSpeak NG 1.52.0, GPL-3.0-or-later.
+          Exact source commit: $ESPEAK_NG_SHA
+          Corresponding source: https://github.com/espeak-ng/espeak-ng/tree/$ESPEAK_NG_SHA
+          The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
+          EOF
+
+      - name: Fetch pinned sonic source for network-isolated eSpeak NG builds
+        shell: bash
+        env:
+          SONIC_SHA: fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          SONIC_DIR="$PROJECT_ROOT/.ci/sonic"
+          rm -rf "$SONIC_DIR"
+          mkdir -p "$SONIC_DIR"
+          git -C "$SONIC_DIR" init
+          git -C "$SONIC_DIR" remote add origin https://github.com/waywardgeek/sonic.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$SONIC_DIR" fetch --depth 1 origin "$SONIC_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient sonic fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned sonic commit after 8 attempts."
+            exit 1
+          fi
+          git -C "$SONIC_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$SONIC_DIR" rev-parse HEAD)" = "$SONIC_SHA"
+          test -f "$SONIC_DIR/sonic.c"
+          test -f "$SONIC_DIR/sonic.h"
+          test -f "$SONIC_DIR/LICENSE"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$SONIC_DIR/LICENSE" "$LICENSE_DIR/SONIC-APACHE-2.0.txt"
+          cat > "$LICENSE_DIR/SONIC-SOURCE.txt" <<EOF
+          Sonic, Apache-2.0.
+          Exact source commit: $SONIC_SHA
+          Corresponding source: https://github.com/waywardgeek/sonic/tree/$SONIC_SHA
+          The DEADSHOT Android eSpeak NG phonemizer links the locally prepared sonic source.
+          EOF
+      - name: Build host-native eSpeak NG data compiler for Android cross-compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          HOST_BUILD="$PROJECT_ROOT/.ci/espeak-ng-native"
+          # eSpeak's CMake data rules execute espeak-ng to compile intonation,
+          # phoneme and dictionary assets. An Android arm64 executable cannot
+          # run on the x86_64 GitHub runner; build the exact same pinned source
+          # natively and let the Android cross-build call this host tool.
+          cmake -S "$ESPEAK_DIR" -B "$HOST_BUILD" \
+            -DCOMPILE_INTONATIONS=OFF \
+            -DENABLE_TESTS=OFF \
+            -DUSE_ASYNC=OFF \
+            -DUSE_MBROLA=OFF \
+            -DUSE_LIBSONIC=OFF \
+            -DUSE_LIBPCAUDIO=OFF \
+            -DUSE_SPEECHPLAYER=OFF
+          cmake --build "$HOST_BUILD" --target espeak-ng-bin --parallel 2
+          test -x "$HOST_BUILD/src/espeak-ng"
+          file "$HOST_BUILD/src/espeak-ng"
+          "$HOST_BUILD/src/espeak-ng" --version
+          echo "Host eSpeak compiler ready: $HOST_BUILD/src/espeak-ng"
 
       - name: Validate Android project and Knowledge Foundation JSON
         shell: bash
@@ -321,7 +522,7 @@ jobs:
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebugAndroidTest assembleDebug
 
       - name: Locate generated debug APK
         id: apk
@@ -335,7 +536,9 @@ jobs:
           # Match any APK below outputs/apk rather than assuming one fixed depth.
           mapfile -t APKS < <(find -L ./app/build/outputs/apk -type f -name '*.apk' \
             -path '*/build/outputs/apk/*' \
-            -not -path '*/build/intermediates/*' | sort)
+            -not -path '*/build/intermediates/*' \
+            -not -path '*/androidTest/*' \
+            -not -name '*androidTest*.apk' | sort)
           if [ "${#APKS[@]}" -eq 0 ]; then
             echo "::error::Gradle finished but no debug APK was found under build/outputs/apk/."
             exit 1
@@ -351,12 +554,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          python3 tools/ci/verify_qwen3_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt | sort | tail -n1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt is required to verify the repair APK application ID."
+            exit 1
+          fi
+          PACKAGE_ID="$("$AAPT" dump badging "${{ steps.apk.outputs.apk_path }}" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          if [ "$PACKAGE_ID" != "com.deadshot.ai.repair" ]; then
+            echo "::error::Expected side-by-side repair package com.deadshot.ai.repair, got '$PACKAGE_ID'."
+            exit 1
+          fi
+          echo "Verified side-by-side repair package ID: $PACKAGE_ID"
+
+      - name: Verify bundled Tiny-Swara and Mithi native TTS runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_tts_native_runtime.py --apk "${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug-apk
+          name: deadshot-ai-repair-debug-apk
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14

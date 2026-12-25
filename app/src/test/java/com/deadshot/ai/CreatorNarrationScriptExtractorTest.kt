@@ -42,6 +42,21 @@ class CreatorNarrationScriptExtractorTest {
     }
 
     @Test
+    fun acceptsLongNarrationPayloadWithinTheDocumentaryScriptLimit() {
+        val longNarration = "বাংলা documentary narration। ".repeat(2_500)
+        val extracted = CreatorNarrationScriptExtractor.extract(
+            instruction(
+                CreatorNarrationScriptExtractor.START_MARKER + "\n" +
+                    longNarration + "\n" +
+                    CreatorNarrationScriptExtractor.END_MARKER,
+                locale = "bn-BD"
+            )
+        )
+        assertEquals("bn-BD", extracted.languageTag)
+        assertEquals(longNarration.trim(), extracted.narrationText)
+    }
+
+    @Test
     fun rejectsMissingOrUnclosedScriptMarkers() {
         assertThrows(IllegalArgumentException::class.java) {
             CreatorNarrationScriptExtractor.extract(instruction("ordinary text only"))
@@ -49,6 +64,22 @@ class CreatorNarrationScriptExtractorTest {
         assertThrows(IllegalArgumentException::class.java) {
             CreatorNarrationScriptExtractor.extract(
                 instruction(CreatorNarrationScriptExtractor.START_MARKER + "\nunfinished")
+            )
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateNarrationBoundaryMarkers() {
+        val start = CreatorNarrationScriptExtractor.START_MARKER
+        val end = CreatorNarrationScriptExtractor.END_MARKER
+        assertThrows(IllegalArgumentException::class.java) {
+            CreatorNarrationScriptExtractor.extract(
+                instruction("$start\\nFirst block\\n$end\\n$start\\nSecond block\\n$end")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CreatorNarrationScriptExtractor.extract(
+                instruction("$start\\nNarration\\n$end\\n$end")
             )
         }
     }

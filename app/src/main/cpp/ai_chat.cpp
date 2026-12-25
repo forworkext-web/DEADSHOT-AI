@@ -7,14 +7,14 @@
 #include <exception>
 #include <string>
 #include <unistd.h>
+#include <mutex>
+#include <utility>
 #include <sampling.h>
 
 #include "logging.h"
 #include "chat.h"
 #include "common.h"
 #include "llama.h"
-#include "mtmd.h"
-#include "mtmd-helper.h"
 
 template<class T>
 static std::string join(const std::vector<T> &values, const std::string &delim) {
@@ -33,9 +33,12 @@ constexpr int   N_THREADS_MIN           = 2;
 constexpr int   N_THREADS_MAX           = 4;
 constexpr int   N_THREADS_HEADROOM      = 2;
 
-constexpr int   DEFAULT_CONTEXT_SIZE    = 2048;
+// Qwen3-1.7B mobile profile: 4K context is a bounded starting point; device testing may tune it.
+constexpr int   DEFAULT_CONTEXT_SIZE    = 4096;
 constexpr int   OVERFLOW_HEADROOM       = 4;
-constexpr int   BATCH_SIZE              = 64;
+// Updated only when a complete model context, chat template and sampler are ready.
+static int g_active_context_size = DEFAULT_CONTEXT_SIZE;
+constexpr int   BATCH_SIZE              = 32;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;
 
 static llama_model                      * g_model;
@@ -43,48 +46,118 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
-static mtmd_context                     * g_mtmd = nullptr;
+
+// Keep the most recent GGML warning/error so the Android UI can show the real
+// loader failure instead of only the generic JNI return code.
+static std::mutex g_native_diagnostic_mutex;
+static std::string g_native_diagnostic;
+
+static void append_native_diagnostic(const std::string & message) {
+    std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+    if (!g_native_diagnostic.empty()) g_native_diagnostic += "\\n";
+    g_native_diagnostic += message;
+    if (g_native_diagnostic.size() > 4096) {
+        g_native_diagnostic.erase(0, g_native_diagnostic.size() - 4096);
+    }
+}
+
+static void deadshot_llama_log_callback(enum ggml_log_level level, const char * text, void * user) {
+    if ((level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR) && text != nullptr) {
+        append_native_diagnostic(text);
+    }
+    aichat_android_log_callback(level, text, user);
+}
 
 extern "C"
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
-    // Set llama log handler to Android
-    llama_log_set(aichat_android_log_callback, nullptr);
+    llama_log_set(deadshot_llama_log_callback, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        g_native_diagnostic.clear();
+    }
 
-    // Loading all CPU backend variants
-    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
-    LOGi("Loading backends from %s", path_to_backend);
+    if (nativeLibDir == nullptr) {
+        append_native_diagnostic("GGML backend initialization failed: Android nativeLibraryDir was null.");
+        return 1;
+    }
+
+    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, nullptr);
+    if (path_to_backend == nullptr) {
+        append_native_diagnostic("GGML backend initialization failed: could not read Android nativeLibraryDir.");
+        return 1;
+    }
+
+    LOGi("Loading GGML backend plugins from extracted native library directory: %s", path_to_backend);
     ggml_backend_load_all_from_path(path_to_backend);
     env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
 
-    // Initialize backends
+    // Some llama.cpp builds expose a fallback loader that searches their
+    // standard plugin locations. Try it only if the explicit Android directory
+    // scan did not register a backend.
+    size_t backend_count = ggml_backend_reg_count();
+    if (backend_count == 0) {
+        LOGw("No GGML backends loaded from nativeLibraryDir; trying the default backend search path.");
+        ggml_backend_load_all();
+        backend_count = ggml_backend_reg_count();
+    }
+
+    if (backend_count == 0) {
+        append_native_diagnostic(
+            "No GGML backends were registered. Ensure arm64-v8a libggml-cpu-*.so plugins "
+            "are extracted into ApplicationInfo.nativeLibraryDir (packaging.jniLibs.useLegacyPackaging=true)."
+        );
+        return 2;
+    }
+
+    std::string registered;
+    for (size_t i = 0; i < backend_count; ++i) {
+        if (!registered.empty()) registered += ", ";
+        registered += ggml_backend_reg_name(ggml_backend_reg_get(i));
+    }
+    LOGi("Registered %zu GGML backend(s): %s", backend_count, registered.c_str());
+
     llama_backend_init();
-    LOGi("Backend initiated; Log handler set.");
+    LOGi("GGML backends initialized; llama.cpp is ready.");
+    return 0;
 }
 
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
     llama_model_params model_params = llama_model_default_params();
-    // Keep model weights file-backed and reclaimable under Android memory pressure.
-    // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
-    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+    // Let llama.cpp select mmap only when the active Android backend supports it.
+    // Forcing MMAP can make an otherwise loadable model fail on devices/backends
+    // with restricted mapping support; AUTO keeps the file-backed fast path where safe.
+    model_params.load_mode = LLAMA_LOAD_MODE_AUTO;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        g_native_diagnostic.clear();
+    }
     auto *model = llama_model_load_from_file(model_path, model_params);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
+        LOGe("%s: llama_model_load_from_file returned null; inspect lastNativeError().", __func__);
         return 1;
     }
     g_model = model;
     return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_lastNativeError(JNIEnv *env, jobject /*unused*/) {
+    std::string snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        snapshot = g_native_diagnostic;
+    }
+    return env->NewStringUTF(snapshot.c_str());
 }
 
 static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT_CONTEXT_SIZE) {
@@ -127,13 +200,54 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
-    auto *context = init_context(g_model);
-    if (!context) { return 1; }
-    g_context = context;
-    g_batch = common_batch(context);
-    g_chat_templates = common_chat_templates_init(g_model, "");
-    g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
-    return 0;
+    if (g_model == nullptr) {
+        append_native_diagnostic("Model preparation was requested before a GGUF model was loaded.");
+        return 1;
+    }
+
+    // Keep 4K as the preferred Qwen3 context. If Android cannot allocate it,
+    // retry progressively smaller contexts rather than repeating the same request.
+    // The model, quantization, backend and CPU execution policy never change.
+    const int context_candidates[] = { DEFAULT_CONTEXT_SIZE, 3072, 2048 };
+    for (const int context_size : context_candidates) {
+        LOGi("Preparing Qwen3 inference context with %d tokens.", context_size);
+        auto *context = init_context(g_model, context_size);
+        if (context == nullptr) {
+            LOGw("Could not allocate a %d-token Qwen3 context; trying the next smaller profile.",
+                 context_size);
+            continue;
+        }
+
+        auto chat_templates = common_chat_templates_init(g_model, "");
+        if (!chat_templates) {
+            LOGe("Chat template initialization failed for the loaded Qwen3 model.");
+            llama_free(context);
+            return 2;
+        }
+
+        auto *sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+        if (sampler == nullptr) {
+            LOGw("Sampler initialization failed with a %d-token context; releasing it and trying a smaller profile.",
+                 context_size);
+            chat_templates.reset();
+            llama_free(context);
+            continue;
+        }
+
+        g_context = context;
+        g_batch = common_batch(context);
+        g_chat_templates = std::move(chat_templates);
+        g_sampler = sampler;
+        g_active_context_size = context_size;
+        LOGi("Qwen3 is ready with an active context of %d tokens.", g_active_context_size);
+        return 0;
+    }
+
+    append_native_diagnostic(
+        "Qwen3 model weights loaded, but Android could not allocate a usable inference context "
+        "at 4096, 3072 or 2048 tokens. Close background apps and retry."
+    );
+    return 1;
 }
 
 static std::string get_backend() {
@@ -266,7 +380,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_benchModel(JNIEnv *env, jobject
  * - chat management
  * - position tracking
  */
-constexpr const char *ROLE_SYSTEM       = "system";
+constexpr const char *ROLE_SYSTEM       = "developer";
 constexpr const char *ROLE_USER         = "user";
 constexpr const char *ROLE_ASSISTANT    = "assistant";
 
@@ -279,8 +393,9 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
     system_prompt_position = 0;
     current_position = 0;
 
-    if (clear_kv_cache)
+    if (clear_kv_cache && g_context) {
         llama_memory_clear(llama_get_memory(g_context), false);
+    }
 }
 
 /**
@@ -350,7 +465,7 @@ static int decode_tokens_in_batches(
         LOGv("%s: Preparing a batch size of %d starting at: %d", __func__, cur_batch_size, i);
 
         // Shift context if current batch cannot fit into the context
-        if (start_pos + i + cur_batch_size >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+        if (start_pos + i + cur_batch_size >= g_active_context_size - OVERFLOW_HEADROOM) {
             LOGw("%s: Current batch won't fit into context! Shifting...", __func__);
             shift_context();
         }
@@ -404,7 +519,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
     }
 
     // Handle context overflow
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    const int max_batch_size = g_active_context_size - OVERFLOW_HEADROOM;
     if ((int) system_tokens.size() > max_batch_size) {
         LOGe("%s: System prompt too long for context! %d tokens, max: %d",
              __func__, (int) system_tokens.size(), max_batch_size);
@@ -420,6 +535,53 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
     // Update position
     system_prompt_position = current_position = (int) system_tokens.size();
     return 0;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_nativeAvailablePromptTokens(
+        JNIEnv * /*env*/, jobject /*unused*/, jint n_predict
+) {
+    if (g_context == nullptr || g_model == nullptr) return -1;
+    const int remaining = g_active_context_size - OVERFLOW_HEADROOM -
+                          (int) current_position - (int) n_predict;
+    return std::max(0, remaining);
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_nativeCountPromptTokens(
+        JNIEnv *env, jobject /*unused*/, jstring juser_prompt
+) {
+    if (g_context == nullptr || g_chat_templates == nullptr || juser_prompt == nullptr) return -1;
+    const auto *const user_prompt = env->GetStringUTFChars(juser_prompt, nullptr);
+    if (user_prompt == nullptr) return -1;
+    std::string formatted_user_prompt(user_prompt);
+    env->ReleaseStringUTFChars(juser_prompt, user_prompt);
+
+    const bool has_chat_template = common_chat_templates_was_explicit(g_chat_templates.get());
+    if (has_chat_template) {
+        common_chat_msg new_msg;
+        new_msg.role = ROLE_USER;
+        new_msg.content = formatted_user_prompt;
+        const auto history_copy = chat_msgs;
+        try {
+            formatted_user_prompt = common_chat_format_single(
+                    g_chat_templates.get(), history_copy, new_msg, true, /* use_jinja */ true);
+        } catch (const std::exception & error) {
+            LOGw("%s: Token-count Jinja formatting failed (%s); using legacy formatter.",
+                 __func__, error.what());
+            try {
+                formatted_user_prompt = common_chat_format_single(
+                        g_chat_templates.get(), history_copy, new_msg, true, /* use_jinja */ false);
+            } catch (...) {
+                return -1;
+            }
+        }
+    }
+    const auto tokens = common_tokenize(
+            g_context, formatted_user_prompt, has_chat_template, has_chat_template);
+    return (jint) tokens.size();
 }
 
 extern "C"
@@ -450,7 +612,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
     // Reserve room for the system prompt, this user message, and the requested
     // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int remaining_context = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position - n_predict;
+    const int remaining_context = g_active_context_size - OVERFLOW_HEADROOM - current_position - n_predict;
     if (remaining_context <= 0 || user_prompt_size > remaining_context) {
         LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
              __func__, user_prompt_size, remaining_context, n_predict);
@@ -510,7 +672,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
         jobject /*unused*/
 ) {
     // Infinite text generation via context shifting
-    if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+    if (current_position >= g_active_context_size - OVERFLOW_HEADROOM) {
         LOGw("%s: Context full! Shifting...", __func__);
         shift_context();
     }
@@ -566,173 +728,28 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
-    // Reset long-term & short-term states
-    reset_long_term_states();
+    // Reset long-term & short-term states before releasing any backing context.
+    reset_long_term_states(g_context != nullptr);
     reset_short_term_states();
 
-    // Free up resources
-    common_sampler_free(g_sampler);
+    // Error recovery can call unload after a partial model/context preparation.
+    // Release only resources that were successfully created and clear every global
+    // pointer so a subsequent load cannot reuse freed native memory.
+    if (g_sampler) {
+        common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+    }
     g_chat_templates.reset();
     g_batch = common_batch();
-    llama_free(g_context);
-    llama_model_free(g_model);
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_deadshot_ai_core_providers_QwenVisionNative_initializeProjector(
-        JNIEnv *env,
-        jobject,
-        jstring jprojector_path) {
-    if (!g_model || !g_context) {
-        LOGe("Qwen vision projector init requested before the Qwen text model is loaded");
-        return -1;
+    if (g_context) {
+        llama_free(g_context);
+        g_context = nullptr;
     }
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
+    if (g_model) {
+        llama_model_free(g_model);
+        g_model = nullptr;
     }
-
-    const char *projector_path = env->GetStringUTFChars(jprojector_path, nullptr);
-    if (!projector_path) {
-        LOGe("Could not read Qwen vision-projector path");
-        return -2;
-    }
-
-    mtmd_context_params params = mtmd_context_params_default();
-    params.use_gpu = false;
-    params.print_timings = false;
-    params.n_threads = 2;
-    params.warmup = false;
-    g_mtmd = mtmd_init_from_file(projector_path, g_model, params);
-    env->ReleaseStringUTFChars(jprojector_path, projector_path);
-
-    if (!g_mtmd) {
-        LOGe("Failed to initialize the Qwen3.5 vision projector");
-        return -3;
-    }
-    if (!mtmd_support_vision(g_mtmd)) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-        LOGe("Loaded Qwen projector does not advertise image support");
-        return -4;
-    }
-    LOGi("Qwen3.5 vision projector initialized successfully");
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_com_deadshot_ai_core_providers_QwenVisionNative_processImagePrompt(
-        JNIEnv *env,
-        jobject,
-        jstring jimage_path,
-        jstring jprompt,
-        jint max_tokens) {
-    if (!g_mtmd || !g_model || !g_context || !g_sampler) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision projector is not initialized.");
-    }
-
-    const char *image_path = env->GetStringUTFChars(jimage_path, nullptr);
-    const char *prompt = env->GetStringUTFChars(jprompt, nullptr);
-    if (!image_path || !prompt) {
-        if (image_path) env->ReleaseStringUTFChars(jimage_path, image_path);
-        if (prompt) env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read the Qwen image request.");
-    }
-
-    const auto bitmap_result = mtmd_helper_bitmap_init_from_file(
-            g_mtmd, image_path, false, mtmd_helper_init_opt_default());
-    env->ReleaseStringUTFChars(jimage_path, image_path);
-    if (!bitmap_result.bitmap) {
-        env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not decode the selected JPEG image.");
-    }
-
-    const std::string image_marker = mtmd_default_marker();
-    const std::string user_content = std::string(prompt) + "\n" + image_marker;
-    env->ReleaseStringUTFChars(jprompt, prompt);
-
-    // Format the text and image marker with Qwen's embedded chat template.
-    const std::string formatted = chat_add_and_format(ROLE_USER, user_content);
-    mtmd_input_text input_text = {
-        formatted.data(),
-        formatted.size(),
-        false,
-        true
-    };
-    mtmd_input_chunks *chunks = mtmd_input_chunks_init();
-    if (!chunks) {
-        mtmd_bitmap_free(bitmap_result.bitmap);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not allocate Qwen image input chunks.");
-    }
-
-    const mtmd_bitmap *bitmaps[1] = { bitmap_result.bitmap };
-    const int32_t tokenize_result = mtmd_tokenize(g_mtmd, chunks, &input_text, bitmaps, 1);
-    mtmd_bitmap_free(bitmap_result.bitmap);
-    if (tokenize_result != 0) {
-        mtmd_input_chunks_free(chunks);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen could not tokenize the selected image.");
-    }
-
-    llama_pos new_position = current_position;
-    const int32_t eval_result = mtmd_helper_eval_chunks(
-            g_mtmd,
-            g_context,
-            chunks,
-            current_position,
-            0,
-            BATCH_SIZE,
-            true,
-            &new_position);
-    mtmd_input_chunks_free(chunks);
-    if (eval_result != 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen image encoding or decoding failed.");
-    }
-    if (new_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:The image and prompt exceed the current 2K context safety limit.");
-    }
-
-    current_position = new_position;
-    reset_short_term_states();
-    common_sampler_reset(g_sampler);
-
-    const int output_limit = std::max(32, std::min(static_cast<int>(max_tokens), 256));
-    const int available_output = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position;
-    const int generation_limit = std::min(output_limit, available_output);
-    if (generation_limit <= 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:No context remains for an image-analysis response.");
-    }
-
-    std::string output;
-    int generated = 0;
-    while (generated < generation_limit) {
-        const llama_token token = common_sampler_sample(g_sampler, g_context, -1);
-        common_sampler_accept(g_sampler, token, true);
-        if (llama_vocab_is_eog(llama_model_get_vocab(g_model), token)) {
-            break;
-        }
-
-        g_batch.clear();
-        g_batch.add(token, current_position, 0, true);
-        if (llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, g_batch.get()) != 0) {
-            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen text decoding failed after image processing.");
-        }
-        current_position++;
-
-        output += common_token_to_piece(g_context, token);
-        generated++;
-    }
-
-    if (!is_valid_utf8(output.c_str())) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen returned incomplete UTF-8 image-analysis output.");
-    }
-    chat_add_and_format(ROLE_ASSISTANT, output);
-    return env->NewStringUTF(output.c_str());
+    g_active_context_size = DEFAULT_CONTEXT_SIZE;
 }
 
 extern "C"

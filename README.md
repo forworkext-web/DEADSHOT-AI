@@ -1,57 +1,64 @@
 # DEADSHOT AI
 
-DEADSHOT AI is being reconstructed and rewritten from the original repository with an audit-first workflow. The new repository is not declared production-ready until source integrity, Android builds, runtime behavior and target-device acceptance have been verified.
+DEADSHOT AI is one Android-first AI assistant with one local Master Brain. All specialist, research, phone-control, coding and documentary-production capabilities are backend tools invoked through natural-language chat.
 
-## Migration status
+## Product interface contract
 
-- Original source baseline: `Monirul12080/DEADSHOT-AI`, main tree `c10bcaeb898e0c4b6e186af4b97cc3641ec914c0`.
-- All 175 original Git blobs are preserved in `migration/source-snapshot/` and `migration/source-snapshot-binary/`.
-- `migration/SOURCE_SNAPSHOT_MANIFEST.json` records the original blob hashes and sizes.
-- `migration/restore_snapshot.py` restores and verifies every original blob, checks the four ZIP archives and validates the concatenated source-overlay bundle.
-- The reconstructed Android project has been restored to the repository root. Root source restoration passed.
-- The Motion Studio/channel-memory source branch (PR32 candidate) is integrated into the root project, excluding its workflow replacement so the audited CI pipeline remains in control.
-- The preview-gate correction from PR31 is applied: unresolved evidence and rights can be shown in owner-review previews, but continue to block final export.
-- The current root-project Android CI run is in progress. No successful APK build or target-device acceptance is claimed yet.
-- See [PR_BRANCH_AUDIT.md](docs/PR_BRANCH_AUDIT.md) for branch selection, exclusions and remaining defects.
+The ordinary user-facing experience has only:
+- **Chat** — the single assistant surface and entry point for every capability.
+- **Chat History** — resume, inspect and manage conversations and saved workflows.
+- **AI Orb** — the assistant's visual interaction state within the unified experience.
 
-## Implemented source paths (not yet build-verified)
+There is no Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard in the primary navigation. Production progress, contextual previews and explicit approval requests may appear only when needed for an active chat workflow. Specialist agents, skills and workflow orchestration remain backend implementation details.
 
-- One Android APK with a central Master Brain and registered specialist skills.
-- Structured, sentence-level timeline projects with procedural motion treatments and hash-verified imported video assets.
-- Owner-review preview and a separate final-export gate with independent MP4 QA.
-- Crossref/Europe PMC research intake that stores exact source excerpts as pending evidence; owner review is required before verification.
-- Research claim IDs are passed into timeline materialization and attached to narration beats/clips when supported.
-- Imported video assets can be matched to narration by owner-provided descriptions; rejected or uncleared rights cannot pass final export.
-- Chart/map placeholder treatments remain preview-visible but are blocked from final export.
-- Final MP4 files are stored as immutable, hash-bound artifacts with encrypted QA receipts.
-- Permanent project deletion is coordinated across text history, timeline versions, narration, evidence, imported assets, previews and final MP4s.
+## Architecture
 
-## Intended architecture and owner constraints
+- **Only local Master Brain:** Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. No retired model or alternate local fallback is permitted.
+- **Supplementary online provider:** Gemini is optional and user-keyed. Automatic chat routing remains local-only; cloud inference is used only when a caller explicitly selects CLOUD_ONLY for a supplementary task or a separately approved visual operation. Gemini never becomes the default assistant brain.
+- **Tool execution:** the Android host owns the allowlisted SkillRegistry. The model can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
+- **Private data:** conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content without explicit consent.
+- **Background work:** WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
+- **Target:** Android 11+, arm64-v8a, no root; physical acceptance target is Infinix HOT 11S class hardware.
 
-- One Android APK with a central Master Brain and expandable specialist skills.
-- Online-first for research and advanced creator workflows; offline-first for local chat, device operations and available local models.
-- Sensitive phone actions and external account/publishing actions require explicit owner approval.
-- Creator History supports save, archive, restore, delete, permanent delete and version history.
-- 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
-- Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
+## Implemented foundations (not equivalent to release acceptance)
 
-## Known work still required
+- Local Qwen3 chat/provider routing, encrypted history/project-memory foundations and a host-controlled tool bridge.
+- Read-only GitHub repository inspection, Gradle dependency inventory and security-audit foundations.
+- Scholarly metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web claim verification.
+- Creator timeline materialization, procedural motion, trusted imported-asset references, bounded image/video decoding, H.264/AAC owner-review previews and independent MP4 QA foundations.
+- Android platform TTS narration, narration-only PCM mixing, procedural thumbnail PNG output and project-history foundations.
+- Sequential three-Short review workflows for Cosmic Lens, including vertical timelines, narration masters, review previews and metadata/thumbnail foundations.
+- YouTube OAuth/Data API/Analytics API foundations with owner-approval gates; live account acceptance is still required.
+- Coding Engineer isolated-worker and bounded repair-loop foundations; in-app Qwen-to-worker dispatch and end-to-end live acceptance remain separate gates.
+- Tiny-Swara six-input ONNX adapter and asset-integrity pipeline. The exact Bengali phonemizer/frontend and end-to-end intelligible audio acceptance remain incomplete.
+- Mithi Tiny Safetensors asset classification and upstream pipeline analysis. Native Android inference is not implemented; browser-demo ONNX graphs are not treated as the native runtime.
 
-- Complete the current unit-test/APK build and fix every verified compile or test failure.
-- Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
-- Build three independent Shorts projects and connect them to the documentary delivery package.
-- Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
-- Complete YouTube metadata/publishing workflows with explicit owner approval and verify OAuth scopes.
-- Rework primary navigation to Chat, History, Studio and Security.
-- Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
+## Known release blockers
 
-## Repository structure
+- Tiny-Swara's exact Bengali frontend (normalization, G2P/IPA inventory, lexicon, stress and token mapping) and real model-generated Bengali speech.
+- Mithi Tiny's complete native Safetensors execution pipeline and real Bengali audio acceptance.
+- Full 42-Superpower source-of-truth reconciliation and executable integration audit. Do not count text-only specialist profiles as production engines.
+- General-web claim-level verification, licensed music/ambience/SFX sourcing, multitrack mastering and rights-complete export.
+- Fully autonomous documentary rendering and final delivery acceptance: one documentary, exactly three Shorts, validated thumbnails and metadata/references.
+- Complete YouTube OAuth, resumable upload/recovery, analytics and approval-based comment workflow against an owner-authorized account.
+- Complete app-to-isolated-worker Coding Engineer dispatch, adversarial security testing and rollback acceptance.
+- Physical Infinix HOT 11S / Android 11 validation, release signing and install-over-existing acceptance.
 
-- `app/`, root Gradle files and `gradle/`: reconstructed Android application.
-- `migration/source-snapshot/`: preserved original source files.
-- `migration/source-snapshot-binary/`: lossless Base64 sidecars for binary source assets.
-- `migration/SOURCE_SNAPSHOT_MANIFEST.json`: original tree/blob inventory.
-- `migration/restore_snapshot.py`: verified source restoration.
-- `docs/`: audits, architecture decisions and implementation notes.
+## ONNX Runtime dependency alignment
 
-**Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+Sherpa-ONNX 1.13.5 uses ONNX Runtime 1.27.1, while Maven Central's Android AAR for that release line is 1.27.0. The CI workflow therefore prepares the matching 1.27.1 Android AAR from the upstream release archive, verifies the published SHA-256, installs it into a temporary local Maven repository and checks that the Sherpa and direct ONNX Runtime native payloads are byte-identical before APK assembly.
+
+For local builds, prepare that verified artifact first:
+
+~~~bash
+python3 tools/ci/prepare_onnxruntime_android.py --repo-root .
+./gradlew testDebugUnitTest assembleDebug
+~~~
+
+The preparer requires network access to the pinned upstream release and rejects any archive whose SHA-256 differs from the published digest.
+
+## Verification and release policy
+
+A CI result applies only to the exact commit SHA shown in that run. Source integration, unit tests, APK assembly, release signing, installation and physical-device acceptance are separate milestones. Do not describe a debug APK as a production-signed release or claim device acceptance without an actual Infinix HOT 11S test.
+
+Keep `main`, historical source snapshots, backups, tags and user data intact. Work on reviewable branches and draft PRs. Never merge, publish publicly, upload to a real channel, alter production accounts or perform destructive operations without the required owner approval.
