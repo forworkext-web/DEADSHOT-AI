@@ -28,11 +28,12 @@ class TransientAssetRetryTests(unittest.TestCase):
                 raise urllib.error.HTTPError("https://example.invalid/pinned", 503, "busy", {}, None)
             return io.BytesIO(b"pinned")
 
-        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=flaky_urlopen), patch.object(bundle_tts_assets.time, "sleep"):
-            with bundle_tts_assets.open_url_with_retries(request, timeout=1) as response:
-                self.assertEqual(b"pinned", response.read())
+        with patch.object(bundle_tts_assets.urllib.request, "urlopen", side_effect=flaky_urlopen) as urlopen_mock:
+            with patch.object(bundle_tts_assets.time, "sleep"):
+                with bundle_tts_assets.open_url_with_retries(request, timeout=1) as response:
+                    self.assertEqual(b"pinned", response.read())
+            self.assertEqual(2, urlopen_mock.call_count)
         self.assertEqual(2, calls["count"])
-
     def test_does_not_retry_permanent_404(self):
         request = bundle_tts_assets.urllib.request.Request("https://example.invalid/missing")
         calls = {"count": 0}
