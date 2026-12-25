@@ -56,6 +56,34 @@ class CreatorResearchEvidenceLedgerTest {
     }
 
     @Test
+    fun changedClaimTextDoesNotOverwriteAnExistingEvidenceRecord() {
+        val root = Files.createTempDirectory("deadshot-evidence-identity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val first = ledger.savePending(
+                "claim_identity",
+                "The first factual wording.",
+                "Same source",
+                "https://example.org/report",
+                "The exact source excerpt."
+            )
+            val second = ledger.savePending(
+                "claim_identity",
+                "A materially changed factual wording.",
+                "Same source",
+                "https://example.org/report",
+                "The exact source excerpt."
+            )
+            assertTrue(first.evidenceRecordId != second.evidenceRecordId)
+            assertEquals(2, ledger.listRecords().size)
+            assertEquals("The first factual wording.", ledger.load(first.evidenceRecordId).claimText)
+            assertEquals("A materially changed factual wording.", ledger.load(second.evidenceRecordId).claimText)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectedEvidenceNeverEntersVerifiedClaimSet() {
         val root = Files.createTempDirectory("deadshot-evidence").toFile()
         try {
