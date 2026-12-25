@@ -70,6 +70,49 @@ class OpenScholarlyResearchSkillTest {
     }
 
     @Test
+    fun derivedShortResearchStepReusesSourceLedgerWithoutCallingNetworkOrModel() = runBlocking {
+        val projectsRoot = Files.createTempDirectory("deadshot-research-relay-").toFile()
+        try {
+            val source = CreatorResearchEvidenceLedger(File(projectsRoot, "source_doc_01"))
+            source.savePending(
+                "claim_derived_01", "A verified-later claim.", "Source one",
+                "https://one.example.org/article", "First exact source excerpt with enough characters."
+            )
+            source.savePending(
+                "claim_derived_01", "A verified-later claim.", "Source two",
+                "https://two.example.net/article", "Second exact source excerpt with enough characters."
+            )
+            val profile = ProfessionalSkillCatalog.find("research_verification")!!
+            var networkCalled = false
+            var modelCalled = false
+            val skill = OpenScholarlyResearchSkill(
+                profile,
+                OpenScholarlyResearchRepository(
+                    getJson = { networkCalled = true; throw AssertionError("Relay must not call network.") },
+                    getArticleText = { _, _ -> networkCalled = true; throw AssertionError("Relay must not fetch article text.") }
+                ),
+                projectsRoot
+            ) {
+                modelCalled = true
+                Result.failure(AssertionError("Relay must not call the model."))
+            }
+            val result = skill.execute(BrainTask(
+                id = "short.research.relay",
+                instruction = "WORKFLOW: derived_short01\\nREUSE_PROJECT_LEDGER_FROM: source_doc_01\\nOWNER-SELECTED TOPIC: Venus atmosphere",
+                skillId = profile.id,
+                sensitivity = DataSensitivity.PUBLIC
+            )).getOrThrow()
+
+            assertTrue(!networkCalled)
+            assertTrue(!modelCalled)
+            assertTrue(result.contains("PENDING_EVIDENCE_CLAIM_IDS: claim_derived_01"))
+            assertEquals(2, CreatorResearchEvidenceLedger(File(projectsRoot, "derived_short01")).listRecords().size)
+        } finally {
+            projectsRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun privateResearchFailsClosedWithoutCallingModel() {
         runBlocking {
         var modelCalled = false
