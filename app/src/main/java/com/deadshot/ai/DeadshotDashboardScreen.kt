@@ -3,6 +3,7 @@ package com.deadshot.ai
 import android.content.Context
 import android.app.Activity
 import android.content.ContextWrapper
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -52,8 +53,13 @@ import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
 import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelActionApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeActionKind
 import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
 import java.time.DayOfWeek
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -428,6 +434,65 @@ fun DeadshotDashboardScreen(
                                 .onSuccess { refreshPublishJobs(); message = "YouTube visibility updated to $visibility." }
                                 .onFailure { message = "Visibility update failed: ${it.message}" }
                         }
+                    },
+                    onUploadThumbnail = { uri ->
+                        scope.launch {
+                            runCatching {
+                                check(youtubeConnected) { "Connect YouTube before uploading a thumbnail." }
+                                val thumbnail = withContext(Dispatchers.IO) {
+                                    val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+                                    val extension = when (mime) {
+                                        "image/png" -> "png"
+                                        "image/jpeg", "image/jpg" -> "jpg"
+                                        else -> throw IllegalArgumentException("Choose a PNG or JPEG thumbnail.")
+                                    }
+                                    val root = runtime.creatorProjectsRootDirectory.canonicalFile
+                                    val folder = File(root, "${job.projectId}/youtube-thumbnails").canonicalFile
+                                    require(folder.toPath().startsWith(root.toPath()) && folder != root)
+                                    if (!folder.exists() && !folder.mkdirs()) error("Cannot create private thumbnail folder.")
+                                    val target = File(folder, "youtube-thumbnail-${System.currentTimeMillis()}.$extension")
+                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                        FileOutputStream(target).use { output ->
+                                            val buffer = ByteArray(16 * 1024)
+                                            var total = 0L
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                total += count
+                                                require(total <= 2_000_000L) { "Thumbnail exceeds YouTube's 2 MB upload limit." }
+                                                output.write(buffer, 0, count)
+                                            }
+                                            output.fd.sync()
+                                        }
+                                    } ?: error("Cannot read the selected thumbnail.")
+                                    require(target.length() > 0L)
+                                    val header = target.inputStream().use { it.readNBytes(8) }
+                                    val valid = if (extension == "png") {
+                                        header.size == 8 && header.contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))
+                                    } else {
+                                        header.size >= 3 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() && header[2] == 0xff.toByte()
+                                    }
+                                    require(valid) { "Selected thumbnail bytes do not match the image type." }
+                                    target
+                                }
+                                val videoId = job.youtubeVideoId ?: error("Private YouTube upload is not complete.")
+                                val digest = thumbnail.sha256File()
+                                val payload = "thumbnail:$videoId:$digest".sha256Text()
+                                val now = System.currentTimeMillis()
+                                runtime.youtubeChannelManager.uploadThumbnail(
+                                    videoId, thumbnail,
+                                    CreatorYouTubeChannelActionApproval(
+                                        action = CreatorYouTubeActionKind.UPLOAD_THUMBNAIL,
+                                        resourceId = videoId,
+                                        payloadSha256 = payload,
+                                        approvedAtEpochMillis = now,
+                                        expiresAtEpochMillis = now + 10L * 60L * 1000L,
+                                        ownerConfirmed = true
+                                    )
+                                )
+                            }.onSuccess { message = "Thumbnail uploaded to the selected YouTube video." }
+                                .onFailure { message = "Thumbnail upload failed: ${it.message}" }
+                        }
                     }
                 )
             }
@@ -488,10 +553,14 @@ private fun YouTubePublishDraftCard(
     job: CreatorYouTubePublishJob,
     onSave: (String, String) -> Unit,
     onApproveUpload: (String, String) -> Unit,
-    onPublish: (CreatorYouTubeVisibility) -> Unit
+    onPublish: (CreatorYouTubeVisibility) -> Unit,
+    onUploadThumbnail: (Uri) -> Unit
 ) {
     var title by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.title) }
     var description by remember(job.id, job.metadataSha256) { mutableStateOf(job.metadata.description) }
+    val thumbnailPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onUploadThumbnail(uri)
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = DashboardPanel),
@@ -532,7 +601,10 @@ private fun YouTubePublishDraftCard(
                     Text("https://youtu.be/${job.youtubeVideoId}", color = DashboardCyan, fontSize = 10.sp)
                 }
                 if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
-                    Text("Private upload complete. Choose a separate visibility action:", color = DashboardMuted, fontSize = 9.sp)
+                    Text("Private upload complete. Select a thumbnail and choose a separate visibility action:", color = DashboardMuted, fontSize = 9.sp)
+                    Button(onClick = { thumbnailPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("SELECT & UPLOAD THUMBNAIL")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = { onPublish(CreatorYouTubeVisibility.UNLISTED) }, modifier = Modifier.weight(1f)) { Text("UNLISTED") }
                         Button(onClick = { onPublish(CreatorYouTubeVisibility.PUBLIC) }, modifier = Modifier.weight(1f),
@@ -544,6 +616,18 @@ private fun YouTubePublishDraftCard(
         }
     }
 }
+
+private fun File.sha256File(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private fun String.sha256Text(): String = MessageDigest.getInstance("SHA-256")
+    .digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
