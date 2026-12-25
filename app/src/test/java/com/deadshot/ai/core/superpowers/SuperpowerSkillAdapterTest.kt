@@ -179,4 +179,17 @@ class SuperpowerSkillAdapterTest {
         val tool = brain.availableCallableTools().single()
         assertEquals("NEEDS_PROVIDER", tool.readiness)
     }
+
+    @Test
+    fun multimodalToolAdvertisesTheExactLocalScreenReferenceAndPrivacyBoundary() {
+        val analyzer = object : MultimodalAnalyzer {
+            override val remoteOnly = false
+            override suspend fun analyze(references: List<String>, prompt: String) =
+                MultimodalAnalysis("local screen result")
+        }
+        val skill = adapter(SuperpowerId.MULTIMODAL, SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer))
+        assertTrue(skill.description.contains("deadshot://live-screen"))
+        assertTrue(skill.description.contains("local Qwen Master Brain only"))
+        assertTrue(skill.description.contains("does not upload the screen frame"))
+    }
 }
