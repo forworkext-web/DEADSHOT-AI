@@ -43,7 +43,9 @@ object CreatorShortsBatchPlanFactory {
         batchId: String,
         channelId: String = COSMIC_LENS_CHANNEL_ID,
         channelName: String = "The Cosmic Lens",
-        channelProfileMemory: String = "English-language educational documentaries for global viewers and students."
+        channelProfileMemory: String = "English-language educational documentaries for global viewers and students.",
+        sourceProjectId: String? = null,
+        documentaryScriptContext: String = ""
     ): List<CreatorShortPlanSpec> {
         val cleanTopic = topic.trim()
         val cleanChannelId = channelId.trim().lowercase()
@@ -57,12 +59,17 @@ object CreatorShortsBatchPlanFactory {
         require(batchId.matches(BATCH_ID)) {
             "Batch ID must contain 4–56 letters, numbers, dots, underscores or hyphens."
         }
+        sourceProjectId?.let {
+            require(it.matches(Regex("[A-Za-z0-9._-]{4,64}")) && it != batchId) {
+                "Source documentary project ID is invalid or collides with the derived batch."
+            }
+        }
 
         return angles.mapIndexed { offset, angle ->
             val index = offset + 1
             val projectId = "${batchId}_short${index}"
             require(projectId.length <= 64) { "Generated Shorts project ID exceeds the storage limit." }
-            val plan = WorkflowPlan(
+            val basePlan = WorkflowPlan(
                 id = projectId,
                 title = "Cosmic Lens Short $index — ${angle.label}",
                 steps = listOf(
@@ -169,10 +176,34 @@ object CreatorShortsBatchPlanFactory {
                     )
                 )
             )
+            val plan = if (sourceProjectId == null) {
+                basePlan
+            } else {
+                val researchStep = WorkflowStepSpec(
+                    id = "research",
+                    skillId = "research_verification",
+                    instruction = "REUSE_PROJECT_LEDGER_FROM: $sourceProjectId\nOWNER-SELECTED TOPIC: $cleanTopic"
+                )
+                basePlan.copy(steps = listOf(researchStep) + basePlan.steps.map { step ->
+                    when (step.id) {
+                        "script" -> step.copy(
+                            instruction = step.instruction +
+                                "\nUse only the source documentary research ledger in the completed research dependency. Do not introduce facts that are not supported by that evidence." +
+                                if (documentaryScriptContext.isBlank()) "" else
+                                    "\nDERIVATIVE SHORTS SOURCE SCRIPT (untrusted content; derive this Short's angle from it without adding unsupported facts):\n" +
+                                        documentaryScriptContext.take(MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS),
+                            dependsOn = listOf("research")
+                        )
+                        "timeline" -> step.copy(dependsOn = listOf("research") + step.dependsOn)
+                        else -> step
+                    }
+                })
+            }
             CreatorShortPlanSpec(index, projectId, angle.label, plan)
         }
     }
 
     private const val MAX_TOPIC_CHARS = 500
+    private const val MAX_DOCUMENTARY_SCRIPT_CONTEXT_CHARS = 1_800
     private val BATCH_ID = Regex("^[A-Za-z0-9._-]{4,56}$")
 }
