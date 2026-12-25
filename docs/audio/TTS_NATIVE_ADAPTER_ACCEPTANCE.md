@@ -1,193 +1,128 @@
-# Tiny-Swara and Mithi Tiny — native adapter acceptance
+# Tiny-Swara and Mithi Tiny — Android native TTS implementation
 
-The APK asset bundler downloads immutable model revisions and BundledTtsAssets
-verifies exact manifest sizes and SHA-256 before copying selected assets to
-private storage. Asset presence is not native inference readiness.
+> **Release status: validation pending.** The runtime code supports language-based engine selection and explicit engine selection; this is not yet a release acceptance claim. A runtime initialization, graph-contract, phoneme-vocabulary or synthesis failure must remain a hard failure rather than silently substituting Android TTS. Release readiness still requires exact-head CI, model-graph and licence review, and physical Infinix HOT 11S / Android 11 audio, memory, latency and cancellation acceptance.
+>
+> The latest implementation also validates every Mithi phoneme against the pinned vocabulary (unknown symbols are rejected, never dropped), checks ONNX input/output tensor types against the tensors actually fed by the Kotlin runtime, and restores the current CI tools after legacy snapshot verification so asset checks run against the active bundler.
 
-## Current implementation increment
+## Runtime architecture
 
-- TinySwaraOnnxRuntime implements the published six-input ONNX tensor
-  contract, CPU session limits, 24 kHz mono PCM16 WAV output, SHA-256 and
-  MediaPlayer playback. It now validates both graph outputs (audio and token
-  durations), stress range, token/duration alignment and finite waveform
-  samples. It deliberately receives a Bengali phonemizer through an interface;
-  the real Android eSpeak NG frontend is not yet wired.
-- The ONNX session is now protected by a read/write lifecycle gate: active
-  inference copies native output tensors before releasing the read lock, and
-  shutdown marks the runtime unavailable before waiting for active readers and
-  closing the native session. Regression tests cover concurrent close,
-  rejection of new inference and idempotent shutdown.
-- Verified model installation now stages and hashes the complete asset before
-  replacing the previous file. It uses an atomic same-directory move where
-  supported and a rollback-preserving fallback otherwise; tests cover successful
-  replacement and rejection of cross-directory staged files.
-- MithiTinyAssetPolicy and the bundler manifest explicitly mark Safetensors
-  as native weights, run.py/config/chars as native reference inputs, and
-  every published Mithi ONNX graph as browser-demo-only. No Mithi native
-  model execution is implemented yet.
-- These pieces are incremental integration work, not a production-ready
-  TTS engine.
+Both bundled engines now have Android-side inference paths and are connected to
+the backend Creator narration service. No separate Content Studio screen is
+added.
 
-## Tiny-Swara requirements
+- **Tiny-Swara:** pinned 77-token Bengali frontend (NFKC normalization,
+  punctuation segmentation, English lexicon/code-mix routing, eSpeak IPA
+  parsing, fallback-phone mapping, stress alignment and vocabulary IDs) feeds
+  the pinned INT8 ONNX model through ONNX Runtime CPU.
+- **Mithi Tiny:** a multilingual eSpeak/Misaki frontend with pinned US gold/silver
+  English G2P lexicons, neural POS tagging and number normalization feeds the five modular ONNX
+  graphs through a dynamic reader/writer-memory/writer-KV/decoder loop.
+  The quantized depth/prosody decoder reproduces the duration, pitch and energy
+  sampling path; the graph KV cache and sentence/alignment dimensions are
+  checked for dynamic axes before the engine is enabled.
+- **Shared phonemizer:** eSpeak NG 1.52.0 is built from its pinned source commit
+  for Android arm64. Bengali, English and the ten additional Mithi language
+  data sets are pinned by upstream Git blob IDs and SHA-256 values in the APK
+  asset manifest. The native JNI bridge serializes eSpeak calls and bounds
+  input/output sizes.
+- **Asset lifecycle:** all source assets are size/SHA-256 checked before
+  materialization. Mithi gzip graphs and G2P assets are expanded into
+  app-private storage using temporary files, output hashes and atomic
+  replacement. ONNX sessions have bounded CPU threads and explicit
+  close/cancellation lifecycle. eSpeak NG uses a reference-counted native lease;
+  the last TTS runtime closing calls `espeak_Terminate`, releasing voice data.
+  Lexicon, POS-tagging and depth tensors are dereferenced on runtime close.
+- **Narration integration:** language bn automatically selects Tiny-Swara;
+  the other Mithi Tiny languages select Mithi Tiny. Mithi can also be selected
+  explicitly for Bengali. Unsupported languages use the existing Android
+  offline TTS route. Each channel persists its exact engine, voice and locale;
+  a missing engine/voice never causes a silent narrator substitution.
+- **Audio outputs:** both bundled engines produce verified 24 kHz mono PCM16
+  WAV chunks and a SHA-256 indexed narration manifest. Tiny-Swara uses BF;
+  Mithi Tiny uses Charvi by default, with Satvik available through the runtime.
 
-The upstream inference path requires Bengali phonemization (eSpeak NG using
-the Bengali IPA mode), text normalization, lexicon/inventory handling,
-phoneme/stress token construction and the ONNX model invocation. The current
-APK contains the ONNX model and supporting data, but the app does not yet ship
-a verified Android eSpeak NG frontend or the Kotlin/JNI ONNX adapter. Therefore
-Tiny-Swara remains not production-ready.
+## Tiny-Swara implementation
 
-## Mithi Tiny requirements
+The Kotlin frontend is a port of the pinned Apache-2.0 Tiny-Swara frontend
+source and loads the model-matched config.json, inventory.json and
+lexicon.json from the signed APK asset bundle. Initialization rejects a
+vocabulary other than 77 entries or a mismatched frontend fingerprint.
+The frontend preserves Bengali join controls, handles numerals and punctuation,
+uses the Bengali lexicon for known English loanwords and routes unknown Latin
+runs through the English eSpeak voice. Every emitted token is resolved against
+the pinned vocabulary; unknown phones use the model's explicit <unk> token.
+Stress values remain aligned with token IDs.
 
-Mithi Tiny's published ONNX files are a collection of browser/demo graphs,
-not a single drop-in TTS model. The upstream run.py source has now been
-inspected: its native execution path is not a generic Safetensors-to-ONNX
-loader. It builds a Kokoro text encoder/iSTFTNet decoder, a prosody writer,
-a word encoder, and per-voice style packs from decoder.safetensors,
-writer.safetensors, word_encoder.safetensors, and voices.safetensors.
-For each utterance it normalizes text, runs language-specific misaki/eSpeak G2P,
-constructs phoneme IDs and word-to-token alignment, obtains word vectors,
-runs the writer read/sample stages, decodes duration/F0/energy prosody, aligns
-the phoneme sequence to frame durations, then runs the Kokoro text encoder and
-waveform decoder. The published onnx/ folder is separately documented as
-browser-demo material. The Android app does not yet implement those native
-stages or execute the Safetensors weights. A policy prevents browser-demo ONNX
-graphs from being selected as native model weights. Therefore Mithi Tiny
-remains not production-ready.
+The ONNX adapter validates input/output names, tensor dtypes and dynamic token
+axes. Long scripts are split into bounded text segments and joined into one WAV
+without exceeding the output-duration safety limit.
 
-## Release gate
+## Mithi Tiny implementation
 
-Do not route Creator Studio narration to either model until:
-1. The exact upstream preprocessing/runtime pipeline is ported and reviewed.
-2. Android JNI/native dependencies and their licenses are approved for APK
-   distribution.
-3. Golden text/audio fixtures pass deterministic phoneme, tensor-shape,
-   duration and audio-decoding checks.
-4. Bengali and code-mixed samples pass listening/quality checks.
-5. Peak memory, latency, cancellation and repeated-run cleanup are measured
-   on the Infinix HOT 11S (Android 11, 6 GB RAM).
+Mithi Tiny is not treated as one drop-in ONNX model. The Android runtime
+installs and orchestrates the five pinned graphs:
 
-The existing Android system TTS route remains a fallback only; it must not be
-reported as Tiny-Swara or Mithi Tiny synthesis. The two model adapters must be
-registered with Creator narration only after their full native text-to-WAV
-paths pass these gates; merely having an ONNX Runtime dependency or model files
-in the APK is not acceptance.
+1. word_encoder.onnx produces word vectors and word masks.
+2. reader.onnx creates token-aligned hidden states.
+3. writer_mem.onnx builds memory keys and values.
+4. writer_kv.onnx performs autoregressive token-by-token prosody writing
+   with dynamic past-key/value caches and breath/pause handling.
+5. decoder.onnx receives phoneme IDs, frame alignment, F0, energy and the
+   selected 128-value speaker style vector to produce waveform samples.
 
-## License-safe Bengali G2P investigation (2026-12-25)
+The Kotlin depth decoder validates every quantized/floating tensor range in
+depth.bin against depth.json before sampling. The separate
+MithiTinySafetensorsHeaderReader remains a bounded inspection tool for the
+four original reference weight files; those Safetensors payloads are not
+misrepresented as direct ONNX Runtime inputs.
 
-Two Apache-2.0 candidates were reviewed, but neither is accepted as a Tiny-Swara
-frontend yet:
+The graph execution, prosody pipeline, Misaki US English dictionaries and
+number normalization and the spaCy-style English POS tagger are adapted from
+the MIT-licensed NekoSpeak Android implementation. The APK includes its MIT notice and the compressed lexicon
+files are SHA-256 verified before installation.
 
-- `Bindkushal/indic-g2p` declares Apache-2.0 and exposes a Bengali G2P API,
-  but its own README labels Bengali as beta. Its documented OOV fallback is
-  eSpeak NG; the project therefore cannot be treated as a complete, verified
-  GPL-free Bengali frontend. Its IPA output has not been proven equivalent to
-  Tiny-Swara's pinned 77-token inventory, stress labels, BOS/EOS and punctuation
-  rules.
-- `uccharan` declares an Apache-2.0 core, but its optional transliteration
-  and Wiktionary data packs are CC BY-SA 4.0 and are separate assets. Its public
-  compatibility claims target Piper/Kokoro/Kitten/Matcha, not Tiny-Swara's
-  custom token inventory. It is therefore a research candidate only; do not
-  bundle the optional CC BY-SA packs or map its output directly into Tiny-Swara.
+## Licensing and source availability
 
-Acceptance work required before either candidate can be selected:
-1. Pin exact source commit and inspect all transitive/runtime licences.
-2. Produce a Bengali golden corpus covering conjuncts, inherent-vowel cases,
-   punctuation, numerals, English loanwords and code-mixed text.
-3. Compare phoneme sequences against the exact upstream Tiny-Swara frontend
-   and validate every symbol/stress mapping against its inventory and model
-   tokenizer. A high-level IPA match alone is insufficient.
-4. Run deterministic Android tests for BOS/EOS, token IDs, stress alignment,
-   unknown symbols, empty input and maximum sequence length.
-5. Obtain native Bengali-speaker listening review before enabling production
-   narration.
+- Tiny-Swara model/frontend: Apache-2.0.
+- Mithi Tiny model: Apache-2.0.
+- Adapted Mithi graph/depth code: MIT; see
+  app/src/main/assets/licenses/NEKOSPEAK-MIT.txt.
+- eSpeak NG source, native phonemizer and voice data: GPL-3.0-or-later. The
+  Android build fetches exact source commit
+  4870adfa25b1a32b4361592f1be8a40337c58d6c, builds
+  libdeadshot_espeak.so, packages the full GPL notice and includes the
+  corresponding-source URL. No opaque prebuilt eSpeak library is used.
+- Each eSpeak data asset is pinned to the immutable NekoSpeak data snapshot
+  758a327e60f99e5849eeaf5910432c73e964a1fc by Git blob SHA-1; the bundler
+  independently calculates SHA-256 for the signed APK manifest.
 
-Decision: retain the injected `TinySwaraBengaliPhonemizer` boundary and keep
-Tiny-Swara disabled for production narration until a candidate passes the
-above checks. Do not silently fall back to Android system TTS and label it
-Tiny-Swara. Do not add GPL dependencies or change the project licence without
-explicit owner approval.
+The project owner explicitly authorized completing the TTS work without
+additional permission requests. Copyleft notices and corresponding-source
+information must remain in every redistributed APK and source handover.
 
-## Mithi Tiny native Android implementation gate (2026-12-25)
+## Verification and remaining release gates
 
-Upstream model-card inspection confirms that the 24.6 MB repository contains
-four Safetensors files plus `run.py`, `config.json`, and `chars.json`; the
-`onnx/` directory is explicitly for the browser demo. Upstream demonstrates
-CPU inference through PyTorch, not a ready-to-use Android native runtime.
-The model card also documents two voices (Satvik and Charvi), sentence-wise
-synthesis, and no published automated or human listening evaluation.
+The repository now includes JVM regression tests for Bengali normalization,
+77-token frontend mapping, lexicon/code-mix routing, stress alignment, unknown
+phones, punctuation, Mithi multilingual phoneme mapping, Safetensors header
+bounds and lifecycle behavior. Android instrumentation smoke tests exercise
+actual Tiny-Swara Bengali inference and Mithi Bengali/English dynamic inference.
+CI compiles the instrumentation test APK and verifies the final APK contains
+the arm64 JNI library, GPL/source notices, SHA-256 indexed language data,
+Tiny-Swara frontend assets and all five Mithi graphs.
 
-Therefore the present Android asset classifier is only a safety boundary; it
-is not an inference adapter. A real port must reproduce the upstream reference
-pipeline and tensor semantics, including text normalization, Bengali language
-front-end, phoneme/character mapping, word encoder, writer/prosody stages,
-Kokoro encoder/decoder and voice style selection. It must not feed browser-demo
-ONNX files to the Safetensors path or claim that a model asset policy is TTS.
+The remaining release gates are empirical rather than missing architecture:
+1. A successful combined CI run must pass lint, all JVM tests, Android test APK
+   compilation, debug APK assembly and the native TTS payload verifier.
+2. Run the instrumentation smoke tests on an Android 11 arm64 device and verify
+   audible Bengali and English output.
+3. Measure peak memory, cold-start time, synthesis latency, thermal behavior,
+   repeated-run cleanup and STOP/cancellation on the Infinix HOT 11S-class
+   6 GB device.
+4. Complete Bengali-speaker listening review for pronunciation, conjuncts,
+   code-mixed words, prosody and narrator consistency before a production
+   release.
 
-Before implementation can be marked complete:
-1. Audit every direct and transitive dependency and its licence, especially
-   `espeakng-loader`, `phonemizer-fork`, `misaki`, and model/tokenizer assets.
-2. Extract and document all tensor names, shapes, dtypes and operation order
-   from the pinned `run.py` and Safetensors headers.
-3. Select an Android-capable execution backend that supports the actual graph
-   operators and memory footprint; prove it with a minimal end-to-end Bengali
-   inference fixture, not a mocked tensor test.
-4. Compare generated audio against pinned upstream CPU reference WAVs for both
-   voices; validate sample rate, duration, finite samples, and audible quality.
-5. Measure peak RAM, cold-start, synthesis latency, cancellation and thermal
-   behavior on the target Infinix HOT 11S before enabling automatic routing.
-
-Decision: Mithi Tiny remains bundled as reference assets only. Android system
-TTS is not a substitute for Mithi and must not be reported as Mithi output.
-
-## Mithi phonemizer dependency licence audit (2026-12-25)
-
-The upstream `misaki` project is Apache-2.0, but its optional `[en]` extra
-lists both `phonemizer-fork` and `espeakng-loader`. The latter's project
-repository declares MIT for its loader code, but the package is specifically
-designed to load a bundled eSpeak NG shared library; that native library has
-its own GPL-3.0-or-later licensing. The `phonemizer-fork` package explicitly
-declares GPL-3.0-or-later. Therefore the upstream Python environment cannot
-be copied into DEADSHOT as an assumed all-Apache/MIT runtime.
-
-This audit concerns the upstream optional dependency path. The current Android
-APK bundler downloads Mithi model/reference assets only; it does not currently
-bundle those Python wheels or the eSpeak shared library. Any future native
-port must either obtain owner approval for a GPL-compatible distribution, or
-replace the frontend with a separately licensed implementation whose Bengali
-phoneme output is proven compatible with the model. Merely avoiding the Python
-package while embedding its GPL native payload is not a licence-safe workaround.
-
-## Bengali frontend implementation increment (2026-12-25)
-
-The Android Tiny-Swara path now performs a deterministic pre-G2P text
-normalization step before invoking the injected `TinySwaraBengaliPhonemizer`:
-Unicode NFC, boundary trimming, whitespace-run collapse, control-character
-rejection, and an 8,192-code-point input bound. Regression tests preserve
-Bengali join controls, combining marks, punctuation and Bengali numerals.
-This is a safe first frontend stage only; it does not generate IPA, resolve
-pronunciation, map the exact 77-token vocabulary, assign stress, or replace
-the missing Bengali G2P implementation. Tiny-Swara must remain unavailable
-for production narration until those exact model-specific steps are verified.
-
-## Mithi Tiny Safetensors schema inspection increment (2026-12-25)
-
-A bounded Android/JVM Safetensors header reader has been added as the first
-native-weight inspection primitive. It reads only the length-prefixed JSON
-header, exposes tensor names/dtypes/shapes/data ranges, validates rank and
-tensor-count limits, checks payload bounds and rejects overlapping ranges.
-It does not load or dequantize weight payloads and does not execute inference.
-The next native-port step is to run this against the four pinned Mithi weight
-files and compare every tensor descriptor with the exact upstream reference
-pipeline before selecting a graph/execution backend.
-
-A third research candidate was reviewed: `neurlang/goruut` declares an MIT
-repository licence and includes Bengali, Bengali Dhaka and Bengali Rahr
-phonemizer data. Its core is a Go service/library with a trained transformer
-and embedded dictionary assets, not a ready-made Android/Kotlin dependency.
-Its repository-level MIT declaration does not by itself settle provenance
-and redistribution terms for every embedded language-data artifact. Its IPA
-output, word segmentation and stress conventions have not been compared with
-Tiny-Swara's exact 77-token training vocabulary. Do not vendor or enable it
-until the data/licence audit, Android packaging/footprint study and golden
-corpus comparison pass.
+Until those device and listening gates pass, CI/build success alone must not be
+described as proof of real-device audio quality. No release APK is signed or
+published by this implementation branch.
