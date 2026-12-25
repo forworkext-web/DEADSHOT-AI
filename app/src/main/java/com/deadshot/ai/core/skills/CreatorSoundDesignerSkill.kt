@@ -90,7 +90,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Procedural rights: ${proceduralReview ?: "not used"}")
                 appendLine("Master: ${master.file.absolutePath}")
                 appendLine("Sample rate: ${format.sampleRate} Hz · channels: ${format.channels} · frames: ${format.frameCount}")
-                appendLine("SHA-256: ${CreatorSoundtrackManifestLoader.sha256ForAudit(master.file)}")
+                appendLine("SHA-256: ${sha256(master.file)}")
                 append("This check is repeated by final export; any changed stem or master invalidates its hash-bound approval.")
             })
         }
