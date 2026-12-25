@@ -147,7 +147,7 @@ class TinySwaraOnnxRuntime(
         }
         currentCoroutineContext().ensureActive()
         check(!sessionLifecycle.isClosed) { "Tiny-Swara runtime is closed." }
-        val wav = File(appContext.cacheDir, "tiny-swara-\${System.nanoTime()}.wav")
+        val wav = File(appContext.cacheDir, "tiny-swara-" + System.nanoTime() + ".wav")
         try {
             writePcm16Wav(wav, waveform)
             currentCoroutineContext().ensureActive()
