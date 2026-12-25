@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
@@ -82,6 +83,7 @@ class TinySwaraOnnxRuntime(
     private val env = OrtEnvironment.getEnvironment()
     private val sessionLifecycle = TinySwaraSessionLifecycle()
     private val generationMutex = Mutex()
+    private val espeakLeaseAcquired = AtomicBoolean(false)
     @Volatile private var stopRequested = false
     private val session: OrtSession
 
@@ -135,7 +137,7 @@ class TinySwaraOnnxRuntime(
             textSegments.forEach { segment ->
                 currentCoroutineContext().ensureActive()
                 check(!stopRequested && !sessionLifecycle.isClosed) { "Tiny-Swara generation was stopped or closed." }
-                val sequence = phonemizer.phonemize(segment)
+                val sequence = sessionLifecycle.withSession { phonemizer.phonemize(segment) }
                 require(sequence.tokenIds.size in 2..TinySwaraPhonemeSequence.MAX_TOKENS) {
                     "Tiny-Swara text segment exceeds the 512-token graph limit."
                 }
@@ -304,6 +306,7 @@ class TinySwaraOnnxRuntime(
     override fun close() {
         stopRequested = true
         sessionLifecycle.close { session.close() }
+        if (espeakLeaseAcquired.compareAndSet(true, false)) EspeakNative.release()
     }
 
     private fun writePcm16Wav(file: File, samples: FloatArray) {
@@ -356,10 +359,17 @@ class TinySwaraOnnxRuntime(
         suspend fun createBundled(context: Context): TinySwaraOnnxRuntime {
             val appContext = context.applicationContext
             EspeakNative.initialize(appContext)
-            val store = BundledTtsAssets(appContext)
-            val model = store.materializeVerified("tiny-swara/onnx/tiny-swara-int8.onnx")
-            val frontend = TinySwaraBengaliFrontend.create(appContext)
-            return TinySwaraOnnxRuntime(appContext, frontend, model)
+            try {
+                val store = BundledTtsAssets(appContext)
+                val model = store.materializeVerified("tiny-swara/onnx/tiny-swara-int8.onnx")
+                val frontend = TinySwaraBengaliFrontend.create(appContext)
+                return TinySwaraOnnxRuntime(appContext, frontend, model).also {
+                    it.espeakLeaseAcquired.set(true)
+                }
+            } catch (failure: Throwable) {
+                EspeakNative.release()
+                throw failure
+            }
         }
 
         const val SAMPLE_RATE_HZ = 24_000
