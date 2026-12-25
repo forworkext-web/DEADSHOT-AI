@@ -133,7 +133,35 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         require(root.canonicalFile != destination.root.canonicalFile) {
             "Research evidence cannot be copied into the same project ledger."
         }
-        return destination.importRecords(listRecords())
+        return destination.replaceRecords(listRecords())
+    }
+
+    @Synchronized
+    private fun replaceRecords(records: List<CreatorResearchEvidence>): Int {
+        require(records.size <= MAX_IMPORTED_RECORDS) { "Research evidence import exceeds the supported record count." }
+        val parent = root.parentFile ?: throw IllegalStateException("Research ledger parent directory is missing.")
+        require(parent.isDirectory || parent.mkdirs()) { "Could not create research ledger parent directory." }
+        val token = java.util.UUID.randomUUID().toString()
+        val stagedDirectory = File(parent, ".${root.name}.sync-$token")
+        val backupDirectory = File(parent, ".${root.name}.backup-$token")
+        require(stagedDirectory.mkdirs()) { "Could not create staged research ledger." }
+        var backedUp = false
+        try {
+            CreatorResearchEvidenceLedger(stagedDirectory).importRecords(records)
+            if (root.exists()) {
+                require(root.renameTo(backupDirectory)) { "Could not stage the previous research ledger." }
+                backedUp = true
+            }
+            if (!stagedDirectory.renameTo(root)) {
+                if (backedUp) backupDirectory.renameTo(root)
+                throw IllegalStateException("Could not atomically replace the derived research ledger.")
+            }
+            if (backedUp) backupDirectory.deleteRecursively()
+            return records.size
+        } finally {
+            stagedDirectory.deleteRecursively()
+            if (backedUp && backupDirectory.exists() && !root.exists()) backupDirectory.renameTo(root)
+        }
     }
 
     @Synchronized
