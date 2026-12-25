@@ -6,6 +6,7 @@ import com.deadshot.ai.core.media.CreatorDeliveryPackager
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -216,6 +217,9 @@ class CreatorDeliveryPackagingSkill(
         val evidence = projectIds.flatMap { projectId ->
             CreatorResearchEvidenceLedger(File(root, projectId)).listRecords()
         }.distinctBy { it.sourceUrl to it.sourceTitle }
+        val assetRecords = projectIds.flatMap { projectId ->
+            CreatorTrustedAssetLibrary(File(root, "$projectId/assets")).listRecords()
+        }.distinctBy { it.id to it.sha256 }
         val metadata = buildString {
             sections.forEach { (heading, content) ->
                 appendLine("===== $heading =====")
@@ -236,6 +240,21 @@ class CreatorDeliveryPackagingSkill(
                 }
             }
             appendLine("Evidence status is preserved exactly as stored. PENDING, NEEDS_MORE_SOURCES or REJECTED records are not represented as verified facts.")
+            appendLine()
+            appendLine("===== ASSET PROVENANCE, ATTRIBUTION AND RIGHTS =====")
+            if (assetRecords.isEmpty()) {
+                appendLine("No imported visual/audio assets were recorded in the project asset registries.")
+            } else {
+                assetRecords.forEachIndexed { index, asset ->
+                    appendLine("ASSET ${index + 1}: ${asset.id}")
+                    appendLine("SHA-256: ${asset.sha256}")
+                    appendLine("Source: ${asset.sourceReference}")
+                    appendLine("Rights state: ${asset.rights}")
+                    appendLine("Licence/attribution evidence: ${asset.licenseEvidence.orEmpty().ifBlank { "NOT RECORDED" }}")
+                    appendLine()
+                }
+            }
+            appendLine("Rights states are owner-declared registry records, not legal opinions. UNREVIEWED or REJECTED assets remain release blockers.")
         }
         require(metadata.length <= 200_000) { "Composed metadata/references exceeded the delivery size limit." }
         val output = File(destinationDirectory, "metadata-and-references.txt")
