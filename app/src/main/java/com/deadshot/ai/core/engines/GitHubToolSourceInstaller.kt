@@ -128,7 +128,8 @@ class GitHubToolSourceInstaller(
                 .put("runtimeAdapter", if (runtimeManifest != null) SandboxedJavaScriptToolAdapter.RUNTIME_ID else JSONObject.NULL)
                 .put("runtimeCapability", runtimeManifest?.capability ?: JSONObject.NULL)
                 .put("runtimeEntryPoint", runtimeManifest?.entrypoint ?: JSONObject.NULL)
-                .put("executionNotice", if (runtimeManifest != null) "Manifest validated; execution is restricted to the no-host-access JavaScript interpreter." else "Source was staged but no repository code or build hook was executed.")
+                .put("executionNotice", if (runtimeManifest != null) "Manifest validated; execution is restricted to AndroidX out-of-process JavaScript sandbox." else "Source was staged but no repository code or build hook was executed.")
+            GitHubToolManifestIntegrity.sign(manifest)
             File(temporary, MANIFEST_FILE).writeText(manifest.toString(2), Charsets.UTF_8)
             check(temporary.renameTo(finalDirectory)) { "Could not atomically commit staged source bundle." }
             receipt.copy(installDirectory = finalDirectory.absolutePath)
