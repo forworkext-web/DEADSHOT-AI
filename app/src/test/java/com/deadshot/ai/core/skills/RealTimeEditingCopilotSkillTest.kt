@@ -55,7 +55,7 @@ class RealTimeEditingCopilotSkillTest {
 
             fun edit(id: String, action: String) = BrainTask(
                 id = id,
-                instruction = "ACTION: MOVE_CLIP\\nPROJECT_ID: project-0001\\nCLIP_ID: visual-0001\\nSTART_FRAME: $action",
+                instruction = "ACTION: MOVE_CLIP\nPROJECT_ID: project-0001\nCLIP_ID: visual-0001\nSTART_FRAME: $action",
                 skillId = skill.id,
                 actionKind = ActionKind.EDIT_LOCAL_DRAFT
             )
@@ -65,7 +65,7 @@ class RealTimeEditingCopilotSkillTest {
 
             val undoTask = BrainTask(
                 id = "undo-latest",
-                instruction = "ACTION: UNDO\\nPROJECT_ID: project-0001",
+                instruction = "ACTION: UNDO\nPROJECT_ID: project-0001",
                 skillId = skill.id,
                 actionKind = ActionKind.EDIT_LOCAL_DRAFT
             )
