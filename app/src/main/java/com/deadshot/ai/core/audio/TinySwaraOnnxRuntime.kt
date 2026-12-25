@@ -276,6 +276,15 @@ class TinySwaraOnnxRuntime(
     }
 
     companion object {
+        suspend fun createBundled(context: Context): TinySwaraOnnxRuntime {
+            val appContext = context.applicationContext
+            EspeakNative.initialize(appContext)
+            val store = BundledTtsAssets(appContext)
+            val model = store.materializeVerified("tiny-swara/onnx/tiny-swara-int8.onnx")
+            val frontend = TinySwaraBengaliFrontend.create(appContext)
+            return TinySwaraOnnxRuntime(appContext, frontend, model)
+        }
+
         const val SAMPLE_RATE_HZ = 24_000
         private const val MIN_MODEL_BYTES = 1024L
         private const val MAX_OUTPUT_SAMPLES = SAMPLE_RATE_HZ * 32
