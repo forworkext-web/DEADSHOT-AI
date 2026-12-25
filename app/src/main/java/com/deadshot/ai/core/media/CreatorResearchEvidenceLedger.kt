@@ -173,6 +173,13 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         require(recordId == fileId) { "Evidence record ID does not match its stored filename." }
         val claimId = p.required("claimId")
         validateId(claimId)
+        val supportsClaimValue = p.getProperty("supportsClaim")
+        val supportsClaim = if (supportsClaimValue == null) {
+            true // Backward compatibility for records written before evidence polarity existed.
+        } else {
+            supportsClaimValue.toBooleanStrictOrNull()
+                ?: error("Evidence field 'supportsClaim' must be true or false.")
+        }
         return CreatorResearchEvidence(
             claimId = claimId,
             claimText = p.required("claimText"),
@@ -184,7 +191,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             reviewedAtEpochMillis = p.getProperty("reviewedAtEpochMillis")?.toLongOrNull(),
             status = CreatorClaimReviewStatus.valueOf(p.required("status")),
             evidenceRecordId = recordId,
-            supportsClaim = p.getProperty("supportsClaim")?.toBooleanStrictOrNull() ?: true
+            supportsClaim = supportsClaim
         )
     }
 
