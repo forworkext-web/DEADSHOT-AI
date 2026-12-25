@@ -137,7 +137,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         return root.listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".properties") }
             .sortedBy { it.name }
-            .mapNotNull { file -> runCatching { readRecord(file) }.getOrNull() }
+            .map(::readRecord)
     }
 
     @Synchronized
