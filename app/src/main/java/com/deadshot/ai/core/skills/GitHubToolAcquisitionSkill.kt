@@ -75,9 +75,9 @@ class GitHubToolAcquisitionSkill(
             val stagedMessage = if (previouslyStaged.isEmpty()) {
                 "GitHub search found no independently verifiable candidates for: $query."
             } else {
-                "Matching GitHub source bundles are already staged: " +
-                    previouslyStaged.joinToString { "${it.repository}@${it.commitSha.take(12)}" } +
-                    ". They remain SOURCE_ONLY_INACTIVE until a reviewed runtime adapter is integrated."
+                "Matching GitHub bundles already exist: " +
+                    previouslyStaged.joinToString { "${it.repository}@${it.commitSha.take(12)} [${it.executionState}]" } +
+                    ". SANDBOX_READY bundles can be called by Master Brain; SOURCE_ONLY_INACTIVE bundles need a supported adapter or a later sandbox re-probe."
             }
             return Result.success("$stagedMessage No duplicate download was queued.")
         }
