@@ -23,7 +23,7 @@ object EspeakNative {
     private external fun nativeTerminate(): Int
 
     private val LANGUAGE_MARKER_REGEX =
-        Regex("""\\([a-z]{2}(?:-[a-z]{2,6})?\\)|lang:[a-z]{2}(?:-[a-z]{2,6})?""")
+        Regex("""\([a-z]{2}(?:-[a-z]{2,6})?\)|lang:[a-z]{2}(?:-[a-z]{2,6})?""")
 
     suspend fun initialize(context: Context) {
         synchronized(initLock) {
