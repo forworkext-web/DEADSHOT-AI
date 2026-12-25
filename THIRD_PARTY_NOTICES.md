@@ -4,7 +4,7 @@
 - Model: Xeven7/tiny-swara, Apache-2.0.
 - Frontend algorithm ported from Xeven777/tiny-swara-gh, Apache-2.0.
 - Source revision used for the frontend reference: `fa27ce78258a2ed69385cf4d715f0708a3c3fd27`.
-- The APK's `tts/tiny-swara/APACHE-2.0.txt` carries the upstream Apache license.
+- The APK packages the full Apache license at `assets/licenses/TINY-SWARA-APACHE-2.0.txt`.
 
 ## Mithi Tiny Android graph runtime
 - The Kotlin dynamic ONNX graph pipeline and depth decoder are adapted from NekoSpeak.
