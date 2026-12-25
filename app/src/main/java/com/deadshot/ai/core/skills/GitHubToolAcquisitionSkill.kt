@@ -1,0 +1,216 @@
+package com.deadshot.ai.core.skills
+
+import android.content.Context
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.SkillExecutionStatusException
+import com.deadshot.ai.core.engines.GitHubToolAcquisitionPolicy
+import com.deadshot.ai.core.engines.GitHubToolApprovalDecision
+import com.deadshot.ai.core.engines.GitHubToolApprovalRequest
+import com.deadshot.ai.core.engines.GitHubToolCandidate
+import com.deadshot.ai.core.engines.GitHubToolDiscoveryClient
+import com.deadshot.ai.core.engines.GitHubToolInstallWorker
+import com.deadshot.ai.core.engines.GitHubToolExecutionTarget
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+class GitHubToolAcquisitionSkill(
+    context: Context,
+    private val discovery: GitHubToolDiscoveryClient = GitHubToolDiscoveryClient(),
+    private val now: () -> Long = System::currentTimeMillis
+) : ApprovalAwareDeadshotSkill, DescribedDeadshotSkill {
+    private val appContext = context.applicationContext
+    private val pendingStore = PendingGitHubToolApprovalStore(appContext)
+
+    override val id: String = SKILL_ID
+    override val displayName: String = "GitHub Tool Discovery & Acquisition"
+    override val description: String =
+        "Search public GitHub repositories for missing tools, compare Android compatibility and licences, present choices, and stage owner-approved source bundles in the background."
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        INSTALL_COMMAND.containsMatchIn(task.instruction)
+
+    override suspend fun execute(task: BrainTask): Result<String> =
+        executeWithOwnerApproval(task, ownerApproved = false)
+
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = try {
+        require(task.skillId == id) { "Task was routed to the wrong skill." }
+        require(task.instruction.length <= MAX_INSTRUCTION_CHARS) { "GitHub tool request is too long." }
+        if (INSTALL_COMMAND.containsMatchIn(task.instruction)) {
+            if (!ownerApproved) throw SkillExecutionStatusException(
+                TaskStatus.NEEDS_APPROVAL,
+                "Installing GitHub source requires your explicit approval."
+            )
+            installSelected(task.instruction)
+        } else {
+            discoverAndPresent(task.instruction)
+        }
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private suspend fun discoverAndPresent(instruction: String): Result<String> {
+        val query = instruction
+            .replace(DISCOVER_PREFIX, "", ignoreCase = true)
+            .replace(Regex("(?i)^.*?\\b(?:github|repository|repositories|tool|tools)\\b"), "")
+            .trim()
+            .ifBlank { instruction.trim() }
+            .take(MAX_QUERY_CHARS)
+        val candidates = discovery.discover(
+            taskDescription = query,
+            platform = GitHubToolExecutionTarget.ANDROID_NATIVE,
+            limit = GitHubToolDiscoveryClient.DEFAULT_LIMIT
+        )
+        if (candidates.isEmpty()) return Result.success(
+            "GitHub search found no independently verifiable Android-compatible candidates for: $query. " +
+                "No source was downloaded or installed. Try a more specific technical description."
+        )
+
+        val request = GitHubToolAcquisitionPolicy.createApprovalRequest(
+            requestId = UUID.randomUUID().toString().replace("-", "_"),
+            taskSummary = query,
+            candidates = candidates,
+            nowEpochMillis = now()
+        )
+        pendingStore.save(request)
+        val output = buildString {
+            appendLine("GITHUB TOOL OPTIONS · OWNER DECISION REQUIRED")
+            appendLine("Task: $query")
+            appendLine("Found \${request.candidates.size} pinned candidates. Nothing has been downloaded or installed yet.")
+            request.candidates.forEachIndexed { index, candidate ->
+                appendLine()
+                appendLine("\${index + 1}. \${candidate.repository}")
+                appendLine("   Stars: \${candidate.stars} · Licence: \${candidate.licenseSpdx ?: "UNRESOLVED"}")
+                appendLine("   Commit: \${candidate.pinnedCommitSha}")
+                appendLine("   Target: \${candidate.executionTarget} · Android compatible: \${candidate.compatible}")
+                candidate.warnings.forEach { appendLine("   Warning: $it") }
+                appendLine("   https://github.com/\${candidate.repository}")
+            }
+            appendLine()
+            appendLine("To request installation, select one or more exact repository names using:")
+            appendLine("install github tools: owner/repo, owner/repo")
+            appendLine("DEADSHOT will ask for explicit owner approval before any background download.")
+            appendLine("Only source is staged. It remains inactive until a reviewed native adapter exists; repository build scripts are never run automatically.")
+        }.take(MAX_OUTPUT_CHARS)
+        return Result.success(output)
+    }
+
+    private fun installSelected(instruction: String): Result<String> {
+        val request = pendingStore.load()
+            ?: throw IllegalStateException("There is no recent GitHub discovery request. Search for tools first.")
+        require(now() - request.createdAtEpochMillis in 0..PENDING_TTL_MILLIS) {
+            "The GitHub tool options expired. Search again to refresh repository metadata and commit pins."
+        }
+        val selected = REPOSITORY.findAll(instruction).map { it.value.lowercase() }.toSet()
+        require(selected.isNotEmpty()) { "Specify at least one exact owner/repository from the presented options." }
+        val decision = GitHubToolApprovalDecision(
+            requestId = request.requestId,
+            selectedRepositories = selected,
+            approved = true,
+            decidedAtEpochMillis = now()
+        )
+        GitHubToolAcquisitionPolicy.validateDecision(request, decision)
+        val ids = GitHubToolInstallWorker.enqueueOwnerApproved(appContext, request, decision)
+        return Result.success(
+            "Owner-approved background source installation queued for \${ids.size} tool(s). " +
+                "Work IDs: \${ids.joinToString()}. Exact pinned commits will be downloaded and safely extracted. " +
+                "Packages remain SOURCE_ONLY_INACTIVE: no untrusted code or build script executes automatically. " +
+                "A reviewed native adapter and app release are required before a staged tool can run."
+        )
+    }
+
+    companion object {
+        const val SKILL_ID = "github_tool_acquisition"
+        private const val MAX_INSTRUCTION_CHARS = 8_000
+        private const val MAX_QUERY_CHARS = 240
+        private const val MAX_OUTPUT_CHARS = 8_000
+        private const val PENDING_TTL_MILLIS = 30L * 60L * 1000L
+        private val DISCOVER_PREFIX = Regex("(?i)^\\s*(?:discover|find|search)\\s+(?:github\\s+)?tools?\\s*(?:for|to)?\\s*")
+        private val INSTALL_COMMAND = Regex("(?i)\\binstall\\s+(?:the\\s+)?github\\s+tools?\\s*:")
+        private val REPOSITORY = Regex("(?i)(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}(?![A-Za-z0-9_.-])")
+    }
+}
+
+private class PendingGitHubToolApprovalStore(context: Context) {
+    private val preferences = context.getSharedPreferences("deadshot_github_tool_approval_v1", Context.MODE_PRIVATE)
+
+    fun save(request: GitHubToolApprovalRequest) {
+        val json = JSONObject()
+            .put("requestId", request.requestId)
+            .put("taskSummary", request.taskSummary)
+            .put("allowMultiple", request.allowMultiple)
+            .put("createdAtEpochMillis", request.createdAtEpochMillis)
+            .put("candidates", JSONArray().apply {
+                request.candidates.forEach { candidate ->
+                    put(
+                        JSONObject()
+                            .put("repository", candidate.repository)
+                            .put("repositoryUrl", candidate.repositoryUrl)
+                            .put("description", candidate.description)
+                            .put("stars", candidate.stars)
+                            .put("archived", candidate.archived)
+                            .put("defaultBranch", candidate.defaultBranch)
+                            .put("pinnedCommitSha", candidate.pinnedCommitSha)
+                            .put("licenseSpdx", candidate.licenseSpdx)
+                            .put("executionTarget", candidate.executionTarget.name)
+                            .put("compatible", candidate.compatible)
+                            .put("requiresNetwork", candidate.requiresNetwork)
+                            .put("estimatedDownloadBytes", candidate.estimatedDownloadBytes)
+                            .put("capabilities", JSONArray(candidate.capabilities.sorted()))
+                            .put("warnings", JSONArray(candidate.warnings))
+                    )
+                }
+            })
+        check(preferences.edit().putString(KEY_REQUEST, json.toString()).commit()) {
+            "Could not persist the GitHub owner approval request."
+        }
+    }
+
+    fun load(): GitHubToolApprovalRequest? {
+        val raw = preferences.getString(KEY_REQUEST, null) ?: return null
+        require(raw.length <= MAX_STORED_CHARS) { "Stored GitHub approval request is too large." }
+        val root = JSONObject(raw)
+        val array = root.getJSONArray("candidates")
+        require(array.length() in 1..GitHubToolAcquisitionPolicy.MAX_CANDIDATES_PER_REQUEST)
+        val candidates = buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(
+                    GitHubToolCandidate(
+                        repository = item.getString("repository"),
+                        repositoryUrl = item.getString("repositoryUrl"),
+                        description = item.getString("description"),
+                        stars = item.getInt("stars"),
+                        archived = item.getBoolean("archived"),
+                        defaultBranch = item.getString("defaultBranch"),
+                        pinnedCommitSha = item.getString("pinnedCommitSha"),
+                        licenseSpdx = item.optString("licenseSpdx").takeIf { it.isNotBlank() },
+                        executionTarget = GitHubToolExecutionTarget.valueOf(item.getString("executionTarget")),
+                        compatible = item.getBoolean("compatible"),
+                        requiresNetwork = item.optBoolean("requiresNetwork", false),
+                        estimatedDownloadBytes = if (item.isNull("estimatedDownloadBytes")) null else item.optLong("estimatedDownloadBytes"),
+                        capabilities = item.getJSONArray("capabilities").let { values ->
+                            buildSet { for (i in 0 until values.length()) add(values.getString(i)) }
+                        },
+                        warnings = item.optJSONArray("warnings")?.let { values ->
+                            buildList { for (i in 0 until values.length()) add(values.getString(i)) }
+                        }.orEmpty()
+                    )
+                )
+            }
+        }
+        return GitHubToolApprovalRequest(
+            requestId = root.getString("requestId"),
+            taskSummary = root.getString("taskSummary"),
+            candidates = candidates,
+            allowMultiple = root.getBoolean("allowMultiple"),
+            createdAtEpochMillis = root.getLong("createdAtEpochMillis")
+        )
+    }
+
+    private companion object {
+        const val KEY_REQUEST = "pending_request"
+        const val MAX_STORED_CHARS = 64 * 1024
+    }
+}
