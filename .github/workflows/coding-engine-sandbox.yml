@@ -1,13 +1,19 @@
 name: DEADSHOT AI - Coding Engineer Isolated Validation
-run-name: Coding Engineer source ${{ inputs.source_ref }}
+run-name: Coding Engineer source ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}
 
 on:
+  pull_request:
+    branches: [integration/master-execution-2026-12-25]
+    paths:
+      - 'tools/coding_engine/**'
+      - 'tools/ci/test_coding_engine_*.py'
+      - '.github/workflows/coding-engine-sandbox.yml'
   workflow_dispatch:
     inputs:
       source_ref:
         description: Branch, tag or commit SHA to validate
         required: true
-        default: integration/pr16-pr17-consolidation
+        default: main
         type: string
       profile:
         description: Validation profile
@@ -38,7 +44,7 @@ jobs:
       - name: Checkout requested source without persisting credentials
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           submodules: false
 
@@ -76,7 +82,7 @@ jobs:
           echo "Only the fixed task allowlist below can execute in this worker."
 
       - name: Run lint and unit tests
-        if: inputs.profile == 'full'
+        if: github.event_name == 'pull_request' || inputs.profile == 'full'
         shell: bash
         run: ./gradlew --no-daemon --max-workers=2 lintDebug testDebugUnitTest
 
@@ -88,7 +94,7 @@ jobs:
       # The deterministic fixture provider is test-only; it does not claim to
       # be Qwen-generated. The worker must enforce --offline and unshare --net.
       - name: Execute isolated autonomous repair-loop smoke test
-        if: inputs.profile == 'full'
+        if: github.event_name == 'pull_request' || inputs.profile == 'full'
         shell: bash
         run: |
           set -euo pipefail
