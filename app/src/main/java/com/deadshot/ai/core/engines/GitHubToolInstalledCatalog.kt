@@ -9,6 +9,7 @@ data class InstalledGitHubToolBundle(
     val commitSha: String,
     val licenseSpdx: String,
     val archiveSha256: String,
+    val sourceTreeSha256: String,
     val capabilities: Set<String>,
     val extractedFiles: Int,
     val extractedBytes: Long,
@@ -71,6 +72,10 @@ class GitHubToolInstalledCatalog(context: Context) {
         require(commit.matches(FULL_SHA))
         val archiveSha = json.getString("archiveSha256")
         require(archiveSha.matches(SHA256))
+        val sourceTreeSha = json.getString("sourceTreeSha256")
+        require(sourceTreeSha.matches(SHA256) && sha256Tree(canonical).equals(sourceTreeSha, ignoreCase = true)) {
+            "Installed source bundle failed its source-tree integrity check."
+        }
         val license = json.getString("licenseSpdx")
         require(license.isNotBlank() && license.length <= 100)
         val capabilities = json.getJSONArray("capabilities").let { values ->
@@ -82,6 +87,7 @@ class GitHubToolInstalledCatalog(context: Context) {
             commitSha = commit,
             licenseSpdx = license,
             archiveSha256 = archiveSha,
+            sourceTreeSha256 = sourceTreeSha,
             capabilities = capabilities,
             extractedFiles = json.getInt("extractedFiles").also { require(it in 1..MAX_FILES) },
             extractedBytes = json.getLong("extractedBytes").also { require(it in 1..MAX_EXPANDED_BYTES) },
@@ -90,6 +96,31 @@ class GitHubToolInstalledCatalog(context: Context) {
             executionState = json.getString("executionState").also { require(it == "SOURCE_ONLY_INACTIVE") }
         )
     }.getOrNull()
+
+    private fun sha256Tree(directory: File): String {
+        val root = directory.canonicalFile
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val files = root.walkTopDown().filter { it.isFile && it.name != MANIFEST_FILE }
+            .onEach { file ->
+                require(file.canonicalFile.toPath().startsWith(root.toPath()))
+            }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .toList()
+        require(files.size <= MAX_FILES)
+        files.forEach { file ->
+            digest.update(file.relativeTo(root).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
+            digest.update(0)
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private companion object {
         const val MANIFEST_FILE = ".deadshot-source.json"
