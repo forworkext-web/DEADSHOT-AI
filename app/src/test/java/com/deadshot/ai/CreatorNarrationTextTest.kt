@@ -40,7 +40,7 @@ class CreatorNarrationTextTest {
         val chunks = CreatorNarrationText.chunk(bengali, 120)
         assertTrue(chunks.size > 1)
         assertTrue(chunks.all { it.length <= 120 })
-        assertEquals(bengali.trim(), chunks.joinToString(" "))
+        assertEquals(bengali.trim(), chunks.joinToString(""))
 
         val supplementary = "A".repeat(99) + "😀" + " word.".repeat(40)
         val unicodeChunks = CreatorNarrationText.chunk(supplementary, 100)
