@@ -3,11 +3,9 @@ package com.deadshot.ai.core.audio
 import java.text.Normalizer
 
 /**
- * Deterministic, licence-neutral text preparation before Tiny-Swara G2P.
- *
- * This is deliberately not a phonemizer: Bengali pronunciation, IPA fallback,
- * stress and the model's 77-token inventory remain the responsibility of the
- * pinned, separately verified G2P implementation.
+ * Text normalization matching the pinned Tiny-Swara frontend.js protocol.
+ * Keeps Bengali join controls and combining marks while normalizing Unicode,
+ * punctuation, danda and whitespace before language-aware G2P.
  */
 object TinySwaraBengaliTextNormalizer {
     const val MAX_INPUT_CODE_POINTS = 8_192
@@ -21,10 +19,16 @@ object TinySwaraBengaliTextNormalizer {
             "Tiny-Swara input contains unsupported control characters."
         }
 
-        // NFC is used by the upstream evaluation protocol. Keep ZWJ/ZWNJ and
-        // Bengali combining marks intact: they can distinguish valid orthography.
-        val canonical = Normalizer.normalize(input, Normalizer.Form.NFC)
+        val canonical = Normalizer.normalize(input, Normalizer.Form.NFKC)
         return canonical
+            .replace(Regex("[‘’‚‛\`´]"), "'")
+            .replace(Regex("[“„”‟«»]"), "\"")
+            .replace(Regex("[–―]"), "—")
+            .replace(Regex("[।॥]"), ".")
+            .replace(Regex("[\\[{]"), "(")
+            .replace(Regex("[\\]}]"), ")")
+            .replace(Regex("\\.{3,}"), "…")
+            .replace(Regex("-{2,}|\\s-\\s"), "—")
             .replace(Regex("[\\t\\n\\r\\u000B\\u000C ]+"), " ")
             .trim()
             .also { normalized ->
