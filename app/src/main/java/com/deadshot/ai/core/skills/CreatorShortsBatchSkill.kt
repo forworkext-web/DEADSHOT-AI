@@ -19,12 +19,74 @@ import java.util.UUID
  */
 class CreatorShortsBatchSkill(
     private val profile: ProfessionalSkillProfile,
-    private val workflows: WorkflowOrchestrator
-) : DeadshotSkill {
+    private val workflows: WorkflowOrchestrator,
+    private val videoEditor: CreatorVideoEditorSkill
+) : ApprovalAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        ACTION.find(task.instruction)?.groupValues?.get(1)?.equals("FINALIZE_THREE_SHORTS", true) == true
+
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
+        if (!requiresOwnerApproval(task)) return execute(task)
+        if (!ownerApproved) return Result.failure(IllegalStateException(
+            "One explicit owner approval is required for the exact three preview hashes in this Shorts batch."
+        ))
+        return try {
+            require(task.skillId == id) { "Task skill ID does not match the Shorts batch specialist." }
+            val projects = (1..3).map { index ->
+                val projectId = field(task.instruction, "SHORT_${index}_PROJECT_ID", PROJECT_ID)
+                val previewSha = field(task.instruction, "SHORT_${index}_PREVIEW_SHA256", SHA256)
+                projectId to previewSha
+            }
+            require(projects.map { it.first }.distinct().size == 3) {
+                "Three distinct Short project IDs are required."
+            }
+            val finalized = mutableListOf<Pair<String, String>>()
+            projects.forEachIndexed { index, (projectId, previewSha) ->
+                val approve = videoEditor.executeWithOwnerApproval(
+                    BrainTask(
+                        id = "${task.id}.approve.${index + 1}",
+                        instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PREVIEW\nPREVIEW_SHA256: $previewSha",
+                        skillId = "professional_video_editor"
+                    ),
+                    ownerApproved = true
+                ).getOrThrow()
+                require(approve.contains("[OWNER PREVIEW APPROVAL RECORDED]")) {
+                    "Short ${index + 1} preview approval was not persisted."
+                }
+                val final = videoEditor.executeWithOwnerApproval(
+                    BrainTask(
+                        id = "${task.id}.final.${index + 1}",
+                        instruction = "WORKFLOW: $projectId\nACTION: FINAL_EXPORT",
+                        skillId = "professional_video_editor"
+                    ),
+                    ownerApproved = true
+                ).getOrThrow()
+                val finalSha = SHA256.find(final)?.groupValues?.get(1)
+                    ?: throw IllegalStateException("Short ${index + 1} final export did not return an exact SHA-256.")
+                finalized += projectId to finalSha
+            }
+            Result.success(buildString {
+                appendLine("[THREE-SHORT FINAL EXPORTS COMPLETED]")
+                finalized.forEachIndexed { index, (projectId, sha) ->
+                    appendLine("SHORT_${index + 1}_PROJECT_ID: $projectId")
+                    appendLine("SHORT_${index + 1}_SHA256: $sha")
+                }
+                append("All three exact preview hashes were owner-approved, rendered through the 2K final pipeline and independently QA-verified. No YouTube upload or public publication was performed.")
+            })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
     override suspend fun execute(task: BrainTask): Result<String> = try {
+        require(!requiresOwnerApproval(task)) {
+            "FINALIZE_THREE_SHORTS must pass through the host owner-approval gate."
+        }
         require(task.skillId == id) { "Task skill ID does not match the Shorts batch specialist." }
         require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
             "Provide one topic of up to $MAX_TASK_CHARS characters for the Shorts batch."
@@ -93,6 +155,9 @@ class CreatorShortsBatchSkill(
                 appendLine()
                 appendLine("SHORT ${short.index} — ${short.editorialAngle}")
                 appendLine("Project ID: ${short.projectId}")
+                val previewSha = result.steps.firstOrNull { it.stepId == "video" }
+                    ?.message?.let { SHA256.find(it)?.groupValues?.get(1) }.orEmpty()
+                appendLine("Preview SHA-256: ${previewSha.ifBlank { "not available" }}")
                 appendLine("Workflow status: ${result.status}")
                 result.steps.filter { it.stepId in requiredSteps }.forEach { step ->
                     appendLine("${step.stepId}: ${step.status}")
@@ -104,6 +169,7 @@ class CreatorShortsBatchSkill(
             appendLine("- Each completed metadata stage writes a metadata draft and three actual 1280x720 procedural PNG thumbnails plus a SHA-256 manifest.")
             appendLine("- Thumbnails are typographic/procedural graphics, not generated photographs; no CTR or competitor validation is claimed.")
             appendLine("- The video stage renders owner-review previews, not approved final exports.")
+            appendLine("- After all three previews are ready, run ACTION: FINALIZE_THREE_SHORTS with SHORT_1_PROJECT_ID / SHORT_1_PREVIEW_SHA256 through SHORT_3_PROJECT_ID / SHORT_3_PREVIEW_SHA256. This single host approval is bound to those exact three preview hashes and runs three final exports sequentially.")
             appendLine("- Research claims remain pending until reviewed against reliable sources.")
             appendLine("- Narration master is narration-only unless trusted, licensed music/ambience/SFX stems are supplied.")
             appendLine("- No upload or publication is performed by this batch.")
@@ -122,6 +188,14 @@ class CreatorShortsBatchSkill(
         Result.failure(error)
     }
 
+    private fun field(instruction: String, name: String, pattern: Regex): String {
+        val value = Regex("(?im)^\\${Regex.escape(name)}:[ \\t]*(.{1,180})$").find(instruction)
+            ?.groupValues?.get(1)?.trim()
+            ?: throw IllegalArgumentException("Missing $name.")
+        require(pattern.matches(value)) { "$name is invalid." }
+        return value
+    }
+
     private fun extractTopic(instruction: String): String {
         val explicit = Regex("(?im)^TOPIC:\\s*(.+)$").find(instruction)?.groupValues?.get(1)?.trim()
         val candidate = explicit ?: instruction
@@ -138,5 +212,8 @@ class CreatorShortsBatchSkill(
         const val MAX_TASK_CHARS = 4_000
         const val MAX_TOPIC_CHARS = 500
         const val MAX_REPORT_STAGE_CHARS = 900
+        val ACTION = Regex("(?im)^ACTION:[ \\t]*([A-Z_]+)[ \\t]*$")
+        val PROJECT_ID = Regex("^[A-Za-z0-9._-]{4,64}$")
+        val SHA256 = Regex("(?i)(?:^|\\\\b)([a-f0-9]{64})(?:$|\\\\b)")
     }
 }
