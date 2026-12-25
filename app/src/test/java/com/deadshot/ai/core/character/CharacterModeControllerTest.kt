@@ -2,6 +2,7 @@ package com.deadshot.ai.core.character
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CharacterModeControllerTest {
@@ -28,6 +29,16 @@ class CharacterModeControllerTest {
         assertNull(CharacterModeController.resolveVoiceCommand("আজ ডার্ক মোড সম্পর্কে বলো"))
         assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোড নাকি নরমাল মোড?"))
         assertNull(CharacterModeController.resolveVoiceCommand(""))
+    }
+
+    @Test
+    fun darkVoiceProfileIsDeeperAndSlowerThanNormal() {
+        val normal = CharacterMode.NORMAL.voicePlaybackProfile
+        val dark = CharacterMode.DARK.voicePlaybackProfile
+        assertTrue(dark.pitch < normal.pitch)
+        assertTrue(dark.speed < normal.speed)
+        assertEquals("soft-natural", normal.styleName)
+        assertEquals("deep-dark", dark.styleName)
     }
 
     @Test
