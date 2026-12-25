@@ -62,7 +62,11 @@ class GitHubAppDeviceFlowClientTest {
         assertThrows(IOException::class.java) { runBlocking { client.awaitAuthorization(authorization) } }
     }
 
-    @Test fun acceptsGitHubAppClientIdFormat() {\n        GitHubAppDeviceFlowClient("Iv1.0123456789abcdef0123")\n    }\n\n    @Test fun invalidClientIdCannotStartFlow() {
+    @Test fun acceptsGitHubAppClientIdFormat() {
+        GitHubAppDeviceFlowClient("Iv1.0123456789abcdef0123")
+    }
+
+    @Test fun invalidClientIdCannotStartFlow() {
         assertThrows(IllegalArgumentException::class.java) {
             GitHubAppDeviceFlowClient("not-configured")
         }
