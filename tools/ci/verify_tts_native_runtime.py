@@ -139,6 +139,12 @@ def main() -> None:
             fail("Misaki English lexicon MIT provenance is missing from the manifest.")
 
         records = {item.get("path"): item for item in manifest.get("files", [])}
+        for relative in MITHI_METADATA:
+            if "/english-g2p/" in relative:
+                record = records.get(relative, {})
+                if record.get("model") != "mithi-english-g2p" or record.get("role") != "native_english_g2p_frontend":
+                    fail(f"Misaki English frontend asset provenance is incorrect: {relative}")
+
         required = TINY_FILES + ESPEAK_FILES + MITHI_GRAPHS + MITHI_METADATA
         for relative in required:
             apk_path = "assets/tts/" + relative
