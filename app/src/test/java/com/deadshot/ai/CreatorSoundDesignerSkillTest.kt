@@ -1,10 +1,15 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorProceduralSoundscapeRights
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,7 +67,36 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(output.isFile)
         assertTrue(output.length() > 44L)
         assertTrue(result.contains("[REAL LOCAL MULTI-TRACK SOUND MIX GENERATED]"))
-        assertTrue(result.contains("No optional soundtrack manifest was supplied; output contains narration only."))
+        assertTrue(result.contains("Original procedural music / ambience / transition SFX stems:"))
+        assertTrue(result.contains("pending owner review before final export"))
+        val generatedDirectory = File(projectsRoot, "$projectId/generated/audio")
+        val generatedManifest = File(generatedDirectory, "procedural-soundscape-manifest.json")
+        assertTrue(generatedManifest.isFile)
+        assertTrue(File(generatedDirectory, "procedural-music-bed.wav").isFile)
+        assertTrue(File(generatedDirectory, "procedural-ambience-bed.wav").isFile)
+        assertTrue((generatedDirectory.listFiles()?.count { it.name.startsWith("procedural-transition-") } ?: 0) > 0)
+        val generatedJson = JSONObject(generatedManifest.readText(Charsets.UTF_8))
+        assertTrue(generatedJson.getBoolean("owner_review_required_before_final_export"))
+        assertTrue(generatedJson.getString("rights_status") == "original_generated_pending_owner_review")
+        try {
+            CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId)
+            throw AssertionError("Pending procedural sound rights must block final QA.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("pending explicit owner rights review"))
+        }
+        val approvalTask = BrainTask(
+            id = "sound-rights-approval",
+            instruction = "WORKFLOW: $projectId\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS\nAPPROVAL_NOTE: I reviewed and approve these exact original procedural sound stems.",
+            skillId = "sound_designer",
+            actionKind = ActionKind.CREATE_LOCAL_DRAFT
+        )
+        val orchestrator = TaskOrchestrator(SkillRegistry().apply { register(skill) })
+        val pendingApproval = orchestrator.execute(approvalTask, ownerApproved = false)
+        assertTrue(pendingApproval.status == TaskStatus.NEEDS_APPROVAL)
+        val approved = orchestrator.execute(approvalTask, ownerApproved = true)
+        assertTrue(approved.status == TaskStatus.SUCCEEDED)
+        assertTrue(approved.message.contains("Owner review recorded"))
+        assertTrue(CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId) != null)
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
         assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)

@@ -8,6 +8,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeAnalyticsSnapshot
 import com.deadshot.ai.core.workflow.CreatorYouTubeCapability
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
 import com.deadshot.ai.core.workflow.CreatorYouTubePage
+import com.deadshot.ai.core.workflow.CreatorYouTubePublicVideoSummary
 import com.deadshot.ai.core.workflow.CreatorYouTubeVideoSummary
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.YouTubeAnalyticsReadGateway
@@ -30,6 +31,18 @@ class YouTubeChannelAnalystSkillTest {
         assertEquals(ActionKind.READ_CONNECTED_ACCOUNT, skill.actionKind)
         assertFalse(ActionRiskPolicy.decision(ActionKind.READ_CONNECTED_ACCOUNT).required)
         assertEquals(3, gateway.readCalls)
+    }
+
+    @Test
+    fun topicMarketScanUsesBoundedPublicCompetitorSearch() = runBlocking {
+        val gateway = FakeGateway()
+        val command = """{"operation":"topic_market_scan","start_date":"2026-01-01","end_date":"2026-01-31","topic":"ancient lost civilizations"}"""
+        val result = YouTubeChannelAnalystSkill(gateway).execute(task(command))
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().contains("topic_market_scan"))
+        assertTrue(result.getOrThrow().contains("Competitor Channel"))
+        assertTrue(result.getOrThrow().contains("public-video sample"))
+        assertEquals(1, gateway.publicSearchCalls)
     }
 
     @Test
@@ -112,6 +125,8 @@ class YouTubeChannelAnalystSkillTest {
     ) : YouTubeAnalyticsReadGateway {
         var readCalls = 0
             private set
+        var publicSearchCalls = 0
+            private set
 
         override suspend fun grantedCapabilities() = capabilities
 
@@ -137,6 +152,28 @@ class YouTubeChannelAnalystSkillTest {
         override suspend fun listVideos(pageSize: Int): CreatorYouTubePage<CreatorYouTubeVideoSummary> {
             readCalls++
             return CreatorYouTubePage(videos.take(pageSize), null, videos.size.toLong())
+        }
+
+        override suspend fun searchPublicVideos(
+            query: String,
+            pageSize: Int
+        ): CreatorYouTubePage<CreatorYouTubePublicVideoSummary> {
+            publicSearchCalls++
+            assertEquals("ancient lost civilizations", query)
+            return CreatorYouTubePage(
+                listOf(CreatorYouTubePublicVideoSummary(
+                    videoId = "public-video-1",
+                    channelId = "UC-competitor",
+                    channelTitle = "Competitor Channel",
+                    title = "The Hidden History",
+                    publishedAt = "2026-01-05T00:00:00Z",
+                    viewCount = 12_000,
+                    likeCount = 800,
+                    commentCount = 95
+                )).take(pageSize),
+                null,
+                1L
+            )
         }
     }
 }

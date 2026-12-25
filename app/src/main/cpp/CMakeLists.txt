@@ -75,3 +75,40 @@ target_link_libraries(ai-chat PRIVATE
     android
     log
 )
+
+
+# GPL-3.0-or-later eSpeak NG Bengali/multilingual phonemizer.
+# Source is fetched at the exact 1.52.0 commit by android-build.yml. We build
+# the library from corresponding source rather than shipping an opaque .so.
+set(ESPEAK_SRC_CANDIDATES
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng"
+)
+set(ESPEAK_SRC "")
+foreach(candidate IN LISTS ESPEAK_SRC_CANDIDATES)
+    if(EXISTS "${candidate}/CMakeLists.txt")
+        get_filename_component(ESPEAK_SRC "${candidate}" REALPATH)
+        break()
+    endif()
+endforeach()
+if(ESPEAK_SRC STREQUAL "")
+    message(FATAL_ERROR "Pinned eSpeak NG 1.52.0 source is missing; CI must prepare .ci/espeak-ng.")
+endif()
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+# eSpeak's data compiler must run on the host, not the Android target.
+# The CI workflow builds a native host executable and this directory lets
+# upstream CMake use it while compiling the arm64 shared library.
+set(NativeBuild_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-native/src" CACHE PATH "" FORCE)
+set(COMPILE_INTONATIONS ON CACHE BOOL "" FORCE)
+set(USE_ASYNC OFF CACHE BOOL "" FORCE)
+set(USE_MBROLA OFF CACHE BOOL "" FORCE)
+set(USE_LIBSONIC OFF CACHE BOOL "" FORCE)
+set(USE_LIBPCAUDIO OFF CACHE BOOL "" FORCE)
+set(USE_SPEECHPLAYER OFF CACHE BOOL "" FORCE)
+set(BUILD_NVDA_ADDON OFF CACHE BOOL "" FORCE)
+add_subdirectory("${ESPEAK_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-espeak-ng" EXCLUDE_FROM_ALL)
+
+add_library(deadshot_espeak SHARED deadshot_espeak.c)
+target_include_directories(deadshot_espeak PRIVATE "${ESPEAK_SRC}/src/include")
+target_link_libraries(deadshot_espeak PRIVATE espeak-ng log)

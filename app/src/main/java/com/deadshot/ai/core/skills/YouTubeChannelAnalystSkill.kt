@@ -24,10 +24,18 @@ class YouTubeChannelAnalystSkill(
         require(task.skillId == id) { "Task skill ID does not match YouTube Channel Analyst." }
         require(task.instruction.length in 1..MAX_COMMAND_CHARS) { "Analytics command is empty or too large." }
         val command = JSONObject(task.instruction.trim())
-        require(command.length() == 3 && command.has("operation") &&
-            command.has("start_date") && command.has("end_date") &&
-            command.optString("operation") == "channel_report") {
-            "Expected exactly operation, start_date and end_date for a channel_report."
+        val keys = command.keys().asSequence().toSet()
+        val operation = command.optString("operation")
+        require(keys.containsAll(setOf("operation", "start_date", "end_date")) &&
+            keys.all { it in setOf("operation", "start_date", "end_date", "topic") } &&
+            operation in setOf("channel_report", "topic_market_scan")) {
+            "Expected operation, start_date and end_date, with optional topic; operation must be channel_report or topic_market_scan."
+        }
+        val topic = command.optString("topic").trim().takeIf { it.isNotBlank() }
+        if (operation == "topic_market_scan") {
+            require(topic != null && topic.length in 2..180) {
+                "topic_market_scan requires a topic between 2 and 180 characters."
+            }
         }
         val start = LocalDate.parse(command.getString("start_date"))
         val end = LocalDate.parse(command.getString("end_date"))
@@ -59,6 +67,20 @@ class YouTubeChannelAnalystSkill(
                 (it.likeCount == null || it.likeCount >= 0L) &&
                 (it.commentCount == null || it.commentCount >= 0L)
         }) { "YouTube returned a negative video metric; the report was blocked." }
+
+        val marketPage = topic?.let { gateway.searchPublicVideos(it, MAX_PUBLIC_SEARCH_SAMPLE) }
+        if (marketPage != null) {
+            require(marketPage.items.size <= MAX_PUBLIC_SEARCH_SAMPLE) {
+                "The YouTube gateway exceeded the bounded public competitor sample."
+            }
+            require(marketPage.items.all {
+                it.videoId.isNotBlank() && it.channelId.isNotBlank() && it.channelTitle.isNotBlank() &&
+                    it.title.isNotBlank() &&
+                    (it.viewCount == null || it.viewCount >= 0L) &&
+                    (it.likeCount == null || it.likeCount >= 0L) &&
+                    (it.commentCount == null || it.commentCount >= 0L)
+            }) { "YouTube public search returned invalid competitor metrics." }
+        }
 
         val viewSum = page.items.mapNotNull { it.viewCount }
             .fold(0L) { sum, value -> Math.addExact(sum, value) }
@@ -102,6 +124,28 @@ class YouTubeChannelAnalystSkill(
                 .put("net_subscribers", netSubscribers)
                 .put("fetched_at_epoch_ms", metrics.fetchedAtEpochMillis))
             .put("top_videos", topVideos)
+            .put("topic_market_scan", marketPage?.let { page ->
+                val items = JSONArray()
+                page.items.sortedByDescending { it.viewCount ?: -1L }.forEach { video ->
+                    items.put(JSONObject()
+                        .put("video_id", video.videoId)
+                        .put("channel_id", video.channelId)
+                        .put("channel_title", video.channelTitle)
+                        .put("title", video.title)
+                        .put("published_at", video.publishedAt ?: JSONObject.NULL)
+                        .put("views", video.viewCount ?: JSONObject.NULL)
+                        .put("likes", video.likeCount ?: JSONObject.NULL)
+                        .put("comments", video.commentCount ?: JSONObject.NULL))
+                }
+                JSONObject()
+                    .put("query", topic)
+                    .put("source", "YouTube Data API v3 public search")
+                    .put("sample_size", page.items.size)
+                    .put("api_total_results", page.totalResults ?: JSONObject.NULL)
+                    .put("has_more_pages", !page.nextPageToken.isNullOrBlank())
+                    .put("videos", items)
+                    .put("limitation", "Public topic search sample only; it is not private competitor analytics or a complete market census.")
+            } ?: JSONObject.NULL)
             .put("recent_video_sample", JSONObject()
                 .put("sample_size", page.items.size)
                 .put("api_total_results", page.totalResults ?: JSONObject.NULL)
@@ -111,7 +155,7 @@ class YouTubeChannelAnalystSkill(
                 .put("sample_likes_and_comments_per_view_percent", engagementRate ?: JSONObject.NULL))
             .put("insights", buildInsights(metrics, engagementRate, averageViews, page.items.size))
             .put("limitations", JSONArray(listOf(
-                "This report uses only the connected owner's channel data; it does not fetch competitor analytics.",
+                "Connected-owner analytics are private to the owner; public topic search is a bounded public-video sample and does not expose private competitor analytics.",
                 "The recent-video sample is limited to the first $MAX_VIDEO_SAMPLE API results.",
                 "Likes plus comments divided by sampled views is a descriptive proxy, not YouTube's official engagement metric.",
                 "Recommendations are hypotheses; causal impact requires controlled experiments.",
@@ -167,5 +211,6 @@ class YouTubeChannelAnalystSkill(
         const val MAX_COMMAND_CHARS = 1_000
         const val MAX_RANGE_DAYS = 365
         const val MAX_VIDEO_SAMPLE = 50
+        const val MAX_PUBLIC_SEARCH_SAMPLE = 10
     }
 }

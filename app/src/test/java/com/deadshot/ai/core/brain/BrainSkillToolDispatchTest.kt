@@ -33,6 +33,30 @@ class BrainSkillToolDispatchTest {
         }
     }
 
+    @Test fun generatedSoundRightsApprovalMustBeExplicitInTheOriginalOwnerPrompt() {
+        val instruction = "WORKFLOW: project-1234\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS"
+        assertTrue(explicitlyApprovesProceduralSoundRights(
+            "I approve the generated sound stems for this documentary.",
+            "sound_designer",
+            instruction
+        ))
+        assertFalse(explicitlyApprovesProceduralSoundRights(
+            "Please create music and sound effects for this documentary.",
+            "sound_designer",
+            instruction
+        ))
+        assertFalse(explicitlyApprovesProceduralSoundRights(
+            "Do not approve the generated audio yet.",
+            "sound_designer",
+            instruction
+        ))
+        assertFalse(explicitlyApprovesProceduralSoundRights(
+            "I approve the generated sound stems.",
+            "github_repository_intelligence",
+            instruction
+        ))
+    }
+
     @Test fun onlyRegisteredToolsAreAdvertisedAndInvokable() = runBlocking {
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter())

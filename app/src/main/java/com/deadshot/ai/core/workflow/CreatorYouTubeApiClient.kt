@@ -114,6 +114,47 @@ class CreatorYouTubeApiClient(
             response.optJSONObject("pageInfo")?.optLong("totalResults"))
     }
 
+    override suspend fun searchPublicVideos(
+        query: String,
+        pageSize: Int
+    ): CreatorYouTubePage<CreatorYouTubePublicVideoSummary> = withContext(Dispatchers.IO) {
+        val normalized = query.replace(Regex("\\s+"), " ").trim()
+        require(normalized.length in 2..180 && pageSize in 1..25) {
+            "Public YouTube search requires a topic of 2..180 characters and a 1..25 result limit."
+        }
+        val token = auth(READ)
+        val search = get(token,
+            "$DATA/search?part=snippet&type=video&order=viewCount&maxResults=$pageSize&q=${enc(normalized)}")
+        val ids = search.arr("items").objects().mapNotNull { item ->
+            item.optJSONObject("id")?.optString("videoId")?.takeIf(String::isNotBlank)
+        }.distinct()
+        if (ids.isEmpty()) return@withContext CreatorYouTubePage(emptyList(), null, 0)
+        val videos = get(token,
+            "$DATA/videos?part=snippet,statistics&id=${enc(ids.joinToString(","))}")
+            .arr("items").objects().map { item ->
+                val snippet = item.optJSONObject("snippet") ?: JSONObject()
+                val stats = item.optJSONObject("statistics") ?: JSONObject()
+                CreatorYouTubePublicVideoSummary(
+                    videoId = item.optString("id"),
+                    channelId = snippet.optString("channelId"),
+                    channelTitle = snippet.optString("channelTitle"),
+                    title = snippet.optString("title"),
+                    publishedAt = snippet.optString("publishedAt").ifBlank { null },
+                    viewCount = stats.num("viewCount"),
+                    likeCount = stats.num("likeCount"),
+                    commentCount = stats.num("commentCount")
+                )
+            }
+        require(videos.size <= pageSize && videos.all {
+            it.videoId.isNotBlank() && it.channelId.isNotBlank() && it.channelTitle.isNotBlank() &&
+                (it.viewCount == null || it.viewCount >= 0L) &&
+                (it.likeCount == null || it.likeCount >= 0L) &&
+                (it.commentCount == null || it.commentCount >= 0L)
+        }) { "YouTube public search returned invalid competitor metadata." }
+        CreatorYouTubePage(videos, search.optString("nextPageToken").ifBlank { null },
+            search.optJSONObject("pageInfo")?.optLong("totalResults"))
+    }
+
     override suspend fun listComments(videoId: String, pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubeComment> = withContext(Dispatchers.IO) {
         require(videoId.isNotBlank() && pageSize in 1..100)
         val page = pageToken?.let { "&pageToken=${enc(it)}" }.orEmpty()

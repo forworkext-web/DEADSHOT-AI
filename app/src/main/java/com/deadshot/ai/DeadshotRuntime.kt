@@ -145,11 +145,14 @@ class DeadshotRuntime(context: Context) {
     // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
     /**
-     * All specialist roles are always available to the Master Brain as backend
-     * text/planning adapters. A text adapter is not a substitute for its named
-     * production engine: live research, media rendering, licence verification,
-     * analytics, persistent project operations and device control remain blocked
-     * until their real integrations are installed and independently validated. The sound designer currently produces a verified narration-only PCM master; full licensed music/ambience/SFX sourcing and mastering remain in progress.
+     * Specialist roles execute only through registered backend tools; the front
+     * end exposes Chat and History, not a Creator Studio destination. Real media
+     * adapters are registered below. Sound design now creates original procedural
+     * music/ambience/transition stems when no owner-reviewed import exists, with
+     * hash-bound owner review required before final QA/export. Public topic search
+     * supplements the connected owner's private YouTube analytics. External
+     * licensing, true-peak/LUFS mastering, device listening and end-to-end release
+     * acceptance still require independent verification.
      */
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     private val modelAssistedTextSkillIds = professionalSkillProfiles
