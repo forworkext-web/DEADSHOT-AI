@@ -253,7 +253,7 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
             env = os.environ.copy()
             docker, image = _build_docker_command(repo, worktree, env)
             inspect = subprocess.run(
-                [shutil.which("docker"), "image", "inspect", image],
+                [docker[0], "image", "inspect", image],
                 cwd=repo, text=True, capture_output=True, timeout=30, env=env,
             )
             if inspect.returncode != 0:
