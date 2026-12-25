@@ -98,6 +98,27 @@ class GitHubToolDiscoveryClient(
         return GitHubToolAcquisitionPolicy.rank(candidates)
     }
 
+    /** Re-checks repository status, exact commit existence and licence immediately before install. */
+    suspend fun revalidate(candidate: GitHubToolCandidate): Boolean {
+        candidate.validate()
+        val repo = runCatching {
+            JSONObject(transport.getJson("https://api.github.com/repos/${candidate.repository}"))
+        }.getOrNull() ?: return false
+        if (repo.optBoolean("archived", false) || repo.optBoolean("disabled", false)) return false
+        val commit = runCatching {
+            JSONObject(transport.getJson(
+                "https://api.github.com/repos/${candidate.repository}/commits/${candidate.pinnedCommitSha}"
+            )).optString("sha").lowercase()
+        }.getOrNull() ?: return false
+        if (commit != candidate.pinnedCommitSha.lowercase()) return false
+        val license = runCatching {
+            JSONObject(transport.getJson(
+                "https://api.github.com/repos/${candidate.repository}/license?ref=${candidate.pinnedCommitSha}"
+            )).optJSONObject("license")?.optString("spdx_id")
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "NOASSERTION" } ?: return false
+        return license.equals(candidate.licenseSpdx, ignoreCase = true)
+    }
+
     private fun buildSearchQuery(task: String, target: GitHubToolExecutionTarget): String {
         // Search broadly across GitHub languages. Platform classification happens
         // after metadata inspection so useful Python/JS/server candidates are not
