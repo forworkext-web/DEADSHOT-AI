@@ -34,7 +34,7 @@ class BrainSkillToolDispatchTest {
     }
 
     @Test fun generatedSoundRightsApprovalMustBeExplicitInTheOriginalOwnerPrompt() {
-        val instruction = "WORKFLOW: project-1234\\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS"
+        val instruction = "WORKFLOW: project-1234\nACTION: APPROVE_PROCEDURAL_SOUND_RIGHTS"
         assertTrue(explicitlyApprovesProceduralSoundRights(
             "I approve the generated sound stems for this documentary.",
             "sound_designer",
