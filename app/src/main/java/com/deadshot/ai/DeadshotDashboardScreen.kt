@@ -273,7 +273,7 @@ fun DeadshotDashboardScreen(
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("কোনো resumable workflow পাওয়া যায়নি।", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Creator Studio-তে একটি project শুরু ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
+                        "Chat-এ Master Brain দিয়ে project তৈরি ও checkpoint save হলে এখান থেকে Run now, delayed, daily বা weekly schedule করা যাবে।",
                         color = DashboardMuted, fontSize = 10.sp, lineHeight = 15.sp
                     )
                 }
