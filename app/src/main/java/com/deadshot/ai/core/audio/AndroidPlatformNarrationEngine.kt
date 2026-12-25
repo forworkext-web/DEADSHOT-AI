@@ -60,27 +60,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
 
-        val requestedEngine = engineId.trim().lowercase(Locale.ROOT)
-        val selectedBundledEngine = when (requestedEngine) {
-            "auto" -> when {
-                locale.language == "bn" -> BundledTtsNarrationEngine.ENGINE_TINY_SWARA
-                locale.language in MithiTinyPhonemizer.SUPPORTED_LANGUAGES ->
-                    BundledTtsNarrationEngine.ENGINE_MITHI_TINY
-                else -> null
-            }
-            BundledTtsNarrationEngine.ENGINE_TINY_SWARA -> {
-                require(locale.language == "bn") { "Tiny-Swara is the Bengali-only narration engine." }
-                BundledTtsNarrationEngine.ENGINE_TINY_SWARA
-            }
-            BundledTtsNarrationEngine.ENGINE_MITHI_TINY -> {
-                require(locale.language in MithiTinyPhonemizer.SUPPORTED_LANGUAGES) {
-                    "Mithi Tiny does not support the requested narration language."
-                }
-                BundledTtsNarrationEngine.ENGINE_MITHI_TINY
-            }
-            "android-platform" -> null
-            else -> throw IllegalArgumentException("Unknown narration engine '$engineId'.")
-        }
+        val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
         if (selectedBundledEngine != null) {
             return@withContext BundledTtsNarrationEngine(appContext).generate(
                 projectId = projectId,
