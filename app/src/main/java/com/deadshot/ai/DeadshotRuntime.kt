@@ -80,6 +80,7 @@ import com.deadshot.ai.core.skills.CreatorYouTubeCommunityReaderSkill
 import com.deadshot.ai.core.skills.CreatorDeliveryPackagingSkill
 import com.deadshot.ai.core.skills.CreatorExternalVisualSourcingSkill
 import com.deadshot.ai.core.skills.CreatorCopyrightLicensingAuditSkill
+import com.deadshot.ai.core.skills.CreatorEditorialArtifactSkill
 import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
@@ -258,8 +259,22 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor", "documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography")
         )
+        listOf(
+            "documentary_story_architect",
+            "documentary_scriptwriter",
+            "cinematic_storyboard_director",
+            "motion_graphics_typography"
+        ).forEach { specialistId ->
+            skillRegistry.register(
+                CreatorEditorialArtifactSkill(
+                    profile = professionalSkillProfiles.first { it.id == specialistId },
+                    projectsRootDirectory = creatorProjectsRootDirectory,
+                    generate = { request -> brain.generateTextOnly(request) }
+                )
+            )
+        }
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
             CreatorVoiceoverSkill(
