@@ -25,8 +25,12 @@ class BundledTtsNarrationEngine(context: Context) {
         channelId: String,
         engineId: String
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
+        require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid narration project ID." }
+        require(channelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Invalid narration channel ID." }
         require(engineId == ENGINE_TINY_SWARA || engineId == ENGINE_MITHI_TINY)
-        require(textChunks.isNotEmpty())
+        require(textChunks.isNotEmpty() && textChunks.all { it.isNotBlank() && it.length <= 3_000 }) {
+            "Bundled narration chunks are empty or exceed the supported length."
+        }
         val locale = Locale.forLanguageTag(languageTag)
         require(locale.language.isNotBlank() && locale.language != "und")
         val voiceName = if (engineId == ENGINE_TINY_SWARA) "BF" else "mithi:" + locale.language + ":charvi"
