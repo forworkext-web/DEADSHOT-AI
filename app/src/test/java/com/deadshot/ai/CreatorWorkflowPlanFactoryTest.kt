@@ -16,8 +16,14 @@ class CreatorWorkflowPlanFactoryTest {
         assertEquals("Venus", plan.steps.first().instruction.substringAfter("OWNER-SELECTED TOPIC: "))
         assertEquals("research_verification", plan.steps.first().skillId)
         assertEquals("documentary_quality_controller", plan.steps.first { it.id == "qa" }.skillId)
-        assertEquals("documentary_quality_controller", plan.steps.first { it.id == "delivery" }.skillId)
-        assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.contains("qa"))
+        assertEquals("creator_delivery_packager", plan.steps.first { it.id == "delivery" }.skillId)
+        assertTrue(plan.steps.first { it.id == "delivery" }.dependsOn.containsAll(listOf("qa", "shorts", "packaging")))
+        assertEquals(
+            "creator_delivery_packager",
+            plan.steps.first { it.id == "delivery" }.skillId
+        )
+        assertTrue(plan.steps.first { it.id == "delivery" }.instruction.contains("DOCUMENTARY_SHA256"))
+        assertTrue(plan.steps.first { it.id == "delivery" }.instruction.contains("owner must already have approved"))
         assertTrue(plan.steps.first { it.id == "archive" }.dependsOn.contains("delivery"))
         assertTrue(plan.steps.first { it.id == "qa" }.dependsOn.containsAll(
             listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")
