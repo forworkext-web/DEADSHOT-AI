@@ -83,6 +83,9 @@ jobs:
           git checkout HEAD -- tools/ci
           test -f tools/ci/universal_project.py
           test -f tools/ci/bundle_tts_assets.py
+          test -f tools/ci/verify_tts_native_runtime.py
+          test -f tools/ci/verify_mithi_depth.py
+          test -f tools/ci/verify_mithi_pos_tagger.py
           grep -q 'LiveScreenShareService' tools/ci/universal_project.py
 
       - name: Retire legacy Qwen vision CI scripts from active workspace
@@ -199,6 +202,18 @@ jobs:
           set -euo pipefail
           python3 tools/ci/verify_mithi_safetensors.py \
             --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
+
+      - name: Validate Mithi Tiny quantized depth and prosody tensors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Validate Misaki English POS tagger weights and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
 
       - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
@@ -393,7 +408,7 @@ jobs:
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebugAndroidTest assembleDebug
 
       - name: Locate generated debug APK
         id: apk
@@ -407,7 +422,9 @@ jobs:
           # Match any APK below outputs/apk rather than assuming one fixed depth.
           mapfile -t APKS < <(find -L ./app/build/outputs/apk -type f -name '*.apk' \
             -path '*/build/outputs/apk/*' \
-            -not -path '*/build/intermediates/*' | sort)
+            -not -path '*/build/intermediates/*' \
+            -not -path '*/androidTest/*' \
+            -not -name '*androidTest*.apk' | sort)
           if [ "${#APKS[@]}" -eq 0 ]; then
             echo "::error::Gradle finished but no debug APK was found under build/outputs/apk/."
             exit 1
@@ -435,6 +452,12 @@ jobs:
             exit 1
           fi
           echo "Verified side-by-side repair package ID: $PACKAGE_ID"
+
+      - name: Verify bundled Tiny-Swara and Mithi native TTS runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_tts_native_runtime.py --apk "${{ steps.apk.outputs.apk_path }}"
 
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
