@@ -1,5 +1,7 @@
 # Tiny-Swara and Mithi Tiny — Android native TTS implementation
 
+> **Release status: validation pending.** The code paths and instrumented tests in this branch are implementation candidates, not proof of production readiness. Keep automatic narration routing disabled until the exact PR head passes CI, model-graph compatibility and licence review, and physical Infinix HOT 11S / Android 11 audio, memory, latency and cancellation acceptance.
+
 ## Runtime architecture
 
 Both bundled engines now have Android-side inference paths and are connected to
