@@ -69,7 +69,7 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(generatedManifest.isFile)
         assertTrue(File(generatedDirectory, "procedural-music-bed.wav").isFile)
         assertTrue(File(generatedDirectory, "procedural-ambience-bed.wav").isFile)
-        assertTrue(generatedDirectory.listFiles()?.count { it.name.startsWith("procedural-transition-") } ?: 0 > 0)
+        assertTrue((generatedDirectory.listFiles()?.count { it.name.startsWith("procedural-transition-") } ?: 0) > 0)
         val generatedJson = JSONObject(generatedManifest.readText(Charsets.UTF_8))
         assertTrue(generatedJson.getBoolean("owner_review_required_before_final_export"))
         assertTrue(generatedJson.getString("rights_status") == "original_generated_pending_owner_review")
