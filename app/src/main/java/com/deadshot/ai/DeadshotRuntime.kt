@@ -446,7 +446,7 @@ class DeadshotRuntime(context: Context) {
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
             cloudDataTransferAllowed = { request ->
-                request.mediaReferences == listOf(LiveScreenShareGeminiAnalyzer.LIVE_SCREEN_REFERENCE) &&
+                request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
                     request.privateDataIncluded &&
                     LiveScreenShareSession.isCloudVisionConsentGranted
             }
