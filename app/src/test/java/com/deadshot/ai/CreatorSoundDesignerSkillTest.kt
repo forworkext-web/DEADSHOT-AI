@@ -97,6 +97,15 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(approved.status == TaskStatus.SUCCEEDED)
         assertTrue(approved.message.contains("Owner review recorded"))
         assertTrue(CreatorProceduralSoundscapeRights.requireOwnerReviewed(projectsRoot, projectId) != null)
+        val rightsVerification = skill.execute(
+            BrainTask(
+                id = "sound-rights-verify",
+                instruction = "WORKFLOW: $projectId\\nACTION: VERIFY_SOUND_RIGHTS",
+                skillId = "sound_designer"
+            )
+        ).getOrThrow()
+        assertTrue(rightsVerification.contains("[SOUND RIGHTS AND MASTER VERIFIED]"))
+        assertTrue(rightsVerification.contains("48 kHz"))
         val verifiedTrack = CreatorSoundtrackManifestLoader.loadVerifiedMasterTrack(projectsRoot, projectId)
         assertTrue(verifiedTrack != null)
         assertTrue(verifiedTrack!!.role == CreatorAudioRole.NARRATION)
