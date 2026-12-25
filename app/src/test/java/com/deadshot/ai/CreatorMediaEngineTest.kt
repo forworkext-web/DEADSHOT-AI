@@ -296,13 +296,24 @@ class CreatorMediaEngineTest {
         val root = File(temporary.root, "project-evidence")
         val ledger = com.deadshot.ai.core.media.CreatorResearchEvidenceLedger(root)
         val assets = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "assets"))
-        ledger.savePending("claim-venus-01", "Venus has a dense CO2 atmosphere.", "NASA Venus overview", "https://science.nasa.gov/venus/", "Venus has an extremely dense atmosphere composed mostly of carbon dioxide.")
+        val first = ledger.savePending(
+            "claim-venus-01", "Venus has a dense CO2 atmosphere.", "NASA Venus overview",
+            "https://science.nasa.gov/venus/",
+            "Venus has an extremely dense atmosphere composed mostly of carbon dioxide."
+        )
+        val second = ledger.savePending(
+            "claim-venus-01", "Venus has a dense CO2 atmosphere.", "ESA Venus overview",
+            "https://www.esa.int/Science_Exploration/Space_Science/Venus",
+            "Venus has a thick atmosphere with pressure far above Earth's surface pressure."
+        )
         assertFalse("Pending claims must not be trusted.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
-        ledger.review("claim-venus-01", com.deadshot.ai.core.media.CreatorClaimReviewStatus.VERIFIED, "owner-review", 1_800_000_000_000L)
-        assertTrue("Explicitly reviewed claims with evidence should enter the trust context.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
-        assertEquals("owner-review", ledger.load("claim-venus-01").reviewedBy)
-        assertEquals(1, ledger.listRecords().size)
-        assertEquals("claim-venus-01", ledger.listRecords().single().claimId)
+        listOf(first, second).forEach { evidence ->
+            ledger.review(evidence.evidenceRecordId, com.deadshot.ai.core.media.CreatorClaimReviewStatus.VERIFIED, "owner-review", 1_800_000_000_000L)
+        }
+        assertTrue("Two independently reviewed sources should enter the trust context.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
+        assertEquals("owner-review", ledger.load(first.evidenceRecordId).reviewedBy)
+        assertEquals(2, ledger.listRecords().size)
+        assertTrue(ledger.listRecords().all { it.claimId == "claim-venus-01" })
     }
 
     @Test
