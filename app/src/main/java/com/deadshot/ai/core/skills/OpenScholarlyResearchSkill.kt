@@ -164,9 +164,9 @@ class OpenScholarlyResearchSkill(
     companion object {
         private const val MAX_QUERY_CHARS = 180
         private const val MAX_PROMPT_CHARS = 18_000
-        private const val MAX_SYNTHESIS_CHARS = 1_200
-        private const val MAX_SOURCE_MANIFEST_CHARS = 800
-        private const val MAX_EVIDENCE_CONTEXT_CHARS = 2_600
+        private const val MAX_SYNTHESIS_CHARS = 700
+        private const val MAX_SOURCE_MANIFEST_CHARS = 600
+        private const val MAX_EVIDENCE_CONTEXT_CHARS = 1_800
         private val OWNER_TOPIC = Regex("OWNER-SELECTED TOPIC:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val RESEARCH_QUERY = Regex("RESEARCH QUERY:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val WORKFLOW_ID = Regex("(?im)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
