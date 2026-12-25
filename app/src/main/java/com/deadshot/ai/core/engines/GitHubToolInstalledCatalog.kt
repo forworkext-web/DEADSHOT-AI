@@ -48,7 +48,7 @@ class GitHubToolInstalledCatalog(context: Context) {
         val terms = taskDescription.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 3 }.toSet()
         if (terms.isEmpty()) return emptyList()
-        return all().mapNotNull { bundle ->
+        return all().filter { it.executionState == "SANDBOX_READY" }.mapNotNull { bundle ->
             val haystack = (bundle.repository + " " + bundle.capabilities.joinToString(" "))
                 .lowercase()
             val score = terms.count { term -> haystack.contains(term) }
