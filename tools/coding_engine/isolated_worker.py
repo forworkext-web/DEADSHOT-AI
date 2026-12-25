@@ -87,10 +87,10 @@ def execute(repo: Path, base: str, patch: bytes) -> dict:
                                      cwd=worktree, input=patch, capture_output=True)
             if numstat.returncode != 0:
                 raise ValueError("patch cannot be parsed: " + numstat.stderr.decode("utf-8", "replace")[-2000:])
-            fields = numstat.stdout.split(b"\\0")
+            fields = numstat.stdout.split(b"\0")
             paths, index = [], 0
             while index < len(fields) and fields[index]:
-                columns = fields[index].split(b"\\t", 2)
+                columns = fields[index].split(b"\t", 2)
                 index += 1
                 if len(columns) != 3:
                     raise ValueError("malformed git numstat record")
