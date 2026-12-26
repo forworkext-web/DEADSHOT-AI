@@ -8,7 +8,12 @@ import org.junit.Test
 class GeminiInteractionsProviderTest {
     @Test
     fun defaultModelUsesCurrentInteractionsCompatibleFlashLite() {
-        assertEquals("gemini-3.5-flash-lite", GeminiConfigurationStore.DEFAULT_MODEL)
+        assertEquals("gemini-3.8-flash", GeminiConfigurationStore.DEFAULT_MODEL)
+    }
+
+    @Test
+    fun interactionsEndpointUsesCurrentV1BetaRestRoute() {
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/interactions", GEMINI_INTERACTIONS_ENDPOINT)
     }
 
     @Test
