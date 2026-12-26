@@ -473,7 +473,7 @@ object ProfessionalSkillCatalog {
             "documentary_story_architect", "documentary_scriptwriter",
             "cinematic_storyboard_director", "motion_graphics_typography" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            // The seven audited production paths still have release-critical
+            // The audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
             "research_verification", "professional_video_editor", "sound_designer",
             "creator_shorts_batch", "creator_delivery_packager",
