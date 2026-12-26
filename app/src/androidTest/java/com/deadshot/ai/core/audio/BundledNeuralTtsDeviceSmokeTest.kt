@@ -45,7 +45,7 @@ class BundledNeuralTtsDeviceSmokeTest {
                 speed = 1.0f
             )
             assertFalse(chunks.isEmpty())
-            assertSpeechLikeSignal(chunks.flatten(), "Mithi Bengali")
+            assertSpeechLikeSignal(chunks.flatMap { it.asList() }, "Mithi Bengali")
         } finally {
             runtime.close()
         }
@@ -56,7 +56,7 @@ class BundledNeuralTtsDeviceSmokeTest {
         try {
             val chunks = runtime.synthesize("Hello, this is an offline voice test.", "en", "satvik", 1.0f)
             assertFalse(chunks.isEmpty())
-            assertSpeechLikeSignal(chunks.flatten(), "Mithi English")
+            assertSpeechLikeSignal(chunks.flatMap { it.asList() }, "Mithi English")
         } finally {
             runtime.close()
         }
