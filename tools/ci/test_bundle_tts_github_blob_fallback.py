@@ -67,10 +67,13 @@ class GithubBlobFallbackTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "gu_dict"
+            def raise_failure(message: str) -> None:
+                raise RuntimeError(message)
+
             with patch.object(
                 bundler, "open_url_with_retries",
                 side_effect=[http_503(), FakeResponse(json.dumps(metadata).encode("utf-8"))]
-            ), patch.object(bundler, "fail", side_effect=RuntimeError) as fail:
+            ), patch.object(bundler, "fail", side_effect=raise_failure) as fail:
                 with self.assertRaisesRegex(RuntimeError, "Git blob SHA-1 mismatch"):
                     bundler.fetch_github_data("gu_dict", expected_sha, destination, 1024)
             fail.assert_called_once()
