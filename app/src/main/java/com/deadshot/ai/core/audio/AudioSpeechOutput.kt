@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import com.deadshot.ai.core.character.CharacterMode
 import com.deadshot.ai.core.character.CharacterModeController
+import com.deadshot.ai.core.character.CharacterSpeechSegmentParser
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CancellationException
@@ -58,19 +59,49 @@ object AudioSpeechOutput {
                         AudioUiStateStore.thinking("Preparing offline neural voice response.")
                         val languageTag = AssistantSpeechLanguageRouter.resolve(response, Locale.getDefault())
                         val language = Locale.forLanguageTag(languageTag).language
-                        generated = withContext(Dispatchers.IO) {
-                            AndroidPlatformNarrationEngine(application).generate(
-                                projectId = ASSISTANT_PROJECT_ID,
-                                script = response,
-                                languageTag = languageTag,
-                                channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
-                                engineId = "auto"
-                            )
-                        }
                         val characterMode = CharacterModeController.mode.value
-                        generated.chunks.forEach { chunk ->
-                            currentCoroutineContext().ensureActive()
-                            playWaveFile(chunk.file, characterMode)
+                        val speechSegments = CharacterSpeechSegmentParser.parse(response, characterMode)
+                        val alternatesCharacters = language == "bn" &&
+                            speechSegments.map { it.mode }.distinct().size > 1
+                        if (alternatesCharacters) {
+                            // One Tiny-Swara ONNX session synthesizes all speaker turns; switching
+                            // voices never reloads Qwen or creates a second TTS model.
+                            val runtime = withContext(Dispatchers.IO) {
+                                TinySwaraOnnxRuntime.createBundled(application)
+                            }
+                            try {
+                                speechSegments.take(MAX_DEBATE_SPEECH_SEGMENTS).forEach { segment ->
+                                    currentCoroutineContext().ensureActive()
+                                    val profile = segment.mode.voicePlaybackProfile
+                                    val audio = runtime.synthesize(
+                                        text = segment.text,
+                                        voice = TinySwaraVoice.BF,
+                                        speed = 1.0f,
+                                        pitchShift = (profile.pitch - 1.0f).coerceIn(-1.0f, 1.0f)
+                                    )
+                                    try {
+                                        playWaveFile(audio.file, segment.mode, pitchAlreadyApplied = true)
+                                    } finally {
+                                        audio.file.delete()
+                                    }
+                                }
+                            } finally {
+                                withContext(NonCancellable + Dispatchers.IO) { runtime.close() }
+                            }
+                        } else {
+                            generated = withContext(Dispatchers.IO) {
+                                AndroidPlatformNarrationEngine(application).generate(
+                                    projectId = ASSISTANT_PROJECT_ID,
+                                    script = response,
+                                    languageTag = languageTag,
+                                    channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
+                                    engineId = "auto"
+                                )
+                            }
+                            generated.chunks.forEach { chunk ->
+                                currentCoroutineContext().ensureActive()
+                                playWaveFile(chunk.file, characterMode)
+                            }
                         }
                         if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                         else AudioUiStateStore.idle("Voice response finished.")
@@ -90,7 +121,7 @@ object AudioSpeechOutput {
         }
     }
 
-    private suspend fun playWaveFile(file: File, characterMode: CharacterMode) {
+    private suspend fun playWaveFile(file: File, characterMode: CharacterMode, pitchAlreadyApplied: Boolean = false) {
         require(file.isFile && file.length() >= 46L) {
             "The native voice engine produced a missing or empty WAV file."
         }
@@ -112,13 +143,13 @@ object AudioSpeechOutput {
                 true
             }
             player.setDataSource(file.absolutePath)
-            // The bundled Bengali neural voice is shared; playback shaping gives Dark
-            // a lower, slower delivery without loading a second TTS model.
+            // Both characters share the bundled Bengali model; pitch is shaped per segment
+            // while playback speed remains identical and fast in both modes.
             val voiceProfile = characterMode.voicePlaybackProfile
             player.setPlaybackParams(
                 PlaybackParams()
                     .setSpeed(voiceProfile.speed)
-                    .setPitch(voiceProfile.pitch)
+                    .setPitch(if (pitchAlreadyApplied) 1.0f else voiceProfile.pitch)
             )
             player.prepareAsync()
             completion.await()
@@ -141,6 +172,7 @@ object AudioSpeechOutput {
 
     private const val ASSISTANT_PROJECT_ID = "assistant-voice"
     private const val MAX_SPOKEN_CHARACTERS = 6_000
+    private const val MAX_DEBATE_SPEECH_SEGMENTS = 16
 }
 
 /** Deterministic script routing shared by the assistant's native voice output. */
