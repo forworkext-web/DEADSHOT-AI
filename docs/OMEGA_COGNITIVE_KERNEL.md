@@ -37,3 +37,7 @@ This increment adds no LLM, no parallel model context, and no new Superpower ID.
 ## Verification
 
 Unit tests cover scenario mathematics, malformed probability mass, Digital Twin integration, safe recovery branches, and parser trust boundaries. Android CI and physical-device validation remain required before release acceptance.
+
+## Operational self-model
+
+The existing Intent Prediction Superpower accepts the exact text command `capability report`. The host reports each registered Superpower's current adapter readiness (available, provider required, setup required, or disabled). This is an inventory of wired adapters, not a measurement of general intelligence or task quality. The report explicitly warns that an available adapter does not guarantee production readiness or independent verification.
