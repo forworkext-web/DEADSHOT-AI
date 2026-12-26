@@ -148,7 +148,9 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
         private const val MAX_EVIDENCE_ITEMS = 500
         private const val MAX_WORKFLOW_STEPS = 500
         fun standard(
-            memoryStore: ProjectMemoryStore? = null, workflowOrchestrator: WorkflowOrchestrator? = null,
+            memoryStore: ProjectMemoryStore? = null,
+            missionCheckpointMemory: ProjectMemoryStore? = null,
+            workflowOrchestrator: WorkflowOrchestrator? = null,
             agents: List<SpecialistAgent> = emptyList(), multimodalAnalyzer: MultimodalAnalyzer? = null,
             translator: TranslationProvider? = null, scientificProvider: ScientificResearchProvider? = null,
             connectors: List<WorkflowToolConnector> = emptyList(), codeChangeApplier: CodeChangeApplier? = null,
@@ -160,7 +162,7 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             MultimodalUnderstandingEngine(multimodalAnalyzer), UniversalLanguageEngine(translator),
             ScientificDiscoveryEngine(scientificProvider), StrategicDecisionEngine(),
             UniversalWorkflowBridgeEngine(connectors), IndependentTruthAuditorEngine(claimEvidenceVerifier),
-            AdaptiveResourceIntelligenceEngine(), LongTermMissionExecutorEngine(workflowOrchestrator, memoryStore),
+            AdaptiveResourceIntelligenceEngine(), LongTermMissionExecutorEngine(workflowOrchestrator, missionCheckpointMemory),
             ControlledSelfEvolutionEngine(codeChangeApplier, codeChangeGateVerifier)
         ))
     }
