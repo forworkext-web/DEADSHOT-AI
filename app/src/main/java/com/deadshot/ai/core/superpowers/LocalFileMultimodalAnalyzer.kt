@@ -269,10 +269,10 @@ class LocalFileMultimodalAnalyzer(
         private const val MAX_PROMPT_CHARS = 2_000
         private const val MAX_FILE_BYTES = 20L * 1024 * 1024
         private const val MAX_EXPANDED_OFFICE_BYTES = 40L * 1024 * 1024
-        private const val MAX_TEXT_PER_FILE = 32_000
-        private const val MAX_TOTAL_TEXT_CHARS = 80_000
+        private const val MAX_TEXT_PER_FILE = 12_000
+        private const val MAX_TOTAL_TEXT_CHARS = 24_000
         private const val MAX_ZIP_ENTRIES = 2_000
-        private const val MAX_PDF_PAGES = 30
+        private const val MAX_PDF_PAGES = 15
         private const val MAX_IMAGE_SIDE = 1_280
         private const val MAX_OCR_IMAGE_BYTES = 2 * 1024 * 1024
         private const val COPY_BUFFER_BYTES = 64 * 1024
