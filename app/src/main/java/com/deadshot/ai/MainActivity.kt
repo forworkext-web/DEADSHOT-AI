@@ -822,10 +822,10 @@ private fun SettingsScreen(
     val localEngineState by localModel.state.collectAsState()
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 
     Column(
@@ -1154,7 +1154,7 @@ private fun SettingsScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "Qwen3-1.7B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",
