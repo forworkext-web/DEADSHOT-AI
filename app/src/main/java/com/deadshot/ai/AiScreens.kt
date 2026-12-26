@@ -1035,10 +1035,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN3-1.7B-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN3-1.7B-2B READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN3-1.7B-2B NOT LOADED · OPEN SECURITY"
+            "QWEN3-1.7B READY · GEMINI KEY SAVED (CONNECTION NOT VERIFIED)"
+        brainHealth.localModelReady -> "QWEN3-1.7B READY · OFFLINE"
+        brainHealth.optionalOnlineModelReady -> "GEMINI KEY SAVED · CONNECTION NOT VERIFIED · LOCAL MODEL NOT LOADED"
+        else -> "QWEN3-1.7B NOT LOADED · OPEN SETTINGS"
     }
 
     LaunchedEffect(lines.size, busy) {
