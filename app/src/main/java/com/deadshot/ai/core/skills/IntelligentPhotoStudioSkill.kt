@@ -35,7 +35,7 @@ class IntelligentPhotoStudioSkill(
     override val id: String = SKILL_ID
     override val displayName: String = "Intelligent Photo Studio"
     override val description: String =
-        "Use the local photo engine with ACTION: EDIT, EXTRACT_SUBJECT, REMOVE_FOREGROUND_OBJECT, RESTORE_X4 or EXPORT_TO_GALLERY. Supply SOURCE_URI as an owner-selected content:// URI. EDIT accepts optional CROP_LEFT/TOP/RIGHT/BOTTOM (all four), ROTATION_DEGREES, BRIGHTNESS, CONTRAST, SATURATION, MAX_LONG_EDGE, FORMAT (JPEG/PNG) and JPEG_QUALITY. Subject extraction uses on-device segmentation; object removal is bounded colour-propagation inpainting, not generative fill. RESTORE_X4 uses the pinned local EDSR model. Results remain app-private and include a RECEIPT_ID and SHA-256. EXPORT_TO_GALLERY requires fresh owner approval bound to that task."
+        "Use the local photo engine with ACTION: EDIT, EXTRACT_SUBJECT, REMOVE_FOREGROUND_OBJECT, RESTORE_X4 or EXPORT_TO_GALLERY. Supply SOURCE_URI as an owner-selected content:// URI. EDIT accepts optional CROP_LEFT/TOP/RIGHT/BOTTOM (all four), ROTATION_DEGREES, BRIGHTNESS, CONTRAST, SATURATION, MAX_LONG_EDGE, FORMAT (JPEG/PNG) and JPEG_QUALITY. Subject extraction uses on-device segmentation; object removal is bounded colour-propagation inpainting, not generative fill. RESTORE_X4 uses the pinned local EDSR model. Results remain app-private and include a RECEIPT_ID and SHA-256. EXPORT_TO_GALLERY requires RECEIPT_ID plus EXPECTED_SHA256 copied exactly from the receipt and fresh owner approval bound to that task."
     override val actionKind: ActionKind = ActionKind.EDIT_LOCAL_DRAFT
     override val executionReadiness: String =
         "AVAILABLE · LOCAL PHOTO PROCESSING · ON-DEMAND SUBJECT SEGMENTATION · EDSR X4"
@@ -269,7 +269,7 @@ class ImageRestorationGuardianSkill(
     override val id: String = "image_restoration_guardian"
     override val displayName: String = "Image Restoration Guardian"
     override val description: String =
-        "Run the pinned local EDSR x4 super-resolution model on an owner-selected SOURCE_URI content:// image. The restored image is saved privately with a SHA-256 receipt; this is super-resolution, not generative fill, denoising or deblurring. Use Intelligent Photo Studio EXPORT_TO_GALLERY with the returned RECEIPT_ID after owner approval to export."
+        "Run the pinned local EDSR x4 super-resolution model on an owner-selected SOURCE_URI content:// image. The restored image is saved privately with a SHA-256 receipt; this is super-resolution, not generative fill, denoising or deblurring. Use Intelligent Photo Studio EXPORT_TO_GALLERY with the returned RECEIPT_ID and EXPECTED_SHA256 after owner approval to export."
     override val actionKind: ActionKind = ActionKind.EDIT_LOCAL_DRAFT
     override val executionReadiness: String = "AVAILABLE · PINNED EDSR X4 · ON-DEMAND LOCAL INFERENCE"
 
