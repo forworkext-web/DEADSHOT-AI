@@ -1393,18 +1393,20 @@ fun AssistantChatScreen(
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
                                         }) { Text("⧉") }
-                                        TextButton(
-                                            onClick = {
-                                                val previousPrompt = lines.lastOrNull { it.isUser }?.text
-                                                if (previousPrompt != null && !busy) {
-                                                    while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
-                                                    if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
-                                                    draft = previousPrompt
-                                                    submitPrompt()
-                                                }
-                                            },
-                                            enabled = !busy
-                                        ) { Text("↻") }
+                                        if (line.id == lines.lastOrNull { !it.isUser }?.id) {
+                                            TextButton(
+                                                onClick = {
+                                                    val previousPrompt = lines.lastOrNull { it.isUser }?.text
+                                                    if (previousPrompt != null && !busy) {
+                                                        while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                        if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                        draft = previousPrompt
+                                                        submitPrompt()
+                                                    }
+                                                },
+                                                enabled = !busy
+                                            ) { Text("↻") }
+                                        }
                                     }
                                 }
                             }
