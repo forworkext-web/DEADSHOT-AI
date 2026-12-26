@@ -204,7 +204,7 @@ class CharacterAgentCouncilSkill(
         const val MAX_TASK_CHARS = 6_000
         const val MAX_PROMPT_CHARS = 9_000
         const val MAX_FINDING_CHARS = 4_000
-        const val MAX_TOOL_RECEIPT_CHARS = 6_000
+        const val MAX_TOOL_RECEIPT_CHARS = 8_000
         const val MAX_PROMPT_TOOL_RECEIPT_CHARS = 1_800
         const val MAX_SYNTHESIS_FINDING_CHARS = 1_800
         val DARK_CAPABILITY_REQUEST = Regex(
