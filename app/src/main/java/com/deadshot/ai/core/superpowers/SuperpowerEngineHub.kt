@@ -332,6 +332,8 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
         val warnings = buildList {
             add("Deterministic workflow dry-run only; scenario analysis is conditional on caller-supplied assumptions and does not guarantee real-world outcomes.")
             if (riskPoints > 0) add("Risk points are ordinal exposure indicators, not probabilities.")
+            // Reference presence is reported as coverage only; the host evidence ledger must authenticate each reference separately.
+            if (scenarioAssessment != null) add("Scenario provenance labels and attached references are caller-supplied metadata; they are not independently authenticated by this simulation.")
             if (scenarioAssessment != null && scenarioAssessment.evidenceReferenceCoverage < 1.0) {
                 add("Some scenario branches have no attached evidence references; probabilities and utilities must be reviewed.")
             }
