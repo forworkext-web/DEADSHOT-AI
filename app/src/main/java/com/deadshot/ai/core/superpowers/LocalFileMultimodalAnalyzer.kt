@@ -44,7 +44,8 @@ class LocalFileMultimodalAnalyzer(
         require(references.size in 1..4) { "Select between one and four files for analysis." }
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) { "A file question of at most 2,000 characters is required." }
         val extracted = withContext(Dispatchers.IO) {
-            references.map { raw ->
+            val results = mutableListOf<ExtractedFile>()
+            for (raw in references) {
                 val uri = Uri.parse(raw)
                 require(uri.scheme == "content" && !uri.authority.isNullOrBlank()) {
                     "Files must be selected through Android's document picker (content:// URI)."
@@ -52,8 +53,9 @@ class LocalFileMultimodalAnalyzer(
                 require(app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
                     "The selected file has no persisted owner-granted read permission. Re-select it using the document picker."
                 }
-                extract(uri)
+                results += extract(uri)
             }
+            results
         }
         val combined = extracted.joinToString("\n\n") { item ->
             "FILE: ${item.name}\nMIME: ${item.mime}\nSHA256: ${item.sha256}\nEXTRACTED_CONTENT:\n${item.text}\nEND_FILE"
