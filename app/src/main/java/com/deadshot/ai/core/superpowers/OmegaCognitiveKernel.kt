@@ -55,6 +55,7 @@ object CounterfactualScenarioPlanner {
                 it.evidenceReferences.all { reference -> reference.isNotBlank() && reference.length <= 2_048 }
         }) { "Scenario probabilities, utilities, assumptions or evidence references are invalid." }
 
+        // Never silently normalize caller probabilities: malformed scenario mass is rejected.
         val probabilityTotal = scenarios.sumOf { it.probability }
         require(kotlin.math.abs(probabilityTotal - 1.0) <= PROBABILITY_TOLERANCE) {
             "Scenario probabilities must sum to 1.0; received $probabilityTotal."
