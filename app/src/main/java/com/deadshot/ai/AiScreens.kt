@@ -446,11 +446,10 @@ fun AssistantChatScreen(
                     if (appendUserMessage) draft = prompt
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    val sensitivity = when {
-                        localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
-                        publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
-                        else -> DataSensitivity.PERSONAL
-                    }
+                    // Normal chat is routed automatically: loaded local Qwen first,
+                    // then eligible Gemini. Explicitly confidential system tasks remain local.
+                    val sensitivity = if (isCreatorStudioRequest) DataSensitivity.PUBLIC
+                        else DataSensitivity.PERSONAL
                     // Keep short-term context for this screen session only. PUBLIC requests never
                     // inherit earlier turns because prior turns may contain private information.
                     val recentSessionContext = if (sensitivity != DataSensitivity.PUBLIC) {
@@ -1320,24 +1319,6 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = draft,
@@ -1359,19 +1340,6 @@ fun AssistantChatScreen(
                     },
                     enabled = !busy && !isListening && !isSpeaking
                 ) { Text("MIC") }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = allowSystemSpeechRecognition,
-                    onCheckedChange = { allowSystemSpeechRecognition = it },
-                    enabled = !isListening && !busy
-                )
-                Text(
-                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
-                    color = AiMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp
-                )
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
