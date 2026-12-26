@@ -1408,7 +1408,7 @@ fun AssistantChatScreen(
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
                                         }) { Text("⧉") }
-                                        if (line.id == lines.lastOrNull { !it.isUser }?.id) {
+                                        if (!line.isUser && line.id == lines.lastOrNull()?.id) {
                                             TextButton(
                                                 onClick = {
                                                     val previousPrompt = lines.lastOrNull { it.isUser }?.text
