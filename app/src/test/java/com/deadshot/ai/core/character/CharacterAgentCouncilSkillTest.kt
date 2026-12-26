@@ -19,6 +19,25 @@ class CharacterAgentCouncilSkillTest {
     }
 
     @Test
+    fun councilRejectsNonQwenProviderResponses() = runBlocking {
+        val skill = CharacterAgentCouncilSkill(
+            generate = {
+                Result.success(ModelResponse("Should be rejected", "google-gemini-interactions"))
+            },
+            activeMode = { CharacterMode.NORMAL }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "agent-council-nonlocal-test",
+                instruction = "Review a coding issue.",
+                skillId = skill.id
+            )
+        )
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("local Qwen3 Master Brain"))
+    }
+
+    @Test
     fun councilRunsBoundedSequentialLocalOnlyAgentReviewsAndSynthesis() = runBlocking {
         val requests = mutableListOf<ModelRequest>()
         val skill = CharacterAgentCouncilSkill(
