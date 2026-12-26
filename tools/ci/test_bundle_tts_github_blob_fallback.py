@@ -56,6 +56,7 @@ class GithubBlobFallbackTests(unittest.TestCase):
             self.assertEqual(2, open_url.call_count)
             self.assertIn(f"/git/blobs/{blob_sha}", open_url.call_args_list[1].args[0].full_url)
 
+    # A successful transport fallback must never bypass the pinned object digest.
     def test_blob_fallback_rejects_bytes_that_do_not_match_pinned_git_object(self):
         expected_payload = b"the expected immutable object"
         wrong_payload = b"different bytes"
