@@ -136,7 +136,9 @@ private data class ChatLine(
     val isUser: Boolean,
     val text: String,
     /** Device observations stay visible in this session but are never replayed to a model. */
-    val includeInModelContext: Boolean = true
+    val includeInModelContext: Boolean = true,
+    /** Voice events are journaled at the audio source, including when Chat is off-screen. */
+    val persistToSession: Boolean = true
 )
 
 @Composable
@@ -1683,9 +1685,15 @@ fun ConversationHistoryScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.deleteAll()
+                                conversationStore.deleteAll()
+                            }
+                        }
                         if (result.isSuccess) {
                             entries.clear()
+                            sessions.clear()
                             status = "Saved conversation history cleared."
                         } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
