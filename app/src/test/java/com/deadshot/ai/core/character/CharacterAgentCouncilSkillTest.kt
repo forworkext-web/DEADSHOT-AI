@@ -38,6 +38,56 @@ class CharacterAgentCouncilSkillTest {
     }
 
     @Test
+    fun darkCouncilExecutesOnlyExplicitAllowlistedCapabilityAndCarriesReceipt() = runBlocking {
+        var toolCalls = 0
+        val skill = CharacterAgentCouncilSkill(
+            generate = { request ->
+                Result.success(ModelResponse("Finding " + request.prompt.length, "local-qwen3-1.7b"))
+            },
+            activeMode = { CharacterMode.DARK },
+            executeDarkCapability = { instruction ->
+                toolCalls++
+                assertTrue(instruction.contains("CAPABILITY: TERMINAL_DIAGNOSTICS"))
+                "HOST_TOOL_RECEIPT\\nSKILL_ID: dark_capability_bridge\\nSTATUS: SUCCEEDED\\nRESULT: read-only diagnostics"
+            }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "agent-council-host-tool-test",
+                instruction = "CAPABILITY: TERMINAL_DIAGNOSTICS",
+                skillId = skill.id
+            )
+        ).getOrThrow()
+        assertEquals(1, toolCalls)
+        assertTrue(result.contains("SKILL_ID: dark_capability_bridge"))
+        assertTrue(result.contains("STATUS: SUCCEEDED"))
+        assertTrue(result.contains("read-only diagnostics"))
+        assertTrue(result.contains("verification: the host tool ran"))
+    }
+
+    @Test
+    fun normalCouncilNeverExecutesDarkCapabilities() = runBlocking {
+        var toolCalls = 0
+        val skill = CharacterAgentCouncilSkill(
+            generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
+            activeMode = { CharacterMode.NORMAL },
+            executeDarkCapability = {
+                toolCalls++
+                "should never execute"
+            }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "normal-agent-no-dark-tool-test",
+                instruction = "CAPABILITY: TERMINAL_DIAGNOSTICS",
+                skillId = skill.id
+            )
+        ).getOrThrow()
+        assertEquals(0, toolCalls)
+        assertTrue(result.contains("tool_receipts: none"))
+    }
+
+    @Test
     fun councilRunsBoundedSequentialLocalOnlyAgentReviewsAndSynthesis() = runBlocking {
         val requests = mutableListOf<ModelRequest>()
         val skill = CharacterAgentCouncilSkill(
