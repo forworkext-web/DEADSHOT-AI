@@ -45,8 +45,7 @@ object AudioSpeechOutput {
     private val playbackMutex = Mutex()
 
     private var currentJob: Job? = null
-    @Volatile var isBusy: Boolean = false
-        private set
+    val isBusy: Boolean get() = AudioPlaybackState.isActive
     @Volatile private var playbackGeneration: Long = 0L
 
     @Suppress("UNUSED_PARAMETER")
@@ -65,7 +64,7 @@ object AudioSpeechOutput {
         mainHandler.post {
             currentJob?.cancel()
             val generation = ++playbackGeneration
-            isBusy = true
+            AudioPlaybackState.update(true)
             currentJob = scope.launch {
                 var callbackDelivered = false
                 try {
@@ -142,7 +141,7 @@ object AudioSpeechOutput {
                     }
                 }
                 } finally {
-                    if (playbackGeneration == generation) isBusy = false
+                    if (playbackGeneration == generation) AudioPlaybackState.update(false)
                     if (!callbackDelivered) {
                         onFinished?.invoke(CancellationException("Neural voice playback was cancelled before it started."))
                     }
@@ -198,7 +197,7 @@ object AudioSpeechOutput {
             currentJob?.cancel()
             currentJob = null
             playbackGeneration++
-            isBusy = false
+            AudioPlaybackState.update(false)
         }
     }
 
