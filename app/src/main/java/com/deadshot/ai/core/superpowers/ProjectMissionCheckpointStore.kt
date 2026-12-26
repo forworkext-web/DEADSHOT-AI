@@ -82,7 +82,6 @@ class ProjectMissionCheckpointStore(
         // Old generations are now unreachable and can be removed best-effort.
         runCatching {
             memory.search(projectId, "MISSION_ID=${plan.id}", setOf(CHUNK_TAG), SEARCH_LIMIT, 0)
-                .filter { it.id != manifestId(prefix) && !it.id.startsWith("unused") }
                 .filter { it.id.startsWith(prefix + "_g") && !it.id.startsWith(prefix + "_g$generation") }
                 .forEach { memory.delete(projectId, it.id) }
         }
