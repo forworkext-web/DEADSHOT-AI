@@ -13,10 +13,12 @@ class DualCharacterDebateSkillTest {
     @Test
     fun debateRunsFourOrderedLocalOnlyRoundsAndReturnsVerificationNote() = runBlocking {
         val requests = mutableListOf<ModelRequest>()
-        val skill = DualCharacterDebateSkill { request ->
-            requests += request
-            Result.success(ModelResponse("Contribution " + requests.size, "local-qwen3-1.7b"))
-        }
+        val skill = DualCharacterDebateSkill(
+            generate = { request ->
+                requests.add(request)
+                Result.success(ModelResponse("Contribution " + requests.size, "local-qwen3-1.7b"))
+            }
+        )
         val result = skill.execute(
             BrainTask(
                 id = "debate-test-0001",
