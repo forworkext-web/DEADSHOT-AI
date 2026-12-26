@@ -1510,6 +1510,14 @@ fun AssistantChatScreen(
                     }
                 }
             }
+            if (sharedAudioState.mode == AudioUiMode.ERROR) {
+                Text(
+                    sharedAudioState.status,
+                    color = Color(0xFFFF9292),
+                    fontSize = 10.sp,
+                    maxLines = 2
+                )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
