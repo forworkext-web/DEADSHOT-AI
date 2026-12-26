@@ -61,7 +61,7 @@ class IntelligentPhotoStudioSkillTest {
     private fun task(id: String, instruction: String) = BrainTask(
         id = id,
         instruction = instruction,
-        skillId = IntelligentPhotoStudioSkill.SKILL_ID_FOR_TEST,
+        skillId = "intelligent_photo_studio",
         actionKind = ActionKind.EDIT_LOCAL_DRAFT
     )
 
