@@ -1323,7 +1323,7 @@ fun AssistantChatScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                Modifier.fillMaxWidth().heightIn(min = 76.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -1348,7 +1348,6 @@ fun AssistantChatScreen(
                         }
                     }
                 )
-                Text("DEADSHOT", color = AiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
             if (!historyRestored) {
                 Text("…", color = AiMuted, fontSize = 10.sp)
