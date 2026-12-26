@@ -65,8 +65,11 @@ class AudioUiStateStoreTest {
     }
 
     @Test
-    fun settingsVoiceCommandProducesOneBoundedNavigationEventForTheSameInteraction() {
+    fun settingsVoiceCommandPublishesOneAcknowledgedNavigationRequest() {
         AudioUiStateStore.consumePendingEvents()
+        AudioUiStateStore.settingsRequest.value?.let {
+            AudioUiStateStore.acknowledgeSettingsRequest(it.sequenceId)
+        }
         val interactionId = AudioUiStateStore.transcript("open local model settings")
 
         AudioUiStateStore.requestSettings(interactionId, SettingsDestination.LOCAL_MODEL)

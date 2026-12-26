@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -98,9 +97,6 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
-import com.deadshot.ai.core.device.LocalScreenOcrEngine
-import com.deadshot.ai.core.device.LiveScreenShareService
-import com.deadshot.ai.core.device.LiveScreenShareSession
 
 import com.deadshot.ai.core.character.CharacterModeController
 import com.deadshot.ai.core.character.DualCharacterDebateIntent
@@ -124,7 +120,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -190,66 +185,7 @@ fun AssistantChatScreen(
     var historyRestored by remember { mutableStateOf(false) }
     val scope = workflowScope
     val listState = rememberLazyListState()
-    val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
-    val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
-    val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
-    var allowGeminiScreenFrames by remember { mutableStateOf(false) }
-    LaunchedEffect(liveScreenShareState.active) {
-        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
-    }
-    var screenShareUiError by remember { mutableStateOf("") }
-    val screenProjectionManager = remember(context) {
-        context.getSystemService(MediaProjectionManager::class.java)
-    }
-    val liveScreenPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val permissionData = result.data
-        if (result.resultCode != android.app.Activity.RESULT_OK || permissionData == null) {
-            screenShareUiError = "Android screen-sharing permission was not granted."
-        } else {
-            val serviceIntent = Intent(context, LiveScreenShareService::class.java).apply {
-                action = LiveScreenShareService.ACTION_START
-                putExtra(LiveScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(LiveScreenShareService.EXTRA_RESULT_DATA, permissionData)
-            }
-            runCatching { context.startForegroundService(serviceIntent) }
-                .onSuccess { screenShareUiError = "" }
-                .onFailure { error ->
-                    screenShareUiError = "Could not start live screen sharing: ${error.message ?: "Android rejected the service."}"
-                    LiveScreenShareSession.markFailed(screenShareUiError)
-                }
-        }
-    }
-
-    DisposableEffect(context) {
-        LiveScreenShareSession.setFrameConsumer { frame ->
-            if (!liveScreenFrameProcessing.compareAndSet(false, true)) {
-                frame.fill(0)
-            } else {
-                scope.launch {
-                    try {
-                        val recognized = withContext(Dispatchers.IO) {
-                            liveScreenOcrEngine.recognize(frame)
-                        }
-                        LiveScreenShareSession.publishOcr(recognized.text)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
-                    } finally {
-                        frame.fill(0)
-                        liveScreenFrameProcessing.set(false)
-                    }
-                }
-            }
-        }
-        onDispose {
-            LiveScreenShareSession.setFrameConsumer(null)
-            context.stopService(Intent(context, LiveScreenShareService::class.java))
-            LiveScreenShareSession.markStopped("Chat closed; live screen sharing was stopped and frame data was cleared.")
-        }
-    }
+    var isListening by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
@@ -464,16 +400,11 @@ fun AssistantChatScreen(
                     selectedFileUris.clear()
                     draft = prompt
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
-                    val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
-                    val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn || attachedFileUris.isNotEmpty() -> DataSensitivity.PERSONAL
+                        attachedFileUris.isNotEmpty() -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
-                    val screenOcrForTurn = if (screenShareActiveForTurn) {
-                        liveShareSnapshotForTurn.lastOcrText.take(6_000)
-                    } else ""
                     val recentSessionContext = if (requestSensitivity == DataSensitivity.PERSONAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
@@ -543,16 +474,8 @@ fun AssistantChatScreen(
                         )
                         return
                     }
-                    val screenCloudVisionEnabled =
-                        attachedFileUris.isEmpty() &&
-                            screenShareActiveForTurn &&
-                            allowGeminiScreenFrames &&
-                            LiveScreenShareSession.isCloudVisionConsentGranted &&
-                            requestSensitivity != DataSensitivity.CONFIDENTIAL &&
-                            !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    // Qwen remains the Master Brain. Only its exact, host-allowlisted
-                    // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = if (screenShareActiveForTurn || attachedFileUris.isNotEmpty()) {
+                    // Screen content is never routed through MediaProjection or cloud vision.
+                    val requestProviderMode = if (attachedFileUris.isNotEmpty()) {
                         ProviderMode.LOCAL_ONLY
                     } else {
                         ProviderMode.AUTO
@@ -605,15 +528,8 @@ fun AssistantChatScreen(
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
-                                if (screenOcrForTurn.isNotBlank()) {
-                                    appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
-                                    appendLine(screenOcrForTurn)
-                                }
-                                if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner explicitly enabled Gemini visual understanding for this active screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking consent. Do not send any other file, URI or private data.""")
-                                } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active, but visual cloud consent is OFF. Qwen3 is text-only; use only local OCR text for screen-specific answers and explain when a visual detail cannot be seen. Never request remote vision.")
-                                }
+                                // Screen inspection is a separate explicit Accessibility command.
+                                // The current screen is not attached to ordinary chat requests.
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
                             if (resumeCheckpoint != null) {

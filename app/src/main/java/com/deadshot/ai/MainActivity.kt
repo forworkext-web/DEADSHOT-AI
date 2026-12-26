@@ -629,7 +629,7 @@ private fun SecurityScreen(
                     )
                 }
                 Text(
-                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Confidential requests remain local-only. Public tasks may use Gemini after its connection test.",
+                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Gemini is available only for explicitly cloud-routed tasks after its connection test. Confidential requests always remain local-only.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -1389,7 +1389,7 @@ private fun SecurityScreen(
 
         SecurityNote(
             "OWNER-TRIGGERED PHONE COMMANDS",
-            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
+            "Use voice commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings” or “Deadshot inspect screen”. To navigate configuration by voice, say “Deadshot open settings”, “Deadshot open local model settings” or “Deadshot open API settings”. Bangla equivalents are supported. Screen inspection reads only accessible foreground text through Android Accessibility; it does not take screenshots, share the display, inspect the background or upload screen text."
         )
         SecurityNote(
             "OWNER APPROVAL",
