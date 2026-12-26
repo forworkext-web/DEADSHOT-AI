@@ -1140,7 +1140,8 @@ fun AssistantChatScreen(
             ) {
                 DeadshotOrb(
                     state = when {
-                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                        sharedAudioState.mode == AudioUiMode.ERROR ||
+                            qwenEngineState is com.arm.aichat.InferenceEngine.State.Error -> "ERROR"
                         isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
                         isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
