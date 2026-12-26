@@ -48,6 +48,7 @@ import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.IntelligentPhotoStudioSkill
 import com.deadshot.ai.core.skills.AndroidPhotoStudioOperations
+import com.deadshot.ai.core.skills.ImageRestorationGuardianSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -377,8 +378,10 @@ class DeadshotRuntime(context: Context) {
         val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
-        // Approved Superpower 33/34: local photo editing and EDSR x4 are backend tools, not a new home tab.
-        skillRegistry.register(IntelligentPhotoStudioSkill(AndroidPhotoStudioOperations(context.applicationContext)))
+        // Approved Superpowers 33/34: local photo editing and EDSR x4 are backend tools, not new home tabs.
+        val photoStudioOperations = AndroidPhotoStudioOperations(context.applicationContext)
+        skillRegistry.register(IntelligentPhotoStudioSkill(photoStudioOperations))
+        skillRegistry.register(ImageRestorationGuardianSkill(photoStudioOperations))
         val qualityControllerSkill = CreatorQualityControllerSkill(
             projectsRootDirectory = creatorProjectsRootDirectory,
             previewArtifacts = previewArtifactStore,
