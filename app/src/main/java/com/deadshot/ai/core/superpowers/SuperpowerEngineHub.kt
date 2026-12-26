@@ -487,7 +487,7 @@ class FailurePreventionEngine : SuperpowerEngine {
             else -> "UNKNOWN"
         }
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED,
-            if (retry) "A bounded retry is safe after checkpoint validation." else "Do not retry automatically; manual repair or a fresh approval is required.",
+            if (retry) "A bounded retry is permitted by the verified checkpoint/idempotency policy; this engine only recommends it and does not execute it." else recovery.reason,
             mapOf(
                 "failure_category" to category,
                 "retry_recommended" to retry.toString(),
