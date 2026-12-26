@@ -109,7 +109,13 @@
       "receipt": "exact skill id, TaskStatus and result are preserved; blocked/failed status is not promoted to success",
       "normal_mode": "never dispatches Dark capabilities",
       "approval": "existing downstream owner-approval gates remain authoritative"
-    }
+    },
+    "actual_executable_role_catalogue_sizes": {
+      "normal_mode": 22,
+      "dark_mode": 25,
+      "shared_roles": 10
+    },
+    "note": "The 10 shared council roles are included in both mode catalogues and can be selected by task keywords; each task still runs at most three role passes plus synthesis."
   },
   "dark_tool_bridge": {
     "skill_id": "dark_capability_bridge",
@@ -130,6 +136,6 @@
     "shared_council_agents_as_independent_executors",
     "parallel_independent_llm_agents"
   ],
-  "catalogue_semantics": "Normal and Dark entries are prompt-role templates selected per task; they are not independent background services or separately running LLMs.",
-  "shared_council_agents_status": "PLANNED_NOT_REGISTERED"
+  "catalogue_semantics": "Normal and Dark entries plus the shared council entries are prompt-role templates selected per task; they are not independent background services or separately running LLMs.",
+  "shared_council_agents_status": "PROMPT_ROLE_TEMPLATES_EXECUTABLE"
 }
