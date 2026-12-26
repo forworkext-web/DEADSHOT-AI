@@ -2053,10 +2053,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     enabled = !busy,
                     onClick = {
                         scope.launch {
+                            val lastOperation = operationMessage
                             busy = true
                             operationMessage = "Collecting local Qwen3 device diagnostics…"
                             val report = runCatchingCancellable {
-                                Qwen3DiagnosticSnapshot.create(context, runtime, operationMessage)
+                                Qwen3DiagnosticSnapshot.create(context, runtime, lastOperation)
                             }
                             operationMessage = report.fold(
                                 onSuccess = { snapshot ->
