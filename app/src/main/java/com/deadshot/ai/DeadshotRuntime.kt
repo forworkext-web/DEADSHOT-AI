@@ -424,8 +424,14 @@ class DeadshotRuntime(context: Context) {
             File(context.filesDir, "superpower-memory"),
             AndroidKeystoreCreatorProjectDataProtector("deadshot.superpower.memory.aes.v1")
         )
+        // Mission checkpoints are isolated from user-searchable/deletable general memory.
+        val missionCheckpointMemory = EncryptedProjectMemoryStore(
+            File(context.filesDir, "mission-checkpoint-memory"),
+            AndroidKeystoreCreatorProjectDataProtector("deadshot.mission.checkpoint.aes.v1")
+        )
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
+            missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
             multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },
