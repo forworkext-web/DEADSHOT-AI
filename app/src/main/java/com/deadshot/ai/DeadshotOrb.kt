@@ -45,7 +45,7 @@ internal fun orbMotionProfile(state: String): OrbMotionProfile {
             value.contains("GENERAT") || value.contains("EXECUT") ->
             OrbMotionProfile(3_800, 610, 0.965f, 1.060f, 0.78f)
         else ->
-            OrbMotionProfile(22_000, 2_100, 0.985f, 1.018f, 0.30f)
+            OrbMotionProfile(8_500, 1_450, 0.975f, 1.045f, 0.42f)
     }
 }
 
