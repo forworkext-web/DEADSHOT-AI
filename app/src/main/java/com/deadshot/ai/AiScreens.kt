@@ -1510,18 +1510,21 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            if (lines.isEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("✦ Ask anything", "⌕ Research", "◈ Create").forEach { suggestion ->
-                        TextButton(
-                            onClick = { draft = suggestion.substringAfter(' ').trim() },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 2.dp)
-                        ) { Text(suggestion, fontSize = 10.sp, maxLines = 1) }
-                    }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val suggestions = if (lines.isEmpty()) {
+                    listOf("কী করতে পারো?", "গবেষণা করো", "পরিকল্পনা তৈরি করো")
+                } else {
+                    listOf("আরও বিস্তারিত বলো", "সংক্ষেপে বলো", "উদাহরণ দাও")
+                }
+                suggestions.forEach { suggestion ->
+                    TextButton(
+                        onClick = { draft = suggestion },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 1.dp)
+                    ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
                 }
             }
             Row(
