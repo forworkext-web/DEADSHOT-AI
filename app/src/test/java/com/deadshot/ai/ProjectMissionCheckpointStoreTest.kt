@@ -107,6 +107,33 @@ class ProjectMissionCheckpointStoreTest {
     }
 
     @Test
+    fun preservesWhitespaceAtChunkBoundariesAfterMemoryStoreTrimming() {
+        val memory = InMemoryProjectMemoryStore()
+        val checkpoints = ProjectMissionCheckpointStore(memory)
+        val oneStep = WorkflowPlan(
+            "mission-whitespace-01",
+            "Chunk whitespace preservation",
+            listOf(WorkflowStepSpec("research", "research_adapter", "x", actionKind = ActionKind.CREATE_LOCAL_DRAFT))
+        )
+        val prefix = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(oneStep, emptyList())
+        val instructionStart = prefix.indexOf("\\"instruction\\":\\"") + "\\"instruction\\":\\"".length
+        val xCount = 8_000 - 1 - instructionStart
+        val exactBoundaryPlan = oneStep.copy(
+            steps = listOf(oneStep.steps.single().copy(instruction = "x".repeat(xCount) + " "))
+        )
+        val encoded = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(exactBoundaryPlan, emptyList())
+        assertEquals(' ', encoded[7_999])
+
+        checkpoints.save("project-1234", exactBoundaryPlan, emptyList(), inProgressStepId = "research")
+        val restored = checkpoints.load("project-1234", exactBoundaryPlan, setOf("research_adapter"))
+
+        assertEquals("research", restored?.inProgressStepId)
+        assertTrue(memory.search(
+            "project-1234", "MISSION_ID=${exactBoundaryPlan.id}", setOf("mission_checkpoint_chunk"), 100, 0
+        ).size >= 2)
+    }
+
+    @Test
     fun missionExecutorResumesOnlyUnfinishedStepsFromHostSelectedEncryptedMemory() = runBlocking {
         val memory = InMemoryProjectMemoryStore()
         val first = WorkflowStepResult(
@@ -212,8 +239,9 @@ private class InMemoryProjectMemoryStore : ProjectMemoryStore {
 
     @Synchronized
     override fun save(note: ProjectMemoryNote): ProjectMemoryNote {
-        notes[note.projectId to note.id] = note
-        return note
+        val normalized = note.copy(text = note.text.trim(), tags = note.tags.map { it.trim() }.toSet())
+        notes[note.projectId to note.id] = normalized
+        return normalized
     }
 
     @Synchronized
