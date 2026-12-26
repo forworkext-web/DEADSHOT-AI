@@ -1052,7 +1052,7 @@ fun AssistantChatScreen(
         })
         onDispose {
             stopRecognition()
-            val neuralSpeechWasActive = activeUtteranceId?.startsWith("bundled-neural-") == true
+            val neuralSpeechWasActive = activeUtteranceId?.let { it.startsWith("deadshot-neural-") || it.startsWith("bundled-neural-") } == true
             activeUtteranceId = null
             if (neuralSpeechWasActive) AudioSpeechOutput.cancelCurrent()
             runCatching { tts.stop() }
