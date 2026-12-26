@@ -267,72 +267,30 @@ fun AssistantChatScreen(
     }
 
     fun speakResponse(text: String) {
-        val isBengali = text.any { it.code in 0x0980..0x09FF }
-        if (isBengali) {
-            runCatching {
-                val utteranceId = "bundled-neural-" + UUID.randomUUID().toString()
-                activeUtteranceId = utteranceId
-                tts.stop()
-                isSpeaking = true
-                voiceStatus = "DEADSHOT is speaking with the offline Bengali neural voice…"
-                AudioSpeechOutput.speak(context, text) { failure ->
-                    mainHandler.post {
-                        if (activeUtteranceId != utteranceId) return@post
-                        activeUtteranceId = null
-                        isSpeaking = false
-                        when (failure) {
-                            null -> {
-                                voiceStatus = "Speech playback finished."
-                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                                else AudioUiStateStore.idle("Speech playback finished.")
-                            }
-                            is CancellationException -> {
-                                voiceStatus = "Speech playback interrupted."
-                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                                else AudioUiStateStore.idle("Speech playback interrupted.")
-                            }
-                            else -> {
-                                voiceStatus = "Offline Bengali speech failed: ${failure.message ?: "unknown TTS error"}"
-                                AudioUiStateStore.error("Offline Bengali speech failed.")
-                            }
-                        }
-                    }
-                }
-            }.onFailure {
+        val utteranceId = "deadshot-neural-" + UUID.randomUUID().toString()
+        activeUtteranceId = utteranceId
+        isSpeaking = true
+        AudioSpeechOutput.speak(context, text) { failure ->
+            mainHandler.post {
+                if (activeUtteranceId != utteranceId) return@post
                 activeUtteranceId = null
                 isSpeaking = false
-                AudioUiStateStore.error("Offline Bengali speech could not start.")
-                voiceStatus = "Offline Bengali speech could not start: ${it.message ?: "unknown TTS error"}"
+                when (failure) {
+                    null -> {
+                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                        else AudioUiStateStore.idle("Speech playback finished.")
+                    }
+                    is CancellationException -> {
+                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                        else AudioUiStateStore.idle("Speech playback interrupted.")
+                    }
+                    else -> AudioUiStateStore.error(
+                        "Offline neural speech failed: ${failure.message ?: "unknown TTS error"}"
+                    )
+                }
             }
-            return
-        }
-
-        AudioSpeechOutput.cancelCurrent()
-        if (!ttsReady) {
-            voiceStatus = "System text-to-speech is not ready or has no supported voice."
-            AudioUiStateStore.error("System text-to-speech is not ready.")
-            return
-        }
-        runCatching {
-            val utteranceId = UUID.randomUUID().toString()
-            activeUtteranceId = utteranceId
-            tts.stop()
-            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
-            tts.setSpeechRate(voiceProfile.speed)
-            tts.setPitch(voiceProfile.pitch)
-            isSpeaking = true
-            AudioUiStateStore.speaking()
-            voiceStatus = "DEADSHOT is speaking…"
-            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
-        }.onFailure {
-            activeUtteranceId = null
-            isSpeaking = false
-            AudioUiStateStore.error("Speech output failed.")
-            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
         }
     }
-
 
     fun stopRecognition() {
         offlineRecordingJob?.cancel()
