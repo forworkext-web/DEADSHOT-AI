@@ -13,6 +13,8 @@ import com.deadshot.ai.core.photo.PhotoEditPlan
 import com.deadshot.ai.core.photo.PhotoEditReceipt
 import com.deadshot.ai.core.photo.PhotoOutputFormat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -212,34 +214,35 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
         }
     }
 
-    override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String {
-        require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
-            "Photo receipt ID is invalid."
+    override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String =
+        withContext(Dispatchers.IO) {
+            require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
+                "Photo receipt ID is invalid."
+            }
+            val file = File(outputRoot, receiptId).canonicalFile
+            require(file.parentFile == outputRoot && file.isFile) { "Photo receipt is missing or outside private photo storage." }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            require(options.outWidth > 0 && options.outHeight > 0) { "Photo receipt is not a supported image." }
+            val format = when (file.extension.lowercase(Locale.ROOT)) {
+                "png" -> PhotoOutputFormat.PNG
+                "jpg", "jpeg" -> PhotoOutputFormat.JPEG
+                else -> throw IllegalArgumentException("Photo receipt format is not supported.")
+            }
+            val actualSha256 = sha256(file)
+            require(actualSha256 == expectedSha256.lowercase(Locale.ROOT)) {
+                "Photo receipt SHA-256 changed; refusing Gallery export."
+            }
+            val receipt = PhotoEditReceipt(
+                outputFile = file,
+                width = options.outWidth,
+                height = options.outHeight,
+                format = format,
+                sizeBytes = file.length(),
+                sha256 = actualSha256
+            )
+            engine.exportToGallery(receipt).toString()
         }
-        val file = File(outputRoot, receiptId).canonicalFile
-        require(file.parentFile == outputRoot && file.isFile) { "Photo receipt is missing or outside private photo storage." }
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, options)
-        require(options.outWidth > 0 && options.outHeight > 0) { "Photo receipt is not a supported image." }
-        val format = when (file.extension.lowercase(Locale.ROOT)) {
-            "png" -> PhotoOutputFormat.PNG
-            "jpg", "jpeg" -> PhotoOutputFormat.JPEG
-            else -> throw IllegalArgumentException("Photo receipt format is not supported.")
-        }
-        val actualSha256 = sha256(file)
-        require(actualSha256 == expectedSha256.lowercase(Locale.ROOT)) {
-            "Photo receipt SHA-256 changed; refusing Gallery export."
-        }
-        val receipt = PhotoEditReceipt(
-            outputFile = file,
-            width = options.outWidth,
-            height = options.outHeight,
-            format = format,
-            sizeBytes = file.length(),
-            sha256 = actualSha256
-        )
-        return engine.exportToGallery(receipt).toString()
-    }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
