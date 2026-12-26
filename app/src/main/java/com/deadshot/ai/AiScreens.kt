@@ -1705,7 +1705,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN3-1.7B-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN3-1.7B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         qwenLoaded -> "QWEN3-1.7B READY · OFFLINE"
@@ -1846,6 +1846,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
@@ -1856,7 +1858,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    if (hasKey) "GEMINI API KEY SAVED ENCRYPTED" else "NO GEMINI API KEY SAVED",
+                    if (hasKey) "GEMINI API KEY SAVED · ENCRYPTED" else "NO GEMINI API KEY SAVED",
                     color = if (hasKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp
                 )
@@ -1889,17 +1891,40 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     "Cloud is optional and used only when the request is eligible. Confidential requests stay on-device. Personal-data transfer is disabled until you enable it.",
                     color = AiMuted, fontSize = 11.sp
                 )
+                Text(
+                    "Connection test sends only a generic public test prompt to Gemini; it does not send your chat history or personal data.",
+                    color = AiMuted, fontSize = 10.sp
+                )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !testing && (hasKey || apiKey.isNotBlank()),
                     onClick = {
-                        status = runCatching {
-                            runtime.configure(apiKey, modelId, allowPersonal)
-                            hasKey = runtime.configuration.hasApiKey()
-                            apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
-                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        val submittedKey = apiKey
+                        status = "Saving settings and testing Gemini API connection…"
+                        testing = true
+                        scope.launch {
+                            val result = runCatchingCancellable {
+                                runtime.configure(submittedKey, modelId, allowPersonal)
+                                hasKey = runtime.configuration.hasApiKey()
+                                apiKey = ""
+                                val response = runtime.brain.generate(
+                                    ModelRequest(
+                                        prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK",
+                                        sensitivity = DataSensitivity.PUBLIC,
+                                        providerMode = ProviderMode.CLOUD_ONLY
+                                    )
+                                ).getOrThrow()
+                                require(response.text.isNotBlank()) { "Gemini returned an empty test response." }
+                                response.text
+                            }
+                            status = result.fold(
+                                onSuccess = { "Gemini API connection verified. Test reply: ${it.take(100)}" },
+                                onFailure = { "Gemini connection test failed: ${it.message ?: "Unknown API error"}" }
+                            )
+                            testing = false
+                        }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text(if (testing) "TESTING GEMINI…" else "SAVE AND TEST GEMINI CONNECTION") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
