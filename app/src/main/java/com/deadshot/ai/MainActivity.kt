@@ -175,7 +175,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // App-root scope survives bottom-navigation destination changes.
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
-    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }\n    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
+    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }\n    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -317,11 +318,21 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { pendingChatPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialSessionId = pendingChatSessionId,
+                    onInitialSessionConsumed = { pendingChatSessionId = null }
                 )
             }
             composable("history") {
                 ConversationHistoryScreen(
+                    onNewChat = {
+                        pendingChatSessionId = com.deadshot.ai.core.audio.AudioUiStateStore.beginNewSession(context)
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onResumeSession = { sessionId ->
+                        pendingChatSessionId = sessionId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
                     onResumeProject = { projectId ->
                         pendingChatPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
                         nav.navigate("chat") { launchSingleTop = true }
