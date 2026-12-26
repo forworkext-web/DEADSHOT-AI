@@ -114,15 +114,15 @@ class MainActivity : ComponentActivity() {
                 typography = if (darkIdentity) {
                     val base = Typography()
                     base.copy(
-                        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.Serif),
-                        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.Serif),
-                        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.Serif),
-                        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif),
-                        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif),
-                        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.Serif),
-                        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Serif),
-                        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif),
-                        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Serif)
+                        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Monospace),
+                        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Monospace),
+                        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+                        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Monospace)
                     )
                 } else Typography()
             ) {
