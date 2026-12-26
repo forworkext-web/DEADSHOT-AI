@@ -197,7 +197,7 @@ fun AssistantChatScreen(
             val voicePreferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
             val shouldResumeWakeListener = voicePreferences.getBoolean("always_ready_voice_enabled", false)
             if (!shouldResumeWakeListener) {
-                voiceStatus = "The shared microphone service is already active. Stop it in Security before manual recording."
+                voiceStatus = "The shared microphone service is already active. Stop it in Settings before manual recording."
                 return
             }
             restoreAlwaysReadyAfterManual = true
@@ -415,7 +415,7 @@ fun AssistantChatScreen(
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when {
                             !connected ->
-                                "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
+                                "Phone Control is not connected. Open Settings → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
                             directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
                                 DeadshotAccessibilityService.inspectVisibleScreenText(context)
                                     ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
