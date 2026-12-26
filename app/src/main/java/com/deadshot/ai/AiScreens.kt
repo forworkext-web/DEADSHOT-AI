@@ -464,10 +464,14 @@ fun AssistantChatScreen(
                             "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
                         } else {
                             AudioSpeechOutput.cancelCurrent()
+                            runCatching { tts.stop() }
+                            isSpeaking = false
                             "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
                         }
                         lines += ChatLine(nextId++, false, acknowledgement)
-                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) speakResponse(acknowledgement)
+                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
+                            AudioSpeechOutput.speak(context, acknowledgement)
+                        }
                         return
                     }
                     draft = prompt
