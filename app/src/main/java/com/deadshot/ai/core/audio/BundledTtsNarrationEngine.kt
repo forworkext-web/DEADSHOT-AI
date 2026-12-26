@@ -332,6 +332,59 @@ class BundledTtsNarrationEngine(context: Context) {
                 dataBytes > 0L && dataBytes % 2L == 0L &&
                 leInt(40) == dataBytes
         ) { "Bundled TTS output does not satisfy the 24 kHz mono PCM16 WAV contract." }
+
+        // Validate signal content as well as the RIFF container. A correctly
+        // shaped WAV containing only silence or a single non-speech impulse
+        // must never be accepted as a successful neural narration artifact.
+        var sampleCount = 0L
+        var activeSamples = 0L
+        var clippedSamples = 0L
+        var sumSquares = 0.0
+        var peak = 0
+        FileInputStream(file).buffered(64 * 1024).use { input ->
+            check(input.skip(44L) == 44L) { "Bundled TTS WAV data offset is invalid." }
+            val buffer = ByteArray(64 * 1024)
+            var carry = -1
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                var index = 0
+                if (carry >= 0) {
+                    require(count > 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
+                    val unsigned = carry or ((buffer[0].toInt() and 0xff) shl 8)
+                    val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
+                    val magnitude = kotlin.math.abs(sample)
+                    sampleCount++
+                    if (magnitude >= 256) activeSamples++
+                    if (magnitude >= 32760) clippedSamples++
+                    if (magnitude > peak) peak = magnitude
+                    sumSquares += sample.toDouble() * sample.toDouble()
+                    index = 1
+                    carry = -1
+                }
+                while (index + 1 < count) {
+                    val unsigned = (buffer[index].toInt() and 0xff) or
+                        ((buffer[index + 1].toInt() and 0xff) shl 8)
+                    val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
+                    val magnitude = kotlin.math.abs(sample)
+                    sampleCount++
+                    if (magnitude >= 256) activeSamples++
+                    if (magnitude >= 32760) clippedSamples++
+                    if (magnitude > peak) peak = magnitude
+                    sumSquares += sample.toDouble() * sample.toDouble()
+                    index += 2
+                }
+                if (index < count) carry = buffer[index].toInt() and 0xff
+            }
+            require(carry < 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
+        }
+        require(sampleCount > 0L) { "Bundled TTS WAV contains no PCM samples." }
+        val rms = kotlin.math.sqrt(sumSquares / sampleCount) / 32768.0
+        val activeRatio = activeSamples.toDouble() / sampleCount
+        val clippedRatio = clippedSamples.toDouble() / sampleCount
+        require(peak >= 512 && rms >= 0.003 && activeRatio >= 0.002 && clippedRatio <= 0.001) {
+            "Bundled TTS output is silent, degenerate or clipped (peak=$peak, rms=$rms, activeRatio=$activeRatio, clippedRatio=$clippedRatio)."
+        }
     }
 
     private fun sha256(file: File): String {
