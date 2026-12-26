@@ -95,7 +95,8 @@ object AudioSpeechOutput {
                                     script = response,
                                     languageTag = languageTag,
                                     channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
-                                    engineId = "auto"
+                                    engineId = "auto",
+                                    speechRate = 1.0f
                                 )
                             }
                             generated.chunks.forEach { chunk ->
