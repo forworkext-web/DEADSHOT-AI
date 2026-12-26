@@ -3,7 +3,7 @@ run-name: Coding Engineer source ${{ inputs.source_ref || github.event.pull_requ
 
 on:
   push:
-    branches: [integration/master-execution-2026-12-25, feature/dual-character-success-plan]
+    branches: [integration/master-execution-2026-12-25]
     paths:
       - 'tools/coding_engine/**'
       - 'tools/ci/**'
