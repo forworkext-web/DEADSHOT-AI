@@ -1171,7 +1171,13 @@ fun AssistantChatScreen(
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
-                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+                val nativeError = (qwenEngineState as? com.arm.aichat.InferenceEngine.State.Error)
+                    ?.exception?.message?.take(220)
+                Text(
+                    "Qwen engine: ${nativeError ?: qwenEngineStateName}",
+                    color = if (nativeError != null) Color(0xFFFF8A9A) else AiMuted,
+                    fontSize = 10.sp
+                )
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
