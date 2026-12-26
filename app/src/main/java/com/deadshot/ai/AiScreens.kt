@@ -933,10 +933,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
+            "QWEN3-1.7B-2B READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "QWEN3-1.7B-2B READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+        else -> "QWEN3-1.7B-2B NOT LOADED · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1273,7 +1273,7 @@ fun AssistantChatScreen(
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "Qwen3-1.7B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
@@ -1665,7 +1665,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN3-1.7B-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         qwenLoaded -> "QWEN3-1.7B READY · OFFLINE"
@@ -1812,7 +1812,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Optional Gemini cloud support. Local Qwen3-1.7B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
