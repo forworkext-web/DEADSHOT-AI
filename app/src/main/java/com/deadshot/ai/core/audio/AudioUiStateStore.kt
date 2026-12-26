@@ -80,10 +80,10 @@ object AudioUiStateStore {
 
     fun selectSession(sessionId: String): Boolean = synchronized(eventLock) {\n        val store = conversationJournal ?: return@synchronized false\n        if (store.listSessions(includeArchived = true).none { it.id == sessionId }) return@synchronized false\n        activeSessionId = sessionId\n        true\n    }\n\n    fun currentSessionId(): String? = activeSessionId
 
-    private fun journal(role: String, text: String) {
+    private fun journal(role: String, text: String, messageId: String) {
         val store = conversationJournal ?: return
         val sessionId = activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
-        runCatching { store.appendMessage(sessionId, role, text) }
+        runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }
     }
 
     private val mutable = MutableStateFlow(AudioUiState())
