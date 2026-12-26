@@ -1051,8 +1051,8 @@
     },
     {
       "path": "tools/ci/verify_apk.py",
-      "sha": "002cd5c0c72461e3fba9f9cea341951e6c29d750",
-      "size": 11979,
+      "sha": "24b8837a588ff4b205df1d9f297e9d7e8e1bd2ea",
+      "size": 11965,
       "storage": "direct"
     }
   ]
