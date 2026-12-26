@@ -85,7 +85,7 @@ jobs:
           # tracked by the active integration tree. Resetting tracked paths does not
           # remove those orphan files; they can introduce duplicate/stale Kotlin tests.
           # Keep the committed Android project only before generating fresh assets.
-          git clean -fd -- app
+          git clean -fd -- app tools/ci tools/coding_engine
           test -f tools/ci/universal_project.py
           test -f tools/ci/bundle_tts_assets.py
           test -f tools/ci/verify_tts_native_runtime.py
