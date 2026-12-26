@@ -53,7 +53,11 @@ fun interface ClaimEvidenceVerifier {
     fun verifies(evidence: ClaimEvidence): Boolean
 }
 data class StrategyOption(val id: String, val value: Double, val cost: Double, val risk: Double, val effort: Double, val confidence: Double = 0.5)
-data class FailureObservation(val stageId: String, val message: String, val retryable: Boolean, val idempotent: Boolean, val attempt: Int, val maxAttempts: Int = 3)
+data class FailureObservation(
+    val stageId: String, val message: String, val retryable: Boolean, val idempotent: Boolean,
+    val attempt: Int, val maxAttempts: Int = 3, val checkpointAuthenticated: Boolean = false,
+    val externalEffectMayHaveOccurred: Boolean = false, val approvalRequired: Boolean = false
+)
 data class DeviceResourceSnapshot(
     val totalMemoryMb: Int, val availableMemoryMb: Int, val availableStorageMb: Long,
     val batteryPercent: Int, val charging: Boolean, val thermalSeverity: Int, val networkAvailable: Boolean
@@ -284,7 +288,7 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
             } catch (error: IllegalArgumentException) {
                 return SuperpowerReceipt(
                     request.requestId, id, SuperpowerStatus.BLOCKED,
-                    "Counterfactual scenario input was rejected: \${error.message ?: "invalid scenario data"}"
+                    "Counterfactual scenario input was rejected: ${error.message ?: "invalid scenario data"}"
                 )
             }
         }
@@ -438,7 +442,18 @@ class FailurePreventionEngine : SuperpowerEngine {
     override val readiness = SuperpowerReadiness.AVAILABLE
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val f = request.failure ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "No failure observation supplied.")
-        val retry = f.retryable && f.idempotent && f.attempt >= 0 && f.attempt < f.maxAttempts.coerceIn(1, 10)
+        val recovery = CognitiveRecoveryPlanner.recommend(
+            RecoverySignal(
+                transientFailure = f.retryable,
+                operationIdempotent = f.idempotent,
+                checkpointAuthenticated = f.checkpointAuthenticated,
+                externalEffectMayHaveOccurred = f.externalEffectMayHaveOccurred,
+                approvalRequired = f.approvalRequired,
+                attempt = f.attempt,
+                maxAttempts = f.maxAttempts.coerceIn(1, 10)
+            )
+        )
+        val retry = recovery.action == RecoveryAction.AUTO_RETRY_SAME_CHECKPOINT
         val category = when {
             f.message.contains("storage", true) -> "STORAGE"
             f.message.contains("network", true) || f.message.contains("timeout", true) -> "NETWORK"
@@ -449,7 +464,14 @@ class FailurePreventionEngine : SuperpowerEngine {
         }
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED,
             if (retry) "A bounded retry is safe after checkpoint validation." else "Do not retry automatically; manual repair or a fresh approval is required.",
-            mapOf("failure_category" to category, "retry_recommended" to retry.toString(), "attempt" to f.attempt.toString()))
+            mapOf(
+                "failure_category" to category,
+                "retry_recommended" to retry.toString(),
+                "recovery_action" to recovery.action.name,
+                "automatic_execution_permitted" to recovery.mayExecuteAutomatically.toString(),
+                "recovery_reason" to recovery.reason,
+                "attempt" to f.attempt.toString()
+            ))
     }
 }
 
