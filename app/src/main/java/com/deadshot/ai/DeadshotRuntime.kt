@@ -88,6 +88,7 @@ import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
+import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
 import com.deadshot.ai.core.superpowers.SuperpowerId
