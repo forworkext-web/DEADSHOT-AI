@@ -249,6 +249,7 @@ fun AssistantChatScreen(
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
+    val activeCharacterMode by CharacterModeController.mode.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val tts = remember(context) {
@@ -1237,14 +1238,14 @@ fun AssistantChatScreen(
                                 CharacterModeController.applyVoiceCommand(context, "switch to normal mode")
                                 showVoiceConsole = false
                             }
-                        ) { Text("◉") }
+                        ) { Text(if (activeCharacterMode.name == "NORMAL") "◉✓" else "◉") }
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 CharacterModeController.applyVoiceCommand(context, "switch to dark mode")
                                 showVoiceConsole = false
                             }
-                        ) { Text("◈") }
+                        ) { Text(if (activeCharacterMode.name == "DARK") "◈✓" else "◈") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
