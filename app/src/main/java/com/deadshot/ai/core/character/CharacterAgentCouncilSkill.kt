@@ -168,8 +168,12 @@ class CharacterAgentCouncilSkill(
                 "\n\n## Execution receipt\n" +
                 "status: MODEL_REVIEW_ONLY\n" +
                 "provider: local-qwen3-1.7b (shared Master Brain)\n" +
-                "tool_receipts: none\n" +
-                "verification: no independent external evidence or host-tool execution was performed by this council pass."
+                "tool_receipts: " + (hostToolReceipt ?: "none") + "\n" +
+                (if (hostToolReceipt == null) {
+                    "verification: no independent external evidence or host-tool execution was performed by this council pass."
+                } else {
+                    "verification: the host tool ran; consult its exact status and output above. Model analysis remains unverified."
+                })
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
