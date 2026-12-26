@@ -43,7 +43,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         languageTag: String = DEFAULT_LANGUAGE_TAG,
         channelId: String = "default",
         engineId: String = "auto",
-        speechRate: Float = DEFAULT_SPEECH_RATE
+        speechRate: Float = DEFAULT_SPEECH_RATE,
+        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -69,7 +70,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 languageTag = locale.toLanguageTag(),
                 channelId = normalizedChannelId,
                 engineId = selectedBundledEngine,
-                speed = speechRate
+                speed = speechRate,
+                tinySwaraVoice = tinySwaraVoice
             )
         }
 
