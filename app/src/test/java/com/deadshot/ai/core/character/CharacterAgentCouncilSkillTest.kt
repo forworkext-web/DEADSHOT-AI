@@ -18,6 +18,8 @@ class CharacterAgentCouncilSkillTest {
         assertTrue(CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).any { it.id == "fact_checker" })
         assertTrue(CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).any { it.id == "evidence_collector" })
         assertTrue(CharacterAgentCatalog.rolesFor(CharacterMode.DARK).any { it.id == "independent_tester" })
+        assertEquals(22, CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).size)
+        assertEquals(25, CharacterAgentCatalog.rolesFor(CharacterMode.DARK).size)
         assertTrue(
             CharacterAgentCatalog.selectFor(CharacterMode.DARK, "collect evidence and sources", limit = 4)
                 .any { it.id == "evidence_collector" }
