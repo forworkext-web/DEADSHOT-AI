@@ -408,7 +408,12 @@ class DeadshotAudioSessionFactory(
             wakeWordProcessor = wakeProcessor,
             commandVadProcessor = commandTranscriber,
             environmentProcessor = environmentProcessor,
-            onWakeWord = { AudioUiStateStore.listening() },
+            onWakeWord = {
+                // The wake phrase starts a hands-free conversation. Voice Mode Off
+                // is the explicit command that returns the router to Wake Word standby.
+                VoiceConversationMode.apply(context, VoiceConversationMode.Command.START)
+                AudioUiStateStore.listening()
+            },
             continuousConversationEnabled = { VoiceConversationMode.isContinuousEnabled(context) },
         )
         coordinator.attach()
