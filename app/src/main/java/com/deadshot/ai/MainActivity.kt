@@ -1365,7 +1365,8 @@ private fun SecurityScreen(
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
                             ) {
                                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
+                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                                    .putBoolean("voice_conversation_enabled", false).apply()
                                 com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                             } else {
                                 audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -1379,7 +1380,8 @@ private fun SecurityScreen(
                         onClick = {
                             com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
                             context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                .edit().putBoolean("always_ready_voice_enabled", false).apply()
+                                .edit().putBoolean("always_ready_voice_enabled", false)
+                                    .putBoolean("voice_conversation_enabled", false).apply()
                             audioCaptureStatus = "Always-Ready voice disabled by owner."
                         },
                         enabled = audioCaptureEnabled,
