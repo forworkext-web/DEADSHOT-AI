@@ -617,7 +617,7 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
         if (preflight.status == com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL) {
             return SuperpowerReceipt(
                 request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, preflight.summary(),
-                mapOf("preflight_status" to preflight.status.name, "approval_step_ids" to preflight.approvalStepIds.joinToString(","))
+                mapOf("preflight_status" to preflight.status.name, "approval_step_ids" to preflight.requiredApprovalStepIds.joinToString(","))
             )
         }
 
