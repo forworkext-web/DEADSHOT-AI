@@ -11,6 +11,8 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.media.EvidenceSourceHost
 import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class SuperpowerId(val key: String) {
     INTENT_PREDICTION("intent_prediction"), DIGITAL_TWIN("digital_twin_simulator"),
@@ -698,7 +700,9 @@ class LongTermMissionExecutorEngine(
         }
         if (durableCheckpointStore != null && hostProjectId != null) {
             val checkpoint = try {
-                durableCheckpointStore.load(hostProjectId, plan, runner.knownSkillIds())
+                withContext(Dispatchers.IO) {
+                    durableCheckpointStore.load(hostProjectId, plan, runner.knownSkillIds())
+                }
             } catch (error: Exception) {
                 return SuperpowerReceipt(
                     request.requestId, id, SuperpowerStatus.BLOCKED,
@@ -741,13 +745,17 @@ class LongTermMissionExecutorEngine(
                             completedSteps += step
                         }
                         if (step.status == WorkflowStepStatus.RUNNING) {
-                            durableCheckpointStore.save(
-                                hostProjectId, plan, completedSteps, inProgressStepId = step.stepId
-                            )
+                            withContext(Dispatchers.IO) {
+                                durableCheckpointStore.save(
+                                    hostProjectId, plan, completedSteps, inProgressStepId = step.stepId
+                                )
+                            }
                         } else {
-                            durableCheckpointStore.save(
-                                hostProjectId, plan, completedSteps, inProgressStepId = null
-                            )
+                            withContext(Dispatchers.IO) {
+                                durableCheckpointStore.save(
+                                    hostProjectId, plan, completedSteps, inProgressStepId = null
+                                )
+                            }
                         }
                     }
                 }
