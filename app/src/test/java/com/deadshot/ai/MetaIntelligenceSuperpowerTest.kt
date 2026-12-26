@@ -95,7 +95,7 @@ class MetaIntelligenceSuperpowerTest {
     @Test fun failurePreventionRetriesOnlyRetryableIdempotentOperations() = runBlocking {
         val engine = FailurePreventionEngine()
         val unsafe = engine.execute(SuperpowerContext(), SuperpowerRequest("failure-0001", failure = FailureObservation("upload", "network timeout", true, false, 1)))
-        val safe = engine.execute(SuperpowerContext(), SuperpowerRequest("failure-0002", failure = FailureObservation("render", "network timeout", true, true, 1)))
+        val safe = engine.execute(SuperpowerContext(), SuperpowerRequest("failure-0002", failure = FailureObservation("render", "network timeout", true, true, 1, checkpointAuthenticated = true)))
         assertEquals("false", unsafe.output["retry_recommended"])
         assertEquals("true", safe.output["retry_recommended"])
     }
