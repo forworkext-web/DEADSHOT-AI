@@ -440,6 +440,9 @@ fun AssistantChatScreen(
                         return
                     }
                     draft = prompt
+                    if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                        speakNextResponse = true
+                    }
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
