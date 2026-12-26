@@ -19,7 +19,7 @@ Therefore, moving `source-overlay/settings.gradle.kts` or `source-overlay/app/bu
 ## Confirmed subsystems in source and documentation
 
 - Kotlin / Jetpack Compose Android UI.
-- Local Qwen3.5-2B through a pinned llama.cpp integration; model weights are intended to be downloaded on demand and hash-verified.
+- Local Qwen3-1.7B Q4_K_M through pinned llama.cpp; the model is downloaded on demand and SHA-256 verified. Screen inspection is converted to Android on-device OCR/accessibility text.
 - Optional Gemini provider with Android Keystore-backed key storage and personal-data opt-in.
 - sherpa-onnx / Whisper Tiny offline speech recognition and wake-word integration.
 - Android platform TTS fallback; native Tiny-Swara/Mithi Tiny adapters are not yet complete.
