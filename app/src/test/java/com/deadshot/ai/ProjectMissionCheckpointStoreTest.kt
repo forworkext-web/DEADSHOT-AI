@@ -170,6 +170,32 @@ class ProjectMissionCheckpointStoreTest {
         assertFalse(anySkillCalled)
     }
 
+    @Test
+    fun runningMarkerIsDurableBeforeTheStepAdapterIsInvoked() = runBlocking {
+        val memory = InMemoryProjectMemoryStore()
+        val checkpoints = ProjectMissionCheckpointStore(memory)
+        var markerObservedBeforeSideEffect = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_adapter") { Result.success("research done") })
+            register(testSkill("script_adapter") {
+                markerObservedBeforeSideEffect =
+                    checkpoints.load("project-1234", plan, setOf("research_adapter", "script_adapter"))
+                        ?.inProgressStepId == "script"
+                Result.success("script done")
+            })
+        }
+        val workflow = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val engine = LongTermMissionExecutorEngineForTest.create(workflow, memory)
+
+        val result = engine.execute(
+            SuperpowerContext(projectId = "project-1234"),
+            SuperpowerRequest("mission-marker-request", workflowPlan = plan)
+        )
+
+        assertEquals(SuperpowerStatus.COMPLETED, result.status)
+        assertTrue(markerObservedBeforeSideEffect)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
