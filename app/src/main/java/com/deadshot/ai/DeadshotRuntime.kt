@@ -243,11 +243,12 @@ class DeadshotRuntime(context: Context) {
             com.deadshot.ai.core.character.DarkCapabilityBridgeSkill(
                 activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
                 delegate = { skillId, instruction ->
-                    brain.executeSkillToolCall(
+                    val toolResult = brain.executeSkillToolCall(
                         skillId = skillId,
                         instruction = instruction,
                         sensitivity = DataSensitivity.PUBLIC
-                    ).message
+                    )
+                    "HOST_TOOL_RECEIPT\\nSKILL_ID: $skillId\\nSTATUS: ${toolResult.status.name}\\nRESULT: ${toolResult.message}"
                 }
             )
         )
