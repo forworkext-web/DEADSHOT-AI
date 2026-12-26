@@ -176,12 +176,14 @@ object AudioSpeechOutput {
         }
     }
 
-    fun shutdown() {
+    fun cancelCurrent() {
         mainHandler.post {
             currentJob?.cancel()
             currentJob = null
         }
     }
+
+    fun shutdown() = cancelCurrent()
 
     private const val ASSISTANT_PROJECT_ID = "assistant-voice"
     private const val MAX_SPOKEN_CHARACTERS = 6_000
