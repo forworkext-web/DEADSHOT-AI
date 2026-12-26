@@ -139,3 +139,39 @@ object CognitiveRecoveryPlanner {
         )
     }
 }
+
+
+data class OperationalCapabilityState(
+    val id: SuperpowerId,
+    val readiness: SuperpowerReadiness
+)
+
+data class OperationalSelfAssessment(
+    val capabilities: List<OperationalCapabilityState>,
+    val readyIds: List<SuperpowerId>,
+    val providerRequiredIds: List<SuperpowerId>,
+    val setupRequiredIds: List<SuperpowerId>,
+    val disabledIds: List<SuperpowerId>
+)
+
+/**
+ * Evidence-grounded operational self-model. It reports actual host-wired readiness,
+ * not consciousness, general intelligence, or an unverified claim of capability.
+ */
+object OperationalSelfModel {
+    fun assess(readiness: Map<SuperpowerId, SuperpowerReadiness>): OperationalSelfAssessment {
+        require(readiness.keys == SuperpowerId.entries.toSet()) {
+            "Self-assessment requires the complete host-registered Superpower inventory."
+        }
+        val capabilities = readiness.entries
+            .sortedBy { it.key.key }
+            .map { OperationalCapabilityState(it.key, it.value) }
+        return OperationalSelfAssessment(
+            capabilities = capabilities,
+            readyIds = capabilities.filter { it.readiness == SuperpowerReadiness.AVAILABLE }.map { it.id },
+            providerRequiredIds = capabilities.filter { it.readiness == SuperpowerReadiness.NEEDS_PROVIDER }.map { it.id },
+            setupRequiredIds = capabilities.filter { it.readiness == SuperpowerReadiness.NEEDS_SETUP }.map { it.id },
+            disabledIds = capabilities.filter { it.readiness == SuperpowerReadiness.DISABLED }.map { it.id }
+        )
+    }
+}
