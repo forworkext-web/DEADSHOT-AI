@@ -34,6 +34,7 @@ def http_503() -> urllib.error.HTTPError:
     )
 
 
+# The fallback transport must preserve the exact pinned Git object bytes.
 class GithubBlobFallbackTests(unittest.TestCase):
     def test_large_file_fallback_uses_immutable_git_blob_and_verifies_sha(self):
         payload = b"large pinned eSpeak data payload"
