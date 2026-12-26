@@ -40,7 +40,7 @@ This was a verified `main` file-tree migration, not a full Git mirror:
 
 ## Master Brain status
 
-The current imported Android code still contains the existing Qwen3.5-2B local model path and Gemini as the optional online provider. Qwen was not deleted in this migration. Gemma 3-1B is not yet a proven drop-in replacement: its 1B variant is text-only, has a 32K published context limit, and the Google mobile benchmark used a different LiteRT/AI Edge path with a 2K benchmark context on a Galaxy S24 Ultra. It does not establish stability or Bengali workflow quality on the Helio G88 device. Keep the current model recoverable until an alternative passes app build, Bengali workflow tests and real-device load/speed/crash tests.
+The active Android build now pins Qwen3-1.7B Q4_K_M as the sole local text Master Brain and Gemini as the optional online provider. The former Qwen3.5-2B path is retired; screen inspection uses Android on-device OCR plus accessibility text, with no Qwen vision projector. Gemma 3-1B is not yet a proven drop-in replacement: its 1B variant is text-only, has a 32K published context limit, and the Google mobile benchmark used a different LiteRT/AI Edge path with a 2K benchmark context on a Galaxy S24 Ultra. It does not establish stability or Bengali workflow quality on the Helio G88 device. Keep the current model recoverable until an alternative passes app build, Bengali workflow tests and real-device load/speed/crash tests.
 
 ## Next verification
 
