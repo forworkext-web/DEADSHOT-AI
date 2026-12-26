@@ -43,7 +43,8 @@
 
         <service
             android:name="com.deadshot.ai.core.audio.FloatingOrbService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name="com.deadshot.ai.core.audio.DeadshotAudioCaptureService"
