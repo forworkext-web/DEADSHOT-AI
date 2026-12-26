@@ -1559,7 +1559,7 @@ fun AssistantChatScreen(
                         },
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("STOP", fontSize = 10.sp) }
+                    ) { Text("■", fontSize = 18.sp) }
                 } else {
                     Button(
                         onClick = { submitPrompt() },
