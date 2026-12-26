@@ -38,7 +38,9 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Optional local token stream; callbacks are suspendable so UI updates remain ordered. */
+    val onToken: (suspend (String) -> Unit)? = null
 )
 
 data class PendingSkillApproval(
