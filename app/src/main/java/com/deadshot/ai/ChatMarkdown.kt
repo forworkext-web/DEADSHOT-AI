@@ -235,7 +235,7 @@ private fun highlightCode(code: String): AnnotatedString {
             if (match.range.first > cursor) append(code.substring(cursor, match.range.first))
             val token = match.value
             val color = when {
-                token.startsWith("\\"") || token.startsWith("'") -> Color(0xFFB6D7A8)
+                token.startsWith("\"") || token.startsWith("'") -> Color(0xFFB6D7A8)
                 token.startsWith("//") || token.startsWith("#") -> Color(0xFF8794A8)
                 token.firstOrNull()?.isDigit() == true -> Color(0xFFF0B67A)
                 else -> Color(0xFFC6A0F6)
