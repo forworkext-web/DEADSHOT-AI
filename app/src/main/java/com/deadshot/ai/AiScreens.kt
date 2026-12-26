@@ -259,6 +259,47 @@ fun AssistantChatScreen(
     }
 
     fun speakResponse(text: String) {
+        val isBengali = text.any { it in '\\u0980'..'\\u09FF' }
+        if (isBengali) {
+            runCatching {
+                val utteranceId = "bundled-neural-" + UUID.randomUUID().toString()
+                activeUtteranceId = utteranceId
+                tts.stop()
+                isSpeaking = true
+                voiceStatus = "DEADSHOT is speaking with the offline Bengali neural voice…"
+                AudioSpeechOutput.speak(context, text) { failure ->
+                    mainHandler.post {
+                        if (activeUtteranceId != utteranceId) return@post
+                        activeUtteranceId = null
+                        isSpeaking = false
+                        when (failure) {
+                            null -> {
+                                voiceStatus = "Speech playback finished."
+                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                                else AudioUiStateStore.idle("Speech playback finished.")
+                            }
+                            is CancellationException -> {
+                                voiceStatus = "Speech playback interrupted."
+                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                                else AudioUiStateStore.idle("Speech playback interrupted.")
+                            }
+                            else -> {
+                                voiceStatus = "Offline Bengali speech failed: ${failure.message ?: "unknown TTS error"}"
+                                AudioUiStateStore.error("Offline Bengali speech failed.")
+                            }
+                        }
+                    }
+                }
+            }.onFailure {
+                activeUtteranceId = null
+                isSpeaking = false
+                AudioUiStateStore.error("Offline Bengali speech could not start.")
+                voiceStatus = "Offline Bengali speech could not start: ${it.message ?: "unknown TTS error"}"
+            }
+            return
+        }
+
+        AudioSpeechOutput.cancelCurrent()
         if (!ttsReady) {
             voiceStatus = "System text-to-speech is not ready or has no supported voice."
             AudioUiStateStore.error("System text-to-speech is not ready.")
@@ -1003,7 +1044,9 @@ fun AssistantChatScreen(
         })
         onDispose {
             stopRecognition()
+            val neuralSpeechWasActive = activeUtteranceId?.startsWith("bundled-neural-") == true
             activeUtteranceId = null
+            if (neuralSpeechWasActive) AudioSpeechOutput.cancelCurrent()
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
         }
