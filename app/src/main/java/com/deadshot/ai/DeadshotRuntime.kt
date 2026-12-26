@@ -71,7 +71,7 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
+    /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val localModelProvider = KnowledgeAugmentingProvider(
@@ -174,7 +174,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+        // Qwen3-1.7B via the app's pinned llama.cpp build is the primary local provider.
         add(localModelProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }
