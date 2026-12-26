@@ -175,7 +175,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // App-root scope survives bottom-navigation destination changes.
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
-    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }\n    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
