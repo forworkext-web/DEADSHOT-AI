@@ -12,7 +12,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 | Voice-only switching | Bangla/English deterministic parser, persisted Normal/Dark mode; no switch UI | IMPLEMENTED |
 | Switch latency | Shared Qwen, shared audio coordinator and context; no model reload on mode change | IMPLEMENTED, device latency pending |
 | Fast voice playback | Normal and Dark both use 1.08x playback speed; mode changes persist asynchronously and do not reload Qwen | IMPLEMENTED, listening test pending |
-| Debate speaker contrast | Bengali debate sections are parsed and synthesized in order through one Tiny-Swara session; Normal/Dark pitch shifts differ, with equal fast playback speed | IMPLEMENTED, audio quality test pending |
+| Character speaker identity | Normal selects Tiny-Swara BF and Dark selects Tiny-Swara BM; the same bundled ONNX model exposes both trained speaker IDs, with per-mode channel locks and pitch shaping | IMPLEMENTED, physical listening test pending |
 | Theme and orb | Animated palette transition, Normal sans / Dark serif typography fallback, mode-specific orb palette and motion | IMPLEMENTED, Bengali glyph/device review pending |
 | Debate lifecycle | Voice Pause/Resume/Stop; pause gates between safe rounds; Stop cancels active debate coroutine | IMPLEMENTED, device voice test pending |
 | Debate transcript | Each completed round saved in encrypted memory; Chat History restores the latest checkpoint per topic without duplicating every round | IMPLEMENTED, latest CI pending |
@@ -28,7 +28,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 - Android CI run #1241 on `963f256391f052eb64303ff88f99ada25a232479` reached unit tests; 629 tests ran and two `CharacterModeControllerTest` Bengali command cases failed because normalization removed Unicode combining marks. The parser now preserves `\\p{M}` and has regression tests for Bengali vowel marks and punctuation. This fix is NOT VERIFIED until a fresh exact-head Android CI run.
 - Coding Engineer validation on the same old head failed on those same two tests. No successful CI run has yet been observed for subsequent fixes.
 - Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, speech-segment attribution, Dark bridge allowlisting and orb motion. New agent tests also assert MODEL_REVIEW_ONLY receipts and reject non-Qwen provider responses. None of the changes after the failing run are yet confirmed passing on CI.
-- Tiny-Swara Bengali TTS speaker identity remains shared. Debate sections now receive distinct per-character pitch shaping in one model session; this is not a separately trained male voice.
+- Tiny-Swara now selects distinct bundled speaker IDs (BF for Normal, BM for Dark) from the same ONNX model, including segmented debate speech and single-character replies. No second TTS model is loaded; actual perceived voice quality still needs listening tests on the target phone.
 - Character typography currently selects Android system sans-serif/serif families; dedicated bundled Bengali font assets are not yet present.
 - The 4–5x Dark mission throughput/coverage target has not been measured and is not claimed. Normal and Dark share one serialized Qwen model, so raw token generation is not 4–5x faster.
 - Infinix HOT 11S / Android 11 physical testing remains pending. A CI build is not a substitute for device acceptance.
