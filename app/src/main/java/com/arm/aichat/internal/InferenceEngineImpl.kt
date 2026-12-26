@@ -305,9 +305,15 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
+                    Log.i(TAG, "Releasing partially initialized llama.cpp resources after error...")
+                    _readyForSystemPrompt = false
+                    _state.value = InferenceEngine.State.UnloadingModel
+                    // loadModel()/prepare()/system-prompt failures may leave a model,
+                    // context or sampler allocated even though State.Error is not
+                    // considered loaded. Release them before allowing a retry.
+                    unload()
                     _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Error-state native resources released; retry is safe.")
                     Unit
                 }
 
