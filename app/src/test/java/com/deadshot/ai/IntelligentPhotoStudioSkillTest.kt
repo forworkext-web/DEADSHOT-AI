@@ -1,6 +1,5 @@
 package com.deadshot.ai
 
-import android.net.Uri
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.SkillExecutionStatusException
 import com.deadshot.ai.core.brain.TaskStatus
@@ -24,7 +23,7 @@ class IntelligentPhotoStudioSkillTest {
         var editCalls = 0
         var exportCalls = 0
         var restoreCalls = 0
-        var lastSource: Uri? = null
+        var lastSource: String? = null
         var lastPlan: PhotoEditPlan? = null
         var lastReceiptId: String? = null
         var lastExpectedSha256: String? = null
@@ -32,24 +31,24 @@ class IntelligentPhotoStudioSkillTest {
         private fun receipt(name: String = "photo-12345678.jpg") =
             PhotoEditReceipt(File(name), 640, 480, PhotoOutputFormat.JPEG, 12_345L, "a".repeat(64))
 
-        override suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt {
+        override suspend fun edit(source: String, plan: PhotoEditPlan): PhotoEditReceipt {
             editCalls++
             lastSource = source
             lastPlan = plan
             return receipt()
         }
 
-        override suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt {
+        override suspend fun extractSubject(source: String, maxLongEdge: Int): PhotoEditReceipt {
             lastSource = source
             return receipt("subject-12345678.png")
         }
 
-        override suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt {
+        override suspend fun removeForegroundObject(source: String, maxLongEdge: Int, threshold: Float): PhotoEditReceipt {
             lastSource = source
             return receipt("object-removed-12345678.jpg")
         }
 
-        override suspend fun restoreX4(source: Uri): PhotoEditReceipt {
+        override suspend fun restoreX4(source: String): PhotoEditReceipt {
             restoreCalls++
             lastSource = source
             return receipt("restored-12345678.jpg")
