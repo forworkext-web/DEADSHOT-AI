@@ -90,8 +90,12 @@ object AudioUiStateStore {
 
     private fun journal(role: String, text: String, messageId: String, targetSessionId: String? = null) {
         val store = conversationJournal ?: return
-        val sessionId = targetSessionId ?: activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
-        runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }
+        val preferred = targetSessionId ?: activeSessionId
+        val firstAttempt = preferred?.let { runCatching { store.appendMessage(it, role, text, messageId = messageId) } }
+        if (firstAttempt?.isSuccess == true) return
+        val fallback = runCatching { store.getOrCreateActiveSession().id }.getOrNull() ?: return
+        activeSessionId = fallback
+        runCatching { store.appendMessage(fallback, role, text, messageId = messageId) }
     }
 
     private fun rememberSessionLocked(interactionId: Long) {
