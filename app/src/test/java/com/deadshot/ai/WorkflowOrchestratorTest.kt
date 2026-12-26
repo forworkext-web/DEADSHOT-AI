@@ -305,4 +305,65 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.BLOCKED, result.status)
         assertTrue(!invoked)
     }
+    @Test
+    fun preflightIdentifiesExactApprovalWithoutExecutingAnySkill() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publish") { invoked = true; Result.success("should not run during preflight") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("preflight-approval-01", "Approval preflight", listOf(
+            WorkflowStepSpec("draft", "publish", "Publish this draft", actionKind = ActionKind.PUBLISH_CONTENT)
+        ))
+
+        val report = runner.preflight(plan)
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL, report.status)
+        assertEquals(listOf("draft"), report.approvalStepIds)
+        assertEquals(listOf("draft"), report.orderedStepIds)
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun preflightBlocksDynamicProviderGapsBeforeAnyExecution() {
+        var invoked = false
+        val unavailable = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill {
+            override val id = "dynamic-specialist"
+            override val displayName = "Dynamic Specialist"
+            override val executionReadiness = "NEEDS_PROVIDER"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("should not run")
+            }
+        }
+        val registry = SkillRegistry().apply { register(unavailable) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.preflight(
+            WorkflowPlan("preflight-provider-01", "Provider preflight", listOf(
+                WorkflowStepSpec("specialist", "dynamic-specialist", "Run specialist")
+            ))
+        )
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.BLOCKED, report.status)
+        assertTrue(report.blockers.any { it.contains("NEEDS_PROVIDER") })
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun preflightAllowsPublicTopicResearchInsidePersonalWorkflow() {
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { Result.success("public metadata") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.preflight(
+            WorkflowPlan("preflight-public-01", "Public topic", listOf(
+                WorkflowStepSpec("research", "research_verification", "Research the public topic: Sundarbans mangroves.")
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY, report.status)
+    }
+
 }
