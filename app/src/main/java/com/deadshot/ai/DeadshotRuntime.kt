@@ -5,7 +5,6 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
-import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -48,7 +47,6 @@ class DeadshotRuntime(context: Context) {
         AndroidKeystoreCreatorProjectDataProtector()
     )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
-    val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
