@@ -71,18 +71,22 @@ class ConversationSessionStore(
         val sessionIndex = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId }
             ?: throw IllegalArgumentException("Conversation session does not exist.")
         val old = decodeSession(sessions.getJSONObject(sessionIndex))
-        val stableId = messageId?.takeIf { it.isNotBlank() }
+        val stableId = messageId?.takeIf { it.isNotBlank() }?.let { "$sessionId:$it" }
         if (stableId != null) {
             val existing = db.getJSONArray("messages")
             if ((0 until existing.length()).any { existing.getJSONObject(it).optString("id") == stableId }) {
                 return (0 until existing.length()).map { decodeMessage(existing.getJSONObject(it)) }.first { it.id == stableId }
             }
         }
-        val message = ConversationMessage(stableId ?: UUID.randomUUID().toString(), sessionId, role, text, now)
-        db.getJSONArray("messages").put(encodeMessage(message))
+        val messageArray = db.getJSONArray("messages")
+        val lastTimestamp = (0 until messageArray.length()).map { decodeMessage(messageArray.getJSONObject(it)) }
+            .filter { it.sessionId == sessionId }.maxOfOrNull { it.createdAtEpochMs } ?: 0L
+        val orderedTimestamp = maxOf(now, lastTimestamp + 1L)
+        val message = ConversationMessage(stableId ?: UUID.randomUUID().toString(), sessionId, role, text, orderedTimestamp)
+        messageArray.put(encodeMessage(message))
         sessions.put(sessionIndex, encodeSession(old.copy(
             title = if (old.title == "New chat" && role == "user") cleanTitle(text) else old.title,
-            updatedAtEpochMs = now
+            updatedAtEpochMs = orderedTimestamp
         )))
         trimDatabase(db)
         writeDatabase(db)
