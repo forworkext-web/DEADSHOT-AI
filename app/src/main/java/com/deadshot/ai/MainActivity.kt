@@ -175,15 +175,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         )
     }
     val navItems = listOf(
-        Triple("Home", "home", "⌂"),
+        Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Settings", "settings", "⚙")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
-        "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
+        "ai-provider", "offline-model" -> "settings"
         else -> currentRoute
     }
 
@@ -233,14 +231,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "home",
+            startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
                     onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
-                    onSettings = { nav.navigate("security") },
+                    onSettings = { nav.navigate("settings") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
                 )
@@ -248,7 +246,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
-                    onSetup = { nav.navigate("security") },
+                    onSetup = { nav.navigate("settings") },
                     initialPrompt = studioPrompt,
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { studioPrompt = null },
@@ -309,8 +307,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }
-            composable("security") {
-                SecurityScreen(
+            composable("settings") {
+                SettingsScreen(
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
@@ -704,7 +702,7 @@ private fun CreatorStudioScreen(
 }
 
 @Composable
-private fun SecurityScreen(
+private fun SettingsScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
@@ -732,9 +730,9 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "LOCAL MASTER BRAIN + GEMINI ONLINE READY"
+        health.optionalOnlineModelReady -> "GEMINI ONLINE READY · LOCAL MODEL NOT LOADED"
+        health.localModelReady -> "LOCAL MASTER BRAIN READY · GEMINI NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
@@ -755,15 +753,15 @@ private fun SecurityScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("SECURITY", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Privacy, permissions and device controls", color = Muted, fontSize = 10.sp)
+                Text("SETTINGS", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("Master Brain, Gemini provider, voice, privacy and device controls", color = Muted, fontSize = 10.sp)
             }
         }
 
         SecurityStatusCard(
-            "ONLINE PROVIDER",
+            "GEMINI ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage the optional Gemini API key and data-routing preferences.",
             onProviderSettings
         )
         Card(
@@ -787,15 +785,13 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "QWEN 3.5-2B MASTER BRAIN",
+            "LOCAL MASTER BRAIN",
             modelStatus,
             if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
             onOfflineSettings
         )
 
-        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
-
-        Card(
+         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, if (accessibilityEnabled && accessibilityConnected) Color(0xFF397B59) else Line)
