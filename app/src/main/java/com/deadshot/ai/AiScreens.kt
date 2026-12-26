@@ -167,6 +167,7 @@ fun AssistantChatScreen(
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
     var showVoiceConsole by remember { mutableStateOf(false) }
+    var showScreenShareControls by remember { mutableStateOf(false) }
     var automaticCharacterSelection by remember(context) {
         mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
             .getBoolean("automatic_selection_enabled", true))
@@ -1261,11 +1262,57 @@ fun AssistantChatScreen(
                             showVoiceConsole = false
                         }
                     }) { Text("◉") }
+                    TextButton(onClick = { showScreenShareControls = true }) { Text("▣") }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showVoiceConsole = false }) { Text("✓") }
             }
+        )
+    }
+
+    if (showScreenShareControls) {
+        AlertDialog(
+            onDismissRequest = { showScreenShareControls = false },
+            title = { Text("▣") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(liveScreenShareState.status, color = AiMuted, fontSize = 11.sp)
+                    if (liveScreenShareState.active) {
+                        TextButton(onClick = {
+                            context.stopService(Intent(context, LiveScreenShareService::class.java))
+                            LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
+                            allowGeminiScreenFrames = false
+                        }) { Text("■") }
+                    } else {
+                        TextButton(onClick = {
+                            val manager = screenProjectionManager
+                            if (manager != null) {
+                                screenShareUiError = ""
+                                liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
+                            } else {
+                                screenShareUiError = "Android screen sharing is unavailable."
+                            }
+                        }) { Text("▶") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = allowGeminiScreenFrames,
+                            enabled = liveScreenShareState.active,
+                            onCheckedChange = {
+                                allowGeminiScreenFrames = it
+                                LiveScreenShareSession.setCloudVisionConsent(it)
+                            }
+                        )
+                        Text("Gemini visual access", color = AiText, fontSize = 11.sp)
+                    }
+                    if (liveScreenShareState.lastOcrText.isNotBlank()) {
+                        Text(liveScreenShareState.lastOcrText.take(700), color = AiMuted, fontSize = 10.sp, maxLines = 8)
+                    }
+                    if (screenShareUiError.isNotBlank()) Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 10.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showScreenShareControls = false }) { Text("✓") } }
         )
     }
 
