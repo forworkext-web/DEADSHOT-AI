@@ -236,7 +236,15 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             com.deadshot.ai.core.character.CharacterAgentCouncilSkill(
                 generate = { request -> brain.generateTextOnly(request) },
-                activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value }
+                activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
+                executeDarkCapability = { instruction ->
+                    val toolResult = brain.executeSkillToolCall(
+                        skillId = "dark_capability_bridge",
+                        instruction = instruction,
+                        sensitivity = DataSensitivity.PUBLIC
+                    )
+                    "HOST_TOOL_RECEIPT\\nSKILL_ID: dark_capability_bridge\\nSTATUS: ${toolResult.status.name}\\nRESULT: ${toolResult.message}"
+                }
             )
         )
         skillRegistry.register(
