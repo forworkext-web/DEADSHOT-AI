@@ -53,7 +53,11 @@ fun interface ClaimEvidenceVerifier {
     fun verifies(evidence: ClaimEvidence): Boolean
 }
 data class StrategyOption(val id: String, val value: Double, val cost: Double, val risk: Double, val effort: Double, val confidence: Double = 0.5)
-data class FailureObservation(val stageId: String, val message: String, val retryable: Boolean, val idempotent: Boolean, val attempt: Int, val maxAttempts: Int = 3)
+data class FailureObservation(
+    val stageId: String, val message: String, val retryable: Boolean, val idempotent: Boolean,
+    val attempt: Int, val maxAttempts: Int = 3, val checkpointAuthenticated: Boolean = false,
+    val externalEffectMayHaveOccurred: Boolean = false, val approvalRequired: Boolean = false
+)
 data class DeviceResourceSnapshot(
     val totalMemoryMb: Int, val availableMemoryMb: Int, val availableStorageMb: Long,
     val batteryPercent: Int, val charging: Boolean, val thermalSeverity: Int, val networkAvailable: Boolean
@@ -78,6 +82,7 @@ data class SuperpowerRequest(
     val proposedSteps: List<SimulatedStep> = emptyList(), val workflowPlan: WorkflowPlan? = null,
     val claimId: String? = null, val evidence: List<ClaimEvidence> = emptyList(),
     val decisionOptions: List<StrategyOption> = emptyList(), val failure: FailureObservation? = null,
+    val counterfactualScenarios: List<CounterfactualScenario> = emptyList(), val scenarioRiskAversion: Double = 0.5,
     val memoryOperation: MemoryOperation? = null, val memoryText: String = "", val memoryQuery: String = "",
     val memoryTags: Set<String> = emptySet(), val memoryLimit: Int = 50, val memoryOffset: Int = 0,
     val mediaReferences: List<String> = emptyList(), val sourceLanguage: String = "", val targetLanguage: String = "",
@@ -129,10 +134,14 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
         if (!request.requestId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request ID is invalid.")
         if (request.text.length > MAX_INPUT_CHARS || request.connectorPayload.length > MAX_INPUT_CHARS ||
             request.evidence.size > MAX_EVIDENCE_ITEMS || request.proposedSteps.size > MAX_WORKFLOW_STEPS ||
+            request.counterfactualScenarios.size > CounterfactualScenarioPlanner.MAX_SCENARIOS ||
             request.memoryLimit !in 1..100 || request.memoryOffset < 0) {
             return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request exceeds engine input limits.")
         }
         val engine = enginesById[id] ?: return receipt(id, request.requestId, SuperpowerStatus.NEEDS_SETUP, "Engine is not registered.")
+        if (id == SuperpowerId.INTENT_PREDICTION && request.text.trim().lowercase() in CAPABILITY_REPORT_COMMANDS) {
+            return operationalCapabilityReceipt(request)
+        }
         if (!activeRequestIds.add(request.requestId)) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "This request is already executing.")
         return try {
             engine.execute(context, request)
@@ -144,9 +153,29 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             activeRequestIds.remove(request.requestId)
         }
     }
+    private fun operationalCapabilityReceipt(request: SuperpowerRequest): SuperpowerReceipt {
+        val assessment = OperationalSelfModel.assess(readiness())
+        val names = { ids: List<SuperpowerId> -> ids.joinToString(",") { it.key } }
+        return SuperpowerReceipt(
+            requestId = request.requestId,
+            superpowerId = SuperpowerId.INTENT_PREDICTION,
+            status = SuperpowerStatus.COMPLETED,
+            summary = "Operational self-assessment reflects currently registered host adapters only; it is not a measure of consciousness or general intelligence.",
+            output = mapOf(
+                "available_engines" to names(assessment.readyIds),
+                "provider_required_engines" to names(assessment.providerRequiredIds),
+                "setup_required_engines" to names(assessment.setupRequiredIds),
+                "disabled_engines" to names(assessment.disabledIds),
+                "capability_count" to assessment.capabilities.size.toString()
+            ),
+            warnings = listOf("AVAILABLE means an adapter is wired; it does not guarantee task quality, independent verification or production readiness.")
+        )
+    }
+
     private fun receipt(id: SuperpowerId, requestId: String, status: SuperpowerStatus, summary: String) = SuperpowerReceipt(requestId, id, status, summary)
     companion object {
         private const val MAX_INPUT_CHARS = 24_000
+        private val CAPABILITY_REPORT_COMMANDS = setOf("capability report", "self assessment", "system capability status", "what can you do")
         private const val MAX_EVIDENCE_ITEMS = 500
         private const val MAX_WORKFLOW_STEPS = 500
         fun standard(
@@ -275,15 +304,48 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
         val highRiskIds = steps.filter {
             it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.CODE_CHANGE, SuperpowerActionRisk.DESTRUCTIVE)
         }.map { it.id }
+        val scenarioAssessment = if (request.counterfactualScenarios.isEmpty()) {
+            null
+        } else {
+            try {
+                CounterfactualScenarioPlanner.assess(request.counterfactualScenarios, request.scenarioRiskAversion)
+            } catch (error: IllegalArgumentException) {
+                return SuperpowerReceipt(
+                    request.requestId, id, SuperpowerStatus.BLOCKED,
+                    "Counterfactual scenario input was rejected: ${error.message ?: "invalid scenario data"}"
+                )
+            }
+        }
+        val scenarioOutput = scenarioAssessment?.let { assessment ->
+            mapOf(
+                "scenario_count" to assessment.scenarioCount.toString(),
+                "scenario_expected_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.expectedUtility),
+                "scenario_robust_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.robustUtility),
+                "scenario_best_case_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.bestCaseUtility),
+                "scenario_worst_case_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.worstCaseUtility),
+                "scenario_standard_deviation" to "%.6f".format(java.util.Locale.ROOT, assessment.standardDeviation),
+                "scenario_expected_downside" to "%.6f".format(java.util.Locale.ROOT, assessment.expectedDownside),
+                "scenario_reference_coverage" to "%.3f".format(java.util.Locale.ROOT, assessment.evidenceReferenceCoverage),
+                "scenario_probability_bases" to assessment.probabilityBases.joinToString(",") { it.name }
+            )
+        }.orEmpty()
         val warnings = buildList {
-            add("Deterministic dry-run only; it does not guarantee real-world outcomes or task success.")
+            add("Deterministic workflow dry-run only; scenario analysis is conditional on caller-supplied assumptions and does not guarantee real-world outcomes.")
             if (riskPoints > 0) add("Risk points are ordinal exposure indicators, not probabilities.")
+            // Reference presence is reported as coverage only; the host evidence ledger must authenticate each reference separately.
+            if (scenarioAssessment != null) add("Scenario provenance labels and attached references are caller-supplied metadata; they are not independently authenticated by this simulation.")
+            if (scenarioAssessment != null && scenarioAssessment.evidenceReferenceCoverage < 1.0) {
+                add("Some scenario branches have no attached evidence references; probabilities and utilities must be reviewed.")
+            }
+            if (scenarioAssessment?.probabilityBases?.contains(ScenarioProbabilityBasis.MODEL_ESTIMATE) == true) {
+                add("At least one scenario probability is a model estimate, not an independently measured frequency.")
+            }
         }
         val status = if (approvalIds.isNotEmpty()) SuperpowerStatus.NEEDS_APPROVAL else SuperpowerStatus.COMPLETED
         return SuperpowerReceipt(
             request.requestId, id, status,
             if (approvalIds.isNotEmpty()) "Workflow graph passed simulation; exact sensitive steps await owner approval."
-            else "Workflow graph, critical path and supplied resource envelope passed simulation.",
+            else "Workflow graph, critical path and supplied resource envelope passed simulation; counterfactual analysis is conditional on supplied assumptions.",
             mapOf(
                 "step_count" to steps.size.toString(),
                 "execution_layers" to layers.joinToString(" -> ") { it.joinToString(",") },
@@ -294,7 +356,7 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
                 "approval_step_ids" to approvalIds.joinToString(","),
                 "estimated_memory_mb" to memoryMb.toString(),
                 "estimated_storage_mb" to storageMb.toString()
-            ),
+            ) + scenarioOutput,
             warnings
         )
     }
@@ -406,7 +468,18 @@ class FailurePreventionEngine : SuperpowerEngine {
     override val readiness = SuperpowerReadiness.AVAILABLE
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val f = request.failure ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "No failure observation supplied.")
-        val retry = f.retryable && f.idempotent && f.attempt >= 0 && f.attempt < f.maxAttempts.coerceIn(1, 10)
+        val recovery = CognitiveRecoveryPlanner.recommend(
+            RecoverySignal(
+                transientFailure = f.retryable,
+                operationIdempotent = f.idempotent,
+                checkpointAuthenticated = f.checkpointAuthenticated,
+                externalEffectMayHaveOccurred = f.externalEffectMayHaveOccurred,
+                approvalRequired = f.approvalRequired,
+                attempt = f.attempt,
+                maxAttempts = f.maxAttempts.coerceIn(1, 10)
+            )
+        )
+        val retry = recovery.action == RecoveryAction.AUTO_RETRY_SAME_CHECKPOINT
         val category = when {
             f.message.contains("storage", true) -> "STORAGE"
             f.message.contains("network", true) || f.message.contains("timeout", true) -> "NETWORK"
@@ -416,8 +489,15 @@ class FailurePreventionEngine : SuperpowerEngine {
             else -> "UNKNOWN"
         }
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED,
-            if (retry) "A bounded retry is safe after checkpoint validation." else "Do not retry automatically; manual repair or a fresh approval is required.",
-            mapOf("failure_category" to category, "retry_recommended" to retry.toString(), "attempt" to f.attempt.toString()))
+            if (retry) "A bounded retry is permitted by the verified checkpoint/idempotency policy; this engine only recommends it and does not execute it." else recovery.reason,
+            mapOf(
+                "failure_category" to category,
+                "retry_recommended" to retry.toString(),
+                "recovery_action" to recovery.action.name,
+                "automatic_execution_permitted" to recovery.mayExecuteAutomatically.toString(),
+                "recovery_reason" to recovery.reason,
+                "attempt" to f.attempt.toString()
+            ))
     }
 }
 
@@ -824,8 +904,28 @@ class ControlledSelfEvolutionEngine(
                     path.split('/').none { it.isBlank() || it == "." || it == ".." } &&
                     allowedRoots.any { path.startsWith(it) }
             }
-        if (!safePaths || p.id.isBlank() || p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000) {
-            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Proposal path or size validation failed.")
+        val diffLines = p.unifiedDiff.lineSequence().toList()
+        val diffTargets = diffLines.filter { it.startsWith("+++ b/") }
+            .map { it.removePrefix("+++ b/").substringBefore('\t') }
+        val diffSources = diffLines.filter { it.startsWith("--- a/") }
+            .map { it.removePrefix("--- a/").substringBefore('\t') }
+        val unsupportedDiffOperation = diffLines.any {
+            it == "+++ /dev/null" || it.startsWith("deleted file mode ") ||
+                it.startsWith("rename from ") || it.startsWith("rename to ") ||
+                it.startsWith("copy from ") || it.startsWith("copy to ")
+        }
+        val diffMatchesTargets = diffTargets.isNotEmpty() &&
+            diffTargets.distinct().size == diffTargets.size &&
+            diffTargets.toSet() == p.targetPaths.toSet() &&
+            diffSources.all { it in p.targetPaths } &&
+            !unsupportedDiffOperation
+        if (!safePaths || !diffMatchesTargets || p.id.isBlank() ||
+            p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000
+        ) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.BLOCKED,
+                "Proposal path, diff-to-target binding, operation type or size validation failed."
+            )
         }
         if (!context.ownerApproved || request.requestId !in context.approvedActionIds) {
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "Code changes require fresh approval tied to this proposal.")

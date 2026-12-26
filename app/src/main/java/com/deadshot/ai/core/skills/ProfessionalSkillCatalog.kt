@@ -463,8 +463,8 @@ object ProfessionalSkillCatalog {
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
      *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - profiles not explicitly promoted by runtime evidence retain their declared
+     *   catalog readiness; a newly added role is never auto-promoted.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
@@ -473,16 +473,16 @@ object ProfessionalSkillCatalog {
             "documentary_story_architect", "documentary_scriptwriter",
             "cinematic_storyboard_director", "motion_graphics_typography" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            // The seven audited production paths still have release-critical
+            // The audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
             "research_verification", "professional_video_editor", "sound_designer",
-            "creator_shorts_batch", "creator_delivery_packager",
-            "youtube_private_upload_executor", "youtube_community_reader",
-            "workflow_orchestrator", "engine_forge_dependency_audit" ->
+            "creator_shorts_batch", "workflow_orchestrator" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            // Preserve the catalog's explicit ENGINE_INTEGRATION_IN_PROGRESS state
+            // for adapters whose release-critical integration gates are still open.
+            else -> profile
         }
     }
 

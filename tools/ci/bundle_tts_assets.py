@@ -237,9 +237,11 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
             # GitHub raw CDN occasionally returns 503 (Backend.max_conn reached).
             # Fall back to the immutable Contents API object; the Git blob SHA-1
             # check below remains mandatory, so alternate transport cannot alter bytes.
+            # Contents API switches to encoding="none" for larger files. Resolve the
+            # immutable Git blob directly by the already-pinned object SHA instead.
             api_url = (
-                f"https://api.github.com/repos/{ESPEAK_DATA_REPO}/contents/"
-                f"app/src/main/assets/espeak-ng-data/{relative}?ref={ESPEAK_DATA_REV}"
+                f"https://api.github.com/repos/{ESPEAK_DATA_REPO}/git/blobs/"
+                f"{expected_blob_sha1}"
             )
             api_request = urllib.request.Request(
                 api_url,
@@ -251,10 +253,12 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
             )
             try:
                 with open_url_with_retries(api_request, timeout=60) as response:
-                    metadata = json.loads(response.read(MAX_TOTAL_BYTES + 1).decode("utf-8"))
+                    metadata = json.loads(response.read(MAX_TOTAL_BYTES * 2 + 1).decode("utf-8"))
+                if metadata.get("sha") != expected_blob_sha1:
+                    raise RuntimeError("GitHub Git Blobs API returned a different immutable object.")
                 if metadata.get("encoding") != "base64" or not metadata.get("content"):
-                    raise RuntimeError("GitHub Contents API did not return base64 file content.")
-                data = base64.b64decode(metadata["content"], validate=True)
+                    raise RuntimeError("GitHub Git Blobs API did not return base64 file content.")
+                data = base64.b64decode("".join(metadata["content"].split()), validate=True)
                 if len(data) > remaining_bytes or len(data) > MAX_TOTAL_BYTES:
                     raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
             except Exception as api_error:

@@ -58,12 +58,21 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "creator_delivery_packager" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_private_upload_executor" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_community_reader" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "engine_forge_dependency_audit" }.readiness)
+        val integrationInProgressIds = setOf(
+            "creator_delivery_packager",
+            "youtube_private_upload_executor",
+            "youtube_community_reader",
+            "engine_forge_dependency_audit"
+        )
+        integrationInProgressIds.forEach { id ->
+            assertEquals(
+                SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS,
+                profiles.single { it.id == id }.readiness
+            )
+        }
         assertFalse(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
-        assertTrue(profiles.all { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
+        assertTrue(profiles.filterNot { it.id in integrationInProgressIds }
+            .all { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "github_repository_intelligence", "research_verification", "voice_director",

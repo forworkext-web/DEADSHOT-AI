@@ -3,6 +3,8 @@ package com.deadshot.ai
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
@@ -158,6 +160,23 @@ fun AssistantChatScreen(
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
+    val selectedFileUris = remember { mutableStateListOf<Uri>() }
+    var filePickerError by remember { mutableStateOf("") }
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        filePickerError = ""
+        val available = (4 - selectedFileUris.size).coerceAtLeast(0)
+        uris.take(available).forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (uri !in selectedFileUris) selectedFileUris += uri
+            }.onFailure { error ->
+                filePickerError = error.message ?: "Could not retain access to the selected file."
+            }
+        }
+        if (uris.size > available) filePickerError = "A maximum of four files can be attached to one request."
+    }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var activePromptJob by remember { mutableStateOf<Job?>(null) }
@@ -437,15 +456,18 @@ fun AssistantChatScreen(
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
-                    val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank() || busy) return
+                    val rawPrompt = (promptOverride ?: draft).trim()
+                    if ((rawPrompt.isBlank() && selectedFileUris.isEmpty()) || busy) return
+                    val prompt = rawPrompt.ifBlank { "Analyze the attached files." }
+                    val attachedFileUris = selectedFileUris.map { it.toString() }
+                    selectedFileUris.clear()
                     draft = prompt
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn -> DataSensitivity.PERSONAL
+                        screenShareActiveForTurn || attachedFileUris.isNotEmpty() -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
                     val screenOcrForTurn = if (screenShareActiveForTurn) {
@@ -502,14 +524,15 @@ fun AssistantChatScreen(
                         return
                     }
                     val screenCloudVisionEnabled =
-                        screenShareActiveForTurn &&
+                        attachedFileUris.isEmpty() &&
+                            screenShareActiveForTurn &&
                             allowGeminiScreenFrames &&
                             LiveScreenShareSession.isCloudVisionConsentGranted &&
                             requestSensitivity != DataSensitivity.CONFIDENTIAL &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = if (screenShareActiveForTurn) {
+                    val requestProviderMode = if (screenShareActiveForTurn || attachedFileUris.isNotEmpty()) {
                         ProviderMode.LOCAL_ONLY
                     } else {
                         ProviderMode.AUTO
@@ -546,6 +569,14 @@ fun AssistantChatScreen(
                             val memoryContext = savedMemoryContext.takeLast(1_600)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
+                                if (attachedFileUris.isNotEmpty()) {
+                                    val fileToolRequest = org.json.JSONObject()
+                                        .put("text", boundedCurrentPrompt.ifBlank { "Analyze and summarize the attached files, identify their format and key findings, and answer with references to filenames/pages/sheets where possible." })
+                                        .put("media_references", org.json.JSONArray(attachedFileUris))
+                                        .toString()
+                                    appendLine("OWNER-ATTACHED FILES: The owner selected these files through Android's document picker. You MUST invoke execute_skill with skill_id=superpower_multimodal_understanding and instruction exactly equal to this JSON: " + fileToolRequest)
+                                    appendLine("File analysis is local-only. Do not request cloud processing or invent file contents.")
+                                }
                                 appendLine("You are DEADSHOT's conversation engine, coordinated by the local Qwen3 Master Brain and registered specialist adapters. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("For a single specialist task that is not dispatched directly by the local Qwen host tool bridge, return a one-step DEADSHOT_WORKFLOW_PLAN using an exact registered skill ID. Do not emit the retired capability-lookup tool syntax or invent any tool name. Cloud-provider output is never executed as a direct host command; it must use the validated workflow-plan protocol.")
@@ -1484,11 +1515,46 @@ fun AssistantChatScreen(
                     }
                 }
             }
+            if (selectedFileUris.isNotEmpty() || filePickerError.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        selectedFileUris.joinToString { uri ->
+                            runCatching {
+                                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            }.getOrNull() ?: "Attached file"
+                        },
+                        modifier = Modifier.weight(1f),
+                        color = AiMuted,
+                        fontSize = 10.sp,
+                        maxLines = 2
+                    )
+                    TextButton(onClick = { selectedFileUris.clear(); filePickerError = "" }, enabled = !busy) {
+                        Text("CLEAR")
+                    }
+                }
+            }
+            if (filePickerError.isNotBlank()) Text(filePickerError, color = Color.Red, fontSize = 10.sp)
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                OutlinedButton(
+                    onClick = { filePicker.launch(arrayOf(
+                        "text/*", "application/pdf", "image/*",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        "application/json", "application/xml"
+                    )) },
+                    enabled = !busy && selectedFileUris.size < 4 && historyRestored,
+                    modifier = Modifier.height(52.dp)
+                ) { Text("FILES") }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1539,7 +1605,7 @@ fun AssistantChatScreen(
                 } else {
                     Button(
                         onClick = { submitPrompt() },
-                        enabled = historyRestored && draft.isNotBlank(),
+                        enabled = historyRestored && (draft.isNotBlank() || selectedFileUris.isNotEmpty()),
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) { Text("SEND", fontSize = 10.sp) }

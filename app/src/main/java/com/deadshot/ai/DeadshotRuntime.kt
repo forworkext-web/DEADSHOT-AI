@@ -46,6 +46,9 @@ import com.deadshot.ai.core.skills.CreatorQualityControllerSkill
 import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
+import com.deadshot.ai.core.skills.IntelligentPhotoStudioSkill
+import com.deadshot.ai.core.skills.AndroidPhotoStudioOperations
+import com.deadshot.ai.core.skills.ImageRestorationGuardianSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -99,6 +102,8 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LocalFileMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LocalScreenAndFileMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
@@ -375,6 +380,10 @@ class DeadshotRuntime(context: Context) {
         val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
+        // Approved Superpowers 33/34: local photo editing and EDSR x4 are backend tools, not new home tabs.
+        val photoStudioOperations = AndroidPhotoStudioOperations(context.applicationContext)
+        skillRegistry.register(IntelligentPhotoStudioSkill(photoStudioOperations))
+        skillRegistry.register(ImageRestorationGuardianSkill(photoStudioOperations))
         val qualityControllerSkill = CreatorQualityControllerSkill(
             projectsRootDirectory = creatorProjectsRootDirectory,
             previewArtifacts = previewArtifactStore,
@@ -433,14 +442,21 @@ class DeadshotRuntime(context: Context) {
             memoryStore = superpowerMemory,
             missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
-            multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
-                latestFrame = { LiveScreenShareSession.latestFrameCopy() },
-                isSharing = { LiveScreenShareSession.state.value.active },
-                recognize = { frame -> localScreenOcrEngine.recognize(frame) },
-                generate = { request -> brain.generateTextOnly(request) },
-                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
-                publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
-                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+            multimodalAnalyzer = LocalScreenAndFileMultimodalAnalyzer(
+                screen = LocalScreenOcrMultimodalAnalyzer(
+                    latestFrame = { LiveScreenShareSession.latestFrameCopy() },
+                    isSharing = { LiveScreenShareSession.state.value.active },
+                    recognize = { frame -> localScreenOcrEngine.recognize(frame) },
+                    generate = { request -> brain.generateTextOnly(request) },
+                    publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                    publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
+                    frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                ),
+                files = LocalFileMultimodalAnalyzer(
+                    context = context.applicationContext,
+                    recognize = { imageBytes -> localScreenOcrEngine.recognize(imageBytes) },
+                    generate = { request -> brain.generateTextOnly(request) }
+                )
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)
