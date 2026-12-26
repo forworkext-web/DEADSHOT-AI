@@ -1322,7 +1322,8 @@ private fun SecurityScreen(
         ) { granted ->
             if (granted) {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
+                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                            .putBoolean("voice_conversation_enabled", false).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                     audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
@@ -1331,7 +1332,8 @@ private fun SecurityScreen(
                 }
             } else {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("always_ready_voice_enabled", false).apply()
+                    .edit().putBoolean("always_ready_voice_enabled", false)
+                                .putBoolean("voice_conversation_enabled", false).apply()
                 audioCaptureStatus = "Microphone permission was not granted."
             }
         }
