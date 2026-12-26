@@ -1,6 +1,25 @@
 name: DEADSHOT AI - Universal Android CI
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'migration/source-snapshot/**'
+      - 'migration/source-snapshot-binary/**'
+      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
+      - 'migration/restore_snapshot.py'
+      - 'app/**'
+      - 'source-overlay/**'
+      - 'source-overlay.b64.*'
+      - 'source-overlay.zip'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tools/ci/**'
+      - '.github/workflows/android-build.yml'
   push:
     branches: [main]
     paths:
