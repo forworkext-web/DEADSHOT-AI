@@ -52,7 +52,8 @@ class BundledTtsNarrationEngine(context: Context) {
         languageTag: String,
         channelId: String,
         engineId: String,
-        speed: Float = 0.94f
+        speed: Float = 0.94f,
+        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid narration project ID." }
         require(channelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Invalid narration channel ID." }
@@ -63,7 +64,7 @@ class BundledTtsNarrationEngine(context: Context) {
         }
         val locale = Locale.forLanguageTag(languageTag)
         require(locale.language.isNotBlank() && locale.language != "und")
-        val voiceName = if (engineId == ENGINE_TINY_SWARA) "BF" else "mithi:" + locale.language + ":charvi"
+        val voiceName = if (engineId == ENGINE_TINY_SWARA) tinySwaraVoice.name else "mithi:" + locale.language + ":charvi"
         val enginePackage = if (engineId == ENGINE_TINY_SWARA) PACKAGE_TINY_SWARA else PACKAGE_MITHI_TINY
         // Reject a conflicting channel identity before spending time or RAM on synthesis.
         lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag(), persist = false)
@@ -75,7 +76,7 @@ class BundledTtsNarrationEngine(context: Context) {
 
         try {
             val generated = when (engineId) {
-                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory, speed)
+                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory, speed, tinySwaraVoice)
                 ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed)
                 else -> error("Unknown bundled TTS engine.")
             }
@@ -100,13 +101,14 @@ class BundledTtsNarrationEngine(context: Context) {
     private suspend fun generateTinySwara(
         textChunks: List<String>,
         outputDirectory: File,
-        speed: Float
+        speed: Float,
+        voice: TinySwaraVoice
     ): List<CreatorNarrationChunk> {
         val runtime = TinySwaraOnnxRuntime.createBundled(appContext)
         try {
             val result = mutableListOf<CreatorNarrationChunk>()
             textChunks.forEachIndexed { index, text ->
-                val audio = runtime.synthesize(text, voice = TinySwaraVoice.BF, speed = speed)
+                val audio = runtime.synthesize(text, voice = voice, speed = speed)
                 val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
                 val temporary = File.createTempFile(".tiny-swara-", ".part", outputDirectory)
                 try {
