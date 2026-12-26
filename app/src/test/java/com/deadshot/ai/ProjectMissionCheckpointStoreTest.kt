@@ -110,24 +110,33 @@ class ProjectMissionCheckpointStoreTest {
     fun preservesWhitespaceAtChunkBoundariesAfterMemoryStoreTrimming() {
         val memory = InMemoryProjectMemoryStore()
         val checkpoints = ProjectMissionCheckpointStore(memory)
-        val oneStep = WorkflowPlan(
+        val prefixPlan = WorkflowPlan(
             "mission-whitespace-01",
             "Chunk whitespace preservation",
-            listOf(WorkflowStepSpec("research", "research_adapter", "x", actionKind = ActionKind.CREATE_LOCAL_DRAFT))
+            listOf(
+                WorkflowStepSpec("research", "research_adapter", "x".repeat(3_000), actionKind = ActionKind.CREATE_LOCAL_DRAFT),
+                WorkflowStepSpec("script", "research_adapter", "y".repeat(3_000), actionKind = ActionKind.CREATE_LOCAL_DRAFT),
+                WorkflowStepSpec("quality", "research_adapter", "x", actionKind = ActionKind.CREATE_LOCAL_DRAFT)
+            )
         )
-        val prefix = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(oneStep, emptyList())
-        val instructionStart = prefix.indexOf("\"instruction\":\"") + "\"instruction\":\"".length
+        val prefix = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(prefixPlan, emptyList())
+        val instructionStart = prefix.lastIndexOf("\\"instruction\\":\\"") + "\\"instruction\\":\\"".length
         val xCount = 8_000 - 1 - instructionStart
-        val exactBoundaryPlan = oneStep.copy(
-            steps = listOf(oneStep.steps.single().copy(instruction = "x".repeat(xCount) + " "))
+        assertTrue(xCount in 1..3_000)
+        val exactBoundaryPlan = prefixPlan.copy(
+            steps = prefixPlan.steps.toMutableList().also {
+                it[2] = it[2].copy(instruction = "x".repeat(xCount) + " ")
+            }
         )
         val encoded = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(exactBoundaryPlan, emptyList())
         assertEquals(' ', encoded[7_999])
 
-        checkpoints.save("project-1234", exactBoundaryPlan, emptyList(), inProgressStepId = "research")
-        val restored = checkpoints.load("project-1234", exactBoundaryPlan, setOf("research_adapter"))
+        checkpoints.save("project-1234", exactBoundaryPlan, emptyList(), inProgressStepId = "quality")
+        val restored = checkpoints.load(
+            "project-1234", exactBoundaryPlan, setOf("research_adapter")
+        )
 
-        assertEquals("research", restored?.inProgressStepId)
+        assertEquals("quality", restored?.inProgressStepId)
         assertTrue(memory.search(
             "project-1234", "MISSION_ID=${exactBoundaryPlan.id}", setOf("mission_checkpoint_chunk"), 100, 0
         ).size >= 2)
