@@ -60,6 +60,7 @@ object AudioUiStateStore {
     private val eventSequenceIds = AtomicLong(0L)
     private val eventLock = Any()
     private val sourceByInteraction = LinkedHashMap<Long, String>()
+    private val sessionByInteraction = LinkedHashMap<Long, String>()
     @Volatile private var conversationJournal: ConversationSessionStore? = null
     @Volatile private var activeSessionId: String? = null
 
@@ -87,10 +88,18 @@ object AudioUiStateStore {
 
     fun currentSessionId(): String? = activeSessionId
 
-    private fun journal(role: String, text: String, messageId: String) {
+    private fun journal(role: String, text: String, messageId: String, targetSessionId: String? = null) {
         val store = conversationJournal ?: return
-        val sessionId = activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
+        val sessionId = targetSessionId ?: activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
         runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }
+    }
+
+    private fun rememberSessionLocked(interactionId: Long) {
+        activeSessionId?.let { sessionByInteraction[interactionId] = it }
+        while (sessionByInteraction.size > MAX_PENDING_INTERACTIONS) {
+            val oldest = sessionByInteraction.entries.firstOrNull()?.key ?: break
+            sessionByInteraction.remove(oldest)
+        }
     }
 
     private val mutable = MutableStateFlow(AudioUiState())
@@ -141,6 +150,7 @@ object AudioUiStateStore {
     fun transcript(text: String): Long = synchronized(eventLock) {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "voice")
+        rememberSessionLocked(id)
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Processing your voice command on-device where available.",
@@ -163,6 +173,7 @@ object AudioUiStateStore {
     fun environmentalEvent(text: String): Long = synchronized(eventLock) {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "environment")
+        rememberSessionLocked(id)
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Environmental sound detected. Sending event context to the Master Brain.",
@@ -186,6 +197,7 @@ object AudioUiStateStore {
         if (id <= 0L) return@synchronized
         val source = sourceByInteraction.remove(id)
             ?: if (mutable.value.interactionId == id) mutable.value.source else "voice"
+        val targetSessionId = sessionByInteraction.remove(id)
 
         // Always append the result; a newer interaction must not erase an older response.
         appendEventLocked(
