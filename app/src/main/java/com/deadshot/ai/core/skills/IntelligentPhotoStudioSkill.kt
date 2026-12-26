@@ -229,3 +229,41 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }
+
+
+/** Separate approved Superpower 34 entry for the pinned, on-demand EDSR x4 restoration path. */
+class ImageRestorationGuardianSkill(
+    private val operations: PhotoStudioOperations
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill {
+    override val id: String = "image_restoration_guardian"
+    override val displayName: String = "Image Restoration Guardian"
+    override val description: String =
+        "Run the pinned local EDSR x4 super-resolution model on an owner-selected SOURCE_URI content:// image. The restored image is saved privately with a SHA-256 receipt; this is super-resolution, not generative fill, denoising or deblurring. Use Intelligent Photo Studio EXPORT_TO_GALLERY with the returned RECEIPT_ID after owner approval to export."
+    override val actionKind: ActionKind = ActionKind.EDIT_LOCAL_DRAFT
+    override val executionReadiness: String = "AVAILABLE · PINNED EDSR X4 · ON-DEMAND LOCAL INFERENCE"
+
+    override suspend fun execute(task: BrainTask): Result<String> = try {
+        require(task.skillId == id) { "Task skill ID does not match Image Restoration Guardian." }
+        require(task.instruction.length <= 2_000) { "Restoration request exceeds the supported size limit." }
+        val raw = Regex("(?im)^\\s*SOURCE_URI\\s*:\\s*(.*?)\\s*$")
+            .find(task.instruction)?.groupValues?.getOrNull(1)?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("SOURCE_URI is required.")
+        val source = Uri.parse(raw)
+        require(source.scheme == "content" && !source.authority.isNullOrBlank()) {
+            "SOURCE_URI must be an owner-selected content:// URI."
+        }
+        val receipt = operations.restoreX4(source)
+        Result.success(
+            "IMAGE RESTORATION COMPLETE · EDSR_X4\n" +
+                "RECEIPT_ID: ${receipt.outputFile.name}\n" +
+                "WIDTH: ${receipt.width}\nHEIGHT: ${receipt.height}\n" +
+                "SIZE_BYTES: ${receipt.sizeBytes}\nSHA256: ${receipt.sha256}\n" +
+                "Output remains app-private; Gallery export requires owner approval."
+        )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
