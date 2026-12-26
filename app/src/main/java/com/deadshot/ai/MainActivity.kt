@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
     private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
     private lateinit var screenCaptureLauncher: ActivityResultLauncher<Intent>
+    // Correlates the owner-approved MediaProjection result with its wake-word interaction.
+    private var pendingScreenCaptureInteractionId: Long = 0L
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,14 +75,17 @@ class MainActivity : ComponentActivity() {
             runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
         }
         screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val interactionId = OneShotScreenCaptureSession.takePendingInteractionId()
+            val queuedInteractionId = OneShotScreenCaptureSession.takePendingInteractionId()
+            val interactionId = queuedInteractionId.takeIf { it > 0L } ?: pendingScreenCaptureInteractionId
             val data = result.data
             if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-                                if (interactionId > 0L) AudioUiStateStore.response(
+                pendingScreenCaptureInteractionId = 0L
+                if (interactionId > 0L) AudioUiStateStore.response(
                     interactionId,
                     "Android screen-sharing permission was not granted. No screen data was captured."
                 )
             } else {
+                pendingScreenCaptureInteractionId = interactionId
                 val serviceIntent = Intent(this, OneShotScreenCaptureService::class.java).apply {
                     action = OneShotScreenCaptureService.ACTION_CAPTURE
                     putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
@@ -127,9 +132,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 OneShotScreenCaptureSession.requests.collect { interactionId ->
-                                        val manager = getSystemService(MediaProjectionManager::class.java)
+                    pendingScreenCaptureInteractionId = interactionId
+                    val manager = getSystemService(MediaProjectionManager::class.java)
                     if (manager == null) {
                         pendingScreenCaptureInteractionId = 0L
+                        OneShotScreenCaptureSession.takePendingInteractionId()
                         AudioUiStateStore.response(interactionId, "Android screen sharing is unavailable on this device.")
                     } else {
                         screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
