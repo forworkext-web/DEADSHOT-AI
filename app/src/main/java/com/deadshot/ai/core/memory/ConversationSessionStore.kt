@@ -2,6 +2,8 @@ package com.deadshot.ai.core.memory
 
 import android.content.Context
 import android.util.Base64
+import android.util.AtomicFile
+import java.io.File
 import com.deadshot.ai.core.security.SecureVault
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,7 +22,7 @@ data class ConversationMessage(
 
 /**
  * Separate encrypted chat database. AES-GCM ciphertext is committed atomically
- * to app-private preferences; neither transcripts nor session titles are stored
+ * to an app-private atomic file; neither transcripts nor session titles are stored
  * in plaintext. The bounded journal survives Activity/Composable/process death.
  */
 class ConversationSessionStore(
@@ -28,14 +30,12 @@ class ConversationSessionStore(
     private val vault: SecureVault = SecureVault("deadshot.conversations.v1")
 ) {
     companion object {
-        private const val PREFS = "deadshot_encrypted_conversations"
-        private const val KEY = "payload_v1"
-        private const val MAX_SESSIONS = 100
-        private const val MAX_MESSAGES_PER_SESSION = 300
-        private const val MAX_MESSAGE_CHARS = 12_000
+        private const val MAX_SESSIONS = 40
+        private const val MAX_MESSAGES_PER_SESSION = 100
+        private const val MAX_MESSAGE_CHARS = 8_000
     }
 
-    private val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val file = AtomicFile(File(context.applicationContext.filesDir, "deadshot-conversations.enc"))
 
     @Synchronized fun createSession(title: String = "New chat", now: Long = System.currentTimeMillis()): ConversationSession {
         val db = readDatabase()
@@ -155,7 +155,8 @@ class ConversationSessionStore(
     }
 
     private fun readDatabase(): JSONObject {
-        val encoded = preferences.getString(KEY, null) ?: return JSONObject().put("sessions", JSONArray()).put("messages", JSONArray())
+        if (!file.baseFile.exists()) return JSONObject().put("sessions", JSONArray()).put("messages", JSONArray())
+        val encoded = file.openRead().bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
         val sealed = JSONObject(encoded)
         val iv = Base64.decode(sealed.getString("iv"), Base64.NO_WRAP)
         val ciphertext = Base64.decode(sealed.getString("data"), Base64.NO_WRAP)
@@ -170,7 +171,14 @@ class ConversationSessionStore(
         val sealed = vault.encrypt(db.toString().toByteArray(StandardCharsets.UTF_8))
         val wrapper = JSONObject().put("iv", Base64.encodeToString(sealed.iv, Base64.NO_WRAP))
             .put("data", Base64.encodeToString(sealed.ciphertext, Base64.NO_WRAP))
-        check(preferences.edit().putString(KEY, wrapper.toString()).commit()) { "Unable to persist encrypted conversations." }
+        val stream = file.startWrite()
+        try {
+            stream.write(wrapper.toString().toByteArray(StandardCharsets.UTF_8))
+            file.finishWrite(stream)
+        } catch (error: Exception) {
+            file.failWrite(stream)
+            throw error
+        }
     }
 
     private fun cleanTitle(value: String) = value.trim().replace(Regex("\\s+"), " ").take(120).ifBlank { "New chat" }
