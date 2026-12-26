@@ -112,13 +112,13 @@ data class RecoveryRecommendation(
 object CognitiveRecoveryPlanner {
     fun recommend(signal: RecoverySignal): RecoveryRecommendation {
         require(signal.attempt >= 0 && signal.maxAttempts in 1..10) { "Recovery attempt bounds are invalid." }
-        if (signal.approvalRequired) return RecoveryRecommendation(
-            RecoveryAction.REQUEST_OWNER_APPROVAL, false,
-            "A fresh owner approval is required before this operation can continue."
-        )
         if (signal.externalEffectMayHaveOccurred) return RecoveryRecommendation(
             RecoveryAction.RECONCILE_EXTERNAL_EFFECT, false,
             "Reconcile the external system's actual state before retrying or resuming."
+        )
+        if (signal.approvalRequired) return RecoveryRecommendation(
+            RecoveryAction.REQUEST_OWNER_APPROVAL, false,
+            "A fresh owner approval is required before this operation can continue."
         )
         if (signal.transientFailure && signal.operationIdempotent &&
             signal.checkpointAuthenticated && signal.attempt < signal.maxAttempts
