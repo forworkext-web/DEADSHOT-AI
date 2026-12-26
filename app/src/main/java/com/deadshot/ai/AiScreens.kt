@@ -1074,20 +1074,32 @@ fun AssistantChatScreen(
     LaunchedEffect(Unit) {
         try {
             val saved = withContext(Dispatchers.IO) {
-                memoryStore.list()
-                    .filter { it.category == "chat_exchange" }
+                val allEntries = memoryStore.list()
+                val latestDebateCheckpointByTopic = allEntries
+                    .filter { it.category == "dual_character_debate" }
+                    .groupBy { entry ->
+                        entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
+                            ?: ("debate-" + entry.createdAtEpochMs)
+                    }
+                    .values
+                    .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
+                (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
                     .sortedBy { it.createdAtEpochMs }
                     .takeLast(40)
             }
             lines.clear()
             saved.forEach { entry ->
-                val marker = "\nAssistant: "
-                val separator = entry.text.lastIndexOf(marker)
-                if (separator > 0 && entry.text.startsWith("User: ")) {
-                    val userText = entry.text.substring(6, separator)
-                    val assistantText = entry.text.substring(separator + marker.length)
-                    if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
-                    if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                if (entry.category == "dual_character_debate") {
+                    lines += ChatLine(nextId++, false, entry.text)
+                } else {
+                    val marker = "\nAssistant: "
+                    val separator = entry.text.lastIndexOf(marker)
+                    if (separator > 0 && entry.text.startsWith("User: ")) {
+                        val userText = entry.text.substring(6, separator)
+                        val assistantText = entry.text.substring(separator + marker.length)
+                        if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
+                        if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                    }
                 }
             }
         } catch (error: Exception) {
