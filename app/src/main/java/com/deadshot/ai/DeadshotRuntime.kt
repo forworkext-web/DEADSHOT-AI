@@ -102,6 +102,8 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LocalFileMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LocalScreenAndFileMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
@@ -440,14 +442,21 @@ class DeadshotRuntime(context: Context) {
             memoryStore = superpowerMemory,
             missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
-            multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
-                latestFrame = { LiveScreenShareSession.latestFrameCopy() },
-                isSharing = { LiveScreenShareSession.state.value.active },
-                recognize = { frame -> localScreenOcrEngine.recognize(frame) },
-                generate = { request -> brain.generateTextOnly(request) },
-                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
-                publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
-                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+            multimodalAnalyzer = LocalScreenAndFileMultimodalAnalyzer(
+                screen = LocalScreenOcrMultimodalAnalyzer(
+                    latestFrame = { LiveScreenShareSession.latestFrameCopy() },
+                    isSharing = { LiveScreenShareSession.state.value.active },
+                    recognize = { frame -> localScreenOcrEngine.recognize(frame) },
+                    generate = { request -> brain.generateTextOnly(request) },
+                    publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                    publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
+                    frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                ),
+                files = LocalFileMultimodalAnalyzer(
+                    context = context.applicationContext,
+                    recognize = { imageBytes -> localScreenOcrEngine.recognize(imageBytes) },
+                    generate = { request -> brain.generateTextOnly(request) }
+                )
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)
