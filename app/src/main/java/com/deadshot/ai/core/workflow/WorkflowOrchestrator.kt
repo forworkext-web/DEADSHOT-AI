@@ -8,6 +8,9 @@ import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -61,6 +64,31 @@ data class WorkflowExecutionResult(
     }
 }
 
+enum class WorkflowPreflightStatus { READY, NEEDS_APPROVAL, BLOCKED }
+
+data class WorkflowPreflightReport(
+    val workflowId: String,
+    val status: WorkflowPreflightStatus,
+    val orderedStepIds: List<String>,
+    val approvalStepIds: List<String> = emptyList(),
+    val blockers: List<String> = emptyList(),
+    val warnings: List<String> = emptyList()
+) {
+    val mayStart: Boolean
+        get() = status == WorkflowPreflightStatus.READY
+
+    fun summary(): String = buildString {
+        append("Preflight ")
+        append(status.name)
+        append("; ")
+        append(orderedStepIds.size)
+        append(" ordered steps.")
+        if (approvalStepIds.isNotEmpty()) append(" Approval required: ${approvalStepIds.joinToString()}.")
+        if (blockers.isNotEmpty()) append(" Blockers: ${blockers.joinToString(" | ")}.")
+        if (warnings.isNotEmpty()) append(" Warnings: ${warnings.joinToString(" | ")}.")
+    }
+}
+
 /**
  * Sequential, dependency-aware backend workflow runner.
  *
@@ -81,6 +109,101 @@ class WorkflowOrchestrator(
 
     fun knownSkillIds(): Set<String> =
         profileById.keys + skillRegistry.all().map { it.id }
+
+    /**
+     * Side-effect-free host preflight. It validates the graph, live adapter readiness,
+     * public-data boundaries and exact per-step approval requirements. No skill is invoked.
+     */
+    fun preflight(
+        plan: WorkflowPlan,
+        ownerApprovedStepIds: Set<String> = emptySet(),
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    ): WorkflowPreflightReport {
+        val blockers = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        val approvalIds = mutableListOf<String>()
+        val order = try {
+            validatedOrder(plan)
+        } catch (error: IllegalArgumentException) {
+            return WorkflowPreflightReport(
+                workflowId = plan.id,
+                status = WorkflowPreflightStatus.BLOCKED,
+                orderedStepIds = emptyList(),
+                blockers = listOf(error.message ?: "Workflow plan failed validation.")
+            )
+        }
+
+        order.forEach { step ->
+            val profile = profileById[step.skillId]
+            val skill = skillRegistry.find(step.skillId)
+            when {
+                profile?.readiness == SkillReadiness.SPECIFIED_ONLY ->
+                    blockers += "${step.id}: specialist is specified-only and has no production adapter."
+                profile?.readiness == SkillReadiness.DISABLED ->
+                    blockers += "${step.id}: specialist is disabled."
+                skill == null ->
+                    blockers += "${step.id}: no executable adapter is registered."
+            }
+            if (skill == null) return@forEach
+
+            when (profile?.readiness) {
+                SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
+                    warnings += "${step.id}: model-assisted text only; no media rendering or external verification is implied."
+                SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
+                    warnings += "${step.id}: adapter supports only a partial engine capability."
+                SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
+                    warnings += "${step.id}: target-device verification is still pending."
+                else -> Unit
+            }
+
+            val dynamicReadiness = (skill as? ReadinessAwareDeadshotSkill)
+                ?.executionReadiness?.uppercase()
+            if (dynamicReadiness in setOf("NEEDS_PROVIDER", "NEEDS_SETUP", "DISABLED", "BLOCKED", "NOT_READY")) {
+                blockers += "${step.id}: live adapter readiness is ${dynamicReadiness}."
+            }
+
+            if (PublicOnlySkillPolicy.requiresPublicData(step.skillId)) {
+                val classified = RequestSensitivityClassifier.classify(step.instruction)
+                if (!PublicOnlySkillPolicy.allows(step.skillId, classified) ||
+                    (sensitivity != DataSensitivity.PUBLIC && classified != DataSensitivity.PUBLIC)
+                ) {
+                    blockers += "${step.id}: public-source adapter cannot receive personal or confidential content."
+                }
+            }
+
+            val task = BrainTask(
+                id = "${plan.id}.${step.id}",
+                instruction = step.instruction,
+                skillId = step.skillId,
+                actionKind = step.actionKind,
+                sensitivity = sensitivity
+            )
+            val skillApproval = try {
+                (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(task) == true
+            } catch (error: Exception) {
+                blockers += "${step.id}: approval policy could not be evaluated safely."
+                false
+            }
+            val approvalRequired = ActionRiskPolicy.decision(step.actionKind).required || skillApproval
+            if (approvalRequired && step.id !in ownerApprovedStepIds) {
+                approvalIds += step.id
+            }
+        }
+
+        val status = when {
+            blockers.isNotEmpty() -> WorkflowPreflightStatus.BLOCKED
+            approvalIds.isNotEmpty() -> WorkflowPreflightStatus.NEEDS_APPROVAL
+            else -> WorkflowPreflightStatus.READY
+        }
+        return WorkflowPreflightReport(
+            workflowId = plan.id,
+            status = status,
+            orderedStepIds = order.map { it.id },
+            approvalStepIds = approvalIds,
+            blockers = blockers,
+            warnings = warnings
+        )
+    }
 
     suspend fun execute(
         plan: WorkflowPlan,
