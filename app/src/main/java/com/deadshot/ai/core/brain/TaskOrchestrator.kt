@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CancellationException
 
@@ -54,14 +55,42 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
                 onFailure = { error ->
                     val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-                    BrainTaskResult(task.id, status, error.message ?: "Skill execution failed.")
+                    BrainTaskResult(
+                        taskId = task.id,
+                        status = status,
+                        message = error.message ?: "Skill execution failed.",
+                        safeRetryLimit = safeRetryLimit(skill, error, status)
+                    )
                 }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-            BrainTaskResult(task.id, status, error.message ?: "Unexpected skill error.")
+            BrainTaskResult(
+                taskId = task.id,
+                status = status,
+                message = error.message ?: "Unexpected skill error.",
+                safeRetryLimit = safeRetryLimit(skill, error, status)
+            )
+        }
+    }
+
+    private fun safeRetryLimit(
+        skill: com.deadshot.ai.core.skills.DeadshotSkill,
+        error: Throwable,
+        status: TaskStatus
+    ): Int {
+        if (status != TaskStatus.FAILED || error is SkillExecutionStatusException ||
+            error is CancellationException
+        ) return 1
+        val retrySkill = skill as? SafeRetryDeadshotSkill ?: return 1
+        val declaredLimit = runCatching { retrySkill.maxAutomaticAttempts }.getOrDefault(1)
+        if (declaredLimit !in 2..3) return 1
+        return if (runCatching { retrySkill.isRetryableFailure(error) }.getOrDefault(false)) {
+            declaredLimit
+        } else {
+            1
         }
     }
 

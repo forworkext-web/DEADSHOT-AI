@@ -25,6 +25,19 @@ interface ReadinessAwareDeadshotSkill : DeadshotSkill {
     val executionReadiness: String
 }
 
+/**
+ * Explicit opt-in contract for bounded automatic retries.
+ *
+ * Implementers must guarantee idempotency for the same BrainTask.id and return true
+ * only for transient failures that occurred before a non-repeatable side effect.
+ * Unknown skills and ordinary exceptions are never retried.
+ */
+interface SafeRetryDeadshotSkill : DeadshotSkill {
+    /** Total attempts including the first call. Must stay between 2 and 3. */
+    val maxAutomaticAttempts: Int
+    fun isRetryableFailure(error: Throwable): Boolean
+}
+
 class SkillRegistry {
     private val skills = LinkedHashMap<String, DeadshotSkill>()
 

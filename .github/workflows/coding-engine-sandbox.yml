@@ -16,7 +16,7 @@ on:
       - '.github/workflows/android-build.yml'
       - '.github/workflows/coding-engine-sandbox.yml'
   pull_request:
-    branches: [integration/master-execution-2026-12-25]
+    branches: [integration/master-execution-2026-12-25, feature/dual-character-success-plan]
     paths:
       - 'tools/coding_engine/**'
       - 'tools/ci/test_coding_engine_*.py'
@@ -76,7 +76,7 @@ jobs:
           # The verified historical snapshot can leave obsolete, untracked Kotlin
           # sources under app/. A checkout resets tracked files but does not remove
           # these stale tests; purge them before compiling the active source tree.
-          git clean -fd -- app
+          git clean -fd -- app tools/ci tools/coding_engine
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5

@@ -13,6 +13,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -305,4 +306,181 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.BLOCKED, result.status)
         assertTrue(!invoked)
     }
+    @Test
+    fun preflightIdentifiesExactApprovalWithoutExecutingAnySkill() {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publish") { invoked = true; Result.success("should not run during preflight") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("preflight-approval-01", "Approval preflight", listOf(
+            WorkflowStepSpec("draft", "publish", "Publish this draft", actionKind = ActionKind.PUBLISH_CONTENT)
+        ))
+
+        val report = runner.preflight(plan)
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL, report.status)
+        assertEquals(listOf("draft"), report.approvalStepIds)
+        assertEquals(listOf("draft"), report.orderedStepIds)
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun preflightBlocksDynamicProviderGapsBeforeAnyExecution() {
+        var invoked = false
+        val unavailable = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill {
+            override val id = "dynamic-specialist"
+            override val displayName = "Dynamic Specialist"
+            override val executionReadiness = "NEEDS_PROVIDER"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("should not run")
+            }
+        }
+        val registry = SkillRegistry().apply { register(unavailable) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.preflight(
+            WorkflowPlan("preflight-provider-01", "Provider preflight", listOf(
+                WorkflowStepSpec("specialist", "dynamic-specialist", "Run specialist")
+            ))
+        )
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.BLOCKED, report.status)
+        assertTrue(report.blockers.any { it.contains("NEEDS_PROVIDER") })
+        assertTrue(!invoked)
+    }
+
+    @Test
+    fun preflightAllowsPublicTopicResearchInsidePersonalWorkflow() {
+        val registry = SkillRegistry().apply {
+            register(testSkill("research_verification") { Result.success("public metadata") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val report = runner.preflight(
+            WorkflowPlan("preflight-public-01", "Public topic", listOf(
+                WorkflowStepSpec("research", "research_verification", "Research the public topic: Sundarbans mangroves.")
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+        )
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY, report.status)
+    }
+
+    @Test
+    fun workflowRetriesTransientFailureOnlyWhenAdapterDeclaresIdempotency() = runBlocking {
+        var calls = 0
+        val retrySafe = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.SafeRetryDeadshotSkill {
+            override val id = "retry-safe"
+            override val displayName = "Retry Safe"
+            override val maxAutomaticAttempts = 2
+            override fun isRetryableFailure(error: Throwable): Boolean =
+                error.message == "temporary network failure"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                calls++
+                return if (calls == 1) {
+                    Result.failure(IllegalStateException("temporary network failure"))
+                } else {
+                    Result.success("recovered on second attempt")
+                }
+            }
+        }
+        val registry = SkillRegistry().apply { register(retrySafe) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("safe-retry-01", "Retry a declared idempotent step", listOf(
+                WorkflowStepSpec("fetch", "retry-safe", "Fetch a read-only public resource")
+            ))
+        )
+
+        assertEquals(2, calls)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertTrue(result.steps.single().message.contains("SAFE RECOVERY"))
+        assertTrue(result.steps.single().message.contains("2 bounded attempts"))
+    }
+
+    @Test
+    fun workflowNeverRetriesOrdinarySkillFailures() = runBlocking {
+        var calls = 0
+        val ordinary = testSkill("ordinary-failure") {
+            calls++
+            Result.failure(IllegalStateException("temporary network failure"))
+        }
+        val registry = SkillRegistry().apply { register(ordinary) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("no-retry-01", "Do not retry unclassified failures", listOf(
+                WorkflowStepSpec("step", "ordinary-failure", "Run once")
+            ))
+        )
+
+        assertEquals(1, calls)
+        assertEquals(WorkflowStatus.FAILED, result.status)
+        assertFalse(result.steps.single().message.contains("SAFE RECOVERY"))
+    }
+
+    @Test
+    fun safeRetryContractRejectsBudgetsAboveThreeAttempts() = runBlocking {
+        var calls = 0
+        val invalidBudget = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.SafeRetryDeadshotSkill {
+            override val id = "retry-invalid"
+            override val displayName = "Invalid Retry"
+            override val maxAutomaticAttempts = 8
+            override fun isRetryableFailure(error: Throwable): Boolean = true
+            override suspend fun execute(task: BrainTask): Result<String> {
+                calls++
+                return Result.failure(IllegalStateException("temporary network failure"))
+            }
+        }
+        val registry = SkillRegistry().apply { register(invalidBudget) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("retry-budget-01", "Enforce retry limit", listOf(
+                WorkflowStepSpec("step", "retry-invalid", "Run with invalid retry budget")
+            ))
+        )
+
+        assertEquals(1, calls)
+        assertEquals(WorkflowStatus.FAILED, result.status)
+    }
+
+    @Test
+    fun preflightBindsAdapterSpecificApprovalToExactMissionStep() {
+        val approvalSkill = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill {
+            override val id = "approval-required"
+            override val displayName = "Approval Required"
+            override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.failure(IllegalStateException("owner approval missing"))
+            override suspend fun executeWithOwnerApproval(
+                task: BrainTask,
+                ownerApproved: Boolean
+            ): Result<String> = if (ownerApproved) {
+                Result.success("exact step approved")
+            } else {
+                Result.failure(IllegalStateException("owner approval missing"))
+            }
+        }
+        val registry = SkillRegistry().apply { register(approvalSkill) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("adapter-approval-01", "Adapter approval", listOf(
+            WorkflowStepSpec("sensitive-step", "approval-required", "Perform a gated adapter action")
+        ))
+
+        val pending = runner.preflight(plan)
+        val approved = runner.preflight(plan, ownerApprovedStepIds = setOf("sensitive-step"))
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL, pending.status)
+        assertEquals(listOf("sensitive-step"), pending.adapterApprovalStepIds)
+        assertTrue(pending.approvalStepIds.isEmpty())
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY, approved.status)
+        assertTrue(approved.requiredApprovalStepIds.isEmpty())
+    }
+
 }

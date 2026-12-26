@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -71,23 +76,55 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
+        CharacterModeController.initialize(applicationContext)
         setContent {
+            val characterMode by CharacterModeController.mode.collectAsState()
+            val darkIdentity = characterMode == CharacterMode.DARK
+            val characterPrimary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFB78CFF) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-primary-transition"
+            )
+            val characterSecondary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFE1D5FF) else Silver,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-secondary-transition"
+            )
+            val characterTertiary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFFF668F) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-tertiary-transition"
+            )
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Crimson,
+                    primary = characterPrimary,
                     onPrimary = Color.White,
-                    secondary = Silver,
+                    secondary = characterSecondary,
                     onSecondary = Obsidian,
-                    tertiary = Crimson,
+                    tertiary = characterTertiary,
                     background = Obsidian,
                     onBackground = Silver,
                     surface = Panel,
                     onSurface = Silver,
                     surfaceVariant = PanelRaised,
                     onSurfaceVariant = Muted,
-                    outline = Line,
+                    outline = if (darkIdentity) Color(0xFF59436F) else Line,
                     error = Color(0xFFFF667A)
-                )
+                ),
+                typography = if (darkIdentity) {
+                    val base = Typography()
+                    base.copy(
+                        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Monospace),
+                        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Monospace),
+                        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+                        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                } else Typography()
             ) {
                 DeadshotApp(runtime) {
                     runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher)

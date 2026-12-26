@@ -2,6 +2,10 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
+import com.deadshot.ai.core.character.CharacterSpeechSegmentParser
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CancellationException
@@ -29,6 +33,12 @@ import java.util.Locale
  * those native model contracts; Bengali never silently falls back to a
  * different system voice.
  */
+internal fun tinySwaraVoiceFor(mode: CharacterMode): TinySwaraVoice =
+    when (mode) {
+        CharacterMode.NORMAL -> TinySwaraVoice.BF
+        CharacterMode.DARK -> TinySwaraVoice.BM
+    }
+
 object AudioSpeechOutput {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -42,37 +52,79 @@ object AudioSpeechOutput {
         // model RAM use while voice is idle.
     }
 
-    fun speak(context: Context, text: String) {
+    fun speak(context: Context, text: String, onFinished: ((Throwable?) -> Unit)? = null) {
         val response = text.trim().take(MAX_SPOKEN_CHARACTERS)
-        if (response.isBlank()) return
+        if (response.isBlank()) {
+            onFinished?.invoke(null)
+            return
+        }
         val application = context.applicationContext
         mainHandler.post {
             currentJob?.cancel()
             currentJob = scope.launch {
-                playbackMutex.withLock {
+                var callbackDelivered = false
+                try {
+                    playbackMutex.withLock {
                     var generated: CreatorNarrationResult? = null
+                    var failure: Throwable? = null
                     try {
                         AudioUiStateStore.thinking("Preparing offline neural voice response.")
                         val languageTag = AssistantSpeechLanguageRouter.resolve(response, Locale.getDefault())
                         val language = Locale.forLanguageTag(languageTag).language
-                        generated = withContext(Dispatchers.IO) {
-                            AndroidPlatformNarrationEngine(application).generate(
-                                projectId = ASSISTANT_PROJECT_ID,
-                                script = response,
-                                languageTag = languageTag,
-                                channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
-                                engineId = "auto"
-                            )
-                        }
-                        generated.chunks.forEach { chunk ->
-                            currentCoroutineContext().ensureActive()
-                            playWaveFile(chunk.file)
+                        val characterMode = CharacterModeController.mode.value
+                        val speechSegments = CharacterSpeechSegmentParser.parse(response, characterMode)
+                        val alternatesCharacters = language == "bn" &&
+                            speechSegments.map { it.mode }.distinct().size > 1
+                        if (alternatesCharacters) {
+                            // One Tiny-Swara ONNX session synthesizes all speaker turns; switching
+                            // voices never reloads Qwen or creates a second TTS model.
+                            val runtime = withContext(Dispatchers.IO) {
+                                TinySwaraOnnxRuntime.createBundled(application)
+                            }
+                            try {
+                                speechSegments.take(MAX_DEBATE_SPEECH_SEGMENTS).forEach { segment ->
+                                    currentCoroutineContext().ensureActive()
+                                    val profile = segment.mode.voicePlaybackProfile
+                                    val audio = runtime.synthesize(
+                                        text = segment.text,
+                                        voice = tinySwaraVoiceFor(segment.mode),
+                                        speed = 1.0f,
+                                        pitchShift = (profile.pitch - 1.0f).coerceIn(-1.0f, 1.0f)
+                                    )
+                                    try {
+                                        playWaveFile(audio.file, segment.mode, pitchAlreadyApplied = true)
+                                    } finally {
+                                        audio.file.delete()
+                                    }
+                                }
+                            } finally {
+                                withContext(NonCancellable + Dispatchers.IO) { runtime.close() }
+                            }
+                        } else {
+                            generated = withContext(Dispatchers.IO) {
+                                AndroidPlatformNarrationEngine(application).generate(
+                                    projectId = ASSISTANT_PROJECT_ID,
+                                    script = response,
+                                    languageTag = languageTag,
+                                    channelId = AssistantSpeechLanguageRouter.channelId(languageTag) +
+                                        if (language == "bn") "-" + characterMode.name.lowercase(Locale.ROOT) else "",
+                                    engineId = "auto",
+                                    speechRate = 1.0f,
+                                    tinySwaraVoice = tinySwaraVoiceFor(characterMode)
+                                )
+                            }
+                            generated.chunks.forEach { chunk ->
+                                currentCoroutineContext().ensureActive()
+                                playWaveFile(chunk.file, characterMode)
+                            }
                         }
                         if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                         else AudioUiStateStore.idle("Voice response finished.")
                     } catch (cancelled: CancellationException) {
+                        failure = cancelled
                         throw cancelled
                     } catch (error: Exception) {
+                        failure = error
                         AudioUiStateStore.error(
                             "Offline voice output failed: ${error.message ?: "unknown synthesis or playback error"}"
                         )
@@ -80,13 +132,20 @@ object AudioSpeechOutput {
                         generated?.outputDirectory?.let { directory ->
                             withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
                         }
+                        callbackDelivered = true
+                        onFinished?.invoke(failure)
+                    }
+                }
+                } finally {
+                    if (!callbackDelivered) {
+                        onFinished?.invoke(CancellationException("Neural voice playback was cancelled before it started."))
                     }
                 }
             }
         }
     }
 
-    private suspend fun playWaveFile(file: File) {
+    private suspend fun playWaveFile(file: File, characterMode: CharacterMode, pitchAlreadyApplied: Boolean = false) {
         require(file.isFile && file.length() >= 46L) {
             "The native voice engine produced a missing or empty WAV file."
         }
@@ -108,6 +167,14 @@ object AudioSpeechOutput {
                 true
             }
             player.setDataSource(file.absolutePath)
+            // Each character selects a distinct trained Tiny-Swara speaker ID from the same
+            // bundled Bengali model; pitch shaping and playback speed remain mode-controlled.
+            val voiceProfile = characterMode.voicePlaybackProfile
+            player.setPlaybackParams(
+                PlaybackParams()
+                    .setSpeed(voiceProfile.speed)
+                    .setPitch(if (pitchAlreadyApplied) 1.0f else voiceProfile.pitch)
+            )
             player.prepareAsync()
             completion.await()
         } catch (cancelled: CancellationException) {
@@ -120,15 +187,18 @@ object AudioSpeechOutput {
         }
     }
 
-    fun shutdown() {
+    fun cancelCurrent() {
         mainHandler.post {
             currentJob?.cancel()
             currentJob = null
         }
     }
 
+    fun shutdown() = cancelCurrent()
+
     private const val ASSISTANT_PROJECT_ID = "assistant-voice"
     private const val MAX_SPOKEN_CHARACTERS = 6_000
+    private const val MAX_DEBATE_SPEECH_SEGMENTS = 16
 }
 
 /** Deterministic script routing shared by the assistant's native voice output. */

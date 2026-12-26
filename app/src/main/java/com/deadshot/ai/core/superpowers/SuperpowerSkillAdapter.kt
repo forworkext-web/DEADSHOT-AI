@@ -49,9 +49,7 @@ class SuperpowerSkillAdapter(
             // Ask the host connector policy about this exact action. Unknown actions
             // remain approval-required because the connector default is fail-closed.
             SuperpowerId.WORKFLOW_BRIDGE -> hub.requiresOwnerApproval(engineId, request)
-            SuperpowerId.MISSION_EXECUTOR -> request.workflowPlan?.steps?.any {
-                ActionRiskPolicy.decision(it.actionKind).required
-            } == true
+            SuperpowerId.MISSION_EXECUTOR -> hub.requiresOwnerApproval(engineId, request)
             SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
             else -> false
         }
@@ -110,9 +108,7 @@ class SuperpowerSkillAdapter(
                 if (request.memoryOperation == MemoryOperation.DELETE) add(request.requestId)
             SuperpowerId.WORKFLOW_BRIDGE ->
                 if (request.connectorId.isNotBlank() || request.connectorAction.isNotBlank()) add(request.requestId)
-            SuperpowerId.MISSION_EXECUTOR -> request.workflowPlan?.steps
-                ?.filter { ActionRiskPolicy.decision(it.actionKind).required }
-                ?.forEach { add(it.id) }
+            SuperpowerId.MISSION_EXECUTOR -> addAll(hub.requiredOwnerApprovalStepIds(engineId, request))
             SuperpowerId.SELF_EVOLUTION ->
                 if (request.codeProposal != null) add(request.requestId)
             else -> Unit

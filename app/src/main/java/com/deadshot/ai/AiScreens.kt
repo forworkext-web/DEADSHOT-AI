@@ -100,7 +100,11 @@ import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
+import com.deadshot.ai.core.character.CharacterModeController
+import com.deadshot.ai.core.character.DualCharacterDebateIntent
+import com.deadshot.ai.core.character.DualCharacterDebateSessionController
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.AudioSpeechOutput
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -254,6 +258,74 @@ fun AssistantChatScreen(
         engine
     }
 
+    fun speakResponse(text: String) {
+        val isBengali = text.any { it.code in 0x0980..0x09FF }
+        if (isBengali) {
+            runCatching {
+                val utteranceId = "bundled-neural-" + UUID.randomUUID().toString()
+                activeUtteranceId = utteranceId
+                tts.stop()
+                isSpeaking = true
+                voiceStatus = "DEADSHOT is speaking with the offline Bengali neural voice…"
+                AudioSpeechOutput.speak(context, text) { failure ->
+                    mainHandler.post {
+                        if (activeUtteranceId != utteranceId) return@post
+                        activeUtteranceId = null
+                        isSpeaking = false
+                        when (failure) {
+                            null -> {
+                                voiceStatus = "Speech playback finished."
+                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                                else AudioUiStateStore.idle("Speech playback finished.")
+                            }
+                            is CancellationException -> {
+                                voiceStatus = "Speech playback interrupted."
+                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                                else AudioUiStateStore.idle("Speech playback interrupted.")
+                            }
+                            else -> {
+                                voiceStatus = "Offline Bengali speech failed: ${failure.message ?: "unknown TTS error"}"
+                                AudioUiStateStore.error("Offline Bengali speech failed.")
+                            }
+                        }
+                    }
+                }
+            }.onFailure {
+                activeUtteranceId = null
+                isSpeaking = false
+                AudioUiStateStore.error("Offline Bengali speech could not start.")
+                voiceStatus = "Offline Bengali speech could not start: ${it.message ?: "unknown TTS error"}"
+            }
+            return
+        }
+
+        AudioSpeechOutput.cancelCurrent()
+        if (!ttsReady) {
+            voiceStatus = "System text-to-speech is not ready or has no supported voice."
+            AudioUiStateStore.error("System text-to-speech is not ready.")
+            return
+        }
+        runCatching {
+            val utteranceId = UUID.randomUUID().toString()
+            activeUtteranceId = utteranceId
+            tts.stop()
+            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
+            tts.setSpeechRate(voiceProfile.speed)
+            tts.setPitch(voiceProfile.pitch)
+            isSpeaking = true
+            AudioUiStateStore.speaking()
+            voiceStatus = "DEADSHOT is speaking…"
+            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
+        }.onFailure {
+            activeUtteranceId = null
+            isSpeaking = false
+            AudioUiStateStore.error("Speech output failed.")
+            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
+        }
+    }
+
+
     fun stopRecognition() {
         offlineRecordingJob?.cancel()
         offlineRecordingJob = null
@@ -283,6 +355,41 @@ fun AssistantChatScreen(
                     mainHandler.post { voiceStatus = message }
                 }
                 if (result.text.isNotBlank()) {
+                    val characterTransition = CharacterModeController.applyVoiceCommand(context, result.text)
+                    val debateControl = if (characterTransition == null) {
+                        DualCharacterDebateSessionController.handleVoiceCommand(result.text)
+                    } else null
+                    val debateTopic = if (characterTransition == null && debateControl == null) {
+                        DualCharacterDebateIntent.extractTopic(result.text)
+                    } else null
+                    if (characterTransition != null || debateControl != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        val acknowledgement = characterTransition?.responseText ?: debateControl.orEmpty()
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        voiceStatus = "Voice command completed."
+                        AudioUiStateStore.idle("Voice command completed.")
+                        speakResponse(acknowledgement)
+                        return@launch
+                    }
+                    if (debateTopic != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        lines += ChatLine(nextId++, false, "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।")
+                        AudioUiStateStore.idle("Debate running in the background; voice controls remain available.")
+                        speakResponse("Normal ও Dark Debate শুরু হয়েছে।")
+                        scope.launch {
+                            val outcome = runCatchingCancellable {
+                                brain.executeSkillToolCall(
+                                    skillId = "dual_character_debate",
+                                    instruction = debateTopic,
+                                    sensitivity = DataSensitivity.PERSONAL
+                                ).message
+                            }
+                            val transcript = outcome.getOrElse { "Debate failed: ${it.message ?: "unknown local error"}" }
+                            lines += ChatLine(nextId++, false, transcript)
+                            AudioSpeechOutput.speak(context, transcript)
+                        }
+                        return@launch
+                    }
                     draft = result.text
                     voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     if (autoSubmitNextVoiceResult) {
@@ -317,28 +424,6 @@ fun AssistantChatScreen(
         }
     }
 
-    fun speakResponse(text: String) {
-        if (!ttsReady) {
-            voiceStatus = "System text-to-speech is not ready or has no supported voice."
-            AudioUiStateStore.error("System text-to-speech is not ready.")
-            return
-        }
-        runCatching {
-            val utteranceId = UUID.randomUUID().toString()
-            activeUtteranceId = utteranceId
-            tts.stop()
-            isSpeaking = true
-            AudioUiStateStore.speaking()
-            voiceStatus = "DEADSHOT is speaking…"
-            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
-        }.onFailure {
-            activeUtteranceId = null
-            isSpeaking = false
-            AudioUiStateStore.error("Speech output failed.")
-            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
-        }
-    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -959,7 +1044,9 @@ fun AssistantChatScreen(
         })
         onDispose {
             stopRecognition()
+            val neuralSpeechWasActive = activeUtteranceId?.startsWith("bundled-neural-") == true
             activeUtteranceId = null
+            if (neuralSpeechWasActive) AudioSpeechOutput.cancelCurrent()
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
         }
@@ -1031,20 +1118,32 @@ fun AssistantChatScreen(
     LaunchedEffect(Unit) {
         try {
             val saved = withContext(Dispatchers.IO) {
-                memoryStore.list()
-                    .filter { it.category == "chat_exchange" }
+                val allEntries = memoryStore.list()
+                val latestDebateCheckpointByTopic = allEntries
+                    .filter { it.category == "dual_character_debate" }
+                    .groupBy { entry ->
+                        entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
+                            ?: ("debate-" + entry.createdAtEpochMs)
+                    }
+                    .values
+                    .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
+                (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
                     .sortedBy { it.createdAtEpochMs }
                     .takeLast(40)
             }
             lines.clear()
             saved.forEach { entry ->
-                val marker = "\nAssistant: "
-                val separator = entry.text.lastIndexOf(marker)
-                if (separator > 0 && entry.text.startsWith("User: ")) {
-                    val userText = entry.text.substring(6, separator)
-                    val assistantText = entry.text.substring(separator + marker.length)
-                    if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
-                    if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                if (entry.category == "dual_character_debate") {
+                    lines += ChatLine(nextId++, false, entry.text)
+                } else {
+                    val marker = "\nAssistant: "
+                    val separator = entry.text.lastIndexOf(marker)
+                    if (separator > 0 && entry.text.startsWith("User: ")) {
+                        val userText = entry.text.substring(6, separator)
+                        val assistantText = entry.text.substring(separator + marker.length)
+                        if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
+                        if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                    }
                 }
             }
         } catch (error: Exception) {

@@ -88,6 +88,7 @@ import com.deadshot.ai.core.engines.OsvDependencyScanner
 import com.deadshot.ai.core.engines.BundledMavenDependencyInventory
 import com.deadshot.ai.core.skills.EngineForgeDependencyAuditSkill
 import com.deadshot.ai.core.superpowers.AndroidSuperpowerContextFactory
+import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.superpowers.EncryptedProjectMemoryStore
 import com.deadshot.ai.core.superpowers.SuperpowerEngineHub
 import com.deadshot.ai.core.superpowers.SuperpowerId
@@ -214,6 +215,51 @@ class DeadshotRuntime(context: Context) {
     )
 
     init {
+        // Voice- and chat-callable debate and character-specific agent council tools.
+        // Both use the one local Qwen Master Brain; no secondary LLM is created.
+        skillRegistry.register(
+            com.deadshot.ai.core.character.DualCharacterDebateSkill(
+                generate = { request -> brain.generateTextOnly(request) },
+                persistTranscript = { transcript ->
+                    withContext(Dispatchers.IO) {
+                        com.deadshot.ai.core.memory.EncryptedMemoryStore(context.applicationContext)
+                            .saveBounded(
+                                text = transcript,
+                                category = "dual_character_debate",
+                                maxEntries = 120,
+                                maxEntryCharacters = 10_000
+                            )
+                    }
+                }
+            )
+        )
+        skillRegistry.register(
+            com.deadshot.ai.core.character.CharacterAgentCouncilSkill(
+                generate = { request -> brain.generateTextOnly(request) },
+                activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
+                executeDarkCapability = { instruction ->
+                    val toolResult = brain.executeSkillToolCall(
+                        skillId = "dark_capability_bridge",
+                        instruction = instruction,
+                        sensitivity = DataSensitivity.PUBLIC
+                    )
+                    "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
+                }
+            )
+        )
+        skillRegistry.register(
+            com.deadshot.ai.core.character.DarkCapabilityBridgeSkill(
+                activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
+                delegate = { skillId, instruction ->
+                    val toolResult = brain.executeSkillToolCall(
+                        skillId = skillId,
+                        instruction = instruction,
+                        sensitivity = DataSensitivity.PUBLIC
+                    )
+                    "HOST_TOOL_RECEIPT\nSKILL_ID: $skillId\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
+                }
+            )
+        )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
@@ -378,8 +424,14 @@ class DeadshotRuntime(context: Context) {
             File(context.filesDir, "superpower-memory"),
             AndroidKeystoreCreatorProjectDataProtector("deadshot.superpower.memory.aes.v1")
         )
+        // Mission checkpoints are isolated from user-searchable/deletable general memory.
+        val missionCheckpointMemory = EncryptedProjectMemoryStore(
+            File(context.filesDir, "mission-checkpoint-memory"),
+            AndroidKeystoreCreatorProjectDataProtector("deadshot.mission.checkpoint.aes.v1")
+        )
         superpowerHub = SuperpowerEngineHub.standard(
             memoryStore = superpowerMemory,
+            missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
             multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },

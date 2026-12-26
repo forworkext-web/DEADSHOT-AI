@@ -24,7 +24,7 @@ on:
       - '.github/workflows/android-build.yml'
   pull_request:
     # Also validate stacked implementation PRs targeting this integration branch.
-    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25]
+    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25, feature/dual-character-success-plan]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -85,7 +85,7 @@ jobs:
           # tracked by the active integration tree. Resetting tracked paths does not
           # remove those orphan files; they can introduce duplicate/stale Kotlin tests.
           # Keep the committed Android project only before generating fresh assets.
-          git clean -fd -- app
+          git clean -fd -- app tools/ci tools/coding_engine
           test -f tools/ci/universal_project.py
           test -f tools/ci/bundle_tts_assets.py
           test -f tools/ci/verify_tts_native_runtime.py
