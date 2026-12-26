@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.AtomicFile
 import java.io.File
+import java.io.FileNotFoundException
 import com.deadshot.ai.core.security.SecureVault
 import org.json.JSONArray
 import org.json.JSONObject
@@ -155,8 +156,11 @@ class ConversationSessionStore(
     }
 
     private fun readDatabase(): JSONObject {
-        if (!file.baseFile.exists()) return JSONObject().put("sessions", JSONArray()).put("messages", JSONArray())
-        val encoded = file.openRead().bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+        val encoded = try {
+            file.openRead().bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+        } catch (_: FileNotFoundException) {
+            return JSONObject().put("sessions", JSONArray()).put("messages", JSONArray())
+        }
         val sealed = JSONObject(encoded)
         val iv = Base64.decode(sealed.getString("iv"), Base64.NO_WRAP)
         val ciphertext = Base64.decode(sealed.getString("data"), Base64.NO_WRAP)
