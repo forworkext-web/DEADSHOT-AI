@@ -76,9 +76,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val preferences = getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
         val wakeEnabled = preferences.getBoolean("always_ready_voice_enabled", false)
+        val microphoneAllowed = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val captureActive = com.deadshot.ai.core.audio.AudioCaptureController.isActive
         val overlayAllowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(this)
-        if (!isChangingConfigurations && wakeEnabled && overlayAllowed) {
+        if (!isChangingConfigurations && wakeEnabled && microphoneAllowed && captureActive && overlayAllowed) {
             val intent = Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
