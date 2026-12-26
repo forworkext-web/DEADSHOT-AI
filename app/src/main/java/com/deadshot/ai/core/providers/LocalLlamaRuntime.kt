@@ -325,7 +325,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
     } }
 
-    suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
+    suspend fun generate(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS,
+        onToken: (suspend (String) -> Unit)? = null
+    ): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
@@ -335,7 +339,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val output = StringBuilder()
         withTimeout(GENERATION_TIMEOUT_MS) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
-                .collect { token -> output.append(token) }
+                .collect { token ->
+                    output.append(token)
+                    onToken?.invoke(token)
+                }
         }
         output.toString().trim()
     } }
@@ -361,11 +368,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val QWEN_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
         private const val MINIMUM_QWEN_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN3 = "qwen3_1_7b"
-        private const val LEGACY_LFM3_MODEL_ID = "lfm3_omni"
         private const val COPY_BUFFER_BYTES = 64 * 1024
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
-        private const val MAX_PROMPT_CHARACTERS = 6_000
+        private const val MAX_PROMPT_CHARACTERS = 7_600
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
         private const val HASH_BUFFER_BYTES = 256 * 1024
