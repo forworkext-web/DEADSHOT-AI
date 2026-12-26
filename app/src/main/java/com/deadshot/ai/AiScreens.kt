@@ -471,6 +471,8 @@ fun AssistantChatScreen(
                             AudioSpeechOutput.cancelCurrent()
                             runCatching { tts.stop() }
                             isSpeaking = false
+                            if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                            else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
                             "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
                         }
                         lines += ChatLine(nextId++, false, acknowledgement)
