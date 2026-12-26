@@ -116,7 +116,7 @@ class ProjectMissionCheckpointStoreTest {
             listOf(WorkflowStepSpec("research", "research_adapter", "x", actionKind = ActionKind.CREATE_LOCAL_DRAFT))
         )
         val prefix = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(oneStep, emptyList())
-        val instructionStart = prefix.indexOf("\\"instruction\\":\\"") + "\\"instruction\\":\\"".length
+        val instructionStart = prefix.indexOf("\"instruction\":\"") + "\"instruction\":\"".length
         val xCount = 8_000 - 1 - instructionStart
         val exactBoundaryPlan = oneStep.copy(
             steps = listOf(oneStep.steps.single().copy(instruction = "x".repeat(xCount) + " "))
