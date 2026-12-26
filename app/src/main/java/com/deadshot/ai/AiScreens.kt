@@ -440,6 +440,30 @@ fun AssistantChatScreen(
                     }
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
+                    val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
+                    if (voiceModeCommand != null) {
+                        draft = ""
+                        lines += ChatLine(nextId++, true, prompt)
+                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
+                        val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (hasMicPermission) {
+                            if (!AudioCaptureController.isActive) {
+                                runCatching { AudioCaptureController.start(context) }
+                                    .onFailure { voiceStatus = "Wake Word service could not start: ${it.message ?: "Android rejected the microphone service."}" }
+                            }
+                        } else {
+                            voiceStatus = "Microphone permission is required. Enable it in Android Settings to use voice."
+                        }
+                        val acknowledgement = if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
+                            "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
+                        } else {
+                            AudioSpeechOutput.cancelCurrent()
+                            "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
+                        }
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) speakResponse(acknowledgement)
+                        return
+                    }
                     draft = prompt
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
@@ -467,6 +491,14 @@ fun AssistantChatScreen(
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
+                    val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
+                    if (explicitCharacterTransition != null) {
+                        val acknowledgement = explicitCharacterTransition.responseText
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(acknowledgement)
+                        return
+                    }
+                    CharacterModeController.applyAutomaticSelection(context, prompt)
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
