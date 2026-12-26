@@ -91,6 +91,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3DiagnosticSnapshot
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -2047,6 +2048,28 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 runtime.failureMessage?.let { diagnostic ->
                     Text("NATIVE LOAD DIAGNOSTIC · $diagnostic", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp)
                 }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            operationMessage = "Collecting local Qwen3 device diagnostics…"
+                            val report = runCatchingCancellable {
+                                Qwen3DiagnosticSnapshot.create(context, runtime, operationMessage)
+                            }
+                            operationMessage = report.fold(
+                                onSuccess = { snapshot ->
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT Qwen3 diagnostics", snapshot))
+                                    "QWEN3 DIAGNOSTICS COPIED · Review the report before sharing it. Nothing was uploaded."
+                                },
+                                onFailure = { "DIAGNOSTIC COLLECTION FAILED · " + (it.message ?: "Unknown error") }
+                            )
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "COLLECTING…" else "COPY QWEN3 DEVICE DIAGNOSTICS") }
             }
         }
 
