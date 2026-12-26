@@ -450,8 +450,12 @@ fun AssistantChatScreen(
                     if (voiceModeCommand != null) {
                         draft = ""
                         lines += ChatLine(nextId++, true, prompt)
-                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
+                            lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
+                            return
+                        }
+                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
                         if (hasMicPermission) {
                             if (!AudioCaptureController.isActive) {
                                 runCatching { AudioCaptureController.start(context) }
