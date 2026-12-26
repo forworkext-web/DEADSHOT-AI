@@ -20,6 +20,19 @@ class CharacterAgentCouncilSkillTest {
         assertTrue(CharacterAgentCatalog.rolesFor(CharacterMode.DARK).any { it.id == "independent_tester" })
         assertEquals(22, CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).size)
         assertEquals(25, CharacterAgentCatalog.rolesFor(CharacterMode.DARK).size)
+        val sharedRoleIds = setOf(
+            "debate_moderator", "opposing_analyst", "evidence_collector", "consensus_builder",
+            "hallucination_auditor", "requirement_auditor", "resource_manager",
+            "mission_archivist", "outcome_predictor", "independent_tester"
+        )
+        assertEquals(
+            sharedRoleIds,
+            CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).map { it.id }.toSet().intersect(sharedRoleIds)
+        )
+        assertEquals(
+            sharedRoleIds,
+            CharacterAgentCatalog.rolesFor(CharacterMode.DARK).map { it.id }.toSet().intersect(sharedRoleIds)
+        )
         assertTrue(
             CharacterAgentCatalog.selectFor(CharacterMode.DARK, "collect evidence and sources", limit = 4)
                 .any { it.id == "evidence_collector" }
