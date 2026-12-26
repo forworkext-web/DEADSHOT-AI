@@ -94,6 +94,29 @@ object CharacterModeController {
         return CharacterModeTransition(previous, target, changed)
     }
 
+    /**
+     * Optional deterministic automatic character selection. Manual voice commands
+     * are handled first; this only switches when the user's intent clearly asks
+     * for a critical/challenging or calm/supportive response style.
+     */
+    @Synchronized
+    fun applyAutomaticSelection(context: Context, transcript: String): CharacterModeTransition? {
+        val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (!preferences.getBoolean("automatic_selection_enabled", true)) return null
+        val text = normalize(transcript)
+        if (text.isBlank() || text.length > MAX_COMMAND_LENGTH * 4) return null
+        val target = when {
+            containsAny(text, AUTOMATIC_DARK_PHRASES) -> CharacterMode.DARK
+            containsAny(text, AUTOMATIC_NORMAL_PHRASES) -> CharacterMode.NORMAL
+            else -> null
+        } ?: return null
+        val previous = mutableMode.value
+        if (previous == target) return null
+        preferences.edit().putString(KEY_ACTIVE_MODE, target.name).apply()
+        mutableMode.value = target
+        return CharacterModeTransition(previous, target, changed = true)
+    }
+
     private fun normalize(value: String): String = value
         .lowercase()
         .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s]"), " ")
@@ -112,6 +135,16 @@ object CharacterModeController {
     private val SWITCH_VERBS = listOf(
         "যাও", "চালু", "কর", "হও", "ফিরে", "switch", "change", "activate", "enable",
         "turn on", "go to", "return", "back to"
+    )
+
+    private val AUTOMATIC_DARK_PHRASES = listOf(
+        "devil s advocate", "devils advocate", "challenge my idea", "critically analyze",
+        "be brutally honest", "argue against", "debate this", "stress test this",
+        "সমালোচনা করে", "বিরোধিতা করে", "কঠিনভাবে বিশ্লেষণ", "ডার্ক চরিত্র"
+    )
+    private val AUTOMATIC_NORMAL_PHRASES = listOf(
+        "explain gently", "comfort me", "supportive response", "calm explanation",
+        "সহজভাবে বুঝাও", "শান্তভাবে বুঝাও", "সহানুভূতিশীলভাবে", "নরমাল চরিত্র"
     )
 
     private const val MAX_COMMAND_LENGTH = 240
