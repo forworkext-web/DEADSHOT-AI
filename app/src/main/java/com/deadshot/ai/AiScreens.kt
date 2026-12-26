@@ -68,6 +68,9 @@ import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.EncryptedChatHistoryStore
+import com.deadshot.ai.core.memory.ChatHistoryMessage
+import com.deadshot.ai.core.memory.ChatHistorySession
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
@@ -129,10 +132,15 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    initialConversationId: String? = null,
+    onInitialConversationConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(context.applicationContext) }
+    var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var historyStatus by remember { mutableStateOf("") }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
@@ -169,6 +177,57 @@ fun AssistantChatScreen(
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun persistChatHistory() {
+        val targetId = conversationId
+        val snapshot = lines.map { line ->
+            ChatHistoryMessage(
+                id = line.id.toString(),
+                isUser = line.isUser,
+                text = line.text,
+                includeInModelContext = line.includeInModelContext
+            )
+        }
+        if (snapshot.isEmpty()) return
+        scope.launch {
+            runCatchingCancellable {
+                withContext(Dispatchers.IO) { chatHistoryStore.save(targetId, snapshot) }
+            }.onFailure { error ->
+                historyStatus = "Chat history save failed: ${error.message ?: "local storage error"}"
+            }
+        }
+    }
+
+    LaunchedEffect(initialConversationId) {
+        val requestedId = initialConversationId ?: return@LaunchedEffect
+        val result = runCatchingCancellable {
+            withContext(Dispatchers.IO) { chatHistoryStore.load(requestedId) }
+        }
+        lines.clear()
+        val session = result.getOrNull()
+        if (session != null) {
+            conversationId = session.id
+            session.messages.forEachIndexed { index, message ->
+                lines += ChatLine(
+                    id = index,
+                    isUser = message.isUser,
+                    text = message.text,
+                    includeInModelContext = message.includeInModelContext
+                )
+            }
+            nextId = session.messages.size
+            lastSubmittedPrompt = session.messages.lastOrNull { it.isUser }?.text
+            draft = ""
+            historyStatus = "Opened: ${session.title}"
+            if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+        } else {
+            conversationId = UUID.randomUUID().toString()
+            nextId = 0
+            lastSubmittedPrompt = null
+            historyStatus = result.exceptionOrNull()?.message ?: "That saved conversation could not be opened."
+        }
+        onInitialConversationConsumed()
+    }
 
     val tts = remember(context) {
         lateinit var engine: TextToSpeech
@@ -410,6 +469,7 @@ fun AssistantChatScreen(
                     if (appendUserMessage) {
                         draft = ""
                         lines += ChatLine(nextId++, true, prompt)
+                        persistChatHistory()
                     }
                     val directDeviceCommand = if (appendUserMessage) DeviceOwnerCommandParser.parse(prompt) else null
                     if (directDeviceCommand != null) {
@@ -444,6 +504,7 @@ fun AssistantChatScreen(
                             text = deviceMessage,
                             includeInModelContext = false
                         )
+                        persistChatHistory()
                         return
                     }
                     lastSubmittedPrompt = prompt
@@ -830,6 +891,7 @@ fun AssistantChatScreen(
                             AudioUiStateStore.thinkingFinished(
                                 listeningAgain = AudioCaptureController.isActive
                             )
+                            persistChatHistory()
                         }
                     }
     }
