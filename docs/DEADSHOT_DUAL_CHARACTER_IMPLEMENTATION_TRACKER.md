@@ -17,7 +17,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 | Debate lifecycle | Voice Pause/Resume/Stop; pause gates between safe rounds; Stop cancels active debate coroutine | IMPLEMENTED, device voice test pending |
 | Debate transcript | Each completed round saved in encrypted memory; Chat History restores the latest checkpoint per topic without duplicating every round | IMPLEMENTED, latest CI pending |
 | Debate engine | Four bounded LOCAL_ONLY Qwen rounds; one shared model, not independent LLMs | IMPLEMENTED |
-| Agent team | Separate Normal/Dark role catalogues; up to three routed roles plus synthesis; synthesis explicitly cross-reviews findings | IMPLEMENTED, quality benchmark pending |
+| Agent team | Separate Normal/Dark prompt-role catalogues; up to three sequential role passes plus synthesis; hard-enforces local Qwen provider identity; deterministic MODEL_REVIEW_ONLY/tool-receipt disclosure | IMPLEMENTED, exact-head CI and quality benchmark pending |
 | Dark terminal | Fixed read-only Android diagnostics via ProcessBuilder; no arbitrary shell or root | IMPLEMENTED, device test pending |
 | Dark cyber | Dark bridge delegates to existing OSV dependency audit; read-only public repository audit also available | IMPLEMENTED |
 | Dark engineering | Dark bridge delegates exact-SHA Coding Engineer status; existing approval gate remains required for full validation dispatch | IMPLEMENTED |
@@ -27,7 +27,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 
 - The last completed Android CI run on prior head `3697849482a68ea0ec4a0fabc16f721461931020` failed at Kotlin compilation because Material3 `Typography` has no `defaultFontFamily` constructor parameter. The source was corrected to use supported per-style `Typography.copy`; new CI on the current head is still required.
 - The prior CI also showed external pinned-source fetch retries, but the fatal Gradle error was the Typography constructor. Confirm on the next exact-head run.
-- Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, speech-segment attribution, Dark bridge allowlisting and orb motion. They are not yet confirmed passing on the latest head.
+- Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, speech-segment attribution, Dark bridge allowlisting and orb motion. New agent tests also assert MODEL_REVIEW_ONLY receipts and reject non-Qwen provider responses. None of the changes after the failing run are yet confirmed passing on CI.
 - Tiny-Swara Bengali TTS speaker identity remains shared. Debate sections now receive distinct per-character pitch shaping in one model session; this is not a separately trained male voice.
 - Character typography currently selects Android system sans-serif/serif families; dedicated bundled Bengali font assets are not yet present.
 - The 4–5x Dark mission throughput/coverage target has not been measured and is not claimed. Normal and Dark share one serialized Qwen model, so raw token generation is not 4–5x faster.
