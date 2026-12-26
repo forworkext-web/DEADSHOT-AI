@@ -96,6 +96,23 @@ class CharacterAgentCouncilSkillTest {
     }
 
     @Test
+    fun darkCapabilityRequestFailsClosedWithoutConfiguredHostExecutor() = runBlocking {
+        val skill = CharacterAgentCouncilSkill(
+            generate = { Result.success(ModelResponse("Should not run", "local-qwen3-1.7b")) },
+            activeMode = { CharacterMode.DARK }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "dark-agent-no-host-executor-test",
+                instruction = "CAPABILITY: TERMINAL_DIAGNOSTICS",
+                skillId = skill.id
+            )
+        )
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("executor is not configured"))
+    }
+
+    @Test
     fun normalCouncilNeverExecutesDarkCapabilities() = runBlocking {
         var toolCalls = 0
         val skill = CharacterAgentCouncilSkill(
