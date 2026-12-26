@@ -1100,18 +1100,6 @@ fun AssistantChatScreen(
         }
     }
 
-    val providerStatus = when {
-        brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "GEMINI KEY SAVED · QWEN3 LOCAL AVAILABLE"
-        brainHealth.optionalOnlineModelReady ->
-            "GEMINI KEY SAVED · TEST CONNECTION IN SECURITY"
-        brainHealth.localModelReady && qwen3Runtime.isModelLoaded ->
-            "QWEN3 LOADED · OFFLINE"
-        brainHealth.localModelReady ->
-            "QWEN3 INSTALLED · LOADS ON FIRST LOCAL REQUEST"
-        else -> "NO PROVIDER KEY OR LOCAL MODEL · OPEN SECURITY"
-    }
-
     LaunchedEffect(lines.size, busy) {
         val last = lines.lastIndex
         if (last >= 0) listState.animateScrollToItem(last)
@@ -1193,168 +1181,32 @@ fun AssistantChatScreen(
     if (showMemory) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeadshotOrb(
-                        state = when {
-                            sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
-                            isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                            isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
-                            workflowProcessing || toolExecutionActive -> "PROCESSING"
-                            busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                            else -> "IDLE"
-                        },
-                        compact = true
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("DEADSHOT", color = AiText, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 8.sp, letterSpacing = 1.sp)
-                    }
-                }
-                Text(
-                    providerStatus,
-                    color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 8.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                )
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = AiPanel),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (liveScreenShareState.active) Color(0xFF3B9B88) else Color(0xFF303846)
-                )
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("LIVE SCREEN SHARE", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (liveScreenShareState.active) "CONNECTED · ${liveScreenShareState.frameCount} local frames"
-                                else "OFF · Android permission required",
-                                color = if (liveScreenShareState.active) Color(0xFF83D7B7) else AiMuted,
-                                fontSize = 9.sp
-                            )
-                        }
-                        if (liveScreenShareState.active) {
-                            OutlinedButton(
-                                onClick = {
-                                    context.stopService(Intent(context, LiveScreenShareService::class.java))
-                                    LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                                    allowGeminiScreenFrames = false
-                                }
-                            ) { Text("STOP SHARE", fontSize = 9.sp) }
-                        } else {
-                            Button(
-                                enabled = screenProjectionManager != null,
-                                onClick = {
-                                    val manager = screenProjectionManager
-                                    if (manager == null) {
-                                        screenShareUiError = "Android MediaProjection is unavailable on this device."
-                                    } else {
-                                        screenShareUiError = ""
-                                        liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
-                                    }
-                                }
-                            ) { Text("SHARE SCREEN", fontSize = 9.sp) }
-                        }
-                    }
-                    Text(
-                        liveScreenShareState.status,
-                        color = AiMuted,
-                        fontSize = 9.sp,
-                        lineHeight = 13.sp
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = allowGeminiScreenFrames,
-                            enabled = liveScreenShareState.active,
-                            onCheckedChange = {
-                                allowGeminiScreenFrames = it
-                                LiveScreenShareSession.setCloudVisionConsent(it)
-                            }
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow Gemini visual understanding", color = AiText, fontSize = 10.sp)
-                            Text(
-                                "Off by default. When enabled, Qwen may call the Multimodal Superpower to send one current frame to Gemini for that specific visual question. No continuous cloud video upload. Requires Gemini and personal-data access.",
-                                color = AiMuted,
-                                fontSize = 8.sp,
-                                lineHeight = 12.sp
-                            )
-                        }
-                    }
-                    if (liveScreenShareState.lastOcrText.isNotBlank()) {
-                        Text(
-                            "LATEST LOCAL SCREEN TEXT",
-                            color = Color(0xFF83D7B7),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            liveScreenShareState.lastOcrText.take(500),
-                            color = AiText,
-                            fontSize = 9.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 5
-                        )
-                    }
-                    if (screenShareUiError.isNotBlank()) {
-                        Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 9.sp)
-                    }
-                }
-            }
-            if (!qwen3Runtime.isModelLoaded && qwen3Runtime.failureMessage != null) {
-                Text("LOCAL ENGINE ERROR: ${qwen3Runtime.failureMessage}", color = Color(0xFFFFC66D), fontSize = 9.sp, lineHeight = 12.sp)
-            }
-            if (qwen3Runtime.isQwen3Installed && !qwen3Runtime.isModelLoaded) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            localBrainLoading = true
-                            val result = runCatchingCancellable { qwen3Runtime.loadSelectedModel() }
-                            localBrainLoading = false
-                            result.exceptionOrNull()?.let { error ->
-                                voiceStatus = "Qwen3 load failed: ${error.message ?: "local runtime error"}"
-                            }
-                        }
+                DeadshotOrb(
+                    state = when {
+                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                        workflowProcessing || toolExecutionActive -> "PROCESSING"
+                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                        else -> "IDLE"
                     },
-                    enabled = !localBrainLoading && !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (localBrainLoading) "LOADING LOCAL MASTER BRAIN…" else "RETRY LOCAL MASTER BRAIN")
-                }
-            }
-            if (!connected) Text(
-                "No AI provider is ready. Connect Gemini or load Qwen3 in Security.",
-                color = Color(0xFFFFC66D),
-                fontSize = 10.sp
-            )
-            if (!historyRestored) {
-                Text(
-                    "RESTORING ENCRYPTED CONVERSATION HISTORY…",
-                    color = AiMuted,
-                    fontSize = 9.sp
+                    compact = true
                 )
+                Text("DEADSHOT", color = AiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+            if (!historyRestored) {
+                Text("…", color = AiMuted, fontSize = 10.sp)
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
@@ -1380,7 +1232,19 @@ fun AssistantChatScreen(
                             }
                             if (!line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    TextButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
+                                    }) { Text("⧉") }
+                                    TextButton(onClick = {
+                                        val previousPrompt = lines.lastOrNull { it.isUser }?.text
+                                        if (previousPrompt != null && !busy) {
+                                            while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                            if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                            draft = previousPrompt
+                                            submitPrompt()
+                                        }
+                                    }, enabled = !busy) { Text("↻") }
                                 }
                             }
                         }
@@ -1485,6 +1349,20 @@ fun AssistantChatScreen(
                     }
                 }
             }
+            if (lines.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("✦ Ask anything", "⌕ Research", "◈ Create").forEach { suggestion ->
+                        TextButton(
+                            onClick = { draft = suggestion.substringAfter(' ').trim() },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 2.dp)
+                        ) { Text(suggestion, fontSize = 10.sp, maxLines = 1) }
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
@@ -1519,7 +1397,7 @@ fun AssistantChatScreen(
                     },
                     enabled = !busy && !isListening && !isSpeaking,
                     modifier = Modifier.height(52.dp)
-                ) { Text("MIC") }
+                ) { Text("🎙") }
                 if (busy) {
                     OutlinedButton(
                         onClick = {
@@ -1543,13 +1421,9 @@ fun AssistantChatScreen(
                         enabled = historyRestored && draft.isNotBlank(),
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("SEND", fontSize = 10.sp) }
+                    ) { Text("↑", fontSize = 22.sp) }
                 }
             }
-            if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
-                Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
-            }
-
         }
     }
 }
