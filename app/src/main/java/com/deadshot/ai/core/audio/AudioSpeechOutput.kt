@@ -59,7 +59,9 @@ object AudioSpeechOutput {
         mainHandler.post {
             currentJob?.cancel()
             currentJob = scope.launch {
-                playbackMutex.withLock {
+                var callbackDelivered = false
+                try {
+                    playbackMutex.withLock {
                     var generated: CreatorNarrationResult? = null
                     var failure: Throwable? = null
                     try {
@@ -127,7 +129,13 @@ object AudioSpeechOutput {
                         generated?.outputDirectory?.let { directory ->
                             withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
                         }
+                        callbackDelivered = true
                         onFinished?.invoke(failure)
+                    }
+                }
+                } finally {
+                    if (!callbackDelivered) {
+                        onFinished?.invoke(CancellationException("Neural voice playback was cancelled before it started."))
                     }
                 }
             }
