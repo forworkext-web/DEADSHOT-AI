@@ -258,7 +258,7 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
                     raise RuntimeError("GitHub Git Blobs API returned a different immutable object.")
                 if metadata.get("encoding") != "base64" or not metadata.get("content"):
                     raise RuntimeError("GitHub Git Blobs API did not return base64 file content.")
-                data = base64.b64decode(metadata["content"], validate=True)
+                data = base64.b64decode("".join(metadata["content"].split()), validate=True)
                 if len(data) > remaining_bytes or len(data) > MAX_TOTAL_BYTES:
                     raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
             except Exception as api_error:
