@@ -220,6 +220,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var requestedConversationId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -369,11 +370,17 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { studioPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialConversationId = requestedConversationId,
+                    onInitialConversationConsumed = { requestedConversationId = null }
                 )
             }
             composable("history") {
                 ConversationHistoryScreen(
+                    onOpenConversation = { conversationId ->
+                        requestedConversationId = conversationId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
                     onResumeProject = { projectId ->
                         studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
                         nav.navigate("chat") { launchSingleTop = true }
