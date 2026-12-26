@@ -1823,7 +1823,7 @@ fun ConversationHistoryScreen(
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(sessions.size.toString() + " chat sessions · encrypted", color = AiMuted, fontSize = 11.sp)
-                TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+                TextButton(onClick = { confirmClear = true }, enabled = (entries.isNotEmpty() || sessions.isNotEmpty()) && !loading) { Text("CLEAR ALL") }
             }
         } else {
             Text(projects.size.toString() + " projects · active, archived and trash", color = AiMuted, fontSize = 11.sp)
