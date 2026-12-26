@@ -73,7 +73,7 @@ class CharacterAgentCouncilSkill(
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
     private val activeMode: () -> CharacterMode,
     private val executeDarkCapability: suspend (String) -> String = {
-        "HOST_TOOL_RECEIPT\\nSTATUS: NOT_EXECUTED\\nREASON: no Dark capability executor was configured."
+        "HOST_TOOL_RECEIPT\nSTATUS: NOT_EXECUTED\nREASON: no Dark capability executor was configured."
     }
 ) : DescribedDeadshotSkill {
     override val id: String = "character_agent_council"
