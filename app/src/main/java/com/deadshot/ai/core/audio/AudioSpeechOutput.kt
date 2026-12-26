@@ -52,7 +52,7 @@ object AudioSpeechOutput {
         // model RAM use while voice is idle.
     }
 
-    fun speak(context: Context, text: String) {
+    fun speak(context: Context, text: String, onFinished: ((Throwable?) -> Unit)? = null) {
         val response = text.trim().take(MAX_SPOKEN_CHARACTERS)
         if (response.isBlank()) return
         val application = context.applicationContext
@@ -61,6 +61,7 @@ object AudioSpeechOutput {
             currentJob = scope.launch {
                 playbackMutex.withLock {
                     var generated: CreatorNarrationResult? = null
+                    var failure: Throwable? = null
                     try {
                         AudioUiStateStore.thinking("Preparing offline neural voice response.")
                         val languageTag = AssistantSpeechLanguageRouter.resolve(response, Locale.getDefault())
@@ -115,8 +116,10 @@ object AudioSpeechOutput {
                         if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                         else AudioUiStateStore.idle("Voice response finished.")
                     } catch (cancelled: CancellationException) {
+                        failure = cancelled
                         throw cancelled
                     } catch (error: Exception) {
+                        failure = error
                         AudioUiStateStore.error(
                             "Offline voice output failed: ${error.message ?: "unknown synthesis or playback error"}"
                         )
@@ -124,6 +127,7 @@ object AudioSpeechOutput {
                         generated?.outputDirectory?.let { directory ->
                             withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
                         }
+                        onFinished?.invoke(failure)
                     }
                 }
             }
