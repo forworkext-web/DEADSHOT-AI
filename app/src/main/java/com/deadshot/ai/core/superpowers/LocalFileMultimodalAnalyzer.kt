@@ -132,7 +132,8 @@ class LocalFileMultimodalAnalyzer(
             val text = when {
                 mime.startsWith("image/") || extension in IMAGE_EXTENSIONS -> ocrImage(temp)
                 mime == "application/pdf" || extension == "pdf" -> ocrPdf(uri)
-                extension in OFFICE_EXTENSIONS || mime in OFFICE_MIMES -> extractOffice(temp, extension)
+                extension in OFFICE_EXTENSIONS || mime in OFFICE_MIMES ->
+                    extractOffice(temp, extension.ifBlank { OFFICE_MIMES[mime].orEmpty() })
                 mime.startsWith("text/") || extension in TEXT_EXTENSIONS ||
                     mime in setOf("application/json", "application/xml", "application/javascript") ->
                     decodeText(temp)
@@ -278,10 +279,10 @@ class LocalFileMultimodalAnalyzer(
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp")
         private val TEXT_EXTENSIONS = setOf("txt", "md", "csv", "tsv", "json", "xml", "html", "htm", "js", "kt", "java", "py", "c", "cpp", "h", "css", "yaml", "yml", "log", "sql")
         private val OFFICE_EXTENSIONS = setOf("docx", "xlsx", "pptx")
-        private val OFFICE_MIMES = setOf(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        private val OFFICE_MIMES = mapOf(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx"
         )
     }
 }
