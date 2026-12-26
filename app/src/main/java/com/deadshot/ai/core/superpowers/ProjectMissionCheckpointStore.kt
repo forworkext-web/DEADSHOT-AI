@@ -32,6 +32,9 @@ class ProjectMissionCheckpointStore(
         require(inProgressStepId == null || plan.steps.any { it.id == inProgressStepId }) {
             "Interrupted mission step is not part of this plan."
         }
+        require(inProgressStepId == null || completedSteps.none { it.stepId == inProgressStepId }) {
+            "A completed mission step cannot also be marked as running."
+        }
         val encoded = WorkflowCheckpointCodec.encode(plan, completedSteps)
         val checksum = sha256(encoded)
         val generation = checksum.take(GENERATION_CHARS)
@@ -168,6 +171,9 @@ class ProjectMissionCheckpointStore(
         require(inProgress == null || plan.steps.any { it.id == inProgress }) {
             "Mission checkpoint references an unknown interrupted step."
         }
+        require(inProgress == null || decoded.completedSteps.none { it.stepId == inProgress }) {
+            "Mission checkpoint marks a completed step as interrupted."
+        }
         return ProjectMissionCheckpoint(decoded.completedSteps, inProgress)
     }
 
@@ -220,7 +226,7 @@ class ProjectMissionCheckpointStore(
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private companion object {
         const val CHUNK_CHARS = 8_000
