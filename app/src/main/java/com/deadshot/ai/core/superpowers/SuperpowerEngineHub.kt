@@ -103,10 +103,24 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
 
     /** Host-side approval classification for an exact connector action; missing connectors fail closed. */
     fun requiresOwnerApproval(id: SuperpowerId, request: SuperpowerRequest): Boolean =
-        if (id == SuperpowerId.WORKFLOW_BRIDGE) {
-            (enginesById[id] as? UniversalWorkflowBridgeEngine)
-                ?.requiresOwnerApproval(request.connectorId, request.connectorAction) ?: true
-        } else true
+        when (id) {
+            SuperpowerId.WORKFLOW_BRIDGE ->
+                (enginesById[id] as? UniversalWorkflowBridgeEngine)
+                    ?.requiresOwnerApproval(request.connectorId, request.connectorAction) ?: true
+            SuperpowerId.MISSION_EXECUTOR ->
+                (enginesById[id] as? LongTermMissionExecutorEngine)
+                    ?.requiresOwnerApproval(request) ?: true
+            else -> true
+        }
+
+    /** Exact nested step IDs which the owner is being asked to approve for one mission. */
+    fun requiredOwnerApprovalStepIds(id: SuperpowerId, request: SuperpowerRequest): Set<String> =
+        if (id == SuperpowerId.MISSION_EXECUTOR) {
+            (enginesById[id] as? LongTermMissionExecutorEngine)
+                ?.requiredApprovalStepIds(request).orEmpty()
+        } else {
+            emptySet()
+        }
     suspend fun execute(id: SuperpowerId, context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         if (!request.requestId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request ID is invalid.")
         if (request.text.length > MAX_INPUT_CHARS || request.connectorPayload.length > MAX_INPUT_CHARS ||
@@ -567,6 +581,21 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
     override val id = SuperpowerId.MISSION_EXECUTOR
     override val readiness = if (workflow == null) SuperpowerReadiness.NEEDS_SETUP else SuperpowerReadiness.AVAILABLE
 
+    fun requiresOwnerApproval(request: SuperpowerRequest): Boolean {
+        val plan = request.workflowPlan ?: return false
+        val runner = workflow ?: return false
+        return runner.preflight(plan, sensitivity = request.sensitivity).status ==
+            com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL
+    }
+
+    fun requiredApprovalStepIds(request: SuperpowerRequest): Set<String> {
+        val plan = request.workflowPlan ?: return emptySet()
+        val runner = workflow ?: return emptySet()
+        val report = runner.preflight(plan, sensitivity = request.sensitivity)
+        if (report.status != com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL) return emptySet()
+        return report.requiredApprovalStepIds.toSet()
+    }
+
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val runner = workflow
             ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Existing workflow orchestrator is not connected.")
@@ -598,7 +627,7 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
                 ActionRisk.ROUTINE_REVERSIBLE -> SuperpowerActionRisk.READ_ONLY
                 ActionRisk.SENSITIVE_EXTERNAL -> SuperpowerActionRisk.EXTERNAL_WRITE
                 ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE -> SuperpowerActionRisk.DESTRUCTIVE
-                ActionRisk.UNKNOWN -> SuperpowerActionRisk.CODE_CHANGE
+                ActionRisk.UNKNOWN -> SuperpowerActionRisk.DESTRUCTIVE
             }
             SimulatedStep(id = step.id, dependsOn = step.dependsOn, risk = risk)
         }
@@ -635,6 +664,14 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
             }
             resourceMode = resourceReceipt.output["mode"] ?: resourceMode
             resourceWarnings = resourceReceipt.warnings
+            if (resourceMode == "REMOTE_WITH_CONSENT") {
+                return SuperpowerReceipt(
+                    request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER,
+                    "Resource policy recommends remote execution, but no remote workflow executor is connected. The mission remains deferred; it will not run heavy work locally or transfer data.",
+                    mapOf("resource_mode" to resourceMode) + resourceReceipt.output,
+                    resourceWarnings + "A remote workflow executor must be explicitly integrated before this mode can execute."
+                )
+            }
         }
 
         // Stage 4: execute with authoritative checks repeated inside WorkflowOrchestrator/TaskOrchestrator.
