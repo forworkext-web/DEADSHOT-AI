@@ -23,6 +23,8 @@ import android.hardware.display.VirtualDisplay
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlin.math.max
 import kotlin.math.min
 
@@ -31,6 +33,21 @@ import kotlin.math.min
  * is consumed once, the JPEG stays in memory, and no capture is persisted.
  */
 object OneShotScreenCaptureSession {
+    private val requestChannel = Channel<Long>(Channel.CONFLATED)
+    val requests = requestChannel.receiveAsFlow()
+
+    @Volatile
+    var pendingInteractionId: Long = 0L
+        private set
+
+    fun request(interactionId: Long) {
+        require(interactionId > 0L)
+        pendingInteractionId = interactionId
+        check(requestChannel.trySend(interactionId).isSuccess) {
+            "Could not queue the owner-requested screen capture."
+        }
+    }
+
     @Volatile
     var onResult: ((Result<ByteArray>) -> Unit)? = null
 
