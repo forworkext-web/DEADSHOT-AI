@@ -1,9 +1,13 @@
 package com.deadshot.ai.core.memory
 
+import android.content.Context
+import android.util.Base64
+import com.deadshot.ai.core.security.SecureVault
+import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-/** Encrypted device-local chat sessions backed by Android Keystore AES-GCM memory storage. */
 data class ConversationSession(
     val id: String, val title: String, val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long, val archived: Boolean = false
@@ -14,113 +18,157 @@ data class ConversationMessage(
     val text: String, val createdAtEpochMs: Long
 )
 
-class ConversationSessionStore(private val memory: EncryptedMemoryStore) {
+/**
+ * Separate encrypted chat database. AES-GCM ciphertext is committed atomically
+ * to app-private preferences; neither transcripts nor session titles are stored
+ * in plaintext. The bounded journal survives Activity/Composable/process death.
+ */
+class ConversationSessionStore(
+    context: Context,
+    private val vault: SecureVault = SecureVault("deadshot.conversations.v1")
+) {
     companion object {
-        private const val SESSION = "conversation_session_v1"
-        private const val MESSAGE = "conversation_message_v1"
-        private const val MAX_SESSIONS = 200
-        private const val MAX_MESSAGES = 500
-        private const val MAX_TEXT = 20_000
+        private const val PREFS = "deadshot_encrypted_conversations"
+        private const val KEY = "payload_v1"
+        private const val MAX_SESSIONS = 100
+        private const val MAX_MESSAGES_PER_SESSION = 300
+        private const val MAX_MESSAGE_CHARS = 12_000
     }
 
+    private val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     @Synchronized fun createSession(title: String = "New chat", now: Long = System.currentTimeMillis()): ConversationSession {
-        val value = ConversationSession(UUID.randomUUID().toString(), cleanTitle(title), now, now)
-        saveSession(value)
-        pruneSessions()
-        return value
+        val db = readDatabase()
+        val session = ConversationSession(UUID.randomUUID().toString(), cleanTitle(title), now, now)
+        db.getJSONArray("sessions").put(encodeSession(session))
+        trimDatabase(db)
+        writeDatabase(db)
+        return session
     }
 
     @Synchronized fun getOrCreateActiveSession(): ConversationSession =
         listSessions().firstOrNull() ?: createSession()
 
     @Synchronized fun listSessions(includeArchived: Boolean = false): List<ConversationSession> =
-        memory.list().asSequence().filter { it.category == SESSION }
-            .mapNotNull { runCatching { decodeSession(it.text) }.getOrNull() }
-            .filter { includeArchived || !it.archived }
-            .sortedByDescending { it.updatedAtEpochMs }.toList()
+        readDatabase().getJSONArray("sessions").let { array ->
+            (0 until array.length()).map { decodeSession(array.getJSONObject(it)) }
+                .filter { includeArchived || !it.archived }
+                .sortedByDescending { it.updatedAtEpochMs }
+        }
 
     @Synchronized fun loadMessages(sessionId: String): List<ConversationMessage> =
-        memory.list().asSequence().filter { it.category == MESSAGE }
-            .mapNotNull { runCatching { decodeMessage(it.text) }.getOrNull() }
-            .filter { it.sessionId == sessionId }
-            .sortedWith(compareBy<ConversationMessage> { it.createdAtEpochMs }.thenBy { it.id })
-            .toList().takeLast(MAX_MESSAGES)
+        readDatabase().getJSONArray("messages").let { array ->
+            (0 until array.length()).map { decodeMessage(array.getJSONObject(it)) }
+                .filter { it.sessionId == sessionId }
+                .sortedWith(compareBy<ConversationMessage> { it.createdAtEpochMs }.thenBy { it.id })
+        }
 
     @Synchronized fun appendMessage(sessionId: String, role: String, text: String, now: Long = System.currentTimeMillis()): ConversationMessage {
         require(role in setOf("user", "assistant", "system")) { "Unsupported conversation role." }
-        require(text.isNotBlank() && text.length <= MAX_TEXT) { "Conversation message is blank or exceeds the storage limit." }
-        val session = listSessions(includeArchived = true).firstOrNull { it.id == sessionId }
+        require(text.isNotBlank() && text.length <= MAX_MESSAGE_CHARS) { "Conversation message is blank or exceeds the storage limit." }
+        val db = readDatabase()
+        val sessions = db.getJSONArray("sessions")
+        val sessionIndex = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId }
             ?: throw IllegalArgumentException("Conversation session does not exist.")
+        val old = decodeSession(sessions.getJSONObject(sessionIndex))
         val message = ConversationMessage(UUID.randomUUID().toString(), sessionId, role, text, now)
-        memory.save(encodeMessage(message), MESSAGE, now)
-        saveSession(session.copy(
-            title = if (session.title == "New chat" && role == "user") cleanTitle(text) else session.title,
+        db.getJSONArray("messages").put(encodeMessage(message))
+        sessions.put(sessionIndex, encodeSession(old.copy(
+            title = if (old.title == "New chat" && role == "user") cleanTitle(text) else old.title,
             updatedAtEpochMs = now
-        ))
-        pruneMessages(sessionId)
+        )))
+        trimDatabase(db)
+        writeDatabase(db)
         return message
     }
 
     @Synchronized fun renameSession(sessionId: String, title: String, now: Long = System.currentTimeMillis()): Boolean {
-        val current = listSessions(true).firstOrNull { it.id == sessionId } ?: return false
+        val db = readDatabase()
+        val sessions = db.getJSONArray("sessions")
+        val index = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId } ?: return false
         val safe = cleanTitle(title)
         if (safe == "New chat" && title.isBlank()) return false
-        saveSession(current.copy(title = safe, updatedAtEpochMs = now))
+        val current = decodeSession(sessions.getJSONObject(index))
+        sessions.put(index, encodeSession(current.copy(title = safe, updatedAtEpochMs = now)))
+        writeDatabase(db)
         return true
     }
 
     @Synchronized fun archiveSession(sessionId: String, archived: Boolean = true, now: Long = System.currentTimeMillis()): Boolean {
-        val current = listSessions(true).firstOrNull { it.id == sessionId } ?: return false
-        saveSession(current.copy(archived = archived, updatedAtEpochMs = now))
+        val db = readDatabase()
+        val sessions = db.getJSONArray("sessions")
+        val index = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId } ?: return false
+        val current = decodeSession(sessions.getJSONObject(index))
+        sessions.put(index, encodeSession(current.copy(archived = archived, updatedAtEpochMs = now)))
+        writeDatabase(db)
         return true
     }
 
     @Synchronized fun deleteSession(sessionId: String): Boolean {
-        val targets = memory.list().filter { entry ->
-            when (entry.category) {
-                SESSION -> runCatching { decodeSession(entry.text).id == sessionId }.getOrDefault(false)
-                MESSAGE -> runCatching { decodeMessage(entry.text).sessionId == sessionId }.getOrDefault(false)
-                else -> false
-            }
+        val db = readDatabase()
+        val sessions = db.getJSONArray("sessions")
+        val index = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId } ?: return false
+        sessions.remove(index)
+        val oldMessages = db.getJSONArray("messages")
+        val retained = JSONArray()
+        (0 until oldMessages.length()).forEach { i ->
+            val item = oldMessages.getJSONObject(i)
+            if (item.getString("sessionId") != sessionId) retained.put(item)
         }
-        targets.forEach { memory.delete(it.id) }
-        return targets.any { it.category == SESSION }
+        db.put("messages", retained)
+        writeDatabase(db)
+        return true
     }
 
-    private fun saveSession(value: ConversationSession) {
-        val old = memory.list().firstOrNull {
-            it.category == SESSION && runCatching { decodeSession(it.text).id == value.id }.getOrDefault(false)
+    @Synchronized fun deleteAll() = writeDatabase(JSONObject().put("sessions", JSONArray()).put("messages", JSONArray()))
+
+    private fun trimDatabase(db: JSONObject) {
+        val sessions = db.getJSONArray("sessions")
+        val ordered = (0 until sessions.length()).map { decodeSession(sessions.getJSONObject(it)) }
+            .sortedByDescending { it.updatedAtEpochMs }
+        val keepIds = ordered.take(MAX_SESSIONS).map { it.id }.toSet()
+        val keptSessions = JSONArray()
+        ordered.filter { it.id in keepIds }.forEach { keptSessions.put(encodeSession(it)) }
+        db.put("sessions", keptSessions)
+
+        val messages = db.getJSONArray("messages")
+        val bySession = (0 until messages.length()).map { decodeMessage(messages.getJSONObject(it)) }
+            .filter { it.sessionId in keepIds }
+            .groupBy { it.sessionId }
+        val keptMessages = JSONArray()
+        bySession.values.forEach { values ->
+            values.sortedBy { it.createdAtEpochMs }.takeLast(MAX_MESSAGES_PER_SESSION)
+                .forEach { keptMessages.put(encodeMessage(it)) }
         }
-        if (old != null) memory.delete(old.id)
-        memory.save(encodeSession(value), SESSION, value.updatedAtEpochMs)
+        db.put("messages", keptMessages)
     }
 
-    private fun pruneSessions() = listSessions(true).drop(MAX_SESSIONS).forEach { deleteSession(it.id) }
+    private fun readDatabase(): JSONObject {
+        val encoded = preferences.getString(KEY, null) ?: return JSONObject().put("sessions", JSONArray()).put("messages", JSONArray())
+        val sealed = JSONObject(encoded)
+        val iv = Base64.decode(sealed.getString("iv"), Base64.NO_WRAP)
+        val ciphertext = Base64.decode(sealed.getString("data"), Base64.NO_WRAP)
+        val plain = vault.decrypt(SecureVault.SealedValue(iv, ciphertext))
+        return JSONObject(String(plain, StandardCharsets.UTF_8)).also {
+            if (!it.has("sessions")) it.put("sessions", JSONArray())
+            if (!it.has("messages")) it.put("messages", JSONArray())
+        }
+    }
 
-    private fun pruneMessages(sessionId: String) {
-        val all = memory.list().filter { it.category == MESSAGE }.mapNotNull { entry ->
-            runCatching { entry to decodeMessage(entry.text) }.getOrNull()
-        }.filter { it.second.sessionId == sessionId }.sortedBy { it.second.createdAtEpochMs }
-        all.dropLast(MAX_MESSAGES).forEach { memory.delete(it.first.id) }
+    private fun writeDatabase(db: JSONObject) {
+        val sealed = vault.encrypt(db.toString().toByteArray(StandardCharsets.UTF_8))
+        val wrapper = JSONObject().put("iv", Base64.encodeToString(sealed.iv, Base64.NO_WRAP))
+            .put("data", Base64.encodeToString(sealed.ciphertext, Base64.NO_WRAP))
+        check(preferences.edit().putString(KEY, wrapper.toString()).commit()) { "Unable to persist encrypted conversations." }
     }
 
     private fun cleanTitle(value: String) = value.trim().replace(Regex("\\s+"), " ").take(120).ifBlank { "New chat" }
-    private fun encodeSession(v: ConversationSession) = JSONObject().apply {
-        put("id", v.id); put("title", v.title); put("createdAt", v.createdAtEpochMs)
-        put("updatedAt", v.updatedAtEpochMs); put("archived", v.archived)
-    }.toString()
-    private fun decodeSession(raw: String): ConversationSession {
-        val o = JSONObject(raw)
-        return ConversationSession(o.getString("id"), o.getString("title"), o.getLong("createdAt"),
-            o.getLong("updatedAt"), o.optBoolean("archived", false))
-    }
-    private fun encodeMessage(v: ConversationMessage) = JSONObject().apply {
-        put("id", v.id); put("sessionId", v.sessionId); put("role", v.role)
-        put("text", v.text); put("createdAt", v.createdAtEpochMs)
-    }.toString()
-    private fun decodeMessage(raw: String): ConversationMessage {
-        val o = JSONObject(raw)
-        return ConversationMessage(o.getString("id"), o.getString("sessionId"), o.getString("role"),
-            o.getString("text"), o.getLong("createdAt"))
-    }
+    private fun encodeSession(v: ConversationSession) = JSONObject().put("id", v.id).put("title", v.title)
+        .put("createdAt", v.createdAtEpochMs).put("updatedAt", v.updatedAtEpochMs).put("archived", v.archived)
+    private fun decodeSession(o: JSONObject) = ConversationSession(o.getString("id"), o.getString("title"),
+        o.getLong("createdAt"), o.getLong("updatedAt"), o.optBoolean("archived", false))
+    private fun encodeMessage(v: ConversationMessage) = JSONObject().put("id", v.id).put("sessionId", v.sessionId)
+        .put("role", v.role).put("text", v.text).put("createdAt", v.createdAtEpochMs)
+    private fun decodeMessage(o: JSONObject) = ConversationMessage(o.getString("id"), o.getString("sessionId"),
+        o.getString("role"), o.getString("text"), o.getLong("createdAt"))
 }
