@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicLong
+import java.util.UUID
 
 enum class AudioUiMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
 
@@ -56,6 +57,7 @@ sealed class AudioUiEvent {
 object AudioUiStateStore {
     private const val MAX_RETAINED_EVENTS = 64
     private const val MAX_PENDING_INTERACTIONS = 128
+    private val processJournalId = UUID.randomUUID().toString()
     private val interactionIds = AtomicLong(0L)
     private val eventSequenceIds = AtomicLong(0L)
     private val eventLock = Any()
@@ -155,7 +157,7 @@ object AudioUiStateStore {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "voice")
         rememberSessionLocked(id)
-        journal("user", text, "voice-$id-user", sessionByInteraction[id])
+        journal("user", text, "voice-$processJournalId-$id-user", sessionByInteraction[id])
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Processing your voice command on-device where available.",
@@ -179,7 +181,7 @@ object AudioUiStateStore {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "environment")
         rememberSessionLocked(id)
-        journal("system", "Environmental sound detected: $text", "environment-$id", sessionByInteraction[id])
+        journal("system", "Environmental sound detected: $text", "environment-$processJournalId-$id", sessionByInteraction[id])
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Environmental sound detected. Sending event context to the Master Brain.",
@@ -204,7 +206,7 @@ object AudioUiStateStore {
         val source = sourceByInteraction.remove(id)
             ?: if (mutable.value.interactionId == id) mutable.value.source else "voice"
         val targetSessionId = sessionByInteraction.remove(id)
-        journal("assistant", text, "voice-$id-assistant", targetSessionId)
+        journal("assistant", text, "voice-$processJournalId-$id-assistant", targetSessionId)
 
         // Always append the result; a newer interaction must not erase an older response.
         appendEventLocked(
@@ -258,7 +260,7 @@ object AudioUiStateStore {
     }
 
     fun error(message: String) = synchronized(eventLock) {
-        journal("system", "Audio error: $message", "audio-error-${eventSequenceIds.get() + 1}")
+        journal("system", "Audio error: $message", "audio-error-$processJournalId-${eventSequenceIds.get() + 1}")
         mutable.value = mutable.value.copy(mode = AudioUiMode.ERROR, status = message)
         appendEventLocked(
             AudioUiEvent.Error(
