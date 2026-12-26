@@ -86,6 +86,9 @@ internal class InferenceEngineImpl private constructor(
     private external fun load(modelPath: String): Int
 
     @FastNative
+    private external fun lastLoadError(): String
+
+    @FastNative
     private external fun prepare(): Int
 
     @FastNative
@@ -169,7 +172,12 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.LoadingModel
                 load(pathToModel).let {
                     // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException("llama.cpp rejected the GGUF model or its architecture (native load code $it). Verify the model file and supported architecture.")
+                    if (it != 0) {
+                        val diagnostic = runCatching { lastLoadError() }.getOrDefault("No native diagnostic available.")
+                        throw UnsupportedArchitectureException(
+                            "llama.cpp could not load this GGUF (native load code $it). Native diagnostic: $diagnostic"
+                        )
+                    }
                 }
                 prepare().let {
                     if (it != 0) throw IOException("Failed to prepare resources")
