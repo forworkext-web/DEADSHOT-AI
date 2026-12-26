@@ -1,13 +1,12 @@
 package com.deadshot.ai.core.superpowers
 
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.domain.ActionRisk
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
 import com.deadshot.ai.core.media.EvidenceSourceHost
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
 
@@ -177,39 +176,107 @@ class IntentPredictionEngine : SuperpowerEngine {
 class DigitalTwinSimulationEngine : SuperpowerEngine {
     override val id = SuperpowerId.DIGITAL_TWIN
     override val readiness = SuperpowerReadiness.AVAILABLE
+
+    /**
+     * Deterministic, side-effect-free workflow simulation. This models graph structure,
+     * critical path, fan-out, risk exposure and resource estimates supplied by the host.
+     * It does not claim to predict uncertain real-world outcomes.
+     */
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val steps = request.proposedSteps
         if (steps.isEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Simulation needs at least one proposed step.")
         val ids = steps.map { it.id }
-        if (ids.any { it.isBlank() } || ids.size != ids.toSet().size) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Step IDs must be non-empty and unique.")
+        if (ids.any { it.isBlank() } || ids.size != ids.toSet().size) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Step IDs must be non-empty and unique.")
+        }
         val byId = steps.associateBy { it.id }
-        if (steps.any { step -> step.dependsOn.any { it !in byId || it == step.id } }) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A dependency is missing or self-referential.")
+        if (steps.any { step -> step.dependsOn.distinct().size != step.dependsOn.size ||
+                step.dependsOn.any { it !in byId || it == step.id } }) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A dependency is missing, duplicated or self-referential.")
+        }
+
         val pending = steps.toMutableList()
         val resolved = mutableSetOf<String>()
+        val layers = mutableListOf<List<String>>()
+        val depthById = mutableMapOf<String, Int>()
         while (pending.isNotEmpty()) {
             val ready = pending.filter { resolved.containsAll(it.dependsOn) }
-            if (ready.isEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Dependency cycle detected.")
-            ready.forEach { resolved += it.id }
+            if (ready.isEmpty()) {
+                return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Dependency cycle detected.")
+            }
+            val layer = ready.map { it.id }
+            layers += layer
+            ready.forEach { step ->
+                depthById[step.id] = 1 + (step.dependsOn.maxOfOrNull { depthById[it] ?: 0 } ?: 0)
+                resolved += step.id
+            }
             pending.removeAll(ready.toSet())
         }
+
         val missing = steps.flatMap { it.requiredCapabilities }.toSet() - context.grantedCapabilities
-        if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Missing required capabilities: ${missing.sorted().joinToString()}.", mapOf("missing_capabilities" to missing.sorted().joinToString(",")))
+        if (missing.isNotEmpty()) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.NEEDS_SETUP,
+                "Missing required capabilities: ${missing.sorted().joinToString()}.",
+                mapOf("missing_capabilities" to missing.sorted().joinToString(","))
+            )
+        }
+
         val approvalIds = steps
             .filter { it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.DESTRUCTIVE, SuperpowerActionRisk.CODE_CHANGE) }
             .map { it.id }
             .filterNot { context.ownerApproved && it in context.approvedActionIds }
-        val memoryMb = steps.sumOf { it.estimatedMemoryMb.coerceAtLeast(0) }
+
+        val memoryMb = steps.sumOf { it.estimatedMemoryMb.coerceAtLeast(0).toLong() }
         val storageMb = steps.sumOf { it.estimatedStorageMb.coerceAtLeast(0L) }
         val resources = context.resources
-        if (resources != null && (memoryMb > resources.availableMemoryMb || storageMb > resources.availableStorageMb)) {
-            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Simulation exceeds available memory or storage.",
-                mapOf("estimated_memory_mb" to memoryMb.toString(), "estimated_storage_mb" to storageMb.toString()))
+        if (resources != null && (memoryMb > resources.availableMemoryMb.toLong() || storageMb > resources.availableStorageMb)) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.BLOCKED,
+                "Simulation exceeds available memory or storage.",
+                mapOf(
+                    "estimated_memory_mb" to memoryMb.toString(),
+                    "available_memory_mb" to resources.availableMemoryMb.toString(),
+                    "estimated_storage_mb" to storageMb.toString(),
+                    "available_storage_mb" to resources.availableStorageMb.toString()
+                )
+            )
         }
-        return SuperpowerReceipt(request.requestId, id,
-            if (approvalIds.isNotEmpty()) SuperpowerStatus.NEEDS_APPROVAL else SuperpowerStatus.COMPLETED,
-            if (approvalIds.isNotEmpty()) "Workflow is structurally valid; sensitive steps await exact owner approval." else "Workflow graph and available resources passed dry-run checks.",
-            mapOf("step_count" to steps.size.toString(), "estimated_memory_mb" to memoryMb.toString(),
-                "estimated_storage_mb" to storageMb.toString(), "approval_step_ids" to approvalIds.joinToString(",")))
+
+        val riskPoints = steps.sumOf { step ->
+            when (step.risk) {
+                SuperpowerActionRisk.READ_ONLY -> 0
+                SuperpowerActionRisk.LOCAL_WRITE -> 1
+                SuperpowerActionRisk.EXTERNAL_WRITE -> 3
+                SuperpowerActionRisk.CODE_CHANGE -> 4
+                SuperpowerActionRisk.DESTRUCTIVE -> 5
+            }
+        }
+        val highRiskIds = steps.filter {
+            it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.CODE_CHANGE, SuperpowerActionRisk.DESTRUCTIVE)
+        }.map { it.id }
+        val warnings = buildList {
+            add("Deterministic dry-run only; it does not guarantee real-world outcomes or task success.")
+            if (riskPoints > 0) add("Risk points are ordinal exposure indicators, not probabilities.")
+        }
+        val status = if (approvalIds.isNotEmpty()) SuperpowerStatus.NEEDS_APPROVAL else SuperpowerStatus.COMPLETED
+        return SuperpowerReceipt(
+            request.requestId, id, status,
+            if (approvalIds.isNotEmpty()) "Workflow graph passed simulation; exact sensitive steps await owner approval."
+            else "Workflow graph, critical path and supplied resource envelope passed simulation.",
+            mapOf(
+                "step_count" to steps.size.toString(),
+                "execution_layers" to layers.joinToString(" -> ") { it.joinToString(",") },
+                "critical_path_step_count" to (depthById.values.maxOrNull() ?: 0).toString(),
+                "max_parallel_width" to (layers.maxOfOrNull { it.size } ?: 0).toString(),
+                "risk_points" to riskPoints.toString(),
+                "high_risk_step_ids" to highRiskIds.joinToString(","),
+                "approval_step_ids" to approvalIds.joinToString(","),
+                "estimated_memory_mb" to memoryMb.toString(),
+                "estimated_storage_mb" to storageMb.toString()
+            ),
+            warnings
+        )
     }
 }
 
@@ -222,13 +289,31 @@ interface SpecialistAgent {
 class AgentSwarmEngine(private val agents: List<SpecialistAgent>) : SuperpowerEngine {
     override val id = SuperpowerId.AGENT_SWARM
     override val readiness = if (agents.isEmpty()) SuperpowerReadiness.NEEDS_PROVIDER else SuperpowerReadiness.AVAILABLE
+
+    /** Role passes run sequentially: all local specialists may share one serialized Qwen runtime. */
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
-        if (agents.isEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No specialist agents are connected.")
+        if (agents.isEmpty()) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No specialist agents are connected.")
+        }
         val selected = agents.take(context.maxParallelAgents.coerceIn(1, 8))
-        if (selected.any { it.remoteOnly } && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private project data cannot be sent to a remote agent without explicit transfer permission.")
-        val findings = coroutineScope { selected.map { agent -> async { agent.review(request) } }.awaitAll() }
-        return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, "${findings.size} specialist reviews completed; disagreements are preserved.",
-            mapOf("agent_findings" to findings.joinToString("\n") { "[${it.agentId}] ${it.finding} (evidence: ${it.evidenceReferences.joinToString()})" }))
+        if (selected.any { it.remoteOnly } && request.privateDataIncluded && !context.cloudDataTransferAllowed) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private project data cannot be sent to a remote agent without explicit transfer permission.")
+        }
+
+        val findings = mutableListOf<SpecialistFinding>()
+        for (agent in selected) {
+            findings += agent.review(request)
+        }
+        return SuperpowerReceipt(
+            request.requestId, id, SuperpowerStatus.COMPLETED,
+            "${findings.size} bounded specialist passes completed sequentially; disagreements are preserved.",
+            mapOf(
+                "execution_order" to findings.joinToString(",") { it.agentId },
+                "agent_findings" to findings.joinToString("\n") {
+                    "[${it.agentId}] ${it.finding} (evidence: ${it.evidenceReferences.joinToString()})"
+                }
+            )
+        )
     }
 }
 
@@ -481,12 +566,78 @@ class AdaptiveResourceIntelligenceEngine : SuperpowerEngine {
 class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?) : SuperpowerEngine {
     override val id = SuperpowerId.MISSION_EXECUTOR
     override val readiness = if (workflow == null) SuperpowerReadiness.NEEDS_SETUP else SuperpowerReadiness.AVAILABLE
+
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
-        val runner = workflow ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Existing workflow orchestrator is not connected.")
-        val plan = request.workflowPlan ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A validated workflow plan is required.")
-        // WorkflowOrchestrator.execute performs the authoritative plan graph,
-        // skill-readiness and approval validation before it runs any step.
-        // Do not call a separate simulation API that this orchestrator does not expose.
+        val runner = workflow
+            ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Existing workflow orchestrator is not connected.")
+        val plan = request.workflowPlan
+            ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "A validated workflow plan is required.")
+
+        // Stage 1: host-owned preflight; no skill may execute before this returns READY.
+        val preflight = runner.preflight(
+            plan = plan,
+            ownerApprovedStepIds = context.approvedActionIds,
+            sensitivity = request.sensitivity
+        )
+        if (preflight.status == com.deadshot.ai.core.workflow.WorkflowPreflightStatus.BLOCKED) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.BLOCKED, preflight.summary(),
+                mapOf("preflight_status" to preflight.status.name, "preflight_blockers" to preflight.blockers.joinToString(" | "))
+            )
+        }
+        if (preflight.status == com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, preflight.summary(),
+                mapOf("preflight_status" to preflight.status.name, "approval_step_ids" to preflight.approvalStepIds.joinToString(","))
+            )
+        }
+
+        // Stage 2: deterministic Digital Twin dry-run of the exact validated graph.
+        val simulatedSteps = plan.steps.map { step ->
+            val risk = when (ActionRiskPolicy.classify(step.actionKind)) {
+                ActionRisk.ROUTINE_REVERSIBLE -> SuperpowerActionRisk.READ_ONLY
+                ActionRisk.SENSITIVE_EXTERNAL -> SuperpowerActionRisk.EXTERNAL_WRITE
+                ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE -> SuperpowerActionRisk.DESTRUCTIVE
+                ActionRisk.UNKNOWN -> SuperpowerActionRisk.CODE_CHANGE
+            }
+            SimulatedStep(id = step.id, dependsOn = step.dependsOn, risk = risk)
+        }
+        val simulation = DigitalTwinSimulationEngine().execute(
+            context,
+            request.copy(proposedSteps = simulatedSteps)
+        )
+        if (simulation.status != SuperpowerStatus.COMPLETED) {
+            return SuperpowerReceipt(
+                request.requestId, id, simulation.status,
+                "Mission execution stopped before side effects: ${simulation.summary}",
+                mapOf("simulation_status" to simulation.status.name) + simulation.output,
+                simulation.warnings
+            )
+        }
+
+        // Stage 3: apply stricter live telemetry gating only to resource-heavy media workloads.
+        val needsHeavyResources = plan.steps.any { step ->
+            val skill = step.skillId.lowercase()
+            listOf("video", "render", "timeline", "sound", "shorts", "thumbnail", "voiceover", "multimodal")
+                .any(skill::contains)
+        }
+        var resourceMode = "LIGHTWEIGHT_OR_HOST_MANAGED"
+        var resourceWarnings = emptyList<String>()
+        if (needsHeavyResources) {
+            val resourceReceipt = AdaptiveResourceIntelligenceEngine().execute(context, request)
+            if (resourceReceipt.status != SuperpowerStatus.COMPLETED) {
+                return SuperpowerReceipt(
+                    request.requestId, id, resourceReceipt.status,
+                    "Mission paused before heavy work: ${resourceReceipt.summary}",
+                    mapOf("resource_mode" to resourceReceipt.output["mode"].orEmpty()) + resourceReceipt.output,
+                    resourceReceipt.warnings
+                )
+            }
+            resourceMode = resourceReceipt.output["mode"] ?: resourceMode
+            resourceWarnings = resourceReceipt.warnings
+        }
+
+        // Stage 4: execute with authoritative checks repeated inside WorkflowOrchestrator/TaskOrchestrator.
         val result = runner.execute(
             plan,
             ownerApprovedStepIds = context.approvedActionIds,
@@ -498,7 +649,19 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
             WorkflowStatus.BLOCKED -> SuperpowerStatus.BLOCKED
             WorkflowStatus.FAILED -> SuperpowerStatus.FAILED
         }
-        return SuperpowerReceipt(request.requestId, id, status, result.summary(), mapOf("workflow_id" to result.workflowId, "workflow_status" to result.status.name))
+        val output = simulation.output + mapOf(
+            "preflight_status" to preflight.status.name,
+            "preflight_order" to preflight.orderedStepIds.joinToString(" -> "),
+            "resource_mode" to resourceMode,
+            "workflow_id" to result.workflowId,
+            "workflow_status" to result.status.name
+        )
+        return SuperpowerReceipt(
+            request.requestId, id, status,
+            "Preflight and deterministic simulation passed. ${result.summary()}",
+            output,
+            preflight.warnings + simulation.warnings + resourceWarnings
+        )
     }
 }
 
