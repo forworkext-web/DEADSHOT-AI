@@ -305,7 +305,12 @@ interface SpecialistAgent {
     val remoteOnly: Boolean get() = false
     suspend fun review(request: SuperpowerRequest): SpecialistFinding
 }
-/** Executes a bounded set of specialist adapters concurrently and keeps dissenting findings. */
+/**
+ * Executes a bounded number of role-conditioned specialist passes sequentially
+ * through the shared Master Brain runtime and preserves dissenting findings.
+ * The legacy maxParallelAgents setting is treated as a pass-count bound, not
+ * permission to create parallel local model contexts.
+ */
 class AgentSwarmEngine(private val agents: List<SpecialistAgent>) : SuperpowerEngine {
     override val id = SuperpowerId.AGENT_SWARM
     override val readiness = if (agents.isEmpty()) SuperpowerReadiness.NEEDS_PROVIDER else SuperpowerReadiness.AVAILABLE
