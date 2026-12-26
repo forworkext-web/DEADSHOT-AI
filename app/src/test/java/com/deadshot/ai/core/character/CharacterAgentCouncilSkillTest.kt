@@ -48,7 +48,7 @@ class CharacterAgentCouncilSkillTest {
             executeDarkCapability = { instruction ->
                 toolCalls++
                 assertTrue(instruction.contains("CAPABILITY: TERMINAL_DIAGNOSTICS"))
-                "HOST_TOOL_RECEIPT\\nSKILL_ID: dark_capability_bridge\\nSTATUS: SUCCEEDED\\nRESULT: read-only diagnostics"
+                "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: SUCCEEDED\nRESULT: read-only diagnostics"
             }
         )
         val result = skill.execute(
