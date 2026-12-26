@@ -32,6 +32,16 @@ object Qwen3DiagnosticSnapshot {
         val storage = StatFs(app.filesDir.absolutePath)
         val model = runtime.selectedModel
         val modelHash = model?.takeIf { it.isFile && it.canRead() }?.let(::sha256)
+        val appPrivatePath = app.filesDir.absolutePath
+        val nativeError = runtime.failureMessage.orEmpty()
+            .replace(appPrivatePath, "<app-private>")
+            .take(2000)
+        val operationFailure = lastOperation.takeIf { message ->
+            message.contains("failed", ignoreCase = true) ||
+                message.contains("error", ignoreCase = true) ||
+                message.contains("could not", ignoreCase = true) ||
+                message.contains("not enough", ignoreCase = true)
+        }.orEmpty().replace(appPrivatePath, "<app-private>").take(2000)
         val hashState = when {
             model == null -> "NOT_PRESENT"
             modelHash == null -> "UNREADABLE"
@@ -65,8 +75,8 @@ object Qwen3DiagnosticSnapshot {
             .put("model_installed", runtime.isQwen3Installed)
             .put("model_loaded", runtime.isQwen3Loaded)
             .put("native_engine_state", runtime.nativeEngineStateName)
-            .put("native_engine_error", runtime.failureMessage.orEmpty().take(2000))
-            .put("last_ui_operation", lastOperation.take(2000))
+            .put("native_engine_error", nativeError)
+            .put("last_ui_operation", operationFailure)
             .put("captured_at_epoch_ms", System.currentTimeMillis())
             .toString(2)
     }
