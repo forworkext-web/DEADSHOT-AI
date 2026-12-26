@@ -62,7 +62,7 @@ class CharacterAgentCouncilSkillTest {
         assertTrue(result.contains("SKILL_ID: dark_capability_bridge"))
         assertTrue(result.contains("STATUS: SUCCEEDED"))
         assertTrue(result.contains("read-only diagnostics"))
-        assertTrue(result.contains("verification: the host tool ran"))
+        assertTrue(result.contains("verification: the host tool was invoked"))
     }
 
     @Test
