@@ -134,6 +134,7 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
         if (!request.requestId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request ID is invalid.")
         if (request.text.length > MAX_INPUT_CHARS || request.connectorPayload.length > MAX_INPUT_CHARS ||
             request.evidence.size > MAX_EVIDENCE_ITEMS || request.proposedSteps.size > MAX_WORKFLOW_STEPS ||
+            request.counterfactualScenarios.size > CounterfactualScenarioPlanner.MAX_SCENARIOS ||
             request.memoryLimit !in 1..100 || request.memoryOffset < 0) {
             return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request exceeds engine input limits.")
         }
@@ -324,7 +325,7 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
                 "scenario_worst_case_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.worstCaseUtility),
                 "scenario_standard_deviation" to "%.6f".format(java.util.Locale.ROOT, assessment.standardDeviation),
                 "scenario_expected_downside" to "%.6f".format(java.util.Locale.ROOT, assessment.expectedDownside),
-                "scenario_evidence_coverage" to "%.3f".format(java.util.Locale.ROOT, assessment.evidenceCoverage),
+                "scenario_reference_coverage" to "%.3f".format(java.util.Locale.ROOT, assessment.evidenceReferenceCoverage),
                 "scenario_probability_bases" to assessment.probabilityBases.joinToString(",") { it.name }
             )
         }.orEmpty()
