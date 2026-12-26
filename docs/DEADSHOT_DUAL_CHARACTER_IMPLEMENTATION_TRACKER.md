@@ -36,8 +36,9 @@ Main branch: unchanged. PR remains draft and unmerged.
 ## Agent scope clarification
 
 - The 12 Normal and 15 Dark entries are prompt-role templates, not independent background processes. A task runs at most three selected role-conditioned passes and one synthesis pass, sequentially through the single Qwen3-1.7B model.
-- The 10 named shared council roles remain planned metadata, not registered executable agents; the registry marks them `PLANNED_NOT_REGISTERED`.
+- The 10 shared council roles are now executable prompt-role templates included in both Normal and Dark selection pools; they are not independent background processes or separate LLMs.
 - In Dark mode, an explicit allowlisted `CAPABILITY:` line can dispatch exactly one request through `dark_capability_bridge`; the runtime preserves host skill ID, `TaskStatus` and result. Normal mode never dispatches Dark capabilities. Downstream approval gates remain authoritative.
+- The shared 10 role templates are task-keyword routable alongside the 12 Normal and 15 Dark role templates. Per task the runtime still selects at most three sequential role passes to protect the 6 GB device budget.
 - Model-only findings are labelled `MODEL_REVIEW_ONLY`; only actual host output is carried as a tool receipt. This council does not claim independent multi-model consensus.
 
 ## Remaining acceptance gates
