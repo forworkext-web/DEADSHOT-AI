@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.provider.Settings
@@ -35,7 +36,6 @@ import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
-import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.device.OneShotScreenCaptureService
 import com.deadshot.ai.core.device.OneShotScreenCaptureSession
@@ -43,7 +43,12 @@ import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -110,14 +115,43 @@ class MainActivity : ComponentActivity() {
                 val answer = capture.fold(
                     onSuccess = { bytes ->
                         try {
-                            runtime.brain.generate(
-                                ModelRequest(
-                                    prompt = "The owner explicitly asked DEADSHOT to inspect this one-time screen capture. Describe only visible, relevant content. Do not infer hidden information, expose credentials, or perform actions. If the image contains passwords, payment details or other secrets, avoid repeating them.",
-                                    sensitivity = DataSensitivity.CONFIDENTIAL,
-                                    image = ModelImage("image/jpeg", bytes),
-                                    providerMode = ProviderMode.LOCAL_ONLY
-                                )
-                            ).getOrThrow().text
+                            val ocrText = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        ?: throw IllegalStateException("Android could not decode the captured screen frame.")
+                                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                                    try {
+                                        Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                                    } finally {
+                                        recognizer.close()
+                                        bitmap.recycle()
+                                    }
+                                }
+                            }.getOrDefault("")
+                            val accessibilityText = DeadshotAccessibilityService
+                                .inspectVisibleScreenText(applicationContext).orEmpty()
+                            val screenText = buildString {
+                                if (accessibilityText.isNotBlank()) {
+                                    append("ANDROID ACCESSIBILITY TEXT:\n")
+                                    append(accessibilityText)
+                                }
+                                if (ocrText.isNotBlank()) {
+                                    if (isNotEmpty()) append("\n\n")
+                                    append("ON-DEVICE OCR TEXT:\n")
+                                    append(ocrText)
+                                }
+                            }.take(4_800)
+                            if (screenText.isBlank()) {
+                                "Android captured the screen, but on-device OCR and accessibility did not return readable text. No screen image was sent to a cloud provider."
+                            } else {
+                                runtime.brain.generate(
+                                    ModelRequest(
+                                        prompt = "The owner explicitly asked DEADSHOT to inspect this one-time screen capture. Use only the extracted visible text below. Do not infer hidden information, expose credentials, or perform actions. Do not repeat passwords, payment details or other secrets.\n\n$screenText",
+                                        sensitivity = DataSensitivity.CONFIDENTIAL,
+                                        providerMode = ProviderMode.LOCAL_ONLY
+                                    )
+                                ).getOrThrow().text
+                            }
                         } finally {
                             bytes.fill(0)
                         }
