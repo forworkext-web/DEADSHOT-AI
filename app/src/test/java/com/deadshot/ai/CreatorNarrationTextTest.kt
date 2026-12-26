@@ -25,7 +25,35 @@ class CreatorNarrationTextTest {
         val chunks = CreatorNarrationText.chunk(input, 300)
         assertTrue(chunks.size > 1)
         assertTrue(chunks.all { it.length <= 300 })
-        assertEquals(input.trim(), chunks.joinToString(" "))
+        assertEquals(input.trim(), chunks.joinToString(""))
+    }
+
+    @Test
+    fun normalizesUnicodeToCanonicalNfc() {
+        val decomposed = "Cafe\u0301"
+        assertEquals("Café", CreatorNarrationText.normalize(decomposed))
+    }
+
+    @Test
+    fun chunksBengaliAtDandaAndNeverSplitSurrogatePairs() {
+        val bengali = "বাংলা বাক্য সম্পূর্ণ। ".repeat(30)
+        val chunks = CreatorNarrationText.chunk(bengali, 120)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.length <= 120 })
+        assertEquals(bengali.trim(), chunks.joinToString(""))
+
+        val supplementary = "A".repeat(99) + "😀" + " word.".repeat(40)
+        val unicodeChunks = CreatorNarrationText.chunk(supplementary, 100)
+        assertTrue(unicodeChunks.all { chunk ->
+            chunk.indices.all { index ->
+                val current = chunk[index]
+                (!Character.isHighSurrogate(current) ||
+                    (index + 1 < chunk.length && Character.isLowSurrogate(chunk[index + 1]))) &&
+                    (!Character.isLowSurrogate(current) ||
+                        (index > 0 && Character.isHighSurrogate(chunk[index - 1])))
+            }
+        })
+        assertEquals(supplementary.trim(), unicodeChunks.joinToString(""))
     }
 
     @Test

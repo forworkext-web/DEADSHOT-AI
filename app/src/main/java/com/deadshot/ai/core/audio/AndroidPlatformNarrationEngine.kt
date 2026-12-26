@@ -14,6 +14,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.text.Normalizer
 import java.util.UUID
 
 data class CreatorNarrationChunk(val index: Int, val file: File, val characters: Int, val bytes: Long, val sha256: String)
@@ -29,9 +30,9 @@ data class CreatorNarrationResult(
 )
 
 /**
- * Generates real, app-private narration audio through an installed Android TTS voice.
- * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
- * weights are not used because their native inference adapters are not integrated yet.
+ * Generates app-private narration audio through the bundled offline neural engines
+ * when supported, otherwise through an installed offline Android TTS voice.
+ * Network-required voices are never silently selected and narrator changes are blocked.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -40,7 +41,10 @@ class AndroidPlatformNarrationEngine(context: Context) {
         projectId: String,
         script: String,
         languageTag: String = DEFAULT_LANGUAGE_TAG,
-        channelId: String = "default"
+        channelId: String = "default",
+        engineId: String = "auto",
+        speechRate: Float = DEFAULT_SPEECH_RATE,
+        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -58,12 +62,25 @@ class AndroidPlatformNarrationEngine(context: Context) {
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
 
+        val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
+        if (selectedBundledEngine != null) {
+            return@withContext BundledTtsNarrationEngine(appContext).generate(
+                projectId = projectId,
+                textChunks = textChunks,
+                languageTag = locale.toLanguageTag(),
+                channelId = normalizedChannelId,
+                engineId = selectedBundledEngine,
+                speed = speechRate,
+                tinySwaraVoice = tinySwaraVoice
+            )
+        }
+
         val tts = createEngine()
         try {
             val voice = selectOfflineVoice(tts, locale, normalizedChannelId)
             withContext(Dispatchers.Main.immediate) {
                 check(tts.setVoice(voice) == TextToSpeech.SUCCESS) { "The selected offline voice could not be activated." }
-                check(tts.setSpeechRate(DEFAULT_SPEECH_RATE) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
+                check(tts.setSpeechRate(speechRate) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
                 check(tts.setPitch(DEFAULT_PITCH) == TextToSpeech.SUCCESS) { "The narration pitch could not be applied." }
             }
 
@@ -73,32 +90,44 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 throw IllegalStateException("Could not create the private narration output directory.")
             }
 
-            val generated = mutableListOf<CreatorNarrationChunk>()
-            textChunks.forEachIndexed { index, chunk ->
-                val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
-                val temporary = File.createTempFile(".narration-", ".part", outputDirectory)
-                try {
-                    synthesizeChunk(tts, chunk, temporary, "$runId-$index")
-                    validateWaveFile(temporary)
-                    if (!temporary.renameTo(finalFile)) {
-                        throw IllegalStateException("Could not commit generated narration chunk ${index + 1}.")
+            try {
+                val generated = mutableListOf<CreatorNarrationChunk>()
+                textChunks.forEachIndexed { index, chunk ->
+                    val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
+                    val temporary = File.createTempFile(".narration-", ".part", outputDirectory)
+                    try {
+                        synthesizeChunk(tts, chunk, temporary, "$runId-$index")
+                        validateWaveFile(temporary)
+                        if (!temporary.renameTo(finalFile)) {
+                            throw IllegalStateException("Could not commit generated narration chunk ${index + 1}.")
+                        }
+                        generated += CreatorNarrationChunk(
+                            index + 1, finalFile, chunk.length, finalFile.length(), sha256(finalFile)
+                        )
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
                     }
-                    generated += CreatorNarrationChunk(
-                        index + 1, finalFile, chunk.length, finalFile.length(), sha256(finalFile)
-                    )
-                } finally {
-                    if (temporary.exists()) temporary.delete()
                 }
+    
+                val manifest = File(outputDirectory, "narration-manifest.json")
+                writeManifest(
+                    manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
+                )
+                // Lock the narrator only after all audio chunks and the manifest exist.
+                persistOfflineVoiceLock(normalizedChannelId, voice, tts.defaultEngine.orEmpty(), locale.toLanguageTag())
+                CreatorNarrationResult(
+                    projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
+                    outputDirectory, manifest, generated, generated.sumOf { it.bytes }
+                )
+            } catch (failure: Throwable) {
+                // A cancelled or failed multi-chunk run must not leave a partial
+                // narration directory that a later export could mistake as complete.
+                outputDirectory.listFiles()?.forEach { partial ->
+                    if (partial.isFile) runCatching { partial.delete() }
+                }
+                runCatching { outputDirectory.delete() }
+                throw failure
             }
-
-            val manifest = File(outputDirectory, "narration-manifest.json")
-            writeManifest(
-                manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
-            )
-            CreatorNarrationResult(
-                projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
-                outputDirectory, manifest, generated, generated.sumOf { it.bytes }
-            )
         } finally {
             withContext(Dispatchers.Main.immediate) {
                 runCatching { tts.stop() }
@@ -129,12 +158,11 @@ class AndroidPlatformNarrationEngine(context: Context) {
      * changed TTS engine or changed locale is a hard blocker: no silent fallback
      * is permitted because that would change the narrator character.
      */
-    @Synchronized
     private fun selectOfflineVoice(
         tts: TextToSpeech,
         requestedLocale: Locale,
         channelId: String
-    ): Voice {
+    ): Voice = synchronized(CreatorNarratorIdentityLock.monitor) {
         val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
         val keyPrefix = channelId.lowercase(Locale.ROOT)
         val voiceKey = keyPrefix + ".voice_name"
@@ -181,13 +209,35 @@ class AndroidPlatformNarrationEngine(context: Context) {
                     "Install an offline voice in Android Text-to-Speech settings; network-only voices are not used."
             )
 
-        val saved = preferences.edit()
-            .putString(voiceKey, selected.name)
-            .putString(engineKey, currentEngine)
-            .putString(localeKey, requestedLocale.toLanguageTag())
-            .commit()
-        check(saved) { "Could not permanently save this channel's narrator identity. Narration was not started." }
+        // Do not persist a new narrator here: synthesis may still fail or be cancelled.
         return selected
+    }
+
+    private fun persistOfflineVoiceLock(
+        channelId: String,
+        voice: Voice,
+        enginePackage: String,
+        languageTag: String
+    ) = synchronized(CreatorNarratorIdentityLock.monitor) {
+        val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
+        val prefix = channelId.lowercase(Locale.ROOT)
+        val voiceKey = prefix + ".voice_name"
+        val engineKey = prefix + ".engine_package"
+        val localeKey = prefix + ".locale_tag"
+        val existingVoice = preferences.getString(voiceKey, null)
+        if (existingVoice != null) {
+            check(existingVoice == voice.name &&
+                preferences.getString(engineKey, "").orEmpty() == enginePackage &&
+                preferences.getString(localeKey, "").orEmpty().equals(languageTag, ignoreCase = true)
+            ) { "This channel's narrator identity changed while synthesis was running; output was rejected." }
+            return
+        }
+        val saved = preferences.edit()
+            .putString(voiceKey, voice.name)
+            .putString(engineKey, enginePackage)
+            .putString(localeKey, languageTag)
+            .commit()
+        check(saved) { "Could not persist the narrator identity after successful synthesis." }
     }
 
     private suspend fun synthesizeChunk(tts: TextToSpeech, text: String, destination: File, utteranceId: String) {
@@ -322,7 +372,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
 object CreatorNarrationText {
     fun normalize(raw: String): String {
         if (raw.isBlank()) return ""
-        return raw
+        return Normalizer.normalize(raw, Normalizer.Form.NFC)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace(Regex("(?m)^[ \\t]{0,3}#{1,6}[ \\t]+"), "")
@@ -341,25 +391,34 @@ object CreatorNarrationText {
         val normalized = normalize(text)
         if (normalized.isBlank()) return emptyList()
         val result = mutableListOf<String>()
-        var rest = normalized
-        while (rest.length > maxCharacters) {
-            val limit = maxCharacters.coerceAtMost(rest.length - 1)
-            val boundary = rest.substring(0, limit + 1)
-                .indexOfLast { it in charArrayOf('.', '?', '!', '।', '\n') }
-            val minimumUsefulBoundary = (maxCharacters * 0.55f).toInt()
-            val splitAt = when {
-                boundary >= minimumUsefulBoundary -> boundary + 1
+        var start = 0
+        while (normalized.length - start > maxCharacters) {
+            val limit = (start + maxCharacters).coerceAtMost(normalized.length)
+            val segment = normalized.substring(start, limit)
+            val boundary = segment.indexOfLast { it in charArrayOf('.', '?', '!', '।', '\n') }
+            val minimumUsefulBoundary = start + (maxCharacters * 0.55f).toInt()
+            var splitAt = when {
+                boundary >= 0 && start + boundary >= minimumUsefulBoundary -> start + boundary + 1
                 else -> {
-                    val whitespace = rest.lastIndexOf(' ', limit)
-                    if (whitespace >= minimumUsefulBoundary) whitespace else limit
+                    val whitespace = normalized.lastIndexOf(' ', limit - 1)
+                    if (whitespace >= minimumUsefulBoundary) whitespace + 1 else limit
                 }
-            }.coerceIn(1, limit)
-            val part = rest.substring(0, splitAt).trim()
+            }.coerceIn(start + 1, limit)
+
+            // Kotlin String indexes UTF-16 code units. Never cut between a
+            // supplementary character's high and low surrogate.
+            if (splitAt in 1 until normalized.length &&
+                Character.isHighSurrogate(normalized[splitAt - 1]) &&
+                Character.isLowSurrogate(normalized[splitAt])
+            ) splitAt--
+            require(splitAt > start) { "Could not split narration at a safe Unicode boundary." }
+            val part = normalized.substring(start, splitAt)
             require(part.isNotBlank()) { "Could not split narration at a safe boundary." }
             result += part
-            rest = rest.substring(splitAt).trimStart()
+            start = splitAt
         }
-        if (rest.isNotBlank()) result += rest
+        val remainder = normalized.substring(start)
+        if (remainder.isNotBlank()) result += remainder
         return result
     }
 }

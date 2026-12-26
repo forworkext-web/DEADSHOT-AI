@@ -1,3 +1,9 @@
+# DEADSHOT Motion Studio — Historical Plan and Current Status
+
+> **Current implementation status (December 24, 2026):** This document began as a future-state plan. Its earlier statements that the repository has no scene renderer, audio mixer, timeline editor or MP4 preview engine are historical and have been superseded. The current integration candidate now contains editable timeline materialization, procedural Canvas motion, Android platform TTS narration, narration-only PCM mixing, H.264/AAC owner-review preview rendering, procedural thumbnail output and media QA. These are real but bounded engines—not a complete generative-video or production soundtrack studio.
+>
+> The active implementation status is in [Capability Readiness Audit](CAPABILITY_READINESS_AUDIT.md) and [Creator Media Engine Status](CREATOR_MEDIA_ENGINE_STATUS.md). The candidate is [Draft PR #20](https://github.com/forworkext-web/DEADSHOT-AI/pull/20) from `integration/pr16-pr17-consolidation` into `main`; it has not been merged. Physical HOT 11S / Android 11 acceptance remains outstanding.
+
 # DEADSHOT Motion Studio — Local Documentary Engine Plan
 
 **Prepared:** 2026-12-19  
@@ -238,7 +244,7 @@ A job is not Generated because a plan exists. An output is not Validated because
 ### Gate 0 — Complete existing core/device acceptance
 
 Before production-engine implementation:
-1. Review PR #17's current-head CI/APK evidence.
+1. Review Draft PR #20's exact-head CI/APK evidence.
 2. Install the supplied candidate build on the actual Android 11 Infinix HOT 11S.
 3. Complete the existing device acceptance checklist: startup, permissions, wake word, VAD/ASR, Qwen load/unload, owner-consented screen capture and local-only privacy routing, project History, battery/RAM/thermal/storage.
 4. Record PASS / FAIL / BLOCKED / NOT RUN with build fingerprint and evidence.
@@ -389,7 +395,7 @@ At the audited integration candidate:
 - the MP4 probe inspects imported file metadata but does not edit or render;
 - the ZIP packager only packages existing files;
 - there is no connected Motion Studio scene renderer, audio mixer, timeline editor or MP4 export engine;
-- PR #17 is still Draft/unmerged and the physical target-device acceptance record remains outstanding.
+- PR #20 is still Draft/unmerged and the physical target-device acceptance record remains outstanding.
 
 Therefore the correct current status is **Motion Studio: Planned**. No production engine has been deleted because no complete old production engine exists. The former remote-worker roadmap is superseded by this local-only plan.
 

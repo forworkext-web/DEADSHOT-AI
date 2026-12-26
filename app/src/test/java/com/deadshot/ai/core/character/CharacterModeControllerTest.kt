@@ -1,0 +1,55 @@
+package com.deadshot.ai.core.character
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CharacterModeControllerTest {
+    @Test
+    fun recognizesBanglaDarkSwitchCommands() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT, ডার্ক মোডে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("ডার্ক মোড চালু করো"))
+    }
+
+    @Test
+    fun preservesBengaliCombiningMarksAndPunctuationDuringNormalization() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT, ডার্ক মোডে যাও!"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল মোডে ফিরে এসো।"))
+    }
+
+    @Test
+    fun recognizesEnglishDarkSwitchCommands() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("Switch to dark mode"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("Activate dark character"))
+    }
+
+    @Test
+    fun recognizesBanglaAndEnglishNormalSwitchCommands() {
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল মোডে ফিরে এসো"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("Return to normal mode"))
+    }
+
+    @Test
+    fun ordinaryConversationAndAmbiguousCommandsDoNotSwitch() {
+        assertNull(CharacterModeController.resolveVoiceCommand("আজ ডার্ক মোড সম্পর্কে বলো"))
+        assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোড নাকি নরমাল মোড?"))
+        assertNull(CharacterModeController.resolveVoiceCommand(""))
+    }
+
+    @Test
+    fun bothCharactersKeepFastPlaybackWhileDarkUsesLowerPitch() {
+        val normal = CharacterMode.NORMAL.voicePlaybackProfile
+        val dark = CharacterMode.DARK.voicePlaybackProfile
+        assertTrue(normal.speed >= 1.0f)
+        assertEquals(normal.speed, dark.speed, 0.0f)
+        assertTrue(dark.pitch < normal.pitch)
+        assertEquals("soft-natural-fast", normal.styleName)
+        assertEquals("deep-dark-fast", dark.styleName)
+    }
+
+    @Test
+    fun excessivelyLongTranscriptIsRejected() {
+        assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোডে যাও " + "কথা ".repeat(100)))
+    }
+}

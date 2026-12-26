@@ -127,4 +127,15 @@ class CreatorYouTubeChannelManagerTest {
             assertEquals(CreatorYouTubeApprovalMode.OWNER_APPROVAL, CreatorYouTubeAutomationPolicy.approvalMode(it))
         }
     }
+
+    @Test fun youtubeRangeHeaderIsMappedToTheNextExclusiveByteOffset() {
+        assertEquals(0L, parseYouTubeConfirmedOffset(null, 2_000_000L))
+        assertEquals(0L, parseYouTubeConfirmedOffset("", 2_000_000L))
+        assertEquals(524_288L, parseYouTubeConfirmedOffset("bytes=0-524287", 2_000_000L))
+        assertEquals(1_000_000L, parseYouTubeConfirmedOffset("bytes=0-999999", 2_000_000L))
+        assertTrue(runCatching { parseYouTubeConfirmedOffset("bytes=1-500", 2_000_000L) }.isFailure)
+        assertTrue(runCatching { parseYouTubeConfirmedOffset("bytes=0-2000000", 2_000_000L) }.isFailure)
+        assertTrue(runCatching { parseYouTubeConfirmedOffset("malformed", 2_000_000L) }.isFailure)
+    }
+
 }

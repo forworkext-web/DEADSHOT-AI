@@ -1,0 +1,551 @@
+name: DEADSHOT AI - Coding Engineer Isolated Validation
+run-name: Coding Engineer source ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}
+
+on:
+  push:
+    branches: [integration/master-execution-2026-12-25]
+    paths:
+      - 'tools/coding_engine/**'
+      - 'tools/ci/**'
+      - 'app/src/main/**'
+      - 'app/src/test/**'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/android-build.yml'
+      - '.github/workflows/coding-engine-sandbox.yml'
+  pull_request:
+    branches: [integration/master-execution-2026-12-25, feature/dual-character-success-plan]
+    paths:
+      - 'tools/coding_engine/**'
+      - 'tools/ci/test_coding_engine_*.py'
+      - 'app/src/main/**'
+      - 'app/src/test/**'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/android-build.yml'
+      - '.github/workflows/coding-engine-sandbox.yml'
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag or commit SHA to validate
+        required: true
+        default: integration/master-execution-2026-12-25
+        type: string
+      profile:
+        description: Validation profile
+        required: true
+        default: full
+        type: choice
+        options:
+          - fast
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadshot-coding-sandbox-${{ github.event.pull_request.number || inputs.source_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-android-validation:
+    name: Isolated coding, lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+    steps:
+      - name: Checkout requested source without persisting credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Restore and verify source snapshot and active tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
+          git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
+          # The verified historical snapshot can leave obsolete, untracked Kotlin
+          # sources under app/. A checkout resets tracked files but does not remove
+          # these stale tests; purge them before compiling the active source tree.
+          git clean -fd -- app tools/ci tools/coding_engine
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Retire legacy Qwen vision CI scripts from active workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The cryptographically verified legacy archive remains untouched.
+          # Remove obsolete Qwen-only scripts from the active CI checkout so they
+          # cannot be run as current tests or reintroduce the retired projector.
+          rm -f tools/ci/bundle_model_assets.py \
+                tools/ci/bundle_qwen_vision_projector.py \
+                tools/ci/test_bundle_qwen_vision_projector.py \
+                tools/ci/test_qwen_vision_contract.py
+
+      - name: Select the reconstructed repository-root Android project
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "$GITHUB_WORKSPACE/app/build.gradle.kts" ] && [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
+            # The committed root project contains the current media engines,
+            # agent adapters, research evidence flow and remodeled Compose UI.
+            # The legacy archives are integrity-verified above and remain
+            # recovery inputs; they are not the latest build source.
+            REPO_ROOT="$GITHUB_WORKSPACE" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["REPO_ROOT"])
+          required = [
+              "app/src/main/java/com/deadshot/ai/core/domain/ActionRisk.kt",
+              "app/src/main/java/com/deadshot/ai/core/security/SecureVault.kt",
+              "app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/SkillRegistry.kt",
+              "app/src/main/java/com/deadshot/ai/core/device/DeviceProfile.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorTrustedAssetLibrary.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4PreviewPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4ExportPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorSoundDesignerSkill.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorVideoEditorSkill.kt",
+          ]
+          missing = [path for path in required if not (root / path).is_file()]
+          if missing:
+              raise SystemExit("Root project is incomplete; missing required migrated/current files: " + ", ".join(missing))
+          print("Verified five restored legacy foundations and five current creator-engine files.")
+          PY
+            echo "project_root=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+            echo "source_mode=current-reconstructed-root" >> "$GITHUB_OUTPUT"
+            echo "Building the current root Android project; old archives are verified recovery backups."
+          else
+            python3 tools/ci/reconstruct_project.py \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install pinned SentencePiece tokenizer for DEADSHOT wake phrase
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-input sentencepiece==0.2.1
+
+      - name: Generate DEADSHOT BPE keyword asset from pinned sherpa model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/ci/generate_deadshot_keywords.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle Wake Word, Whisper Tiny and Silero VAD models in the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Validate all pinned Mithi Tiny Safetensors headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_safetensors.py \
+            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
+
+      - name: Validate Mithi Tiny quantized depth and prosody tensors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Validate Misaki English POS tagger weights and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+
+      - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_photo_restoration.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle pinned Bengali and English local screen OCR models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Prepare SHA-256-pinned ONNX Runtime Android 1.27.1 AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Test current repository CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The legacy source snapshot materializes historical test files into
+          # tools/ci for audit/recovery. Run only CI tests tracked by the active
+          # integration commit; legacy tests are preserved but are not current
+          # contracts for the reconstructed Android app.
+          while IFS= read -r -d '' test_file; do
+            echo "::group::${test_file}"
+            python3 "$test_file"
+            echo "::endgroup::"
+          done < <(git ls-files -z -- 'tools/ci/test_*.py')
+
+      - name: Detect Android SDK requirements from Gradle
+        id: sdk-config
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" sdk \
+            --project-root "$PWD" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install required Android SDK components
+        shell: bash
+        env:
+          COMPILE_SDK: ${{ steps.sdk-config.outputs.compile_sdk }}
+          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
+          MIN_SDK: ${{ steps.sdk-config.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.sdk-config.outputs.target_sdk }}
+          NDK_VERSION: ${{ steps.sdk-config.outputs.ndk_version }}
+          CMAKE_VERSION: ${{ steps.sdk-config.outputs.cmake_version }}
+        run: |
+          set -euo pipefail
+
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for candidate in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/Android/Sdk"; do
+              if [ -d "$candidate" ]; then SDK="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK directory was not found on this GitHub runner."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            for candidate in "$SDK"/cmdline-tools/*/bin/sdkmanager "$SDK"/tools/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager was not found. Checked PATH and Android SDK command-line tools."
+            exit 1
+          fi
+
+          echo "Using Android SDK: $SDK"
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "Required Android SDK levels: compileSdk=$COMPILE_SDK, minSdk=$MIN_SDK, targetSdk=$TARGET_SDK"
+          echo "Required native toolchain: NDK=${NDK_VERSION:-not required}, CMake=${CMAKE_VERSION:-not required}"
+
+          # sdkmanager may prompt several times. Keep the sdkmanager exit status
+          # while avoiding a false failure from yes receiving SIGPIPE at EOF.
+          set +o pipefail
+          if yes | "$SDKMANAGER" --licenses >/dev/null; then
+            LICENSE_STATUS=0
+          else
+            LICENSE_STATUS=$?
+          fi
+          set -o pipefail
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "::error::Android SDK license acceptance failed (exit $LICENSE_STATUS)."
+            exit "$LICENSE_STATUS"
+          fi
+
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
+          if [ -n "$BUILD_TOOLS" ]; then
+            PACKAGES+=("build-tools;${BUILD_TOOLS}")
+          fi
+          if [ -n "$NDK_VERSION" ]; then
+            PACKAGES+=("ndk;${NDK_VERSION}")
+          fi
+          if [ -n "$CMAKE_VERSION" ]; then
+            PACKAGES+=("cmake;${CMAKE_VERSION}")
+          fi
+          "$SDKMANAGER" --install "${PACKAGES[@]}"
+
+          if [ -n "$NDK_VERSION" ] && [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+            echo "::error::Required Android NDK $NDK_VERSION was not installed."
+            exit 1
+          fi
+          if [ -n "$CMAKE_VERSION" ] && [ ! -d "$SDK/cmake/$CMAKE_VERSION" ]; then
+            echo "::error::Required CMake $CMAKE_VERSION was not installed."
+            exit 1
+          fi
+
+          if [ ! -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar" ]; then
+            echo "::error::Required Android platform android-${COMPILE_SDK} was not installed."
+            exit 1
+          fi
+          if [ -n "$BUILD_TOOLS" ] && [ ! -x "$SDK/build-tools/${BUILD_TOOLS}/aapt" ]; then
+            echo "::error::Requested Android Build Tools ${BUILD_TOOLS} were not installed correctly."
+            exit 1
+          fi
+
+      - name: Fetch pinned llama.cpp source for Android local inference
+        shell: bash
+        env:
+          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+        run: |
+          set -euo pipefail
+          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
+          mkdir -p "$LLAMA_DIR"
+          git -C "$LLAMA_DIR" init
+          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient llama.cpp fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned llama.cpp commit after 8 attempts."
+            exit 1
+          fi
+          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
+          test -f "$LLAMA_DIR/CMakeLists.txt"
+          echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
+
+      - name: Fetch pinned eSpeak NG source and include GPL license notice
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          mkdir -p "$ESPEAK_DIR"
+          git -C "$ESPEAK_DIR" init
+          git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient eSpeak NG fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch pinned eSpeak NG source after 8 attempts."
+            exit 1
+          fi
+          git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
+          test -f "$ESPEAK_DIR/COPYING"
+          test -f "$ESPEAK_DIR/src/include/espeak-ng/speak_lib.h"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$ESPEAK_DIR/COPYING" "$LICENSE_DIR/ESPEAK-NG-GPL-3.0.txt"
+          cat > "$LICENSE_DIR/ESPEAK-NG-SOURCE.txt" <<EOF
+          eSpeak NG 1.52.0, GPL-3.0-or-later.
+          Exact source commit: $ESPEAK_NG_SHA
+          Corresponding source: https://github.com/espeak-ng/espeak-ng/tree/$ESPEAK_NG_SHA
+          The DEADSHOT Android native phonemizer links this source into libdeadshot_espeak.so.
+          EOF
+
+      - name: Fetch pinned sonic source for network-isolated eSpeak NG builds
+        shell: bash
+        env:
+          SONIC_SHA: fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          SONIC_DIR="$PROJECT_ROOT/.ci/sonic"
+          rm -rf "$SONIC_DIR"
+          mkdir -p "$SONIC_DIR"
+          git -C "$SONIC_DIR" init
+          git -C "$SONIC_DIR" remote add origin https://github.com/waywardgeek/sonic.git
+          FETCHED=false
+          for attempt in $(seq 1 8); do
+            if git -c http.version=HTTP/1.1 -C "$SONIC_DIR" fetch --depth 1 origin "$SONIC_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+              echo "Transient sonic fetch failure (attempt $attempt/8); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned sonic commit after 8 attempts."
+            exit 1
+          fi
+          git -C "$SONIC_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$SONIC_DIR" rev-parse HEAD)" = "$SONIC_SHA"
+          test -f "$SONIC_DIR/sonic.c"
+          test -f "$SONIC_DIR/sonic.h"
+          test -f "$SONIC_DIR/LICENSE"
+          LICENSE_DIR="$PROJECT_ROOT/app/src/main/assets/licenses"
+          mkdir -p "$LICENSE_DIR"
+          cp "$SONIC_DIR/LICENSE" "$LICENSE_DIR/SONIC-APACHE-2.0.txt"
+          cat > "$LICENSE_DIR/SONIC-SOURCE.txt" <<EOF
+          Sonic, Apache-2.0.
+          Exact source commit: $SONIC_SHA
+          Corresponding source: https://github.com/waywardgeek/sonic/tree/$SONIC_SHA
+          The DEADSHOT Android eSpeak NG phonemizer links the locally prepared sonic source.
+          EOF
+      - name: Build host-native eSpeak NG data compiler for Android cross-compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="${{ steps.prepare.outputs.project_root }}"
+          ESPEAK_DIR="$PROJECT_ROOT/.ci/espeak-ng"
+          HOST_BUILD="$PROJECT_ROOT/.ci/espeak-ng-native"
+          # eSpeak's CMake data rules execute espeak-ng to compile intonation,
+          # phoneme and dictionary assets. An Android arm64 executable cannot
+          # run on the x86_64 GitHub runner; build the exact same pinned source
+          # natively and let the Android cross-build call this host tool.
+          cmake -S "$ESPEAK_DIR" -B "$HOST_BUILD" \
+            -DCOMPILE_INTONATIONS=OFF \
+            -DENABLE_TESTS=OFF \
+            -DUSE_ASYNC=OFF \
+            -DUSE_MBROLA=OFF \
+            -DUSE_LIBSONIC=OFF \
+            -DUSE_LIBPCAUDIO=OFF \
+            -DUSE_SPEECHPLAYER=OFF
+          cmake --build "$HOST_BUILD" --target espeak-ng-bin --parallel 2
+          test -x "$HOST_BUILD/src/espeak-ng"
+          file "$HOST_BUILD/src/espeak-ng"
+          "$HOST_BUILD/src/espeak-ng" --version
+          echo "Host eSpeak compiler ready: $HOST_BUILD/src/espeak-ng"
+
+      - name: Validate Android project and Knowledge Foundation JSON
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
+            --project-root "$PWD"
+
+      - name: Validate fixed task allowlist and materialize Gradle wrapper
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          test -f app/build.gradle.kts
+          test -f settings.gradle.kts
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            test -f ./gradle/wrapper/gradle-wrapper.properties
+            WRAPPER_URL="$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | head -n1)"
+            WRAPPER_VERSION="${WRAPPER_URL##*gradle-}"
+            WRAPPER_VERSION="${WRAPPER_VERSION%%-*}"
+            test -n "$WRAPPER_VERSION"
+            command -v gradle >/dev/null 2>&1
+            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
+          fi
+          chmod +x ./gradlew
+          echo "Only testDebugUnitTest and assembleDebug can execute in the isolated worker."
+      - name: Warm Gradle dependency cache for isolated worker
+        if: github.event_name == 'push'
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: ./gradlew --no-daemon --max-workers=2 testDebugUnitTest assembleDebug
+
+      - name: Run lint and unit tests
+        if: github.event_name == 'pull_request' || inputs.profile == 'full'
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: ./gradlew --no-daemon --max-workers=2 lintDebug testDebugUnitTest
+
+      - name: Assemble debug APK
+        if: github.event_name == 'pull_request' || inputs.profile == 'full'
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: ./gradlew --no-daemon --max-workers=2 assembleDebug
+
+      - name: Build network-isolated Android worker image
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.profile == 'full'
+        shell: bash
+        run: docker build --pull -f tools/coding_engine/Dockerfile.sandbox -t deadshot-android-worker:latest tools/coding_engine
+
+      # Exercise the real orchestrator and disposable Git worktree worker.
+      # The deterministic fixture provider is test-only; it does not claim to
+      # be Qwen-generated. The worker must enforce --offline and Docker --network none.
+      - name: Execute isolated autonomous repair-loop smoke test
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.profile == 'full'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(git rev-parse HEAD)"
+          OUTPUT_DIR="$RUNNER_TEMP/deadshot-repair-loop"
+          python3 tools/coding_engine/autonomous_repair_loop.py \
+            --repo . \
+            --base "$BASE_SHA" \
+            --task "CI-only isolated repair-loop smoke test; compile the temporary RepairLoopSmoke Kotlin source." \
+            --output-dir "$OUTPUT_DIR" \
+            --max-iterations 1 \
+            --provider-bin python3 \
+            --provider-arg tools/coding_engine/ci_fixture_provider.py
+          python3 - "$OUTPUT_DIR/repair-report.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          assert report.get("status") == "validated", report
+          assert report.get("attempts_used") == 1, report
+          assert report["attempts"][0]["worker_report"].get("network") == "docker --network none", report
+          print("Real repair-loop orchestration and isolated Gradle worker validated.")
+          PY
+
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deadshot-coding-sandbox-${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            ${{ steps.prepare.outputs.project_root }}/app/build/reports/tests/testDebugUnitTest/**
+            ${{ steps.prepare.outputs.project_root }}/app/build/reports/lint-results-debug.*
+            ${{ steps.prepare.outputs.project_root }}/app/build/outputs/apk/debug/*.apk
+            ${{ runner.temp }}/deadshot-repair-loop/repair-report.json
+            ${{ runner.temp }}/deadshot-repair-loop/validated.patch
+
