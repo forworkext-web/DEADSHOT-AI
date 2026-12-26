@@ -51,11 +51,13 @@ class BundledTtsNarrationEngine(context: Context) {
         textChunks: List<String>,
         languageTag: String,
         channelId: String,
-        engineId: String
+        engineId: String,
+        speed: Float = 0.94f
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid narration project ID." }
         require(channelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Invalid narration channel ID." }
         require(engineId == ENGINE_TINY_SWARA || engineId == ENGINE_MITHI_TINY)
+        require(speed in 0.5f..2.0f) { "Narration speed is outside the supported range." }
         require(textChunks.isNotEmpty() && textChunks.all { it.isNotBlank() && it.length <= 3_000 }) {
             "Bundled narration chunks are empty or exceed the supported length."
         }
@@ -73,8 +75,8 @@ class BundledTtsNarrationEngine(context: Context) {
 
         try {
             val generated = when (engineId) {
-                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory)
-                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory)
+                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory, speed)
+                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed)
                 else -> error("Unknown bundled TTS engine.")
             }
             val manifest = File(outputDirectory, "narration-manifest.json")
@@ -97,13 +99,14 @@ class BundledTtsNarrationEngine(context: Context) {
 
     private suspend fun generateTinySwara(
         textChunks: List<String>,
-        outputDirectory: File
+        outputDirectory: File,
+        speed: Float
     ): List<CreatorNarrationChunk> {
         val runtime = TinySwaraOnnxRuntime.createBundled(appContext)
         try {
             val result = mutableListOf<CreatorNarrationChunk>()
             textChunks.forEachIndexed { index, text ->
-                val audio = runtime.synthesize(text, voice = TinySwaraVoice.BF, speed = 0.94f)
+                val audio = runtime.synthesize(text, voice = TinySwaraVoice.BF, speed = speed)
                 val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
                 val temporary = File.createTempFile(".tiny-swara-", ".part", outputDirectory)
                 try {
@@ -132,13 +135,14 @@ class BundledTtsNarrationEngine(context: Context) {
     private suspend fun generateMithiTiny(
         textChunks: List<String>,
         language: String,
-        outputDirectory: File
+        outputDirectory: File,
+        speed: Float
     ): List<CreatorNarrationChunk> {
         val runtime = MithiTinyOnnxRuntime.createBundled(appContext)
         try {
             val result = mutableListOf<CreatorNarrationChunk>()
             textChunks.forEachIndexed { index, text ->
-                val segments = runtime.synthesize(text, language, speaker = "charvi", speed = 0.94f)
+                val segments = runtime.synthesize(text, language, speaker = "charvi", speed = speed)
                 val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
                 val temporary = File.createTempFile(".mithi-tiny-", ".part", outputDirectory)
                 try {
