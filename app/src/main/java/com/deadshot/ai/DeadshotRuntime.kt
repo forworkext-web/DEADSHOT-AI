@@ -243,7 +243,7 @@ class DeadshotRuntime(context: Context) {
                         instruction = instruction,
                         sensitivity = DataSensitivity.PUBLIC
                     )
-                    "HOST_TOOL_RECEIPT\\nSKILL_ID: dark_capability_bridge\\nSTATUS: ${toolResult.status.name}\\nRESULT: ${toolResult.message}"
+                    "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }
             )
         )
@@ -256,7 +256,7 @@ class DeadshotRuntime(context: Context) {
                         instruction = instruction,
                         sensitivity = DataSensitivity.PUBLIC
                     )
-                    "HOST_TOOL_RECEIPT\\nSKILL_ID: $skillId\\nSTATUS: ${toolResult.status.name}\\nRESULT: ${toolResult.message}"
+                    "HOST_TOOL_RECEIPT\nSKILL_ID: $skillId\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }
             )
         )
