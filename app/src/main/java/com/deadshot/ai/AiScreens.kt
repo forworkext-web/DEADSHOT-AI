@@ -136,6 +136,147 @@ private data class ChatLine(
     val isUser: Boolean,
     val text: String,
     /** Device observations stay visible in this session but are never replayed to a model. */
+    val includeInModelContext: Boolean = true,
+    /** Voice events are journaled at the audio source, including when Chat is off-screen. */
+    val persistToSession: Boolean = true
+)package com.deadshot.ai
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.Qwen3OutputAdapter
+import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.ConversationContextBuilder
+import com.deadshot.ai.core.brain.ConversationContextEntry
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.brain.runCatchingCancellable
+import com.deadshot.ai.core.brain.PendingSkillApproval
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.ConversationSessionStore
+import com.deadshot.ai.core.memory.ConversationSession
+import com.deadshot.ai.core.memory.MemoryEntry
+import com.deadshot.ai.core.memory.saveBounded
+import com.deadshot.ai.core.memory.searchRelevant
+import com.deadshot.ai.core.skills.SkillInvocationParser
+import com.deadshot.ai.core.workflow.WorkflowPlanParser
+import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
+import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
+import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorFinalExportArtifact
+import com.deadshot.ai.core.workflow.CreatorProjectRecord
+import com.deadshot.ai.core.workflow.WorkflowStepStatus
+import com.deadshot.ai.core.workflow.WorkflowStepResult
+import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
+import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3DiagnosticSnapshot
+import com.deadshot.ai.core.providers.LocalModelMemoryBudget
+import com.deadshot.ai.core.device.DeviceOwnerCommandParser
+import com.deadshot.ai.core.device.DeviceOwnerCommand
+import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
+import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.LiveScreenShareService
+import com.deadshot.ai.core.device.LiveScreenShareSession
+
+import com.deadshot.ai.core.character.CharacterModeController
+import com.deadshot.ai.core.character.DualCharacterDebateIntent
+import com.deadshot.ai.core.character.DualCharacterDebateSessionController
+import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.AudioSpeechOutput
+import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.AudioUiEvent
+import com.deadshot.ai.core.audio.AudioCaptureController
+import com.deadshot.ai.core.audio.AudioUiMode
+import com.deadshot.ai.core.audio.BundledTtsAssets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+private val AiPanel = Color(0xFF11151D)
+private val AiMuted = Color(0xFF9AA4B2)
+private val AiText = Color(0xFFF1F3F6)
+private val AiAccent = Color(0xFFD12C45)
+
+private data class ChatLine(
+    val id: Int,
+    val isUser: Boolean,
+    val text: String,
+    /** Device observations stay visible in this session but are never replayed to a model. */
     val includeInModelContext: Boolean = true
 )
 
