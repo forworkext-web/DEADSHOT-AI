@@ -1337,7 +1337,16 @@ fun AssistantChatScreen(
                         else -> "IDLE"
                     },
                     compact = true,
-                    onClick = { showVoiceConsole = true }
+                    onClick = {
+                        if (isSpeaking || AudioSpeechOutput.isBusy) {
+                            AudioSpeechOutput.cancelCurrent()
+                            runCatching { tts.stop() }
+                            isSpeaking = false
+                            AudioUiStateStore.armed()
+                        } else {
+                            showVoiceConsole = true
+                        }
+                    }
                 )
                 Text("DEADSHOT", color = AiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
