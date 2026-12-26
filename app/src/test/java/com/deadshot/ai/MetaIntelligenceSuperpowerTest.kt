@@ -173,8 +173,19 @@ class MetaIntelligenceSuperpowerTest {
             override val remoteOnly = false
             override suspend fun apply(proposal: CodeChangeProposal): String { applied = true; return "test-commit" }
         }
-        val proposal = CodeChangeProposal("proposal-01", listOf("app/src/main/java/com/deadshot/ai/Example.kt"),
-            "diff --git a/Example.kt b/Example.kt", "unit-test-receipt", "ci-receipt", "security-receipt")
+        val proposal = CodeChangeProposal(
+            "proposal-01",
+            listOf("app/src/main/java/com/deadshot/ai/Example.kt"),
+            """
+                diff --git a/app/src/main/java/com/deadshot/ai/Example.kt b/app/src/main/java/com/deadshot/ai/Example.kt
+                --- a/app/src/main/java/com/deadshot/ai/Example.kt
+                +++ b/app/src/main/java/com/deadshot/ai/Example.kt
+                @@ -1 +1 @@
+                -old
+                +new
+            """.trimIndent(),
+            "unit-test-receipt", "ci-receipt", "security-receipt"
+        )
         val verifier = CodeChangeGateVerifier { _, _, gate, receiptId ->
             receiptId == when (gate) {
                 CodeChangeGate.UNIT_TESTS -> "unit-test-receipt"
@@ -185,6 +196,17 @@ class MetaIntelligenceSuperpowerTest {
         val engine = ControlledSelfEvolutionEngine(applier, verifier)
         val pending = engine.execute(SuperpowerContext(), SuperpowerRequest("evolve-0001", codeProposal = proposal))
         assertEquals(SuperpowerStatus.NEEDS_APPROVAL, pending.status)
+        assertFalse(applied)
+        val mismatched = engine.execute(
+            SuperpowerContext(ownerApproved = true, approvedActionIds = setOf("evolve-0003")),
+            SuperpowerRequest(
+                "evolve-0003",
+                codeProposal = proposal.copy(
+                    targetPaths = listOf("app/src/main/java/com/deadshot/ai/Other.kt")
+                )
+            )
+        )
+        assertEquals(SuperpowerStatus.BLOCKED, mismatched.status)
         assertFalse(applied)
         val approved = engine.execute(SuperpowerContext(ownerApproved = true, approvedActionIds = setOf("evolve-0002")),
             SuperpowerRequest("evolve-0002", codeProposal = proposal))
