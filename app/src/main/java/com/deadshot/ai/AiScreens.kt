@@ -74,7 +74,9 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
-import com.deadshot.ai.core.memory.EncryptedMemoryStore\nimport com.deadshot.ai.core.memory.ConversationSessionStore\nimport com.deadshot.ai.core.memory.ConversationSession
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.ConversationSessionStore
+import com.deadshot.ai.core.memory.ConversationSession
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
@@ -149,7 +151,8 @@ fun AssistantChatScreen(
 ) {
     val context = LocalContext.current
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
-    val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }\n    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
+    val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwen3Runtime = remember(context) { Qwen3Runtime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
@@ -174,7 +177,9 @@ fun AssistantChatScreen(
     }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
-    var historyRestored by remember { mutableStateOf(false) }\n    var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }\n    var lastPersistedLineId by remember { mutableStateOf(-1) }
+    var historyRestored by remember { mutableStateOf(false) }
+    var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
+    var lastPersistedLineId by remember { mutableStateOf(-1) }
     val scope = workflowScope
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
@@ -1779,7 +1784,10 @@ fun ConversationHistoryScreen(
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {\n                TextButton(onClick = onNewChat) { Text("NEW CHAT") }\n                TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }\n            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
+                TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
