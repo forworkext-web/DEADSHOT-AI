@@ -166,6 +166,11 @@ fun AssistantChatScreen(
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
+    var showVoiceConsole by remember { mutableStateOf(false) }
+    var automaticCharacterSelection by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
+            .getBoolean("automatic_selection_enabled", true))
+    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -1210,6 +1215,47 @@ fun AssistantChatScreen(
         )
     }
 
+    if (showVoiceConsole) {
+        AlertDialog(
+            onDismissRequest = { showVoiceConsole = false },
+            title = { Text("◉  ◈") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                CharacterModeController.applyVoiceCommand(context, "switch to normal mode")
+                                showVoiceConsole = false
+                            }
+                        ) { Text("◉") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                CharacterModeController.applyVoiceCommand(context, "switch to dark mode")
+                                showVoiceConsole = false
+                            }
+                        ) { Text("◈") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = automaticCharacterSelection,
+                            onCheckedChange = { enabled ->
+                                automaticCharacterSelection = enabled
+                                context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("automatic_selection_enabled", enabled).apply()
+                            }
+                        )
+                        Text("Auto", color = AiText, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVoiceConsole = false }) { Text("✓") }
+            }
+        )
+    }
+
     if (showMemory) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding()
@@ -1230,7 +1276,8 @@ fun AssistantChatScreen(
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
                         else -> "IDLE"
                     },
-                    compact = true
+                    compact = true,
+                    onClick = { showVoiceConsole = true }
                 )
                 Text("DEADSHOT", color = AiText, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
@@ -1249,34 +1296,40 @@ fun AssistantChatScreen(
                     }
                 }
                 items(lines, key = { it.id }) { line ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            if (line.isUser) {
-                                Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
-                            } else {
-                                DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
-                            }
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
-                                    }) { Text("⧉") }
-                                    TextButton(onClick = {
-                                        val previousPrompt = lines.lastOrNull { it.isUser }?.text
-                                        if (previousPrompt != null && !busy) {
-                                            while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
-                                            if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
-                                            draft = previousPrompt
-                                            submitPrompt()
-                                        }
-                                    }, enabled = !busy) { Text("↻") }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isUser) Color(0xFF20395E) else AiPanel
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                if (line.isUser) {
+                                    Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 22.sp, softWrap = true)
+                                } else {
+                                    DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
+                                        }) { Text("⧉") }
+                                        TextButton(
+                                            onClick = {
+                                                val previousPrompt = lines.lastOrNull { it.isUser }?.text
+                                                if (previousPrompt != null && !busy) {
+                                                    while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                    if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                    draft = previousPrompt
+                                                    submitPrompt()
+                                                }
+                                            },
+                                            enabled = !busy
+                                        ) { Text("↻") }
+                                    }
                                 }
                             }
                         }
