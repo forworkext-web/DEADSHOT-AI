@@ -194,7 +194,7 @@ def main() -> None:
             print(f"APK verification passed: {apk.stat().st_size:,} bytes; "
                   f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
                   f"{offline_audio_bytes:,} verified offline audio bytes; "
-                  f"{projector_total:,} verified Qwen vision-projector bytes; "
+                  "no bundled GGUF or vision-projector payload; "
                   f"native ABI={','.join(sorted(native_abis))}.")
     except zipfile.BadZipFile:
         fail("Generated APK is not a valid ZIP/APK archive.")
