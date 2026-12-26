@@ -744,6 +744,8 @@ class LongTermMissionExecutorEngine(
                     }
                 }
             )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             return SuperpowerReceipt(
                 request.requestId, id, SuperpowerStatus.FAILED,
