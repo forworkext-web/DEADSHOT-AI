@@ -54,7 +54,10 @@ object AudioSpeechOutput {
 
     fun speak(context: Context, text: String, onFinished: ((Throwable?) -> Unit)? = null) {
         val response = text.trim().take(MAX_SPOKEN_CHARACTERS)
-        if (response.isBlank()) return
+        if (response.isBlank()) {
+            onFinished?.invoke(null)
+            return
+        }
         val application = context.applicationContext
         mainHandler.post {
             currentJob?.cancel()
