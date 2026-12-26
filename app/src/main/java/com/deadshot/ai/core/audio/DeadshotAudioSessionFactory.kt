@@ -383,7 +383,7 @@ class DeadshotAudioSessionFactory(
                 ).getOrThrow().text
             }
             AudioUiStateStore.response(interactionId, responseText)
-            // Keep voice replies audible even while the owner is on Home, Studio or Security.
+            // Keep voice replies audible even while the owner is on Home, Studio or Settings.
             AudioSpeechOutput.speak(context, responseText)
         }
         val onError: (Throwable) -> Unit = { error ->

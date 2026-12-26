@@ -1381,7 +1381,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "ANDROID PERMISSIONS",
-            "Microphone, Accessibility and screen capture are requested only when the related feature is enabled. Android permission dialogs cannot be bypassed."
+            "Microphone and Accessibility access are requested only when their related features are enabled. Android permission dialogs cannot be bypassed; screen sharing is not required for voice screen reading."
         )
         SecurityNote(
             "BACKEND SKILLS",

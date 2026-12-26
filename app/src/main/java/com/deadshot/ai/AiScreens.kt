@@ -510,7 +510,7 @@ fun AssistantChatScreen(
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when {
                             !connected ->
-                                "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
+                                "Phone Control is not connected. Open Settings → Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
                             directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
                                 DeadshotAccessibilityService.inspectVisibleScreenText(context)
                                     ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
@@ -1157,12 +1157,12 @@ fun AssistantChatScreen(
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
             "GEMINI KEY SAVED · QWEN3 LOCAL AVAILABLE"
         brainHealth.optionalOnlineModelReady ->
-            "GEMINI KEY SAVED · TEST CONNECTION IN SECURITY"
+            "GEMINI KEY SAVED · TEST CONNECTION IN SETTINGS"
         brainHealth.localModelReady && qwen3Runtime.isModelLoaded ->
             "QWEN3 LOADED · OFFLINE"
         brainHealth.localModelReady ->
             "QWEN3 INSTALLED · LOADS ON FIRST LOCAL REQUEST"
-        else -> "NO PROVIDER KEY OR LOCAL MODEL · OPEN SECURITY"
+        else -> "NO PROVIDER KEY OR LOCAL MODEL · OPEN SETTINGS"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1342,7 +1342,7 @@ fun AssistantChatScreen(
                 }
             }
             if (!connected) Text(
-                "No AI provider is ready. Connect Gemini or load Qwen3 in Security.",
+                "No AI provider is ready. Connect optional Gemini or load Qwen3 in Settings.",
                 color = Color(0xFFFFC66D),
                 fontSize = 10.sp
             )
@@ -1930,7 +1930,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val runtime = remember(context) { Qwen3Runtime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
-    // Merely viewing Security must not initialize llama.cpp.
+    // Merely viewing Settings must not initialize llama.cpp.
     val engineStateName = runtime.nativeEngineStateName
     val scope = rememberCoroutineScope()
     var memoryRefresh by remember { mutableStateOf(0) }
