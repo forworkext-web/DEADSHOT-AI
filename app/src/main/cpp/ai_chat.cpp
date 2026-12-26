@@ -60,7 +60,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 }
 
 extern "C"
-extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_lastLoadError(JNIEnv *env, jobject /*unused*/) {
     std::lock_guard<std::mutex> lock(g_native_log_mutex);
