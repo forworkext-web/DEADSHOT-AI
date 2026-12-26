@@ -189,7 +189,7 @@ private fun parseChatMarkdown(input: String): List<ChatMarkdownBlock> {
 }
 
 private fun inlineMarkdown(value: String, baseColor: Color): AnnotatedString {
-    val token = Regex("(\\u0060[^\\u0060]+\\u0060|\\\\*\\\\*.+?\\\\*\\\\*|__.+?__|~~.+?~~|\\\\*[^*]+\\\\*|_[^_]+_)")
+    val token = Regex("""(\u0060[^\u0060]+\u0060|\*\*.+?\*\*|__.+?__|~~.+?~~|\*[^*]+\*|_[^_]+_)""")
     return buildAnnotatedString {
         var cursor = 0
         token.findAll(value).forEach { match ->
@@ -227,7 +227,7 @@ private fun inlineMarkdown(value: String, baseColor: Color): AnnotatedString {
 
 private fun highlightCode(code: String): AnnotatedString {
     val pattern = Regex(
-        "\\"(?:\\\\.|[^\\"\\\\])* \\"|'(?:\\\\.|[^'\\\\])*'|//[^\\n]*|#[^\\n]*|\\b(?:fun|class|val|var|return|if|else|for|while|when|import|package|private|public|protected|suspend|true|false|null|def|from|as|let|async|await|function|const|new|throw|try|catch|object|interface|override|data)\\b|\\b[0-9]+(?:\\.[0-9]+)?\\b".replace(" ", "")
+        """"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\n]*|#[^\n]*|\b(?:fun|class|val|var|return|if|else|for|while|when|import|package|private|public|protected|suspend|true|false|null|def|from|as|let|async|await|function|const|new|throw|try|catch|object|interface|override|data)\b|\b[0-9]+(?:\.[0-9]+)?\b"""
     )
     return buildAnnotatedString {
         var cursor = 0
