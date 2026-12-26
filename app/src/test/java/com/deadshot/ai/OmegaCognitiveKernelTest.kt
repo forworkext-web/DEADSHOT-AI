@@ -72,6 +72,19 @@ class OmegaCognitiveKernelTest {
         assertEquals(RecoveryAction.ESCALATE_NO_SAFE_AUTOMATION, missingCheckpoint.action)
     }
 
+    @Test fun qwenParserAcceptsAttributedScenarioInputsButNeverTrustsModelCheckpointClaims() {
+        val request = SuperpowerRequestJsonParser.parse(
+            """{"counterfactual_scenarios":[{"id":"best","probability":0.8,"utility":5.0,"assumptions":["provider remains available"],"evidence_references":["https://example.org/status"],"probability_basis":"MEASURED"},{"id":"failure","probability":0.2,"utility":-4.0,"assumptions":["provider outage"],"evidence_references":[],"probability_basis":"MODEL_ESTIMATE"}],"failure":{"stage_id":"upload","message":"network timeout","retryable":true,"idempotent":true,"attempt":1,"max_attempts":3}}""",
+            "omega-parser-001",
+            com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+        )
+        assertEquals(2, request.counterfactualScenarios.size)
+        assertEquals(0.5, request.scenarioRiskAversion, 0.000001)
+        assertFalse(request.failure!!.checkpointAuthenticated)
+        assertTrue(request.failure.externalEffectMayHaveOccurred)
+    }
+
+
     @Test fun recoveryPlannerNeverTurnsApprovalIntoAutomaticAction() {
         val result = CognitiveRecoveryPlanner.recommend(
             RecoverySignal(true, true, true, false, true, 1, 3)
