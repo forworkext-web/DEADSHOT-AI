@@ -1075,7 +1075,7 @@ fun AssistantChatScreen(
                         } else {
                             "Environmental sound detected: ${event.text}"
                         }
-                        lines += ChatLine(nextId++, isOwnerSpeech, visibleText)
+                        lines += ChatLine(nextId++, isOwnerSpeech, visibleText, persistToSession = false)
                         voiceStatus = if (isOwnerSpeech) {
                             "Wake-word voice command received."
                         } else {
@@ -1083,10 +1083,10 @@ fun AssistantChatScreen(
                         }
                     }
                     is AudioUiEvent.Response -> {
-                        lines += ChatLine(nextId++, false, event.text)
+                        lines += ChatLine(nextId++, false, event.text, persistToSession = false)
                     }
                     is AudioUiEvent.Error -> {
-                        lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
+                        lines += ChatLine(nextId++, false, "Audio error: ${event.message}", persistToSession = false)
                         voiceStatus = "Audio error. Check the message above."
                     }
                 }
@@ -1114,42 +1114,76 @@ fun AssistantChatScreen(
         val last = lines.lastIndex
         if (last >= 0) listState.animateScrollToItem(last)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialSessionId) {
         try {
-            val saved = withContext(Dispatchers.IO) {
-                val allEntries = memoryStore.list()
-                val latestDebateCheckpointByTopic = allEntries
-                    .filter { it.category == "dual_character_debate" }
-                    .groupBy { entry ->
-                        entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
-                            ?: ("debate-" + entry.createdAtEpochMs)
-                    }
-                    .values
-                    .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
-                (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
-                    .sortedBy { it.createdAtEpochMs }
-                    .takeLast(40)
+            if (initialSessionId != null) {
+                check(AudioUiStateStore.selectSession(initialSessionId)) { "Selected conversation no longer exists." }
             }
+            val sessionId = AudioUiStateStore.currentSessionId()
+                ?: withContext(Dispatchers.IO) { conversationStore.getOrCreateActiveSession().id }
+            activeSessionId = sessionId
+            val sessionMessages = withContext(Dispatchers.IO) { conversationStore.loadMessages(sessionId) }
             lines.clear()
-            saved.forEach { entry ->
-                if (entry.category == "dual_character_debate") {
-                    lines += ChatLine(nextId++, false, entry.text)
-                } else {
-                    val marker = "\nAssistant: "
-                    val separator = entry.text.lastIndexOf(marker)
-                    if (separator > 0 && entry.text.startsWith("User: ")) {
-                        val userText = entry.text.substring(6, separator)
-                        val assistantText = entry.text.substring(separator + marker.length)
-                        if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
-                        if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+            if (sessionMessages.isNotEmpty()) {
+                sessionMessages.forEach { message ->
+                    lines += ChatLine(nextId++, message.role == "user", message.text)
+                }
+            } else if (initialSessionId == null) {
+                val saved = withContext(Dispatchers.IO) {
+                    val allEntries = memoryStore.list()
+                    val latestDebateCheckpointByTopic = allEntries
+                        .filter { it.category == "dual_character_debate" }
+                        .groupBy { entry ->
+                            entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
+                                ?: ("debate-" + entry.createdAtEpochMs)
+                        }
+                        .values
+                        .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
+                    (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
+                        .sortedBy { it.createdAtEpochMs }.takeLast(40)
+                }
+                saved.forEach { entry ->
+                    if (entry.category == "dual_character_debate") {
+                        lines += ChatLine(nextId++, false, entry.text)
+                    } else {
+                        val marker = "\nAssistant: "
+                        val separator = entry.text.lastIndexOf(marker)
+                        if (separator > 0 && entry.text.startsWith("User: ")) {
+                            val userText = entry.text.substring(6, separator)
+                            val assistantText = entry.text.substring(separator + marker.length)
+                            if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
+                            if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                        }
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    lines.filter { it.persistToSession }.forEach { line ->
+                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text)
                     }
                 }
             }
+            lastPersistedLineId = nextId - 1
+            onInitialSessionConsumed()
         } catch (error: Exception) {
             voiceStatus = "Chat history could not be restored: ${error.message ?: "encrypted storage error"}"
         } finally {
             historyRestored = true
         }
+    }
+
+    LaunchedEffect(lines.size, historyRestored, activeSessionId) {
+        if (!historyRestored) return@LaunchedEffect
+        val sessionId = activeSessionId ?: return@LaunchedEffect
+        val pending = lines.filter { it.id > lastPersistedLineId && it.persistToSession }
+        val newestId = lines.maxOfOrNull { it.id } ?: lastPersistedLineId
+        if (pending.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                pending.forEach { line ->
+                    conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text)
+                }
+            }
+        }
+        lastPersistedLineId = maxOf(lastPersistedLineId, newestId)
     }
 
     // Do not initialize the native LLM as a side effect of opening Chat.
