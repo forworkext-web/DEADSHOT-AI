@@ -60,7 +60,7 @@ class DeadshotBrain(
             }
         }
         return Result.failure(IllegalStateException(
-            "All eligible AI providers failed: ${candidates.joinToString { it.id }}.",
+            "All eligible AI providers failed (${candidates.joinToString { it.id }}): ${lastFailure?.message ?: "unknown provider error"}.",
             lastFailure
         ))
     }
