@@ -16,14 +16,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
 
 interface PhotoStudioOperations {
-    suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt
-    suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt
-    suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt
-    suspend fun restoreX4(source: Uri): PhotoEditReceipt
+    suspend fun edit(source: String, plan: PhotoEditPlan): PhotoEditReceipt
+    suspend fun extractSubject(source: String, maxLongEdge: Int): PhotoEditReceipt
+    suspend fun removeForegroundObject(source: String, maxLongEdge: Int, threshold: Float): PhotoEditReceipt
+    suspend fun restoreX4(source: String): PhotoEditReceipt
     suspend fun exportToGallery(receiptId: String, expectedSha256: String): String
 }
 
@@ -79,7 +80,7 @@ class IntelligentPhotoStudioSkill(
             }
             ACTION_RESTORE -> {
                 val source = sourceUri(task.instruction)
-                receiptSummary(operations.restoreX4(source), "EDSR_X4_RESTORATION")
+                receiptSummary(operations.restoreX4(raw), "EDSR_X4_RESTORATION")
             }
             ACTION_EXPORT -> {
                 val receiptId = requiredField(task.instruction, "RECEIPT_ID")
@@ -97,12 +98,13 @@ class IntelligentPhotoStudioSkill(
         Result.failure(error)
     }
 
-    private fun sourceUri(instruction: String): Uri {
-        val uri = Uri.parse(requiredField(instruction, "SOURCE_URI"))
-        require(uri.scheme == "content" && !uri.authority.isNullOrBlank()) {
+    private fun sourceUri(instruction: String): String {
+        val raw = requiredField(instruction, "SOURCE_URI")
+        val uri = URI(raw)
+        require(uri.scheme == "content" && !uri.rawAuthority.isNullOrBlank()) {
             "SOURCE_URI must be an owner-selected content:// URI; arbitrary file paths are not accepted."
         }
-        return uri
+        return raw
     }
 
     private fun editPlan(instruction: String): PhotoEditPlan {
@@ -189,29 +191,30 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
     private val engine = LocalPhotoProcessingEngine(appContext)
     private val outputRoot = File(appContext.filesDir, "photo-edits").canonicalFile
 
-    override suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt {
-        requireOwnerSelected(source)
-        return engine.edit(source, plan)
+    override suspend fun edit(source: String, plan: PhotoEditPlan): PhotoEditReceipt {
+        return engine.edit(requireOwnerSelected(source), plan)
     }
-    override suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt {
-        requireOwnerSelected(source)
-        return engine.extractSubject(source, maxLongEdge)
+    override suspend fun extractSubject(source: String, maxLongEdge: Int): PhotoEditReceipt {
+        return engine.extractSubject(requireOwnerSelected(source), maxLongEdge)
     }
-    override suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt {
-        requireOwnerSelected(source)
-        return engine.removeForegroundObject(source, maxLongEdge, threshold)
+    override suspend fun removeForegroundObject(source: String, maxLongEdge: Int, threshold: Float): PhotoEditReceipt {
+        return engine.removeForegroundObject(requireOwnerSelected(source), maxLongEdge, threshold)
     }
-    override suspend fun restoreX4(source: Uri): PhotoEditReceipt {
-        requireOwnerSelected(source)
-        return engine.restoreNeuralX4(source)
+    override suspend fun restoreX4(source: String): PhotoEditReceipt {
+        return engine.restoreNeuralX4(requireOwnerSelected(source))
     }
 
-    private fun requireOwnerSelected(source: Uri) {
+    private fun requireOwnerSelected(rawSource: String): Uri {
+        val source = Uri.parse(rawSource)
+        require(source.scheme == "content" && !source.authority.isNullOrBlank()) {
+            "The source must be a content URI."
+        }
         require(appContext.contentResolver.persistedUriPermissions.any {
             it.uri == source && it.isReadPermission
         }) {
             "The source image must be selected by the owner and have a persisted read grant."
         }
+        return source
     }
 
     override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String =
@@ -277,8 +280,8 @@ class ImageRestorationGuardianSkill(
             .find(task.instruction)?.groupValues?.getOrNull(1)?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: throw IllegalArgumentException("SOURCE_URI is required.")
-        val source = Uri.parse(raw)
-        require(source.scheme == "content" && !source.authority.isNullOrBlank()) {
+        val source = URI(raw)
+        require(source.scheme == "content" && !source.rawAuthority.isNullOrBlank()) {
             "SOURCE_URI must be an owner-selected content:// URI."
         }
         val receipt = operations.restoreX4(source)
