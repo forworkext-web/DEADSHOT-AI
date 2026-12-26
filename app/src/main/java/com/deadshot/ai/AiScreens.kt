@@ -456,8 +456,9 @@ fun AssistantChatScreen(
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
-                    val prompt = (promptOverride ?: draft).trim()
-                    if ((prompt.isBlank() && selectedFileUris.isEmpty()) || busy) return
+                    val rawPrompt = (promptOverride ?: draft).trim()
+                    if ((rawPrompt.isBlank() && selectedFileUris.isEmpty()) || busy) return
+                    val prompt = rawPrompt.ifBlank { "Analyze the attached files." }
                     val attachedFileUris = selectedFileUris.map { it.toString() }
                     selectedFileUris.clear()
                     draft = prompt
