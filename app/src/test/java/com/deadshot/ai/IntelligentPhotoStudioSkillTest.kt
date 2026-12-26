@@ -27,6 +27,7 @@ class IntelligentPhotoStudioSkillTest {
         var lastSource: Uri? = null
         var lastPlan: PhotoEditPlan? = null
         var lastReceiptId: String? = null
+        var lastExpectedSha256: String? = null
 
         private fun receipt(name: String = "photo-12345678.jpg") =
             PhotoEditReceipt(File(name), 640, 480, PhotoOutputFormat.JPEG, 12_345L, "a".repeat(64))
@@ -54,9 +55,10 @@ class IntelligentPhotoStudioSkillTest {
             return receipt("restored-12345678.jpg")
         }
 
-        override suspend fun exportToGallery(receiptId: String): String {
+        override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String {
             exportCalls++
             lastReceiptId = receiptId
+            lastExpectedSha256 = expectedSha256
             return "content://media/external/images/123"
         }
     }
@@ -104,7 +106,7 @@ class IntelligentPhotoStudioSkillTest {
         val skill = IntelligentPhotoStudioSkill(operations)
         val exportTask = task(
             "photo-export-0001",
-            "ACTION: EXPORT_TO_GALLERY\nRECEIPT_ID: photo-12345678.jpg"
+            "ACTION: EXPORT_TO_GALLERY\nRECEIPT_ID: photo-12345678.jpg\nEXPECTED_SHA256: ${"a".repeat(64)}"
         )
 
         assertTrue(skill.requiresOwnerApproval(exportTask))
@@ -116,6 +118,7 @@ class IntelligentPhotoStudioSkillTest {
         assertTrue(approved.isSuccess)
         assertEquals(1, operations.exportCalls)
         assertEquals("photo-12345678.jpg", operations.lastReceiptId)
+        assertEquals("a".repeat(64), operations.lastExpectedSha256)
         assertTrue(approved.getOrThrow().contains("content://media/external/images/123"))
     }
 
