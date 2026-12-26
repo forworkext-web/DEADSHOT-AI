@@ -1269,6 +1269,8 @@ fun AssistantChatScreen(
                                 android.net.Uri.parse("package:${context.packageName}")
                             )
                             runCatching { context.startActivity(intent) }
+                        } else if (!AudioCaptureController.isActive) {
+                            AudioUiStateStore.error("Enable local Wake Word microphone service before starting the floating Orb.")
                         } else {
                             val floatingIntent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
                             runCatching {
