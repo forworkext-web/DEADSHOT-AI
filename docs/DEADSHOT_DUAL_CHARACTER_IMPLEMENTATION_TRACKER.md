@@ -13,7 +13,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 | Switch latency | Shared Qwen, shared audio coordinator and context; no model reload on mode change | IMPLEMENTED, device latency pending |
 | Fast voice playback | Normal and Dark both use 1.08x playback speed; mode changes persist asynchronously and do not reload Qwen | IMPLEMENTED, listening test pending |
 | Character speaker identity | Bengali chat replies and alternating debate speech route Normal to Tiny-Swara BF and Dark to Tiny-Swara BM; the same bundled ONNX model exposes both trained speaker IDs, with per-mode channel locks and pitch shaping | IMPLEMENTED, physical listening test pending |
-| Theme and orb | Animated palette transition, Normal sans / Dark serif typography fallback, mode-specific orb palette and motion | IMPLEMENTED, Bengali glyph/device review pending |
+| Theme and orb | Animated palette transition, Normal sans / Dark monospace typography fallback, mode-specific orb palette and motion | IMPLEMENTED, Bengali glyph/device review pending |
 | Debate lifecycle | Voice Pause/Resume/Stop; pause gates between safe rounds; Stop cancels active debate coroutine | IMPLEMENTED, device voice test pending |
 | Debate transcript | Each completed round saved in encrypted memory; Chat History restores the latest checkpoint per topic without duplicating every round | IMPLEMENTED, latest CI pending |
 | Debate engine | Four bounded LOCAL_ONLY Qwen rounds; one shared model, not independent LLMs | IMPLEMENTED |
