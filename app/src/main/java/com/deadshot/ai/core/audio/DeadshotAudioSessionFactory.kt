@@ -289,8 +289,12 @@ class DeadshotAudioSessionFactory(
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
-            val characterTransition = com.deadshot.ai.core.character.CharacterModeController
-                .applyVoiceCommand(context, transcription.text)
+            val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
+            val characterTransition = if (voiceModeCommand == null) {
+                com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
+                    ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
+            } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
             val debateControl = if (characterTransition == null) {
@@ -303,7 +307,12 @@ class DeadshotAudioSessionFactory(
             val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
-            val responseText = characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
+            val responseText = when (voiceModeCommand) {
+                VoiceConversationMode.Command.START ->
+                    "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
+                VoiceConversationMode.Command.STOP ->
+                    "Voice conversation mode is off. DEADSHOT wake-word standby remains active."
+                null -> characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
                 // Detach the long-running debate from the wake-word callback. Returning immediately
                 // re-arms the shared microphone so Pause/Resume/Stop commands remain reachable.
                 scope.launch {
@@ -362,6 +371,7 @@ class DeadshotAudioSessionFactory(
                     )
                 ).getOrThrow().text
             }
+            }
             AudioUiStateStore.response(interactionId, responseText)
             // Keep voice replies audible even while the owner is on Home, Studio or Security.
             AudioSpeechOutput.speak(context, responseText)
@@ -399,6 +409,7 @@ class DeadshotAudioSessionFactory(
             commandVadProcessor = commandTranscriber,
             environmentProcessor = environmentProcessor,
             onWakeWord = { AudioUiStateStore.listening() },
+            continuousConversationEnabled = { VoiceConversationMode.isContinuousEnabled(context) },
         )
         coordinator.attach()
         coordinator.setEnvironmentMonitoring(environmentProcessor != null)
