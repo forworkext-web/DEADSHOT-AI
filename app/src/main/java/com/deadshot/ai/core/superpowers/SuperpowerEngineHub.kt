@@ -6,6 +6,8 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.workflow.WorkflowStepResult
+import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.media.EvidenceSourceHost
 import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
@@ -158,7 +160,7 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             MultimodalUnderstandingEngine(multimodalAnalyzer), UniversalLanguageEngine(translator),
             ScientificDiscoveryEngine(scientificProvider), StrategicDecisionEngine(),
             UniversalWorkflowBridgeEngine(connectors), IndependentTruthAuditorEngine(claimEvidenceVerifier),
-            AdaptiveResourceIntelligenceEngine(), LongTermMissionExecutorEngine(workflowOrchestrator),
+            AdaptiveResourceIntelligenceEngine(), LongTermMissionExecutorEngine(workflowOrchestrator, memoryStore),
             ControlledSelfEvolutionEngine(codeChangeApplier, codeChangeGateVerifier)
         ))
     }
@@ -577,7 +579,10 @@ class AdaptiveResourceIntelligenceEngine : SuperpowerEngine {
     private companion object { const val MIN_FREE_STORAGE_MB = 1024L }
 }
 
-class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?) : SuperpowerEngine {
+class LongTermMissionExecutorEngine(
+    private val workflow: WorkflowOrchestrator?,
+    private val checkpointMemory: ProjectMemoryStore? = null
+) : SuperpowerEngine {
     override val id = SuperpowerId.MISSION_EXECUTOR
     override val readiness = if (workflow == null) SuperpowerReadiness.NEEDS_SETUP else SuperpowerReadiness.AVAILABLE
 
@@ -674,12 +679,82 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
             }
         }
 
-        // Stage 4: execute with authoritative checks repeated inside WorkflowOrchestrator/TaskOrchestrator.
-        val result = runner.execute(
-            plan,
-            ownerApprovedStepIds = context.approvedActionIds,
-            sensitivity = request.sensitivity
-        )
+        // Stage 4: restore only the host-selected project's authenticated checkpoint.
+        // Model-supplied request.projectId is deliberately never used as a storage scope.
+        val durableCheckpointStore = checkpointMemory?.let(::ProjectMissionCheckpointStore)
+        val hostProjectId = context.projectId?.takeIf {
+            it.matches(Regex("^[A-Za-z0-9._-]{4,64}$"))
+        }
+        var checkpointMode = "IN_MEMORY_ONLY"
+        var resumedSteps = emptyList<WorkflowStepResult>()
+        var interruptedStepId: String? = null
+        if (durableCheckpointStore != null && hostProjectId != null) {
+            val checkpoint = try {
+                durableCheckpointStore.load(hostProjectId, plan, runner.knownSkillIds())
+            } catch (error: Exception) {
+                return SuperpowerReceipt(
+                    request.requestId, id, SuperpowerStatus.BLOCKED,
+                    "Saved mission checkpoint failed integrity or plan validation. Nothing was re-executed: ${error.message ?: "invalid checkpoint"}.",
+                    mapOf("checkpoint_mode" to "ENCRYPTED_PROJECT_MEMORY", "checkpoint_status" to "INVALID")
+                )
+            }
+            checkpointMode = "ENCRYPTED_PROJECT_MEMORY"
+            if (checkpoint != null) {
+                resumedSteps = checkpoint.completedSteps
+                interruptedStepId = checkpoint.inProgressStepId
+            }
+            if (interruptedStepId != null) {
+                return SuperpowerReceipt(
+                    request.requestId, id, SuperpowerStatus.BLOCKED,
+                    "Mission stopped at interrupted step '$interruptedStepId'. It may have produced a side effect before process death; owner review and explicit replay approval for this exact step are required.",
+                    mapOf(
+                        "checkpoint_mode" to checkpointMode,
+                        "checkpoint_status" to "INTERRUPTED_STEP_REQUIRES_OWNER_RECOVERY",
+                        "interrupted_step_id" to interruptedStepId,
+                        "resumed_step_count" to resumedSteps.size.toString()
+                    )
+                )
+            }
+        }
+
+        // Stage 5: persist the RUNNING marker before a skill can perform side effects.
+        // Every terminal result then atomically advances the encrypted checkpoint.
+        val completedSteps = resumedSteps.toMutableList()
+        val result = try {
+            runner.execute(
+                plan = plan,
+                ownerApprovedStepIds = context.approvedActionIds,
+                sensitivity = request.sensitivity,
+                resumeResults = resumedSteps,
+                onStep = { step ->
+                    if (durableCheckpointStore != null && hostProjectId != null) {
+                        if (step.status == WorkflowStepStatus.SUCCEEDED) {
+                            completedSteps.removeAll { it.stepId == step.stepId }
+                            completedSteps += step
+                        }
+                        if (step.status == WorkflowStepStatus.RUNNING) {
+                            durableCheckpointStore.save(
+                                hostProjectId, plan, completedSteps, inProgressStepId = step.stepId
+                            )
+                        } else {
+                            durableCheckpointStore.save(
+                                hostProjectId, plan, completedSteps, inProgressStepId = null
+                            )
+                        }
+                    }
+                }
+            )
+        } catch (error: Exception) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.FAILED,
+                "Mission execution stopped because its checkpoint or workflow failed: ${error.message ?: "unknown error"}.",
+                mapOf(
+                    "checkpoint_mode" to checkpointMode,
+                    "resumed_step_count" to resumedSteps.size.toString(),
+                    "checkpoint_write_failure" to (durableCheckpointStore != null && hostProjectId != null).toString()
+                )
+            )
+        }
         val status = when (result.status) {
             WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> SuperpowerStatus.COMPLETED
             WorkflowStatus.PAUSED_FOR_APPROVAL -> SuperpowerStatus.NEEDS_APPROVAL
@@ -691,7 +766,10 @@ class LongTermMissionExecutorEngine(private val workflow: WorkflowOrchestrator?)
             "preflight_order" to preflight.orderedStepIds.joinToString(" -> "),
             "resource_mode" to resourceMode,
             "workflow_id" to result.workflowId,
-            "workflow_status" to result.status.name
+            "workflow_status" to result.status.name,
+            "checkpoint_mode" to checkpointMode,
+            "resumed_step_count" to resumedSteps.size.toString(),
+            "persisted_completed_step_count" to completedSteps.size.toString()
         )
         return SuperpowerReceipt(
             request.requestId, id, status,
