@@ -4,7 +4,7 @@
 
 DEADSHOT's Android application, orchestration code, skill contracts, workflow logic, project memory, approval policy, UI, asset library and release pipeline are controlled in the owner's private repository. The local model is the default inference path. Network services are optional adapters, not prerequisites for basic offline reasoning.
 
-The selected Qwen3.5-2B weights remain a third-party model distributed under its upstream licence. They are not newly trained or exclusively owned foundation-model weights. DEADSHOT can be independently operated and controlled without falsely claiming that the underlying foundation model was created by the owner.
+The selected Qwen3-1.7B Q4_K_M weights remain a third-party model distributed under its upstream licence. They are not newly trained or exclusively owned foundation-model weights. DEADSHOT can be independently operated and controlled without falsely claiming that the underlying foundation model was created by the owner.
 
 A genuinely owner-trained foundation model would require a licensed dataset, training compute, evaluation corpus, model-weight versioning and a maintenance budget. Adding skills or memories does not retrain base-model weights.
 
