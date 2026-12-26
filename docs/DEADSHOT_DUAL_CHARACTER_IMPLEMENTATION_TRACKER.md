@@ -26,7 +26,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 ## Verification and blockers
 
 - Android CI run #1241 on `963f256391f052eb64303ff88f99ada25a232479` reached unit tests; 629 tests ran and two Bengali command tests failed because normalization removed Unicode combining marks. The parser now preserves `\p{M}` and has regression tests for Bengali vowel marks and punctuation.
-- Fresh exact-head Android CI #1278 and Coding Engineer run #522 are currently in progress on `0996df69b7f973cc9195a5e70446ac41483de6a8`; their tests/build have not yet completed.
+- Android CI #1278 and Coding Engineer run #522 on `0996df69b7f973cc9195a5e70446ac41483de6a8` were cancelled by later branch updates before tests/build began. Current head `f24b1a4858857cfa26954ffce753c9d543d87fec` has no completed exact-head CI evidence yet.
 - Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, speech-segment attribution, Dark bridge allowlisting and orb motion. New agent tests also assert MODEL_REVIEW_ONLY receipts and reject non-Qwen provider responses. None of the changes after the failing run are yet confirmed passing on CI.
 - Tiny-Swara now selects distinct bundled speaker IDs (BF for Normal, BM for Dark) from the same ONNX model, including Bengali chat replies and segmented debate speech. No second TTS model is loaded; actual perceived voice quality still needs listening tests on the target phone. Non-Bengali Mithi/system speech still uses its existing speaker with character playback shaping; distinct trained non-Bengali speakers are not claimed.
 - Character typography currently selects Android system sans-serif/serif families; dedicated bundled Bengali font assets are not yet present.
@@ -43,7 +43,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 
 ## Remaining acceptance gates
 
-1. Run tests and assemble APK on the exact latest PR head; fix every source failure. Confirm encrypted debate transcript restore and per-round speech output.
+1. Run tests and assemble APK on exact latest PR head `f24b1a4858857cfa26954ffce753c9d543d87fec`; fix every source failure. Confirm encrypted debate transcript restore, Bengali BF/BM voice routing and neural chat playback callback/cancellation.
 2. Review the current Android SDK/Gradle API compatibility and verify native asset packaging.
 3. Listen-test the bundled BF/BM Bengali identities on the Infinix HOT 11S; investigate distinct Mithi speakers for other supported languages only if the pinned model actually provides them.
 4. Bundle licensed Bengali fonts only after validating glyph coverage, APK size and license notices.
