@@ -75,6 +75,14 @@ object AudioUiStateStore {
         }
     }
 
+    /** Return the process-wide journal instance so all writers share one file lock. */
+    fun conversationStore(context: Context): ConversationSessionStore {
+        configure(context)
+        return synchronized(eventLock) {
+            conversationJournal ?: ConversationSessionStore(context.applicationContext).also { conversationJournal = it }
+        }
+    }
+
     /** Begin a distinct chat while keeping older sessions available in History. */
     fun beginNewSession(context: Context): String = synchronized(eventLock) {
         val store = conversationJournal ?: ConversationSessionStore(context.applicationContext).also { conversationJournal = it }
