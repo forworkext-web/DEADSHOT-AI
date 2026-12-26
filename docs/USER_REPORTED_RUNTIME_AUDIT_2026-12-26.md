@@ -65,3 +65,18 @@ Target device: Infinix HOT 11S / Android 11 / arm64-v8a
 ## Release boundary
 
 Do not merge or call this release-ready until exact-head CI is green and the phone-side Gemini, Qwen, privacy, Orb, voice and history acceptance checks pass. Preserve Qwen3-1.7B as the only local Master Brain.
+
+## Additional native lifecycle defect found and fixed — 2026-12-26
+
+A deeper source trace found a concrete retry/resource bug in the bundled llama.cpp JNI wrapper:
+
+- `InferenceEngineImpl.cleanUp()` previously handled `State.Error` by resetting only the Kotlin state to `Initialized`. It did not call native `unload()`.
+- A failure after GGUF load or context/sampler preparation could therefore leave native model/context/sampler allocations alive while the Kotlin state claimed the engine was ready for a fresh load. Retrying could overwrite native global pointers and leak memory or fail again.
+- Native `unload()` previously assumed a context existed and unconditionally called `reset_long_term_states()`, which accesses the context KV memory. That is unsafe if failure occurred after model load but before `prepare()` created a context.
+
+Fix committed on this PR head:
+- `InferenceEngineImpl.cleanUp()` now releases native partial resources before returning an ordinary recoverable Error state to Initialized.
+- JNI `unload()` now checks each native handle, clears KV state only if a context exists, frees sampler/context/model independently, and nulls each pointer so retry cannot reuse stale handles.
+- Native-library initialization failures remain non-recoverable in-process and still require an app restart; they are not masked as successful retries.
+
+This is a source-confirmed defect and a targeted fix. Exact-head CI and physical-device Qwen load/inference are still required before claiming the user's Qwen issue is resolved.
