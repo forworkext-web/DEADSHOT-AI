@@ -33,6 +33,7 @@ class ConversationSessionStoreTest {
         val first = store.appendMessage(session.id, "user", "Hello", now = 100L, messageId = "turn-1")
         val duplicate = store.appendMessage(session.id, "user", "Hello", now = 101L, messageId = "turn-1")
         assertEquals(first.id, duplicate.id)
+        assertFalse("Plaintext transcript leaked into the journal file.", file.readText().contains("Hello"))
 
         val reopened = ConversationSessionStore(context)
         val messages = reopened.loadMessages(session.id)
