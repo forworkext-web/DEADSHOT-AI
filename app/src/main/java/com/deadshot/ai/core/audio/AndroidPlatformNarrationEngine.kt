@@ -42,7 +42,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         script: String,
         languageTag: String = DEFAULT_LANGUAGE_TAG,
         channelId: String = "default",
-        engineId: String = "auto"
+        engineId: String = "auto",
+        speechRate: Float = DEFAULT_SPEECH_RATE
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -67,7 +68,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 textChunks = textChunks,
                 languageTag = locale.toLanguageTag(),
                 channelId = normalizedChannelId,
-                engineId = selectedBundledEngine
+                engineId = selectedBundledEngine,
+                speed = speechRate
             )
         }
 
@@ -76,7 +78,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
             val voice = selectOfflineVoice(tts, locale, normalizedChannelId)
             withContext(Dispatchers.Main.immediate) {
                 check(tts.setVoice(voice) == TextToSpeech.SUCCESS) { "The selected offline voice could not be activated." }
-                check(tts.setSpeechRate(DEFAULT_SPEECH_RATE) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
+                check(tts.setSpeechRate(speechRate) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
                 check(tts.setPitch(DEFAULT_PITCH) == TextToSpeech.SUCCESS) { "The narration pitch could not be applied." }
             }
 
