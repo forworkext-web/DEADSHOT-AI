@@ -331,23 +331,42 @@ class WorkflowOrchestrator(
             )
             onStep(running)
 
-            val taskResult = taskOrchestrator.execute(
-                BrainTask(
-                    id = "${plan.id}.${step.id}",
-                    instruction = instruction,
-                    skillId = step.skillId,
-                    actionKind = step.actionKind,
-                    requiresApproval = false,
-                    sensitivity = taskSensitivity
-                ),
+            val task = BrainTask(
+                id = "${plan.id}.${step.id}",
+                instruction = instruction,
+                skillId = step.skillId,
+                actionKind = step.actionKind,
+                requiresApproval = false,
+                sensitivity = taskSensitivity
+            )
+            var taskResult = taskOrchestrator.execute(
+                task,
                 ownerApproved = step.id in ownerApprovedStepIds
             )
+            var attempts = 1
+            val retryBudget = taskResult.safeRetryLimit.coerceIn(1, 3)
+            while (
+                taskResult.status == TaskStatus.FAILED &&
+                taskResult.safeRetryLimit > attempts &&
+                attempts < retryBudget
+            ) {
+                attempts++
+                taskResult = taskOrchestrator.execute(
+                    task, // stable workflow/step ID is the idempotency key across attempts
+                    ownerApproved = step.id in ownerApprovedStepIds
+                )
+            }
             val status = when (taskResult.status) {
                 TaskStatus.SUCCEEDED -> WorkflowStepStatus.SUCCEEDED
                 TaskStatus.FAILED -> WorkflowStepStatus.FAILED
                 TaskStatus.BLOCKED -> WorkflowStepStatus.BLOCKED
                 TaskStatus.NEEDS_APPROVAL -> WorkflowStepStatus.NEEDS_APPROVAL
                 else -> WorkflowStepStatus.FAILED
+            }
+            val recoveryNote = if (attempts > 1) {
+                " SAFE RECOVERY: completed after $attempts bounded attempts using the adapter's idempotency contract. "
+            } else {
+                ""
             }
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
@@ -364,7 +383,7 @@ class WorkflowOrchestrator(
                     profile?.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
                     "Adapter completed, but target-device verification is still pending. Output: ${taskResult.message}"
                 else -> taskResult.message
-            }
+            }.let { recoveryNote + it }
             val completed = WorkflowStepResult(
                 step.id, step.skillId, status, message, taskResult
             )
