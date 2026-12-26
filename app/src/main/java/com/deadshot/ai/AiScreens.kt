@@ -1128,8 +1128,15 @@ fun AssistantChatScreen(
             if (initialSessionId != null) {
                 check(AudioUiStateStore.selectSession(initialSessionId)) { "Selected conversation no longer exists." }
             }
-            val sessionId = AudioUiStateStore.currentSessionId()
-                ?: withContext(Dispatchers.IO) { conversationStore.getOrCreateActiveSession().id }
+            val preferredSessionId = initialSessionId ?: AudioUiStateStore.currentSessionId()
+            val sessionId = withContext(Dispatchers.IO) {
+                if (preferredSessionId != null && conversationStore.listSessions(includeArchived = true).any { it.id == preferredSessionId }) {
+                    preferredSessionId
+                } else {
+                    conversationStore.getOrCreateActiveSession().id
+                }
+            }
+            AudioUiStateStore.selectSession(sessionId)
             activeSessionId = sessionId
             val sessionMessages = withContext(Dispatchers.IO) { conversationStore.loadMessages(sessionId) }
             lines.clear()
