@@ -10,6 +10,7 @@ import com.deadshot.ai.core.photo.PhotoEditPlan
 import com.deadshot.ai.core.photo.PhotoEditReceipt
 import com.deadshot.ai.core.photo.PhotoOutputFormat
 import com.deadshot.ai.core.skills.IntelligentPhotoStudioSkill
+import com.deadshot.ai.core.skills.ImageRestorationGuardianSkill
 import com.deadshot.ai.core.skills.PhotoStudioOperations
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -22,6 +23,7 @@ class IntelligentPhotoStudioSkillTest {
     private class FakeOperations : PhotoStudioOperations {
         var editCalls = 0
         var exportCalls = 0
+        var restoreCalls = 0
         var lastSource: Uri? = null
         var lastPlan: PhotoEditPlan? = null
         var lastReceiptId: String? = null
@@ -47,6 +49,7 @@ class IntelligentPhotoStudioSkillTest {
         }
 
         override suspend fun restoreX4(source: Uri): PhotoEditReceipt {
+            restoreCalls++
             lastSource = source
             return receipt("restored-12345678.jpg")
         }
@@ -114,6 +117,24 @@ class IntelligentPhotoStudioSkillTest {
         assertEquals(1, operations.exportCalls)
         assertEquals("photo-12345678.jpg", operations.lastReceiptId)
         assertTrue(approved.getOrThrow().contains("content://media/external/images/123"))
+    }
+
+    @Test fun imageRestorationGuardianExposesPinnedEdsrAsItsOwnBackendTool() = runBlocking {
+        val operations = FakeOperations()
+        val skill = ImageRestorationGuardianSkill(operations)
+        val result = skill.execute(
+            BrainTask(
+                id = "restoration-0001",
+                instruction = "SOURCE_URI: content://media/external/images/99",
+                skillId = "image_restoration_guardian",
+                actionKind = ActionKind.EDIT_LOCAL_DRAFT
+            )
+        )
+        assertTrue(result.isSuccess)
+        assertEquals(1, operations.restoreCalls)
+        assertEquals("content://media/external/images/99", operations.lastSource.toString())
+        assertTrue(result.getOrThrow().contains("EDSR_X4"))
+        assertTrue(result.getOrThrow().contains("SHA256:"))
     }
 
     @Test fun rejectsFileUrisPartialCropsAndMalformedNumbers() = runBlocking {
