@@ -50,6 +50,7 @@ class ProjectMissionCheckpointStore(
                 appendLine("IN_PROGRESS_STEP=${inProgressStepId.orEmpty()}")
                 appendLine("PAYLOAD")
                 append(chunk)
+                append("\\nEND_PAYLOAD")
             }
             memory.save(
                 ProjectMemoryNote(
@@ -136,6 +137,9 @@ class ProjectMissionCheckpointStore(
         val indexed = matchingChunks.map { note ->
             val split = note.text.indexOf("\nPAYLOAD\n")
             require(split > 0) { "Mission checkpoint chunk has an invalid payload boundary." }
+            val payloadStart = split + "\nPAYLOAD\n".length
+            val payloadEnd = note.text.lastIndexOf("\nEND_PAYLOAD")
+            require(payloadEnd >= payloadStart) { "Mission checkpoint chunk terminator is missing." }
             val fields = parseFields(note.text.substring(0, split), setOf(
                 "MISSION_ID", "GENERATION", "INDEX", "COUNT", "SHA256", "IN_PROGRESS_STEP"
             ))
@@ -149,7 +153,7 @@ class ProjectMissionCheckpointStore(
             val index = fields.getValue("INDEX").toIntOrNull()
                 ?: throw IllegalArgumentException("Mission checkpoint chunk index is invalid.")
             require(index in 0 until count) { "Mission checkpoint chunk index is outside policy." }
-            index to note.text.substring(split + "\nPAYLOAD\n".length)
+            index to note.text.substring(payloadStart, payloadEnd)
         }
         require(indexed.map { it.first }.distinct().size == count) {
             "Mission checkpoint repeats a chunk index."
