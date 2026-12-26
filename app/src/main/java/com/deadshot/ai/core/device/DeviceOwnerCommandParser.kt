@@ -6,7 +6,10 @@ enum class DeviceOwnerCommand {
     RECENTS,
     NOTIFICATIONS,
     QUICK_SETTINGS,
-    INSPECT_SCREEN
+    INSPECT_SCREEN,
+    OPEN_SETTINGS,
+    OPEN_LOCAL_MODEL_SETTINGS,
+    OPEN_PROVIDER_SETTINGS
 }
 
 /**
@@ -38,6 +41,18 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.INSPECT_SCREEN to setOf(
             "deadshot inspect screen", "deadshot read current screen", "phone: inspect screen",
             "ডেডশট স্ক্রিন দেখো", "ডেডশট স্ক্রিনে কী আছে বলো", "ডেডশট বর্তমান স্ক্রিন পড়ো"
+        ),
+        DeviceOwnerCommand.OPEN_SETTINGS to setOf(
+            "deadshot open settings", "deadshot settings", "phone: settings",
+            "ডেডশট সেটিংস খোলো", "ডেডশট সেটিংসে যাও", "ডেডশট সেটিংস খুলে দাও"
+        ),
+        DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS to setOf(
+            "deadshot open local model settings", "deadshot change local model", "phone: local model settings",
+            "ডেডশট লোকাল মডেল সেটিংস খোলো", "ডেডশট লোকাল মডেলে যাও"
+        ),
+        DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS to setOf(
+            "deadshot open api settings", "deadshot open gemini settings", "deadshot change api key",
+            "ডেডশট এপিআই সেটিংস খোলো", "ডেডশট জেমিনি সেটিংস খোলো", "ডেডশট এপিআই কী সেটিংস খোলো"
         )
     )
 
@@ -48,7 +63,10 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.RECENTS to setOf("recents", "open recents", "open recent apps", "রিসেন্ট অ্যাপস খোলো", "সাম্প্রতিক অ্যাপ খোলো"),
         DeviceOwnerCommand.NOTIFICATIONS to setOf("notifications", "open notifications", "show notifications", "নোটিফিকেশন খোলো", "নোটিফিকেশন দেখাও"),
         DeviceOwnerCommand.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "কুইক সেটিংস খোলো"),
-        DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো")
+        DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো"),
+        DeviceOwnerCommand.OPEN_SETTINGS to setOf("open settings", "settings", "সেটিংস খোলো", "সেটিংসে যাও", "সেটিংস খুলে দাও"),
+        DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS to setOf("open local model settings", "change local model", "লোকাল মডেল সেটিংস খোলো", "লোকাল মডেলে যাও"),
+        DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS to setOf("open api settings", "open gemini settings", "change api key", "এপিআই সেটিংস খোলো", "জেমিনি সেটিংস খোলো", "এপিআই কী সেটিংস খোলো")
     )
 
     fun parse(ownerMessage: String): DeviceOwnerCommand? {

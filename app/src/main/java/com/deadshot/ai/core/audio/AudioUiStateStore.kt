@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 enum class AudioUiMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
 
+enum class SettingsDestination { ROOT, LOCAL_MODEL, ONLINE_PROVIDER }
+
 data class AudioUiState(
     val mode: AudioUiMode = AudioUiMode.IDLE,
     val status: String = "Audio is idle.",
@@ -33,6 +35,13 @@ sealed class AudioUiEvent {
         override val interactionId: Long,
         override val source: String,
         val text: String,
+    ) : AudioUiEvent()
+
+    data class SettingsRequested(
+        override val sequenceId: Long,
+        override val interactionId: Long,
+        override val source: String,
+        val destination: SettingsDestination,
     ) : AudioUiEvent()
 
     data class Error(
@@ -123,6 +132,20 @@ object AudioUiStateStore {
             )
         )
         id
+    }
+
+    /** Route an exact, wake-word-gated owner command to an app Settings destination. */
+    fun requestSettings(id: Long, destination: SettingsDestination) = synchronized(eventLock) {
+        if (id <= 0L) return@synchronized
+        val source = sourceByInteraction[id] ?: "voice"
+        appendEventLocked(
+            AudioUiEvent.SettingsRequested(
+                sequenceId = eventSequenceIds.incrementAndGet(),
+                interactionId = id,
+                source = source,
+                destination = destination,
+            )
+        )
     }
 
     fun environmentalEvent(text: String): Long = synchronized(eventLock) {

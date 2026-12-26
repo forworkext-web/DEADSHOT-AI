@@ -15,6 +15,9 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("phone: notifications"))
         assertEquals(DeviceOwnerCommand.QUICK_SETTINGS, DeviceOwnerCommandParser.parse("deadshot open quick settings"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parse("deadshot inspect screen"))
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parse("deadshot open settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS, DeviceOwnerCommandParser.parse("deadshot open local model settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS, DeviceOwnerCommandParser.parse("deadshot open api settings"))
     }
 
     @Test
@@ -25,6 +28,9 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.RECENTS, DeviceOwnerCommandParser.parse("ডেডশট রিসেন্ট অ্যাপস খোলো"))
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("ডেডশট নোটিফিকেশন দেখাও"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parse("ডেডশট স্ক্রিনে কী আছে বলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parse("ডেডশট সেটিংসে যাও"))
+        assertEquals(DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS, DeviceOwnerCommandParser.parse("ডেডশট লোকাল মডেল সেটিংস খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS, DeviceOwnerCommandParser.parse("ডেডশট এপিআই সেটিংস খোলো"))
     }
 
     @Test
@@ -38,6 +44,12 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("পিছনে যাও"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("হোমে যাও"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("স্ক্রিনে কী আছে বলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open local model settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open api settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("সেটিংসে যাও"))
+        assertEquals(DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("লোকাল মডেল সেটিংস খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("এপিআই সেটিংস খোলো"))
         assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("Deadshot, go back"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("ডেডশট, হোমে যাও"))
     }
@@ -50,6 +62,7 @@ class DeviceOwnerCommandParserTest {
         assertNull(DeviceOwnerCommandParser.parseAfterWake("please go back and then delete everything"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("Deadshot, delete all files"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("ডেডশট, সব ফাইল মুছে দাও"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("open settings and delete all files"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("Deadshot, go back and delete everything"))
     }
 

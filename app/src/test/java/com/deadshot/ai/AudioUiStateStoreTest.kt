@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.SettingsDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +62,22 @@ class AudioUiStateStoreTest {
         val secondVisit = AudioUiStateStore.consumePendingEvents()
         assertEquals(listOf(offScreenId), secondVisit.map { it.interactionId })
         assertTrue(AudioUiStateStore.consumePendingEvents().isEmpty())
+    }
+
+    @Test
+    fun settingsVoiceCommandProducesOneBoundedNavigationEventForTheSameInteraction() {
+        AudioUiStateStore.consumePendingEvents()
+        val interactionId = AudioUiStateStore.transcript("open local model settings")
+
+        AudioUiStateStore.requestSettings(interactionId, SettingsDestination.LOCAL_MODEL)
+        AudioUiStateStore.response(interactionId, "Opening local Qwen3 model settings.")
+
+        val events = AudioUiStateStore.consumePendingEvents()
+        val request = events.filterIsInstance<AudioUiEvent.SettingsRequested>().single()
+        assertEquals(interactionId, request.interactionId)
+        assertEquals("voice", request.source)
+        assertEquals(SettingsDestination.LOCAL_MODEL, request.destination)
+        assertTrue(request.sequenceId > 0L)
     }
 
     @Test

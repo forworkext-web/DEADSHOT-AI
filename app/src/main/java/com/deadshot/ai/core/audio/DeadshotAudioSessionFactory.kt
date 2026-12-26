@@ -324,6 +324,23 @@ class DeadshotAudioSessionFactory(
                     }
                 }
                 "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।"
+            } else if (
+                deviceCommand == DeviceOwnerCommand.OPEN_SETTINGS ||
+                deviceCommand == DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS ||
+                deviceCommand == DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS
+            ) {
+                val destination = when (deviceCommand) {
+                    DeviceOwnerCommand.OPEN_SETTINGS -> SettingsDestination.ROOT
+                    DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS -> SettingsDestination.LOCAL_MODEL
+                    DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS -> SettingsDestination.ONLINE_PROVIDER
+                    else -> error("Unexpected Settings destination command.")
+                }
+                AudioUiStateStore.requestSettings(interactionId, destination)
+                when (destination) {
+                    SettingsDestination.ROOT -> "Opening DEADSHOT settings."
+                    SettingsDestination.LOCAL_MODEL -> "Opening local Qwen3 model settings."
+                    SettingsDestination.ONLINE_PROVIDER -> "Opening optional Gemini API settings."
+                }
             } else if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
@@ -347,6 +364,9 @@ class DeadshotAudioSessionFactory(
                         DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
                         DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
                         DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                        DeviceOwnerCommand.OPEN_SETTINGS,
+                        DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS,
+                        DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS -> error("Settings navigation is handled separately.")
                     }
                     if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
                         "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."

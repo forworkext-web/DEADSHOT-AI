@@ -280,7 +280,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
-                    onSetup = { nav.navigate("security") },
+                    onSetup = { destination ->
+                        val route = when (destination) {
+                            com.deadshot.ai.core.audio.SettingsDestination.ROOT -> "security"
+                            com.deadshot.ai.core.audio.SettingsDestination.LOCAL_MODEL -> "offline-model"
+                            com.deadshot.ai.core.audio.SettingsDestination.ONLINE_PROVIDER -> "ai-provider"
+                        }
+                        nav.navigate(route) { launchSingleTop = true }
+                    },
                     initialPrompt = pendingChatPrompt,
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { pendingChatPrompt = null },
@@ -312,6 +319,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("security") {
                 SecurityScreen(
                     runtime = runtime,
+                    onBack = { nav.popBackStack() },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
                     onConnectYoutube = onConnectYoutube
@@ -331,6 +339,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
 @Composable
 private fun SecurityScreen(
     runtime: DeadshotRuntime,
+    onBack: () -> Unit,
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
     onConnectYoutube: () -> Unit
@@ -565,10 +574,11 @@ private fun SecurityScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             DeadshotOrb(compact = true)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("SECURITY", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Privacy, permissions and device controls", color = Muted, fontSize = 10.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("SETTINGS", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("AI models · voice commands · privacy · device controls", color = Muted, fontSize = 10.sp)
             }
+            TextButton(onClick = onBack) { Text("BACK") }
         }
 
         SecurityStatusCard(

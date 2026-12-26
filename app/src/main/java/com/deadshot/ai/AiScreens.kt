@@ -109,6 +109,7 @@ import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioSpeechOutput
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
+import com.deadshot.ai.core.audio.SettingsDestination
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.BundledTtsAssets
@@ -141,7 +142,7 @@ private data class ChatLine(
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
-    onSetup: () -> Unit,
+    onSetup: (SettingsDestination) -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
@@ -489,6 +490,22 @@ fun AssistantChatScreen(
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
+                    val settingsDestination = when (directDeviceCommand) {
+                        DeviceOwnerCommand.OPEN_SETTINGS -> SettingsDestination.ROOT
+                        DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS -> SettingsDestination.LOCAL_MODEL
+                        DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS -> SettingsDestination.ONLINE_PROVIDER
+                        else -> null
+                    }
+                    if (settingsDestination != null) {
+                        val label = when (settingsDestination) {
+                            SettingsDestination.ROOT -> "DEADSHOT settings"
+                            SettingsDestination.LOCAL_MODEL -> "local Qwen3 model settings"
+                            SettingsDestination.ONLINE_PROVIDER -> "Gemini API settings"
+                        }
+                        lines += ChatLine(nextId++, false, "Opening $label.", includeInModelContext = false)
+                        onSetup(settingsDestination)
+                        return
+                    }
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when {
@@ -1105,6 +1122,9 @@ fun AssistantChatScreen(
                     is AudioUiEvent.Response -> {
                         lines += ChatLine(nextId++, false, event.text)
                     }
+                    is AudioUiEvent.SettingsRequested -> {
+                        onSetup(event.destination)
+                    }
                     is AudioUiEvent.Error -> {
                         lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
                         voiceStatus = "Audio error. Check the message above."
@@ -1248,106 +1268,53 @@ fun AssistantChatScreen(
                         Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 8.sp, letterSpacing = 1.sp)
                     }
                 }
-                Text(
-                    providerStatus,
-                    color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 8.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        providerStatus,
+                        modifier = Modifier.widthIn(max = 150.dp),
+                        color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                        fontSize = 8.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 2
+                    )
+                    TextButton(
+                        onClick = { onSetup(SettingsDestination.ROOT) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp)
+                    ) { Text("⚙", color = AiText, fontSize = 19.sp) }
+                }
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = AiPanel),
                 shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (liveScreenShareState.active) Color(0xFF3B9B88) else Color(0xFF303846)
-                )
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303846))
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("LIVE SCREEN SHARE", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (liveScreenShareState.active) "CONNECTED · ${liveScreenShareState.frameCount} local frames"
-                                else "OFF · Android permission required",
-                                color = if (liveScreenShareState.active) Color(0xFF83D7B7) else AiMuted,
-                                fontSize = 9.sp
-                            )
-                        }
-                        if (liveScreenShareState.active) {
-                            OutlinedButton(
-                                onClick = {
-                                    context.stopService(Intent(context, LiveScreenShareService::class.java))
-                                    LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                                    allowGeminiScreenFrames = false
-                                }
-                            ) { Text("STOP SHARE", fontSize = 9.sp) }
-                        } else {
-                            Button(
-                                enabled = screenProjectionManager != null,
-                                onClick = {
-                                    val manager = screenProjectionManager
-                                    if (manager == null) {
-                                        screenShareUiError = "Android MediaProjection is unavailable on this device."
-                                    } else {
-                                        screenShareUiError = ""
-                                        liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
-                                    }
-                                }
-                            ) { Text("SHARE SCREEN", fontSize = 9.sp) }
-                        }
-                    }
-                    Text(
-                        liveScreenShareState.status,
-                        color = AiMuted,
-                        fontSize = 9.sp,
-                        lineHeight = 13.sp
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = allowGeminiScreenFrames,
-                            enabled = liveScreenShareState.active,
-                            onCheckedChange = {
-                                allowGeminiScreenFrames = it
-                                LiveScreenShareSession.setCloudVisionConsent(it)
-                            }
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow Gemini visual understanding", color = AiText, fontSize = 10.sp)
-                            Text(
-                                "Off by default. When enabled, Qwen may call the Multimodal Superpower to send one current frame to Gemini for that specific visual question. No continuous cloud video upload. Requires Gemini and personal-data access.",
-                                color = AiMuted,
-                                fontSize = 8.sp,
-                                lineHeight = 12.sp
-                            )
-                        }
-                    }
-                    if (liveScreenShareState.lastOcrText.isNotBlank()) {
+                        Text("VOICE SCREEN ACCESS", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
                         Text(
-                            "LATEST LOCAL SCREEN TEXT",
-                            color = Color(0xFF83D7B7),
-                            fontSize = 8.sp,
+                            if (DeadshotAccessibilityService.isConnected(context)) "READY" else "ONE-TIME SETUP",
+                            color = if (DeadshotAccessibilityService.isConnected(context)) Color(0xFF83D7B7) else Color(0xFFFFC66D),
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            liveScreenShareState.lastOcrText.take(500),
-                            color = AiText,
-                            fontSize = 9.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 5
-                        )
                     }
-                    if (screenShareUiError.isNotBlank()) {
-                        Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 9.sp)
-                    }
+                    Text(
+                        "No screen sharing or screenshot session is needed. After enabling DEADSHOT Phone Control once in Android Accessibility Settings, say “Deadshot, inspect screen” or “ডেডশট, স্ক্রিনে কী আছে বলো”.",
+                        color = AiMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        "Only readable text from the current foreground app is inspected locally by Qwen3. Password fields and protected screens are excluded; image-only or canvas content may not be readable. No background screen scraping or cloud upload.",
+                        color = AiMuted,
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp
+                    )
                 }
             }
             if (!qwen3Runtime.isModelLoaded && qwen3Runtime.failureMessage != null) {
@@ -2242,7 +2209,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     singleLine = true
                 )
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    "Qwen3 remains the sole Master Brain and automatic chat stays local. Gemini is optional for explicitly requested supplementary cloud tasks; personal data is sent only after owner opt-in, and confidential requests always stay on-device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )
