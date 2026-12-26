@@ -100,6 +100,9 @@ class CharacterAgentCouncilSkill(
             val response = generate(
                 ModelRequest(prompt, sensitivity = task.sensitivity, providerMode = ProviderMode.LOCAL_ONLY)
             ).getOrThrow()
+            require(response.providerId == LOCAL_MASTER_BRAIN_PROVIDER_ID) {
+                "Agent role " + role.id + " was not executed by the local Qwen3 Master Brain."
+            }
             val finding = response.text.trim()
             require(finding.isNotBlank() && finding.length <= MAX_FINDING_CHARS) {
                 "Agent " + role.id + " returned an empty or oversized finding."
@@ -122,9 +125,13 @@ class CharacterAgentCouncilSkill(
             appendLine("State clearly that all role reviews used one shared local Qwen model, not independent LLMs.")
             appendLine("Do not upgrade MODEL_REVIEW_ONLY findings into verified facts. No tool receipts were provided by the role passes; state that limitation explicitly.")
         }.take(MAX_PROMPT_CHARS)
-        val synthesis = generate(
+        val synthesisResponse = generate(
             ModelRequest(synthesisPrompt, sensitivity = task.sensitivity, providerMode = ProviderMode.LOCAL_ONLY)
-        ).getOrThrow().text.trim()
+        ).getOrThrow()
+        require(synthesisResponse.providerId == LOCAL_MASTER_BRAIN_PROVIDER_ID) {
+            "Agent Council synthesis was not executed by the local Qwen3 Master Brain."
+        }
+        val synthesis = synthesisResponse.text.trim()
         require(synthesis.isNotBlank() && synthesis.length <= MAX_FINDING_CHARS) {
             "Agent Council synthesis is empty or oversized."
         }
@@ -145,6 +152,7 @@ class CharacterAgentCouncilSkill(
     }
 
     private companion object {
+        const val LOCAL_MASTER_BRAIN_PROVIDER_ID = "local-qwen3-1.7b"
         const val MAX_AGENTS = 3
         const val MAX_TASK_CHARS = 6_000
         const val MAX_PROMPT_CHARS = 9_000
