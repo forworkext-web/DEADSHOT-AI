@@ -7,6 +7,7 @@ Android inference frontends/adapters must pass independent runtime tests.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import gzip
 import json
@@ -222,15 +223,44 @@ def fetch_github_data(relative: str, expected_blob_sha1: str, destination: Path,
     digest = hashlib.sha256()
     payload = bytearray()
     try:
-        with open_url_with_retries(request, timeout=60) as response:
-            while True:
-                block = response.read(BUFFER_BYTES)
-                if not block:
-                    break
-                payload.extend(block)
-                if len(payload) > remaining_bytes or len(payload) > MAX_TOTAL_BYTES:
+        try:
+            with open_url_with_retries(request, timeout=60) as response:
+                while True:
+                    block = response.read(BUFFER_BYTES)
+                    if not block:
+                        break
+                    payload.extend(block)
+                    if len(payload) > remaining_bytes or len(payload) > MAX_TOTAL_BYTES:
+                        raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
+            data = bytes(payload)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as raw_error:
+            # GitHub raw CDN occasionally returns 503 (Backend.max_conn reached).
+            # Fall back to the immutable Contents API object; the Git blob SHA-1
+            # check below remains mandatory, so alternate transport cannot alter bytes.
+            api_url = (
+                f"https://api.github.com/repos/{ESPEAK_DATA_REPO}/contents/"
+                f"app/src/main/assets/espeak-ng-data/{relative}?ref={ESPEAK_DATA_REV}"
+            )
+            api_request = urllib.request.Request(
+                api_url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            )
+            try:
+                with open_url_with_retries(api_request, timeout=60) as response:
+                    metadata = json.loads(response.read(MAX_TOTAL_BYTES + 1).decode("utf-8"))
+                if metadata.get("encoding") != "base64" or not metadata.get("content"):
+                    raise RuntimeError("GitHub Contents API did not return base64 file content.")
+                data = base64.b64decode(metadata["content"], validate=True)
+                if len(data) > remaining_bytes or len(data) > MAX_TOTAL_BYTES:
                     raise RuntimeError("eSpeak data exceeded the remaining TTS asset limit.")
-        data = bytes(payload)
+            except Exception as api_error:
+                raise RuntimeError(
+                    f"raw CDN failed ({raw_error}); immutable Contents API fallback failed ({api_error})"
+                ) from api_error
         actual_blob = git_blob_sha1(data)
         if actual_blob != expected_blob_sha1:
             raise RuntimeError(
