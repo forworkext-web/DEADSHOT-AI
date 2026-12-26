@@ -66,6 +66,11 @@ class OmegaCognitiveKernelTest {
         assertEquals(RecoveryAction.RECONCILE_EXTERNAL_EFFECT, ambiguousExternalWrite.action)
         assertFalse(ambiguousExternalWrite.mayExecuteAutomatically)
 
+        val approvalAndAmbiguousExternalWrite = CognitiveRecoveryPlanner.recommend(
+            RecoverySignal(true, true, true, true, true, 1, 3)
+        )
+        assertEquals(RecoveryAction.RECONCILE_EXTERNAL_EFFECT, approvalAndAmbiguousExternalWrite.action)
+
         val missingCheckpoint = CognitiveRecoveryPlanner.recommend(
             RecoverySignal(true, true, false, false, false, 1, 3)
         )
