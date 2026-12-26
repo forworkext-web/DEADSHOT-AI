@@ -1125,9 +1125,6 @@ fun AssistantChatScreen(
                     is AudioUiEvent.Response -> {
                         lines += ChatLine(nextId++, false, event.text)
                     }
-                    is AudioUiEvent.SettingsRequested -> {
-                        onSetup(event.destination)
-                    }
                     is AudioUiEvent.Error -> {
                         lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
                         voiceStatus = "Audio error. Check the message above."

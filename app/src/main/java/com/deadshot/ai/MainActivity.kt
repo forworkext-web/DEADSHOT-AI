@@ -146,6 +146,22 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    LaunchedEffect(nav) {
+        com.deadshot.ai.core.audio.AudioUiStateStore.settingsRequest.collect { request ->
+            if (request != null) {
+                val route = when (request.destination) {
+                    com.deadshot.ai.core.audio.SettingsDestination.ROOT -> "security"
+                    com.deadshot.ai.core.audio.SettingsDestination.LOCAL_MODEL -> "offline-model"
+                    com.deadshot.ai.core.audio.SettingsDestination.ONLINE_PROVIDER -> "ai-provider"
+                }
+                val current = nav.currentBackStackEntry?.destination?.route
+                if (current != route) {
+                    nav.navigate(route) { launchSingleTop = true }
+                }
+                com.deadshot.ai.core.audio.AudioUiStateStore.acknowledgeSettingsRequest(request.sequenceId)
+            }
+        }
+    }
     val voicePreferences = remember(context) {
         context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
     }

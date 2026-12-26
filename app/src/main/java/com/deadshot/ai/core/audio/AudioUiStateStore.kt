@@ -9,6 +9,11 @@ enum class AudioUiMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
 
 enum class SettingsDestination { ROOT, LOCAL_MODEL, ONLINE_PROVIDER }
 
+data class SettingsNavigationRequest(
+    val sequenceId: Long,
+    val destination: SettingsDestination,
+)
+
 data class AudioUiState(
     val mode: AudioUiMode = AudioUiMode.IDLE,
     val status: String = "Audio is idle.",
@@ -35,13 +40,6 @@ sealed class AudioUiEvent {
         override val interactionId: Long,
         override val source: String,
         val text: String,
-    ) : AudioUiEvent()
-
-    data class SettingsRequested(
-        override val sequenceId: Long,
-        override val interactionId: Long,
-        override val source: String,
-        val destination: SettingsDestination,
     ) : AudioUiEvent()
 
     data class Error(
@@ -72,6 +70,10 @@ object AudioUiStateStore {
 
     private val mutableEvents = MutableStateFlow<List<AudioUiEvent>>(emptyList())
     val events: StateFlow<List<AudioUiEvent>> = mutableEvents.asStateFlow()
+
+    // Independent navigation state lets voice Settings commands work from any app destination.
+    private val mutableSettingsRequest = MutableStateFlow<SettingsNavigationRequest?>(null)
+    val settingsRequest: StateFlow<SettingsNavigationRequest?> = mutableSettingsRequest.asStateFlow()
 
     private fun appendEventLocked(event: AudioUiEvent) {
         mutableEvents.value = (mutableEvents.value + event).takeLast(MAX_RETAINED_EVENTS)
@@ -137,15 +139,17 @@ object AudioUiStateStore {
     /** Route an exact, wake-word-gated owner command to an app Settings destination. */
     fun requestSettings(id: Long, destination: SettingsDestination) = synchronized(eventLock) {
         if (id <= 0L) return@synchronized
-        val source = sourceByInteraction[id] ?: "voice"
-        appendEventLocked(
-            AudioUiEvent.SettingsRequested(
-                sequenceId = eventSequenceIds.incrementAndGet(),
-                interactionId = id,
-                source = source,
-                destination = destination,
-            )
+        mutableSettingsRequest.value = SettingsNavigationRequest(
+            sequenceId = eventSequenceIds.incrementAndGet(),
+            destination = destination,
         )
+    }
+
+    /** Acknowledge only the request the UI actually handled; newer requests are preserved. */
+    fun acknowledgeSettingsRequest(sequenceId: Long) = synchronized(eventLock) {
+        if (mutableSettingsRequest.value?.sequenceId == sequenceId) {
+            mutableSettingsRequest.value = null
+        }
     }
 
     fun environmentalEvent(text: String): Long = synchronized(eventLock) {

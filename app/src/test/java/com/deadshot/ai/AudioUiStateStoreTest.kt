@@ -72,12 +72,13 @@ class AudioUiStateStoreTest {
         AudioUiStateStore.requestSettings(interactionId, SettingsDestination.LOCAL_MODEL)
         AudioUiStateStore.response(interactionId, "Opening local Qwen3 model settings.")
 
-        val events = AudioUiStateStore.consumePendingEvents()
-        val request = events.filterIsInstance<AudioUiEvent.SettingsRequested>().single()
-        assertEquals(interactionId, request.interactionId)
-        assertEquals("voice", request.source)
-        assertEquals(SettingsDestination.LOCAL_MODEL, request.destination)
-        assertTrue(request.sequenceId > 0L)
+        val request = AudioUiStateStore.settingsRequest.value
+        assertTrue(request != null)
+        assertEquals(SettingsDestination.LOCAL_MODEL, request?.destination)
+        assertTrue((request?.sequenceId ?: 0L) > 0L)
+
+        AudioUiStateStore.acknowledgeSettingsRequest(request!!.sequenceId)
+        assertEquals(null, AudioUiStateStore.settingsRequest.value)
     }
 
     @Test
