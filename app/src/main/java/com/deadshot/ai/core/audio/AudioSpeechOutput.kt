@@ -33,6 +33,12 @@ import java.util.Locale
  * those native model contracts; Bengali never silently falls back to a
  * different system voice.
  */
+internal fun tinySwaraVoiceFor(mode: CharacterMode): TinySwaraVoice =
+    when (mode) {
+        CharacterMode.NORMAL -> TinySwaraVoice.BF
+        CharacterMode.DARK -> TinySwaraVoice.BM
+    }
+
 object AudioSpeechOutput {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -75,7 +81,7 @@ object AudioSpeechOutput {
                                     val profile = segment.mode.voicePlaybackProfile
                                     val audio = runtime.synthesize(
                                         text = segment.text,
-                                        voice = TinySwaraVoice.BF,
+                                        voice = tinySwaraVoiceFor(segment.mode),
                                         speed = 1.0f,
                                         pitchShift = (profile.pitch - 1.0f).coerceIn(-1.0f, 1.0f)
                                     )
@@ -94,9 +100,11 @@ object AudioSpeechOutput {
                                     projectId = ASSISTANT_PROJECT_ID,
                                     script = response,
                                     languageTag = languageTag,
-                                    channelId = AssistantSpeechLanguageRouter.channelId(languageTag),
+                                    channelId = AssistantSpeechLanguageRouter.channelId(languageTag) +
+                                        if (language == "bn") "-" + characterMode.name.lowercase(Locale.ROOT) else "",
                                     engineId = "auto",
-                                    speechRate = 1.0f
+                                    speechRate = 1.0f,
+                                    tinySwaraVoice = tinySwaraVoiceFor(characterMode)
                                 )
                             }
                             generated.chunks.forEach { chunk ->
