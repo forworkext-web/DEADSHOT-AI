@@ -16,7 +16,7 @@ class OmegaCognitiveKernelTest {
         )
         assertEquals(4.0, result.expectedUtility, 0.000001)
         assertEquals(-10.0, result.worstCaseUtility, 0.000001)
-        assertEquals(0.5, result.evidenceCoverage, 0.000001)
+        assertEquals(0.5, result.evidenceReferenceCoverage, 0.000001)
         assertTrue(result.robustUtility < result.expectedUtility)
         assertEquals(setOf(ScenarioProbabilityBasis.MEASURED, ScenarioProbabilityBasis.MODEL_ESTIMATE), result.probabilityBases)
     }
@@ -48,7 +48,7 @@ class OmegaCognitiveKernelTest {
         )
         assertEquals(SuperpowerStatus.COMPLETED, receipt.status)
         assertEquals("2", receipt.output["scenario_count"])
-        assertEquals("0.500", receipt.output["scenario_evidence_coverage"])
+        assertEquals("0.500", receipt.output["scenario_reference_coverage"])
         assertTrue(receipt.warnings.any { it.contains("model estimate") })
         assertTrue(receipt.warnings.any { it.contains("does not guarantee") })
     }
