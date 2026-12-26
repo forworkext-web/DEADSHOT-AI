@@ -50,7 +50,7 @@ class ProjectMissionCheckpointStore(
                 appendLine("IN_PROGRESS_STEP=${inProgressStepId.orEmpty()}")
                 appendLine("PAYLOAD")
                 append(chunk)
-                append("\\nEND_PAYLOAD")
+                append("\nEND_PAYLOAD")
             }
             memory.save(
                 ProjectMemoryNote(
