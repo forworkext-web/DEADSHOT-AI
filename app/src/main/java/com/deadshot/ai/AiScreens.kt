@@ -64,6 +64,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
@@ -821,7 +822,7 @@ fun AssistantChatScreen(
                                     lines += ChatLine(nextId++, false, failureText)
                                 }
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
-                            }}
+                            }
                         )
                         } finally {
                             busy = false
