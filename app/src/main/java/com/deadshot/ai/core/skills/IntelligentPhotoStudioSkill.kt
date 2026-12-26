@@ -80,7 +80,7 @@ class IntelligentPhotoStudioSkill(
             }
             ACTION_RESTORE -> {
                 val source = sourceUri(task.instruction)
-                receiptSummary(operations.restoreX4(raw), "EDSR_X4_RESTORATION")
+                receiptSummary(operations.restoreX4(source), "EDSR_X4_RESTORATION")
             }
             ACTION_EXPORT -> {
                 val receiptId = requiredField(task.instruction, "RECEIPT_ID")
@@ -284,7 +284,7 @@ class ImageRestorationGuardianSkill(
         require(source.scheme == "content" && !source.rawAuthority.isNullOrBlank()) {
             "SOURCE_URI must be an owner-selected content:// URI."
         }
-        val receipt = operations.restoreX4(source)
+        val receipt = operations.restoreX4(raw)
         Result.success(
             "IMAGE RESTORATION COMPLETE · EDSR_X4\n" +
                 "RECEIPT_ID: ${receipt.outputFile.name}\n" +
