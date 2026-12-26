@@ -153,13 +153,15 @@ class IntelligentPhotoStudioSkill(
             .find(instruction)?.groupValues?.getOrNull(1)?.trim()
 
     private fun integerField(instruction: String, key: String, range: IntRange, default: Int): Int {
-        val value = field(instruction, key)?.toIntOrNull() ?: return default
+        val raw = field(instruction, key) ?: return default
+        val value = raw.toIntOrNull() ?: throw IllegalArgumentException("$key must be an integer.")
         require(value in range) { "$key must be within ${range.first}..${range.last}." }
         return value
     }
 
     private fun floatField(instruction: String, key: String, range: ClosedFloatingPointRange<Float>, default: Float): Float {
-        val value = field(instruction, key)?.toFloatOrNull() ?: return default
+        val raw = field(instruction, key) ?: return default
+        val value = raw.toFloatOrNull() ?: throw IllegalArgumentException("$key must be a number.")
         require(value.isFinite() && value in range) { "$key is outside its supported range." }
         return value
     }
@@ -190,7 +192,9 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
     override suspend fun restoreX4(source: Uri): PhotoEditReceipt = engine.restoreNeuralX4(source)
 
     override suspend fun exportToGallery(receiptId: String): String {
-        require(IntelligentPhotoStudioSkill.run { true }) // Keep this operation behind the skill's validated receipt token.
+        require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
+            "Photo receipt ID is invalid."
+        }
         val file = File(outputRoot, receiptId).canonicalFile
         require(file.parentFile == outputRoot && file.isFile) { "Photo receipt is missing or outside private photo storage." }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
