@@ -104,6 +104,7 @@ import com.deadshot.ai.core.character.CharacterModeController
 import com.deadshot.ai.core.character.DualCharacterDebateIntent
 import com.deadshot.ai.core.character.DualCharacterDebateSessionController
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.AudioSpeechOutput
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -344,7 +345,7 @@ fun AssistantChatScreen(
                             }
                             val transcript = outcome.getOrElse { "Debate failed: ${it.message ?: "unknown local error"}" }
                             lines += ChatLine(nextId++, false, transcript)
-                            speakResponse(transcript)
+                            AudioSpeechOutput.speak(context, transcript)
                         }
                         return@launch
                     }
