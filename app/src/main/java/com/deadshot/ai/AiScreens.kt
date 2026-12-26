@@ -1362,7 +1362,7 @@ fun AssistantChatScreen(
                 Text(historyStatus, color = AiMuted, fontSize = 9.sp)
             }
             Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Raw image input is disabled; voice-triggered screen inspection uses on-device OCR and accessibility text.",
+                "MIC uses local Bengali/English Whisper Tiny when the offline pack is installed. Cloud speech-service fallback is disabled; install the offline ASR pack if it is missing. Native Bengali TTS adapters are still under validation. Raw image input is disabled; voice-triggered screen inspection uses on-device OCR and accessibility text.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
