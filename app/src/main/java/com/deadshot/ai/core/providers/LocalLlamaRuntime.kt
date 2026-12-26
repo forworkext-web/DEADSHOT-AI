@@ -287,9 +287,19 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
-        // Release any previously loaded model before measuring free RAM.
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
+        // Recover from a previous model-load/system-prompt error. The library
+        // explicitly supports resetting a recoverable Error state to Initialized.
+        when (val current = engine.state.value) {
+            is InferenceEngine.State.Error -> {
+                if (current.exception.message.orEmpty().contains("Unable to initialize the local llama.cpp native library")) {
+                    throw IllegalStateException(
+                        "Native llama.cpp initialization failed and cannot be recovered in-process. Restart DEADSHOT after checking the device ABI/native library installation.",
+                        current.exception
+                    )
+                }
+                engine.cleanUp()
+            }
+            else -> if (current.isModelLoaded) engine.cleanUp()
         }
 
         // Load the text-only Master Brain first. Do not count or initialize the
