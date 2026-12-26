@@ -14,7 +14,8 @@ class DeadshotOrbMotionTest {
         val speaking = orbMotionProfile("SPEAKING")
         val error = orbMotionProfile("ERROR")
 
-        assertEquals(22_000, idle.rotationMillis)
+        // Idle motion was deliberately accelerated so movement is visible in normal use.
+        assertEquals(8_500, idle.rotationMillis)
         assertEquals(8_200, listening.rotationMillis)
         assertEquals(3_800, thinking.rotationMillis)
         assertEquals(thinking, processing)
