@@ -138,6 +138,9 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "Request exceeds engine input limits.")
         }
         val engine = enginesById[id] ?: return receipt(id, request.requestId, SuperpowerStatus.NEEDS_SETUP, "Engine is not registered.")
+        if (id == SuperpowerId.INTENT_PREDICTION && request.text.trim().lowercase() in CAPABILITY_REPORT_COMMANDS) {
+            return operationalCapabilityReceipt(request)
+        }
         if (!activeRequestIds.add(request.requestId)) return receipt(id, request.requestId, SuperpowerStatus.BLOCKED, "This request is already executing.")
         return try {
             engine.execute(context, request)
@@ -149,9 +152,29 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
             activeRequestIds.remove(request.requestId)
         }
     }
+    private fun operationalCapabilityReceipt(request: SuperpowerRequest): SuperpowerReceipt {
+        val assessment = OperationalSelfModel.assess(readiness())
+        val names = { ids: List<SuperpowerId> -> ids.joinToString(",") { it.key } }
+        return SuperpowerReceipt(
+            requestId = request.requestId,
+            superpowerId = SuperpowerId.INTENT_PREDICTION,
+            status = SuperpowerStatus.COMPLETED,
+            summary = "Operational self-assessment reflects currently registered host adapters only; it is not a measure of consciousness or general intelligence.",
+            output = mapOf(
+                "available_engines" to names(assessment.readyIds),
+                "provider_required_engines" to names(assessment.providerRequiredIds),
+                "setup_required_engines" to names(assessment.setupRequiredIds),
+                "disabled_engines" to names(assessment.disabledIds),
+                "capability_count" to assessment.capabilities.size.toString()
+            ),
+            warnings = listOf("AVAILABLE means an adapter is wired; it does not guarantee task quality, independent verification or production readiness.")
+        )
+    }
+
     private fun receipt(id: SuperpowerId, requestId: String, status: SuperpowerStatus, summary: String) = SuperpowerReceipt(requestId, id, status, summary)
     companion object {
         private const val MAX_INPUT_CHARS = 24_000
+        private val CAPABILITY_REPORT_COMMANDS = setOf("capability report", "self assessment", "system capability status", "what can you do")
         private const val MAX_EVIDENCE_ITEMS = 500
         private const val MAX_WORKFLOW_STEPS = 500
         fun standard(
