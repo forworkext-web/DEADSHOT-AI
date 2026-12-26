@@ -169,7 +169,7 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.LoadingModel
                 load(pathToModel).let {
                     // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                    if (it != 0) throw UnsupportedArchitectureException("llama.cpp rejected the GGUF model or its architecture (native load code $it). Verify the model file and supported architecture.")
                 }
                 prepare().let {
                     if (it != 0) throw IOException("Failed to prepare resources")
