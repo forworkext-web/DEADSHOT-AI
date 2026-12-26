@@ -1,11 +1,14 @@
 package com.deadshot.ai
 
 import android.os.Bundle
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
@@ -32,6 +35,13 @@ import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelImage
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.device.OneShotScreenCaptureService
+import com.deadshot.ai.core.device.OneShotScreenCaptureSession
+import com.deadshot.ai.core.audio.AudioUiStateStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
 import kotlinx.coroutines.CancellationException
@@ -57,15 +67,81 @@ private val COSMIC_LENS_CHANNEL_MEMORY = """
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
     private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
+    private lateinit var screenCaptureLauncher: ActivityResultLauncher<Intent>
+    @Volatile private var pendingScreenCaptureInteractionId: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
         }
+        screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val interactionId = pendingScreenCaptureInteractionId
+            val data = result.data
+            if (result.resultCode != RESULT_OK || data == null) {
+                pendingScreenCaptureInteractionId = 0L
+                if (interactionId > 0L) AudioUiStateStore.response(
+                    interactionId,
+                    "Android screen-sharing permission was not granted. No screen data was captured."
+                )
+            } else {
+                val serviceIntent = Intent(this, OneShotScreenCaptureService::class.java).apply {
+                    action = OneShotScreenCaptureService.ACTION_CAPTURE
+                    putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(OneShotScreenCaptureService.EXTRA_RESULT_DATA, data)
+                }
+                runCatching { startForegroundService(serviceIntent) }.onFailure { error ->
+                    pendingScreenCaptureInteractionId = 0L
+                    if (interactionId > 0L) AudioUiStateStore.response(
+                        interactionId,
+                        "Android approved screen sharing, but the one-time capture service could not start: ${error.message ?: "unknown error"}"
+                    )
+                }
+            }
+        }
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
+        OneShotScreenCaptureSession.onResult = { capture ->
+            val interactionId = pendingScreenCaptureInteractionId
+            pendingScreenCaptureInteractionId = 0L
+            lifecycleScope.launch {
+                val answer = capture.fold(
+                    onSuccess = { bytes ->
+                        try {
+                            runtime.brain.generate(
+                                ModelRequest(
+                                    prompt = "The owner explicitly asked DEADSHOT to inspect this one-time screen capture. Describe only visible, relevant content. Do not infer hidden information, expose credentials, or perform actions. If the image contains passwords, payment details or other secrets, avoid repeating them.",
+                                    sensitivity = DataSensitivity.CONFIDENTIAL,
+                                    image = ModelImage("image/jpeg", bytes),
+                                    providerMode = ProviderMode.LOCAL_ONLY
+                                )
+                            ).getOrThrow().text
+                        } finally {
+                            bytes.fill(0)
+                        }
+                    },
+                    onFailure = { error ->
+                        "One-time screen capture failed: ${error.message ?: "Android did not provide a readable frame."}"
+                    }
+                )
+                if (interactionId > 0L) AudioUiStateStore.response(interactionId, answer)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                OneShotScreenCaptureSession.requests.collect { interactionId ->
+                    pendingScreenCaptureInteractionId = interactionId
+                    val manager = getSystemService(MediaProjectionManager::class.java)
+                    if (manager == null) {
+                        pendingScreenCaptureInteractionId = 0L
+                        AudioUiStateStore.response(interactionId, "Android screen sharing is unavailable on this device.")
+                    } else {
+                        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                    }
+                }
+            }
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
