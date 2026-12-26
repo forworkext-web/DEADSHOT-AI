@@ -60,8 +60,21 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 }
 
 extern "C"
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_lastLoadError(JNIEnv *env, jobject /*unused*/) {
+    std::lock_guard<std::mutex> lock(g_native_log_mutex);
+    return env->NewStringUTF(g_native_last_error.empty()
+        ? "llama.cpp returned no model and emitted no diagnostic."
+        : g_native_last_error.c_str());
+}
+
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+    {
+        std::lock_guard<std::mutex> lock(g_native_log_mutex);
+        g_native_last_error.clear();
+    }
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
@@ -74,6 +87,11 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     auto *model = llama_model_load_from_file(model_path, model_params);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
+        std::lock_guard<std::mutex> lock(g_native_log_mutex);
+        if (g_native_last_error.empty()) {
+            g_native_last_error = "llama_model_load_from_file returned null; check GGUF metadata, tensor types, backend initialization and available memory.";
+        }
+        LOGe("Qwen GGUF load failed: %s", g_native_last_error.c_str());
         return 1;
     }
     g_model = model;
