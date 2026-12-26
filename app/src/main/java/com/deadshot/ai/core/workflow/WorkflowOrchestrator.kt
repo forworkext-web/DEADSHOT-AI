@@ -71,9 +71,13 @@ data class WorkflowPreflightReport(
     val status: WorkflowPreflightStatus,
     val orderedStepIds: List<String>,
     val approvalStepIds: List<String> = emptyList(),
+    val adapterApprovalStepIds: List<String> = emptyList(),
     val blockers: List<String> = emptyList(),
     val warnings: List<String> = emptyList()
 ) {
+    val requiredApprovalStepIds: List<String>
+        get() = (approvalStepIds + adapterApprovalStepIds).distinct()
+
     val mayStart: Boolean
         get() = status == WorkflowPreflightStatus.READY
 
@@ -83,7 +87,8 @@ data class WorkflowPreflightReport(
         append("; ")
         append(orderedStepIds.size)
         append(" ordered steps.")
-        if (approvalStepIds.isNotEmpty()) append(" Approval required: ${approvalStepIds.joinToString()}.")
+        if (approvalStepIds.isNotEmpty()) append(" Action approval required: ${approvalStepIds.joinToString()}.")
+        if (adapterApprovalStepIds.isNotEmpty()) append(" Skill-specific approval required: ${adapterApprovalStepIds.joinToString()}.")
         if (blockers.isNotEmpty()) append(" Blockers: ${blockers.joinToString(" | ")}.")
         if (warnings.isNotEmpty()) append(" Warnings: ${warnings.joinToString(" | ")}.")
     }
@@ -122,6 +127,7 @@ class WorkflowOrchestrator(
         val blockers = mutableListOf<String>()
         val warnings = mutableListOf<String>()
         val approvalIds = mutableListOf<String>()
+        val adapterApprovalIds = mutableListOf<String>()
         val order = try {
             validatedOrder(plan)
         } catch (error: IllegalArgumentException) {
@@ -182,10 +188,8 @@ class WorkflowOrchestrator(
                 blockers += "${step.id}: approval policy could not be evaluated safely."
                 false
             }
-            if (skillApproval) {
-                // Skill-specific gates are re-evaluated by TaskOrchestrator immediately before
-                // invocation. They are not promoted to a broad workflow approval here.
-                warnings += "${step.id}: adapter-specific approval is checked again at invocation."
+            if (skillApproval && step.id !in ownerApprovedStepIds) {
+                adapterApprovalIds += step.id
             }
             val approvalRequired = ActionRiskPolicy.decision(step.actionKind).required
             if (approvalRequired && step.id !in ownerApprovedStepIds) {
@@ -195,7 +199,7 @@ class WorkflowOrchestrator(
 
         val status = when {
             blockers.isNotEmpty() -> WorkflowPreflightStatus.BLOCKED
-            approvalIds.isNotEmpty() -> WorkflowPreflightStatus.NEEDS_APPROVAL
+            approvalIds.isNotEmpty() || adapterApprovalIds.isNotEmpty() -> WorkflowPreflightStatus.NEEDS_APPROVAL
             else -> WorkflowPreflightStatus.READY
         }
         return WorkflowPreflightReport(
@@ -203,6 +207,7 @@ class WorkflowOrchestrator(
             status = status,
             orderedStepIds = order.map { it.id },
             approvalStepIds = approvalIds,
+            adapterApprovalStepIds = adapterApprovalIds,
             blockers = blockers,
             warnings = warnings
         )
