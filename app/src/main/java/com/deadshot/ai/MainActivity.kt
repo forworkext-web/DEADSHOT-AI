@@ -176,7 +176,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
-    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }\n    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
+    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
