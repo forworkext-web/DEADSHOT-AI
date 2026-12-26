@@ -463,8 +463,8 @@ object ProfessionalSkillCatalog {
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
      *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - profiles not explicitly promoted by runtime evidence retain their declared
+     *   catalog readiness; a newly added role is never auto-promoted.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
