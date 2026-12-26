@@ -71,7 +71,8 @@ class ConversationSessionStore(
         val sessionIndex = (0 until sessions.length()).firstOrNull { sessions.getJSONObject(it).getString("id") == sessionId }
             ?: throw IllegalArgumentException("Conversation session does not exist.")
         val old = decodeSession(sessions.getJSONObject(sessionIndex))
-        val stableId = messageId?.takeIf { it.isNotBlank() }\n        if (stableId != null) {\n            val existing = db.getJSONArray("messages")\n            if ((0 until existing.length()).any { existing.getJSONObject(it).optString("id") == stableId }) {\n                return (0 until existing.length()).map { decodeMessage(existing.getJSONObject(it)) }.first { it.id == stableId }\n            }\n        }\n        val message = ConversationMessage(stableId ?: UUID.randomUUID().toString(), sessionId, role, text, now)
+        val stableId = messageId?.takeIf { it.isNotBlank() }
+        if (stableId != null) {\n            val existing = db.getJSONArray("messages")\n            if ((0 until existing.length()).any { existing.getJSONObject(it).optString("id") == stableId }) {\n                return (0 until existing.length()).map { decodeMessage(existing.getJSONObject(it)) }.first { it.id == stableId }\n            }\n        }\n        val message = ConversationMessage(stableId ?: UUID.randomUUID().toString(), sessionId, role, text, now)
         db.getJSONArray("messages").put(encodeMessage(message))
         sessions.put(sessionIndex, encodeSession(old.copy(
             title = if (old.title == "New chat" && role == "user") cleanTitle(text) else old.title,
