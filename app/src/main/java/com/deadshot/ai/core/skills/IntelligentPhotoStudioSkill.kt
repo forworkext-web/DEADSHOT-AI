@@ -22,7 +22,7 @@ interface PhotoStudioOperations {
     suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt
     suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt
     suspend fun restoreX4(source: Uri): PhotoEditReceipt
-    suspend fun exportToGallery(receiptId: String): String
+    suspend fun exportToGallery(receiptId: String, expectedSha256: String): String
 }
 
 /** Qwen-callable backend adapter over the existing local photo and EDSR engines. */
@@ -82,7 +82,9 @@ class IntelligentPhotoStudioSkill(
             ACTION_EXPORT -> {
                 val receiptId = requiredField(task.instruction, "RECEIPT_ID")
                 require(RECEIPT_ID.matches(receiptId)) { "RECEIPT_ID is invalid." }
-                "GALLERY_EXPORT_COMPLETE\nURI: ${operations.exportToGallery(receiptId)}"
+                val expectedSha256 = requiredField(task.instruction, "EXPECTED_SHA256").lowercase(Locale.ROOT)
+                require(SHA256.matches(expectedSha256)) { "EXPECTED_SHA256 must be a 64-character SHA-256 hex digest." }
+                "GALLERY_EXPORT_COMPLETE\nURI: ${operations.exportToGallery(receiptId, expectedSha256)}"
             }
             else -> throw IllegalArgumentException("Unsupported Intelligent Photo Studio action: $action.")
         }
@@ -175,6 +177,7 @@ class IntelligentPhotoStudioSkill(
         const val ACTION_RESTORE = "RESTORE_X4"
         const val MAX_INSTRUCTION_CHARS = 8_000
         val RECEIPT_ID = Regex("[A-Za-z0-9._-]{8,120}\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE)
+        val SHA256 = Regex("[a-f0-9]{64}")
     }
 }
 
@@ -191,7 +194,7 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
         engine.removeForegroundObject(source, maxLongEdge, threshold)
     override suspend fun restoreX4(source: Uri): PhotoEditReceipt = engine.restoreNeuralX4(source)
 
-    override suspend fun exportToGallery(receiptId: String): String {
+    override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String {
         require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
             "Photo receipt ID is invalid."
         }
@@ -205,13 +208,17 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
             "jpg", "jpeg" -> PhotoOutputFormat.JPEG
             else -> throw IllegalArgumentException("Photo receipt format is not supported.")
         }
+        val actualSha256 = sha256(file)
+        require(actualSha256 == expectedSha256.lowercase(Locale.ROOT)) {
+            "Photo receipt SHA-256 changed; refusing Gallery export."
+        }
         val receipt = PhotoEditReceipt(
             outputFile = file,
             width = options.outWidth,
             height = options.outHeight,
             format = format,
             sizeBytes = file.length(),
-            sha256 = sha256(file)
+            sha256 = actualSha256
         )
         return engine.exportToGallery(receipt).toString()
     }
