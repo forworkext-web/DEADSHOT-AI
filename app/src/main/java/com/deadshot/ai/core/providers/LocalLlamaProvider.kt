@@ -22,7 +22,7 @@ class LocalLlamaProvider(
             require(request.image == null) {
                 "Qwen3-1.7B is text-only. Convert screen content to on-device OCR/accessibility text before inference."
             }
-            val answer = runtime.generate(request.prompt)
+            val answer = runtime.generate(request.prompt, onToken = request.onToken)
             require(answer.isNotBlank()) { "The local model returned an empty response." }
             Result.success(ModelResponse(answer, id))
         } catch (cancelled: CancellationException) {
