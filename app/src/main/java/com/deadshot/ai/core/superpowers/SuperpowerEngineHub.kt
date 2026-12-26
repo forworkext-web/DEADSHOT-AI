@@ -686,8 +686,14 @@ class LongTermMissionExecutorEngine(
             it.matches(Regex("^[A-Za-z0-9._-]{4,64}$"))
         }
         var checkpointMode = "IN_MEMORY_ONLY"
+        var checkpointWarnings = emptyList<String>()
         var resumedSteps = emptyList<WorkflowStepResult>()
         var interruptedStepId: String? = null
+        if (checkpointMemory == null) {
+            checkpointWarnings = listOf("No durable mission checkpoint store is configured; this run cannot resume after process death.")
+        } else if (hostProjectId == null) {
+            checkpointWarnings = listOf("No unambiguous host-selected project is available; durable mission checkpointing is disabled for this run.")
+        }
         if (durableCheckpointStore != null && hostProjectId != null) {
             val checkpoint = try {
                 durableCheckpointStore.load(hostProjectId, plan, runner.knownSkillIds())
@@ -777,7 +783,7 @@ class LongTermMissionExecutorEngine(
             request.requestId, id, status,
             "Preflight and deterministic simulation passed. ${result.summary()}",
             output,
-            preflight.warnings + simulation.warnings + resourceWarnings
+            preflight.warnings + simulation.warnings + resourceWarnings + checkpointWarnings
         )
     }
 }
