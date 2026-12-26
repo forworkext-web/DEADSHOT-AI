@@ -85,7 +85,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             error is CancellationException
         ) return 1
         val retrySkill = skill as? SafeRetryDeadshotSkill ?: return 1
-        val declaredLimit = retrySkill.maxAutomaticAttempts
+        val declaredLimit = runCatching { retrySkill.maxAutomaticAttempts }.getOrDefault(1)
         if (declaredLimit !in 2..3) return 1
         return if (runCatching { retrySkill.isRetryableFailure(error) }.getOrDefault(false)) {
             declaredLimit
