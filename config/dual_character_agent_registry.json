@@ -95,7 +95,21 @@
     "resource_policy": "single_inference_at_a_time_on_6gb_target",
     "actual_executable_role_limit": 3,
     "actual_execution": "up to three selected role-conditioned passes and one synthesis pass, sequentially through the shared Qwen3-1.7B Master Brain",
-    "evidence_policy": "role passes are MODEL_REVIEW_ONLY unless an actual host-tool receipt is explicitly supplied; model text alone is not independent verification"
+    "evidence_policy": "role passes are MODEL_REVIEW_ONLY unless an actual host-tool receipt is explicitly supplied; model text alone is not independent verification",
+    "dark_host_tool_dispatch": {
+      "trigger": "explicit allowlisted CAPABILITY line in task instruction while DARK mode is active",
+      "gateway": "dark_capability_bridge",
+      "capabilities": [
+        "TERMINAL_DIAGNOSTICS",
+        "CYBER_DEPENDENCY_AUDIT",
+        "REPOSITORY_AUDIT",
+        "ENGINEERING_STATUS"
+      ],
+      "max_host_tool_invocations_per_council_task": 1,
+      "receipt": "exact skill id, TaskStatus and result are preserved; blocked/failed status is not promoted to success",
+      "normal_mode": "never dispatches Dark capabilities",
+      "approval": "existing downstream owner-approval gates remain authoritative"
+    }
   },
   "dark_tool_bridge": {
     "skill_id": "dark_capability_bridge",
@@ -114,8 +128,7 @@
     "sandboxed_exploit_validation",
     "independent_multi_llm_agents",
     "shared_council_agents_as_independent_executors",
-    "parallel_independent_llm_agents",
-    "autonomous_agent_tool_calls_from_role_passes"
+    "parallel_independent_llm_agents"
   ],
   "catalogue_semantics": "Normal and Dark entries are prompt-role templates selected per task; they are not independent background services or separately running LLMs.",
   "shared_council_agents_status": "PLANNED_NOT_REGISTERED"
