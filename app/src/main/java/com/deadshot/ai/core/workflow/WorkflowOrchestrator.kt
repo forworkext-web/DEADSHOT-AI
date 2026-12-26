@@ -164,9 +164,7 @@ class WorkflowOrchestrator(
 
             if (PublicOnlySkillPolicy.requiresPublicData(step.skillId)) {
                 val classified = RequestSensitivityClassifier.classify(step.instruction)
-                if (!PublicOnlySkillPolicy.allows(step.skillId, classified) ||
-                    (sensitivity != DataSensitivity.PUBLIC && classified != DataSensitivity.PUBLIC)
-                ) {
+                if (!PublicOnlySkillPolicy.allows(step.skillId, classified)) {
                     blockers += "${step.id}: public-source adapter cannot receive personal or confidential content."
                 }
             }
