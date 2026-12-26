@@ -441,4 +441,82 @@ class MetaIntelligenceSuperpowerTest {
         assertFalse(executed)
     }
 
+    @Test fun missionApprovalPropagatesOnlyToExactAdapterGatedStep() = runBlocking {
+        var ownerApprovalReceived: Boolean? = null
+        val guarded = object : com.deadshot.ai.core.skills.DeadshotSkill,
+            com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill {
+            override val id = "approval_skill"
+            override val displayName = "Approval Skill"
+            override fun requiresOwnerApproval(task: com.deadshot.ai.core.brain.BrainTask): Boolean = true
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> =
+                Result.failure(IllegalStateException("owner approval required"))
+            override suspend fun executeWithOwnerApproval(
+                task: com.deadshot.ai.core.brain.BrainTask,
+                ownerApproved: Boolean
+            ): Result<String> {
+                ownerApprovalReceived = ownerApproved
+                return if (ownerApproved) Result.success("approved exact mission step")
+                else Result.failure(IllegalStateException("owner approval required"))
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(guarded) }
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val hub = SuperpowerEngineHub.standard(workflowOrchestrator = workflow)
+        val adapter = SuperpowerSkillAdapter(SuperpowerId.MISSION_EXECUTOR, hub) { SuperpowerContext() }
+        val task = com.deadshot.ai.core.brain.BrainTask(
+            id = "mission-approval-request",
+            skillId = adapter.id,
+            actionKind = com.deadshot.ai.core.domain.ActionKind.CREATE_LOCAL_DRAFT,
+            instruction = """{"workflow_plan":{"id":"mission-approval-01","title":"Nested approval test","steps":[{"id":"guarded-step","skill_id":"approval_skill","instruction":"Run guarded work","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}]}}"""
+        )
+
+        assertTrue(adapter.requiresOwnerApproval(task))
+        val denied = adapter.executeWithOwnerApproval(task, ownerApproved = false)
+        assertTrue(denied.isFailure)
+        assertEquals(null, ownerApprovalReceived)
+
+        val approved = adapter.executeWithOwnerApproval(task, ownerApproved = true)
+        assertTrue(approved.isSuccess)
+        assertEquals(true, ownerApprovalReceived)
+    }
+
+    @Test fun remoteResourceRecommendationDoesNotRunHeavyTaskWithoutRemoteExecutor() = runBlocking {
+        var localRendererRan = false
+        val renderer = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "video_renderer"
+            override val displayName = "Video Renderer"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> {
+                localRendererRan = true
+                return Result.success("must remain deferred")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(renderer) }
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val engine = LongTermMissionExecutorEngine(workflow)
+        val plan = com.deadshot.ai.core.workflow.WorkflowPlan(
+            "mission-remote-01", "Remote heavy mission",
+            listOf(com.deadshot.ai.core.workflow.WorkflowStepSpec("render", "video_renderer", "Render a large video"))
+        )
+        val context = SuperpowerContext(
+            cloudDataTransferAllowed = true,
+            resources = DeviceResourceSnapshot(
+                totalMemoryMb = 6144, availableMemoryMb = 400, availableStorageMb = 4096,
+                batteryPercent = 80, charging = false, thermalSeverity = 0, networkAvailable = true
+            )
+        )
+
+        val result = engine.execute(
+            context,
+            SuperpowerRequest("mission-remote-01", workflowPlan = plan)
+        )
+
+        assertEquals(SuperpowerStatus.NEEDS_PROVIDER, result.status)
+        assertEquals("REMOTE_WITH_CONSENT", result.output["resource_mode"])
+        assertFalse(localRendererRan)
+    }
+
 }
