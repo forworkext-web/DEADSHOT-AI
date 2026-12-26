@@ -26,6 +26,7 @@ class CharacterSpeechSegmentParserTest {
         assertEquals(
             listOf(
                 CharacterMode.NORMAL,
+                CharacterMode.NORMAL,
                 CharacterMode.DARK,
                 CharacterMode.NORMAL,
                 CharacterMode.NORMAL,
@@ -33,7 +34,7 @@ class CharacterSpeechSegmentParserTest {
             ),
             segments.map { it.mode }
         )
-        assertEquals("Dark critique.", segments[1].text)
+        assertEquals("Dark critique.", segments[2].text)
     }
 
     @Test
