@@ -454,6 +454,21 @@ fun AssistantChatScreen(
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
+                        var streamedAssistantMessageId: Long? = null
+                        val tokenCallback: (suspend (String) -> Unit)? =
+                            if (isCreatorStudioRequest || prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")) null
+                            else { token ->
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    val messageId = streamedAssistantMessageId ?: nextId++.also { id ->
+                                        streamedAssistantMessageId = id
+                                        lines += ChatLine(id, false, "")
+                                    }
+                                    val index = lines.indexOfFirst { it.id == messageId }
+                                    if (index >= 0) {
+                                        lines[index] = lines[index].copy(text = lines[index].text + token)
+                                    }
+                                }
+                            }
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
@@ -520,7 +535,9 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                brain.generate(
+                                    ModelRequest(contextualPrompt, sensitivity, onToken = tokenCallback)
+                                ).getOrThrow()
                             }
                         }
 
@@ -609,7 +626,17 @@ fun AssistantChatScreen(
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
-                                lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                val streamedId = streamedAssistantMessageId
+                                if (streamedId != null) {
+                                    val streamedIndex = lines.indexOfFirst { it.id == streamedId }
+                                    if (streamedIndex >= 0) {
+                                        lines[streamedIndex] = lines[streamedIndex].copy(text = assistantTextForMemory)
+                                    } else {
+                                        lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                    }
+                                } else {
+                                    lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                }
                                 if (resumeCheckpoint == null) {
                                     parsedWorkflow.warning?.let { warning ->
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
@@ -779,9 +806,22 @@ fun AssistantChatScreen(
                                 }
                             },
                             onFailure = { error ->
-                                lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                val streamedId = streamedAssistantMessageId
+                                val failureText = "Request not completed: ${error.message ?: "Unknown provider error"}"
+                                if (streamedId != null) {
+                                    val streamedIndex = lines.indexOfFirst { it.id == streamedId }
+                                    if (streamedIndex >= 0) {
+                                        lines[streamedIndex] = lines[streamedIndex].copy(
+                                            text = lines[streamedIndex].text + "\n\n" + failureText
+                                        )
+                                    } else {
+                                        lines += ChatLine(nextId++, false, failureText)
+                                    }
+                                } else {
+                                    lines += ChatLine(nextId++, false, failureText)
+                                }
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
-                            }
+                            }}
                         )
                         } finally {
                             busy = false
