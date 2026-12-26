@@ -340,21 +340,40 @@ class BundledTtsNarrationEngine(context: Context) {
         var activeSamples = 0L
         var sumSquares = 0.0
         var peak = 0
-        FileInputStream(file).use { input ->
+        FileInputStream(file).buffered(64 * 1024).use { input ->
             check(input.skip(44L) == 44L) { "Bundled TTS WAV data offset is invalid." }
+            val buffer = ByteArray(64 * 1024)
+            var carry = -1
             while (true) {
-                val low = input.read()
-                if (low < 0) break
-                val high = input.read()
-                require(high >= 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
-                val unsigned = low or (high shl 8)
-                val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
-                val magnitude = kotlin.math.abs(sample)
-                sampleCount++
-                if (magnitude >= 256) activeSamples++
-                if (magnitude > peak) peak = magnitude
-                sumSquares += sample.toDouble() * sample.toDouble()
+                val count = input.read(buffer)
+                if (count < 0) break
+                var index = 0
+                if (carry >= 0) {
+                    require(count > 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
+                    val unsigned = carry or ((buffer[0].toInt() and 0xff) shl 8)
+                    val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
+                    val magnitude = kotlin.math.abs(sample)
+                    sampleCount++
+                    if (magnitude >= 256) activeSamples++
+                    if (magnitude > peak) peak = magnitude
+                    sumSquares += sample.toDouble() * sample.toDouble()
+                    index = 1
+                    carry = -1
+                }
+                while (index + 1 < count) {
+                    val unsigned = (buffer[index].toInt() and 0xff) or
+                        ((buffer[index + 1].toInt() and 0xff) shl 8)
+                    val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
+                    val magnitude = kotlin.math.abs(sample)
+                    sampleCount++
+                    if (magnitude >= 256) activeSamples++
+                    if (magnitude > peak) peak = magnitude
+                    sumSquares += sample.toDouble() * sample.toDouble()
+                    index += 2
+                }
+                if (index < count) carry = buffer[index].toInt() and 0xff
             }
+            require(carry < 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
         }
         require(sampleCount > 0L) { "Bundled TTS WAV contains no PCM samples." }
         val rms = kotlin.math.sqrt(sumSquares / sampleCount) / 32768.0
