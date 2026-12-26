@@ -182,7 +182,12 @@ class WorkflowOrchestrator(
                 blockers += "${step.id}: approval policy could not be evaluated safely."
                 false
             }
-            val approvalRequired = ActionRiskPolicy.decision(step.actionKind).required || skillApproval
+            if (skillApproval) {
+                // Skill-specific gates are re-evaluated by TaskOrchestrator immediately before
+                // invocation. They are not promoted to a broad workflow approval here.
+                warnings += "${step.id}: adapter-specific approval is checked again at invocation."
+            }
+            val approvalRequired = ActionRiskPolicy.decision(step.actionKind).required
             if (approvalRequired && step.id !in ownerApprovedStepIds) {
                 approvalIds += step.id
             }
