@@ -23,6 +23,13 @@ class WorkflowPlanParserTest {
     }
 
     @Test
+    fun preservesTrailingWhitespaceInsideWorkflowInstructions() {
+        val raw = """<DEADSHOT_WORKFLOW_PLAN>{"workflow_id":"creator-001","title":"Whitespace","steps":[{"id":"one","skill_id":"research_verification","instruction":"keep this exact ","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}]}</DEADSHOT_WORKFLOW_PLAN>"""
+        val parsed = WorkflowPlanParser.parse(raw, allowed)
+        assertEquals("keep this exact ", parsed.plan?.steps?.single()?.instruction)
+    }
+
+    @Test
     fun rejectsUnknownSkillIds() {
         val raw = """<DEADSHOT_WORKFLOW_PLAN>{"workflow_id":"creator-001","title":"Bad","steps":[{"id":"one","skill_id":"shell_exec","instruction":"do","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}]}</DEADSHOT_WORKFLOW_PLAN>"""
         val parsed = WorkflowPlanParser.parse(raw, allowed)
