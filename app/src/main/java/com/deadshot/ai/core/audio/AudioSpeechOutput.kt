@@ -156,8 +156,8 @@ object AudioSpeechOutput {
                 true
             }
             player.setDataSource(file.absolutePath)
-            // Both characters share the bundled Bengali model; pitch is shaped per segment
-            // while playback speed remains identical and fast in both modes.
+            // Each character selects a distinct trained Tiny-Swara speaker ID from the same
+            // bundled Bengali model; pitch shaping and playback speed remain mode-controlled.
             val voiceProfile = characterMode.voicePlaybackProfile
             player.setPlaybackParams(
                 PlaybackParams()
