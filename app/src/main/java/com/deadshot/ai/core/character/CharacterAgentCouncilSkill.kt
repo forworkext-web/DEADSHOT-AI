@@ -47,8 +47,21 @@ object CharacterAgentCatalog {
         CharacterAgentRole("mission_reporting", "Act as the Dark Mission Reporting Agent. Separate completed work, pending work and blockers.")
     )
 
+    private val sharedCouncil = listOf(
+        CharacterAgentRole("debate_moderator", "Moderate a bounded debate, enforce turn-taking, separate claims from rebuttals and preserve unresolved disagreement.", setOf("debate", "moderate", "বিতর্ক")),
+        CharacterAgentRole("opposing_analyst", "Construct the strongest evidence-aware counterargument and try to falsify the leading proposal.", setOf("opposing", "challenge", "counterargument", "বিরোধ")),
+        CharacterAgentRole("evidence_collector", "Identify each factual claim, the exact evidence needed and which sources or host tools could verify it; never invent sources.", setOf("evidence", "source", "citation", "প্রমাণ")),
+        CharacterAgentRole("consensus_builder", "Separate genuine agreement from unresolved disagreement and state the minimum evidence needed for a defensible joint conclusion.", setOf("consensus", "agreement", "সম্মতি")),
+        CharacterAgentRole("hallucination_auditor", "Audit unsupported specifics, fabricated citations, unearned certainty and claims that exceed available evidence.", setOf("hallucination", "fabrication", "unsupported", "ভুল তথ্য")),
+        CharacterAgentRole("requirement_auditor", "Map the task to explicit requirements and acceptance criteria; flag omissions and ambiguous completion claims.", setOf("requirement", "acceptance", "specification", "চাহিদা")),
+        CharacterAgentRole("resource_manager", "Check inference budget, memory, latency, cancellation and device-resource constraints; do not assume parallel capacity.", setOf("resource", "budget", "ram", "memory", "সম্পদ")),
+        CharacterAgentRole("mission_archivist", "Identify the mission state, decisions, dependencies and checkpoint information that should be preserved without inventing history.", setOf("archive", "history", "checkpoint", "মিশন")),
+        CharacterAgentRole("outcome_predictor", "Compare plausible outcomes and state assumptions, confidence limits and observable signals that could disconfirm each scenario.", setOf("predict", "forecast", "outcome", "ফলাফল")),
+        CharacterAgentRole("independent_tester", "Design an independent reproducible test plan and identify missing evidence; do not claim to have executed tests.", setOf("test", "testing", "verify", "পরীক্ষা"))
+    )
+
     fun rolesFor(mode: CharacterMode): List<CharacterAgentRole> =
-        if (mode == CharacterMode.DARK) dark else normal
+        (if (mode == CharacterMode.DARK) dark else normal) + sharedCouncil
 
     fun selectFor(mode: CharacterMode, task: String, limit: Int = 3): List<CharacterAgentRole> {
         require(limit in 1..4) { "Character agent selection must be bounded to 1–4 roles." }
