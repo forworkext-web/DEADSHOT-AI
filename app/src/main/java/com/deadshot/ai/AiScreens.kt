@@ -1152,7 +1152,21 @@ fun AssistantChatScreen(
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        if (!busy) {
+                            lines.clear()
+                            pendingApprovals.clear()
+                            nextId = 0
+                            draft = ""
+                            lastSubmittedPrompt = null
+                            conversationId = UUID.randomUUID().toString()
+                            historyStatus = "New conversation"
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("NEW CHAT") }
                 TextButton(onClick = onSetup) { Text("SETTINGS ⚙") }
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
@@ -1369,8 +1383,11 @@ fun AssistantChatScreen(
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
+            if (historyStatus.isNotBlank()) {
+                Text(historyStatus, color = AiMuted, fontSize = 9.sp)
+            }
             Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
+                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Raw image input is disabled; voice-triggered screen inspection uses on-device OCR and accessibility text.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
