@@ -12,6 +12,7 @@ class AudioIntelligenceCoordinator(
     private val commandVadProcessor: AudioFrameProcessor,
     private val environmentProcessor: AudioFrameProcessor?,
     private val onWakeWord: (String) -> Unit,
+    private val continuousConversationEnabled: () -> Boolean = { false },
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
     @Volatile private var awaitingCommand = false
@@ -34,13 +35,13 @@ class AudioIntelligenceCoordinator(
     }
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get()) return
+        if (closed.get() || AudioPlaybackState.isActive) return
         // Avoid running KWS over the owner's command (and over DEADSHOT's own voice).
         // This also prevents repeated wake triggers and saves CPU during transcription.
-        if (!awaitingCommand) {
-            wakeWordProcessor.onAudioFrame(samples, sampleRate)
-        } else {
+        if (awaitingCommand || continuousConversationEnabled()) {
             commandVadProcessor.onAudioFrame(samples, sampleRate)
+        } else {
+            wakeWordProcessor.onAudioFrame(samples, sampleRate)
         }
         if (environmentMonitoring) environmentProcessor?.onAudioFrame(samples, sampleRate)
     }

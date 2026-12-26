@@ -75,6 +75,8 @@ import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.ConversationSessionStore
+import com.deadshot.ai.core.memory.ConversationSession
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
@@ -91,6 +93,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.Qwen3Runtime
+import com.deadshot.ai.core.providers.Qwen3DiagnosticSnapshot
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -133,7 +136,9 @@ private data class ChatLine(
     val isUser: Boolean,
     val text: String,
     /** Device observations stay visible in this session but are never replayed to a model. */
-    val includeInModelContext: Boolean = true
+    val includeInModelContext: Boolean = true,
+    /** Voice events are journaled at the audio source, including when Chat is off-screen. */
+    val persistToSession: Boolean = true
 )
 
 @Composable
@@ -144,11 +149,14 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    initialSessionId: String? = null,
+    onInitialSessionConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val conversationStore = remember(context) { AudioUiStateStore.conversationStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwen3Runtime = remember(context) { Qwen3Runtime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
@@ -165,9 +173,17 @@ fun AssistantChatScreen(
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
+    var showVoiceConsole by remember { mutableStateOf(false) }
+    var showScreenShareControls by remember { mutableStateOf(false) }
+    var automaticCharacterSelection by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
+            .getBoolean("automatic_selection_enabled", true))
+    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
+    var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
+    var lastPersistedLineId by remember { mutableStateOf(-1) }
     val scope = workflowScope
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
@@ -242,6 +258,7 @@ fun AssistantChatScreen(
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
+    val activeCharacterMode by CharacterModeController.mode.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val tts = remember(context) {
@@ -259,72 +276,30 @@ fun AssistantChatScreen(
     }
 
     fun speakResponse(text: String) {
-        val isBengali = text.any { it.code in 0x0980..0x09FF }
-        if (isBengali) {
-            runCatching {
-                val utteranceId = "bundled-neural-" + UUID.randomUUID().toString()
-                activeUtteranceId = utteranceId
-                tts.stop()
-                isSpeaking = true
-                voiceStatus = "DEADSHOT is speaking with the offline Bengali neural voice…"
-                AudioSpeechOutput.speak(context, text) { failure ->
-                    mainHandler.post {
-                        if (activeUtteranceId != utteranceId) return@post
-                        activeUtteranceId = null
-                        isSpeaking = false
-                        when (failure) {
-                            null -> {
-                                voiceStatus = "Speech playback finished."
-                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                                else AudioUiStateStore.idle("Speech playback finished.")
-                            }
-                            is CancellationException -> {
-                                voiceStatus = "Speech playback interrupted."
-                                if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                                else AudioUiStateStore.idle("Speech playback interrupted.")
-                            }
-                            else -> {
-                                voiceStatus = "Offline Bengali speech failed: ${failure.message ?: "unknown TTS error"}"
-                                AudioUiStateStore.error("Offline Bengali speech failed.")
-                            }
-                        }
-                    }
-                }
-            }.onFailure {
+        val utteranceId = "deadshot-neural-" + UUID.randomUUID().toString()
+        activeUtteranceId = utteranceId
+        isSpeaking = true
+        AudioSpeechOutput.speak(context, text) { failure ->
+            mainHandler.post {
+                if (activeUtteranceId != utteranceId) return@post
                 activeUtteranceId = null
                 isSpeaking = false
-                AudioUiStateStore.error("Offline Bengali speech could not start.")
-                voiceStatus = "Offline Bengali speech could not start: ${it.message ?: "unknown TTS error"}"
+                when (failure) {
+                    null -> {
+                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                        else AudioUiStateStore.idle("Speech playback finished.")
+                    }
+                    is CancellationException -> {
+                        if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                        else AudioUiStateStore.idle("Speech playback interrupted.")
+                    }
+                    else -> AudioUiStateStore.error(
+                        "Offline neural speech failed: ${failure.message ?: "unknown TTS error"}"
+                    )
+                }
             }
-            return
-        }
-
-        AudioSpeechOutput.cancelCurrent()
-        if (!ttsReady) {
-            voiceStatus = "System text-to-speech is not ready or has no supported voice."
-            AudioUiStateStore.error("System text-to-speech is not ready.")
-            return
-        }
-        runCatching {
-            val utteranceId = UUID.randomUUID().toString()
-            activeUtteranceId = utteranceId
-            tts.stop()
-            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
-            tts.setSpeechRate(voiceProfile.speed)
-            tts.setPitch(voiceProfile.pitch)
-            isSpeaking = true
-            AudioUiStateStore.speaking()
-            voiceStatus = "DEADSHOT is speaking…"
-            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
-        }.onFailure {
-            activeUtteranceId = null
-            isSpeaking = false
-            AudioUiStateStore.error("Speech output failed.")
-            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
         }
     }
-
 
     fun stopRecognition() {
         offlineRecordingJob?.cancel()
@@ -439,7 +414,44 @@ fun AssistantChatScreen(
                     }
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
+                    val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
+                    if (voiceModeCommand != null) {
+                        draft = ""
+                        lines += ChatLine(nextId++, true, prompt)
+                        val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
+                            lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
+                            return
+                        }
+                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
+                        if (hasMicPermission) {
+                            if (!AudioCaptureController.isActive) {
+                                runCatching { AudioCaptureController.start(context) }
+                                    .onFailure { voiceStatus = "Wake Word service could not start: ${it.message ?: "Android rejected the microphone service."}" }
+                            }
+                        } else {
+                            voiceStatus = "Microphone permission is required. Enable it in Android Settings to use voice."
+                        }
+                        val acknowledgement = if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
+                            "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
+                        } else {
+                            AudioSpeechOutput.cancelCurrent()
+                            runCatching { tts.stop() }
+                            isSpeaking = false
+                            if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                            else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
+                            "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
+                        }
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
+                            AudioSpeechOutput.speak(context, acknowledgement)
+                        }
+                        return
+                    }
                     draft = prompt
+                    if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                        speakNextResponse = true
+                    }
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
@@ -466,6 +478,14 @@ fun AssistantChatScreen(
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
+                    val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
+                    if (explicitCharacterTransition != null) {
+                        val acknowledgement = explicitCharacterTransition.responseText
+                        lines += ChatLine(nextId++, false, acknowledgement)
+                        if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(acknowledgement)
+                        return
+                    }
+                    CharacterModeController.applyAutomaticSelection(context, prompt)
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
@@ -1044,7 +1064,7 @@ fun AssistantChatScreen(
         })
         onDispose {
             stopRecognition()
-            val neuralSpeechWasActive = activeUtteranceId?.startsWith("bundled-neural-") == true
+            val neuralSpeechWasActive = activeUtteranceId?.let { it.startsWith("deadshot-neural-") || it.startsWith("bundled-neural-") } == true
             activeUtteranceId = null
             if (neuralSpeechWasActive) AudioSpeechOutput.cancelCurrent()
             runCatching { tts.stop() }
@@ -1064,7 +1084,7 @@ fun AssistantChatScreen(
                         } else {
                             "Environmental sound detected: ${event.text}"
                         }
-                        lines += ChatLine(nextId++, isOwnerSpeech, visibleText)
+                        lines += ChatLine(nextId++, isOwnerSpeech, visibleText, persistToSession = false)
                         voiceStatus = if (isOwnerSpeech) {
                             "Wake-word voice command received."
                         } else {
@@ -1072,10 +1092,10 @@ fun AssistantChatScreen(
                         }
                     }
                     is AudioUiEvent.Response -> {
-                        lines += ChatLine(nextId++, false, event.text)
+                        lines += ChatLine(nextId++, false, event.text, persistToSession = false)
                     }
                     is AudioUiEvent.Error -> {
-                        lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
+                        lines += ChatLine(nextId++, false, "Audio error: ${event.message}", persistToSession = false)
                         voiceStatus = "Audio error. Check the message above."
                     }
                 }
@@ -1099,58 +1119,87 @@ fun AssistantChatScreen(
         }
     }
 
-    val providerStatus = when {
-        brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "GEMINI KEY SAVED · QWEN3 LOCAL AVAILABLE"
-        brainHealth.optionalOnlineModelReady ->
-            "GEMINI KEY SAVED · TEST CONNECTION IN SECURITY"
-        brainHealth.localModelReady && qwen3Runtime.isModelLoaded ->
-            "QWEN3 LOADED · OFFLINE"
-        brainHealth.localModelReady ->
-            "QWEN3 INSTALLED · LOADS ON FIRST LOCAL REQUEST"
-        else -> "NO PROVIDER KEY OR LOCAL MODEL · OPEN SECURITY"
-    }
-
     LaunchedEffect(lines.size, busy) {
         val last = lines.lastIndex
         if (last >= 0) listState.animateScrollToItem(last)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialSessionId) {
         try {
-            val saved = withContext(Dispatchers.IO) {
-                val allEntries = memoryStore.list()
-                val latestDebateCheckpointByTopic = allEntries
-                    .filter { it.category == "dual_character_debate" }
-                    .groupBy { entry ->
-                        entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
-                            ?: ("debate-" + entry.createdAtEpochMs)
-                    }
-                    .values
-                    .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
-                (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
-                    .sortedBy { it.createdAtEpochMs }
-                    .takeLast(40)
+            if (initialSessionId != null) {
+                check(AudioUiStateStore.selectSession(initialSessionId)) { "Selected conversation no longer exists." }
             }
-            lines.clear()
-            saved.forEach { entry ->
-                if (entry.category == "dual_character_debate") {
-                    lines += ChatLine(nextId++, false, entry.text)
+            val preferredSessionId = initialSessionId ?: AudioUiStateStore.currentSessionId()
+            val sessionId = withContext(Dispatchers.IO) {
+                if (preferredSessionId != null && conversationStore.listSessions(includeArchived = true).any { it.id == preferredSessionId }) {
+                    preferredSessionId
                 } else {
-                    val marker = "\nAssistant: "
-                    val separator = entry.text.lastIndexOf(marker)
-                    if (separator > 0 && entry.text.startsWith("User: ")) {
-                        val userText = entry.text.substring(6, separator)
-                        val assistantText = entry.text.substring(separator + marker.length)
-                        if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
-                        if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                    conversationStore.getOrCreateActiveSession().id
+                }
+            }
+            AudioUiStateStore.selectSession(sessionId)
+            activeSessionId = sessionId
+            val sessionMessages = withContext(Dispatchers.IO) { conversationStore.loadMessages(sessionId) }
+            lines.clear()
+            if (sessionMessages.isNotEmpty()) {
+                sessionMessages.forEach { message ->
+                    lines += ChatLine(nextId++, message.role == "user", message.text, includeInModelContext = message.role != "system")
+                }
+            } else if (initialSessionId == null) {
+                val saved = withContext(Dispatchers.IO) {
+                    val allEntries = memoryStore.list()
+                    val latestDebateCheckpointByTopic = allEntries
+                        .filter { it.category == "dual_character_debate" }
+                        .groupBy { entry ->
+                            entry.text.lineSequence().firstOrNull { it.startsWith("**Topic:**") }
+                                ?: ("debate-" + entry.createdAtEpochMs)
+                        }
+                        .values
+                        .mapNotNull { checkpoints -> checkpoints.maxByOrNull { it.createdAtEpochMs } }
+                    (allEntries.filter { it.category == "chat_exchange" } + latestDebateCheckpointByTopic)
+                        .sortedBy { it.createdAtEpochMs }.takeLast(40)
+                }
+                saved.forEach { entry ->
+                    if (entry.category == "dual_character_debate") {
+                        lines += ChatLine(nextId++, false, entry.text)
+                    } else {
+                        val marker = "\nAssistant: "
+                        val separator = entry.text.lastIndexOf(marker)
+                        if (separator > 0 && entry.text.startsWith("User: ")) {
+                            val userText = entry.text.substring(6, separator)
+                            val assistantText = entry.text.substring(separator + marker.length)
+                            if (userText.isNotBlank()) lines += ChatLine(nextId++, true, userText)
+                            if (assistantText.isNotBlank()) lines += ChatLine(nextId++, false, assistantText)
+                        }
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    lines.filter { it.persistToSession }.forEach { line ->
+                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
                     }
                 }
             }
+            lastPersistedLineId = nextId - 1
+            onInitialSessionConsumed()
         } catch (error: Exception) {
             voiceStatus = "Chat history could not be restored: ${error.message ?: "encrypted storage error"}"
         } finally {
             historyRestored = true
         }
+    }
+
+    LaunchedEffect(lines.size, historyRestored, activeSessionId) {
+        if (!historyRestored) return@LaunchedEffect
+        val sessionId = activeSessionId ?: return@LaunchedEffect
+        val pending = lines.filter { it.id > lastPersistedLineId && it.persistToSession }
+        val newestId = lines.maxOfOrNull { it.id } ?: lastPersistedLineId
+        if (pending.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                pending.forEach { line ->
+                    conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
+                }
+            }
+        }
+        lastPersistedLineId = maxOf(lastPersistedLineId, newestId)
     }
 
     // Do not initialize the native LLM as a side effect of opening Chat.
@@ -1189,97 +1238,97 @@ fun AssistantChatScreen(
         )
     }
 
-    if (showMemory) {
-        Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeadshotOrb(
-                        state = when {
-                            sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
-                            isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                            isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
-                            workflowProcessing || toolExecutionActive -> "PROCESSING"
-                            busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                            else -> "IDLE"
-                        },
-                        compact = true
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("DEADSHOT", color = AiText, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+    if (showVoiceConsole) {
+        AlertDialog(
+            onDismissRequest = { showVoiceConsole = false },
+            title = { Text("◉  ◈") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                CharacterModeController.applyVoiceCommand(context, "switch to normal mode")
+                                showVoiceConsole = false
+                            }
+                        ) { Text(if (activeCharacterMode.name == "NORMAL") "◉✓" else "◉") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                CharacterModeController.applyVoiceCommand(context, "switch to dark mode")
+                                showVoiceConsole = false
+                            }
+                        ) { Text(if (activeCharacterMode.name == "DARK") "◈✓" else "◈") }
                     }
-                }
-                Text(
-                    providerStatus,
-                    color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 8.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                )
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = AiPanel),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (liveScreenShareState.active) Color(0xFF3B9B88) else Color(0xFF303846)
-                )
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("LIVE SCREEN SHARE", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (liveScreenShareState.active) "CONNECTED · ${liveScreenShareState.frameCount} local frames"
-                                else "OFF · Android permission required",
-                                color = if (liveScreenShareState.active) Color(0xFF83D7B7) else AiMuted,
-                                fontSize = 9.sp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = automaticCharacterSelection,
+                            onCheckedChange = { enabled ->
+                                automaticCharacterSelection = enabled
+                                context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("automatic_selection_enabled", enabled).apply()
+                            }
+                        )
+                        Text("Auto", color = AiText, fontSize = 13.sp)
+                    }
+                    TextButton(onClick = {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                            !android.provider.Settings.canDrawOverlays(context)
+                        ) {
+                            val intent = Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
                             )
-                        }
-                        if (liveScreenShareState.active) {
-                            OutlinedButton(
-                                onClick = {
-                                    context.stopService(Intent(context, LiveScreenShareService::class.java))
-                                    LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                                    allowGeminiScreenFrames = false
-                                }
-                            ) { Text("STOP SHARE", fontSize = 9.sp) }
+                            runCatching { context.startActivity(intent) }
+                        } else if (!AudioCaptureController.isActive) {
+                            AudioUiStateStore.error("Enable local Wake Word microphone service before starting the floating Orb.")
                         } else {
-                            Button(
-                                enabled = screenProjectionManager != null,
-                                onClick = {
-                                    val manager = screenProjectionManager
-                                    if (manager == null) {
-                                        screenShareUiError = "Android MediaProjection is unavailable on this device."
-                                    } else {
-                                        screenShareUiError = ""
-                                        liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
-                                    }
+                            val floatingIntent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+                            runCatching {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    context.startForegroundService(floatingIntent)
+                                } else {
+                                    context.startService(floatingIntent)
                                 }
-                            ) { Text("SHARE SCREEN", fontSize = 9.sp) }
+                                showVoiceConsole = false
+                            }.onFailure {
+                                AudioUiStateStore.error("Floating Orb could not start: ${it.message ?: "Android rejected the overlay service."}")
+                            }
                         }
+                    }) { Text("◉") }
+                    TextButton(onClick = { showScreenShareControls = true }) { Text("▣") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVoiceConsole = false }) { Text("✓") }
+            }
+        )
+    }
+
+    if (showScreenShareControls) {
+        AlertDialog(
+            onDismissRequest = { showScreenShareControls = false },
+            title = { Text("▣") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(liveScreenShareState.status, color = AiMuted, fontSize = 11.sp)
+                    if (liveScreenShareState.active) {
+                        TextButton(onClick = {
+                            context.stopService(Intent(context, LiveScreenShareService::class.java))
+                            LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
+                            allowGeminiScreenFrames = false
+                        }) { Text("■") }
+                    } else {
+                        TextButton(onClick = {
+                            val manager = screenProjectionManager
+                            if (manager != null) {
+                                screenShareUiError = ""
+                                liveScreenPermissionLauncher.launch(manager.createScreenCaptureIntent())
+                            } else {
+                                screenShareUiError = "Android screen sharing is unavailable."
+                            }
+                        }) { Text("▶") }
                     }
-                    Text(
-                        liveScreenShareState.status,
-                        color = AiMuted,
-                        fontSize = 9.sp,
-                        lineHeight = 13.sp
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = allowGeminiScreenFrames,
@@ -1289,71 +1338,56 @@ fun AssistantChatScreen(
                                 LiveScreenShareSession.setCloudVisionConsent(it)
                             }
                         )
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow Gemini visual understanding", color = AiText, fontSize = 10.sp)
-                            Text(
-                                "Off by default. When enabled, Qwen may call the Multimodal Superpower to send one current frame to Gemini for that specific visual question. No continuous cloud video upload. Requires Gemini and personal-data access.",
-                                color = AiMuted,
-                                fontSize = 8.sp,
-                                lineHeight = 12.sp
-                            )
-                        }
+                        Text("Gemini visual access", color = AiText, fontSize = 11.sp)
                     }
                     if (liveScreenShareState.lastOcrText.isNotBlank()) {
-                        Text(
-                            "LATEST LOCAL SCREEN TEXT",
-                            color = Color(0xFF83D7B7),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            liveScreenShareState.lastOcrText.take(500),
-                            color = AiText,
-                            fontSize = 9.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 5
-                        )
+                        Text(liveScreenShareState.lastOcrText.take(700), color = AiMuted, fontSize = 10.sp, maxLines = 8)
                     }
-                    if (screenShareUiError.isNotBlank()) {
-                        Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 9.sp)
-                    }
+                    if (screenShareUiError.isNotBlank()) Text(screenShareUiError, color = Color(0xFFFF9A9A), fontSize = 10.sp)
                 }
-            }
-            if (!qwen3Runtime.isModelLoaded && qwen3Runtime.failureMessage != null) {
-                Text("LOCAL ENGINE ERROR: ${qwen3Runtime.failureMessage}", color = Color(0xFFFFC66D), fontSize = 9.sp, lineHeight = 12.sp)
-            }
-            if (qwen3Runtime.isQwen3Installed && !qwen3Runtime.isModelLoaded) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            localBrainLoading = true
-                            val result = runCatchingCancellable { qwen3Runtime.loadSelectedModel() }
-                            localBrainLoading = false
-                            result.exceptionOrNull()?.let { error ->
-                                voiceStatus = "Qwen3 load failed: ${error.message ?: "local runtime error"}"
-                            }
-                        }
+            },
+            confirmButton = { TextButton(onClick = { showScreenShareControls = false }) { Text("✓") } }
+        )
+    }
+
+    if (showMemory) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                DeadshotOrb(
+                    state = when {
+                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                        workflowProcessing || toolExecutionActive -> "PROCESSING"
+                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                        else -> "IDLE"
                     },
-                    enabled = !localBrainLoading && !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (localBrainLoading) "LOADING LOCAL MASTER BRAIN…" else "RETRY LOCAL MASTER BRAIN")
-                }
-            }
-            if (!connected) Text(
-                "No AI provider is ready. Connect Gemini or load Qwen3 in Security.",
-                color = Color(0xFFFFC66D),
-                fontSize = 10.sp
-            )
-            if (!historyRestored) {
-                Text(
-                    "RESTORING ENCRYPTED CONVERSATION HISTORY…",
-                    color = AiMuted,
-                    fontSize = 9.sp
+                    compact = true,
+                    onClick = {
+                        if (isSpeaking || AudioSpeechOutput.isBusy) {
+                            AudioSpeechOutput.cancelCurrent()
+                            runCatching { tts.stop() }
+                            isSpeaking = false
+                            AudioUiStateStore.armed()
+                        } else {
+                            showVoiceConsole = true
+                        }
+                    }
                 )
             }
+            if (!historyRestored) {
+                Text("…", color = AiMuted, fontSize = 10.sp)
+            }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
@@ -1364,22 +1398,42 @@ fun AssistantChatScreen(
                     }
                 }
                 items(lines, key = { it.id }) { line ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            if (line.isUser) {
-                                Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp, softWrap = true)
-                            } else {
-                                DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
-                            }
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isUser) Color(0xFF20395E) else AiPanel
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                if (line.isUser) {
+                                    Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 22.sp, softWrap = true)
+                                } else {
+                                    DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
+                                        }) { Text("⧉") }
+                                        if (!line.isUser && line.id == lines.lastOrNull()?.id) {
+                                            TextButton(
+                                                onClick = {
+                                                    val previousPrompt = lines.lastOrNull { it.isUser }?.text
+                                                    if (previousPrompt != null && !busy) {
+                                                        while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                        if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
+                                                        draft = previousPrompt
+                                                        submitPrompt()
+                                                    }
+                                                },
+                                                enabled = !busy
+                                            ) { Text("↻") }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1484,6 +1538,31 @@ fun AssistantChatScreen(
                     }
                 }
             }
+            if (sharedAudioState.mode == AudioUiMode.ERROR) {
+                Text(
+                    sharedAudioState.status,
+                    color = Color(0xFFFF9292),
+                    fontSize = 10.sp,
+                    maxLines = 2
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val suggestions = if (lines.isEmpty()) {
+                    listOf("কী করতে পারো?", "গবেষণা করো", "পরিকল্পনা তৈরি করো")
+                } else {
+                    listOf("আরও বিস্তারিত বলো", "সংক্ষেপে বলো", "উদাহরণ দাও")
+                }
+                suggestions.forEach { suggestion ->
+                    TextButton(
+                        onClick = { draft = suggestion },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 1.dp)
+                    ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
@@ -1518,7 +1597,7 @@ fun AssistantChatScreen(
                     },
                     enabled = !busy && !isListening && !isSpeaking,
                     modifier = Modifier.height(52.dp)
-                ) { Text("MIC") }
+                ) { Text("🎙") }
                 if (busy) {
                     OutlinedButton(
                         onClick = {
@@ -1535,20 +1614,16 @@ fun AssistantChatScreen(
                         },
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("STOP", fontSize = 10.sp) }
+                    ) { Text("■", fontSize = 18.sp) }
                 } else {
                     Button(
                         onClick = { submitPrompt() },
                         enabled = historyRestored && draft.isNotBlank(),
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("SEND", fontSize = 10.sp) }
+                    ) { Text("↑", fontSize = 22.sp) }
                 }
             }
-            if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
-                Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
-            }
-
         }
     }
 }
@@ -1556,10 +1631,14 @@ fun AssistantChatScreen(
 @Composable
 fun ConversationHistoryScreen(
     onResumeProject: (String) -> Unit = {},
-    onPreviewProject: (String) -> Unit = {}
+    onPreviewProject: (String) -> Unit = {},
+    onResumeSession: (String) -> Unit = {},
+    onNewChat: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
+    val sessions = remember { mutableStateListOf<ConversationSession>() }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
@@ -1581,13 +1660,16 @@ fun ConversationHistoryScreen(
         loading = true
         val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
+        val sessionResult = runCatchingCancellable { withContext(Dispatchers.IO) { conversationStore.listSessions(includeArchived = true) } }
+        sessions.clear()
+        sessions.addAll(sessionResult.getOrDefault(emptyList()))
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (memoryResult.isFailure || projectResult.isFailure || sessionResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: sessionResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1610,9 +1692,15 @@ fun ConversationHistoryScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.deleteAll()
+                                conversationStore.deleteAll()
+                            }
+                        }
                         if (result.isSuccess) {
                             entries.clear()
+                            sessions.clear()
                             status = "Saved conversation history cleared."
                         } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
@@ -1720,7 +1808,13 @@ fun ConversationHistoryScreen(
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
-            TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
+                TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
@@ -1728,15 +1822,15 @@ fun ConversationHistoryScreen(
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(entries.size.toString() + " saved entries", color = AiMuted, fontSize = 11.sp)
-                TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+                Text(sessions.size.toString() + " chat sessions · encrypted", color = AiMuted, fontSize = 11.sp)
+                TextButton(onClick = { confirmClear = true }, enabled = (entries.isNotEmpty() || sessions.isNotEmpty()) && !loading) { Text("CLEAR ALL") }
             }
         } else {
             Text(projects.size.toString() + " projects · active, archived and trash", color = AiMuted, fontSize = 11.sp)
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (!showProjects && entries.isEmpty()) {
+        } else if (!showProjects && sessions.isEmpty() && entries.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
@@ -1756,6 +1850,19 @@ fun ConversationHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!showProjects) {
+                    items(sessions, key = { "session-" + it.id }) { session ->
+                        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(session.title, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.updatedAtEpochMs)) + if (session.archived) " · ARCHIVED" else "", color = AiMuted, fontSize = 9.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { onResumeSession(session.id) }) { Text("OPEN") }
+                                    TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { conversationStore.archiveSession(session.id, !session.archived) }; reload() } }) { Text(if (session.archived) "RESTORE" else "ARCHIVE") }
+                                    TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { conversationStore.deleteSession(session.id) }; reload() } }) { Text("DELETE") }
+                                }
+                            }
+                        }
+                    }
                     items(entries, key = { it.id }) { entry ->
                         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2047,6 +2154,29 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 runtime.failureMessage?.let { diagnostic ->
                     Text("NATIVE LOAD DIAGNOSTIC · $diagnostic", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp)
                 }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            val lastOperation = operationMessage
+                            busy = true
+                            operationMessage = "Collecting local Qwen3 device diagnostics…"
+                            val report = runCatchingCancellable {
+                                Qwen3DiagnosticSnapshot.create(context, runtime, lastOperation)
+                            }
+                            operationMessage = report.fold(
+                                onSuccess = { snapshot ->
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT Qwen3 diagnostics", snapshot))
+                                    "QWEN3 DIAGNOSTICS COPIED · Review the report before sharing it. Nothing was uploaded."
+                                },
+                                onFailure = { "DIAGNOSTIC COLLECTION FAILED · " + (it.message ?: "Unknown error") }
+                            )
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "COLLECTING…" else "COPY QWEN3 DEVICE DIAGNOSTICS") }
             }
         }
 
