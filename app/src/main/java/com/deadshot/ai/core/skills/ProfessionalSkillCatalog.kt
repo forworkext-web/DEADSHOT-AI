@@ -476,13 +476,13 @@ object ProfessionalSkillCatalog {
             // The audited production paths still have release-critical
             // stages missing; a registered adapter or partial pipeline is not complete.
             "research_verification", "professional_video_editor", "sound_designer",
-            "creator_shorts_batch", "creator_delivery_packager",
-            "youtube_private_upload_executor", "youtube_community_reader",
-            "workflow_orchestrator", "engine_forge_dependency_audit" ->
+            "creator_shorts_batch", "workflow_orchestrator" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            // Preserve the catalog's explicit ENGINE_INTEGRATION_IN_PROGRESS state
+            // for adapters whose release-critical integration gates are still open.
+            else -> profile
         }
     }
 
