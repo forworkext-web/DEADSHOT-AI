@@ -259,7 +259,7 @@ fun AssistantChatScreen(
     }
 
     fun speakResponse(text: String) {
-        val isBengali = text.any { it in '\\u0980'..'\\u09FF' }
+        val isBengali = text.any { it.code in 0x0980..0x09FF }
         if (isBengali) {
             runCatching {
                 val utteranceId = "bundled-neural-" + UUID.randomUUID().toString()
