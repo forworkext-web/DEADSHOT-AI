@@ -454,7 +454,7 @@ fun AssistantChatScreen(
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
-                        var streamedAssistantMessageId: Long? = null
+                        var streamedAssistantMessageId: Int? = null
                         val tokenCallback: (suspend (String) -> Unit)? =
                             if (isCreatorStudioRequest || prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")) null
                             else { token ->
