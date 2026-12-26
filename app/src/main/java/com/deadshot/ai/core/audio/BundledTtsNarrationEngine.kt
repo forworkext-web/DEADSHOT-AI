@@ -332,6 +332,36 @@ class BundledTtsNarrationEngine(context: Context) {
                 dataBytes > 0L && dataBytes % 2L == 0L &&
                 leInt(40) == dataBytes
         ) { "Bundled TTS output does not satisfy the 24 kHz mono PCM16 WAV contract." }
+
+        // Validate signal content as well as the RIFF container. A correctly
+        // shaped WAV containing only silence or a single non-speech impulse
+        // must never be accepted as a successful neural narration artifact.
+        var sampleCount = 0L
+        var activeSamples = 0L
+        var sumSquares = 0.0
+        var peak = 0
+        FileInputStream(file).use { input ->
+            check(input.skip(44L) == 44L) { "Bundled TTS WAV data offset is invalid." }
+            while (true) {
+                val low = input.read()
+                if (low < 0) break
+                val high = input.read()
+                require(high >= 0) { "Bundled TTS WAV contains an incomplete PCM16 sample." }
+                val unsigned = low or (high shl 8)
+                val sample = if (unsigned >= 0x8000) unsigned - 0x10000 else unsigned
+                val magnitude = kotlin.math.abs(sample)
+                sampleCount++
+                if (magnitude >= 256) activeSamples++
+                if (magnitude > peak) peak = magnitude
+                sumSquares += sample.toDouble() * sample.toDouble()
+            }
+        }
+        require(sampleCount > 0L) { "Bundled TTS WAV contains no PCM samples." }
+        val rms = kotlin.math.sqrt(sumSquares / sampleCount) / 32768.0
+        val activeRatio = activeSamples.toDouble() / sampleCount
+        require(peak >= 512 && rms >= 0.003 && activeRatio >= 0.002) {
+            "Bundled TTS output is silent or degenerate (peak=$peak, rms=$rms, activeRatio=$activeRatio)."
+        }
     }
 
     private fun sha256(file: File): String {
