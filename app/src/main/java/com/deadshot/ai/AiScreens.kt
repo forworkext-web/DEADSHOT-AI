@@ -1142,7 +1142,7 @@ fun AssistantChatScreen(
             lines.clear()
             if (sessionMessages.isNotEmpty()) {
                 sessionMessages.forEach { message ->
-                    lines += ChatLine(nextId++, message.role == "user", message.text)
+                    lines += ChatLine(nextId++, message.role == "user", message.text, includeInModelContext = message.role != "system")
                 }
             } else if (initialSessionId == null) {
                 val saved = withContext(Dispatchers.IO) {
