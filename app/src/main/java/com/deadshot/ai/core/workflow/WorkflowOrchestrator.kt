@@ -102,8 +102,9 @@ data class WorkflowPreflightReport(
  * TaskOrchestrator, and passes dependency outputs as untrusted data. No shell,
  * dynamic code, network URL or arbitrary skill loading is supported.
  *
- * A step is attempted once by default. Automatic retries are intentionally
- * omitted until each adapter declares and proves idempotency.
+ * A step is attempted once by default. Bounded automatic recovery is allowed only
+ * for adapters implementing SafeRetryDeadshotSkill, which must guarantee same-task
+ * idempotency and classify the exact failure as transient. Unknown skills never retry.
  */
 class WorkflowOrchestrator(
     private val taskOrchestrator: TaskOrchestrator,
