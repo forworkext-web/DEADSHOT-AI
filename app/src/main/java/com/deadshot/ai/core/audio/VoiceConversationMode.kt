@@ -22,15 +22,25 @@ object VoiceConversationMode {
             .replace(Regex("\\s+"), " ")
             .trim()
         if (normalized.isBlank() || normalized.length > 160) return null
-        val start = listOf(
-            "voice mode start", "start voice mode", "ভয়েস মোড স্টার্ট",
-            "ভয়েস মোড স্টার্ট", "ভয়েস মোড চালু", "ভয়েস মোড চালু"
-        ).any(normalized::contains)
-        val stop = listOf(
+        val commandText = normalized
+            .removePrefix("please ")
+            .removePrefix("দয়া করে ")
+            .removePrefix("দয়া করে ")
+            .removeSuffix(" please")
+            .trim()
+        val start = setOf(
+            "voice mode start", "start voice mode", "voice mode on", "turn on voice mode",
+            "ভয়েস মোড স্টার্ট", "ভয়েস মোড স্টার্ট", "ভয়েস মোড চালু",
+            "ভয়েস মোড চালু", "ভয়েস মোড চালু করো", "ভয়েস মোড চালু করো",
+            "ভয়েস মোড শুরু করো", "ভয়েস মোড শুরু করো"
+        ).contains(commandText)
+        val stop = setOf(
             "voice mode off", "voice mode stop", "stop voice mode",
+            "turn voice mode off", "turn off voice mode",
             "ভয়েস মোড অফ", "ভয়েস মোড অফ", "ভয়েস মোড বন্ধ",
-            "ভয়েস মোড বন্ধ", "ভয়েস মোড বন্ধ করো", "ভয়েস মোড বন্ধ করো"
-        ).any(normalized::contains)
+            "ভয়েস মোড বন্ধ", "ভয়েস মোড বন্ধ করো", "ভয়েস মোড বন্ধ করো",
+            "ভয়েস মোড থামাও", "ভয়েস মোড থামাও"
+        ).contains(commandText)
         return when {
             start && !stop -> Command.START
             stop && !start -> Command.STOP
