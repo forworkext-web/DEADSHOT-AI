@@ -13,6 +13,12 @@ class CharacterModeControllerTest {
     }
 
     @Test
+    fun preservesBengaliCombiningMarksAndPunctuationDuringNormalization() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT, ডার্ক মোডে যাও!"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল মোডে ফিরে এসো।"))
+    }
+
+    @Test
     fun recognizesEnglishDarkSwitchCommands() {
         assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("Switch to dark mode"))
         assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("Activate dark character"))
