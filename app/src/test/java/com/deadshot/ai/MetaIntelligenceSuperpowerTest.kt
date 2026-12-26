@@ -351,4 +351,94 @@ class MetaIntelligenceSuperpowerTest {
         assertTrue(executed)
     }
 
+    @Test fun digitalTwinReportsLayersCriticalPathAndExplicitRiskEnvelope() = runBlocking {
+        val result = DigitalTwinSimulationEngine().execute(
+            SuperpowerContext(),
+            SuperpowerRequest(
+                "twin-metrics-01",
+                proposedSteps = listOf(
+                    SimulatedStep("research", risk = SuperpowerActionRisk.READ_ONLY),
+                    SimulatedStep("prepare", risk = SuperpowerActionRisk.LOCAL_WRITE),
+                    SimulatedStep("outline", dependsOn = listOf("research"), risk = SuperpowerActionRisk.LOCAL_WRITE),
+                    SimulatedStep("publish", dependsOn = listOf("outline"), risk = SuperpowerActionRisk.EXTERNAL_WRITE)
+                )
+            )
+        )
+
+        assertEquals(SuperpowerStatus.NEEDS_APPROVAL, result.status)
+        assertEquals("research,prepare -> outline -> publish", result.output["execution_layers"])
+        assertEquals("3", result.output["critical_path_step_count"])
+        assertEquals("2", result.output["max_parallel_width"])
+        assertEquals("5", result.output["risk_points"])
+        assertEquals("publish", result.output["high_risk_step_ids"])
+        assertTrue(result.warnings.any { it.contains("not probabilities") })
+    }
+
+    @Test fun missionExecutorBlocksUnavailableDynamicAdapterDuringPreflight() = runBlocking {
+        var executed = false
+        val unavailable = object : com.deadshot.ai.core.skills.DeadshotSkill,
+            com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill {
+            override val id = "research_adapter"
+            override val displayName = "Research Adapter"
+            override val executionReadiness = "NEEDS_PROVIDER"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> {
+                executed = true
+                return Result.success("should not execute")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(unavailable) }
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val plan = com.deadshot.ai.core.workflow.WorkflowPlan(
+            "mission-preflight-01", "Unavailable adapter mission",
+            listOf(com.deadshot.ai.core.workflow.WorkflowStepSpec("research", "research_adapter", "Research a topic"))
+        )
+
+        val result = LongTermMissionExecutorEngine(workflow).execute(
+            SuperpowerContext(),
+            SuperpowerRequest("mission-preflight-01", workflowPlan = plan)
+        )
+
+        assertEquals(SuperpowerStatus.BLOCKED, result.status)
+        assertEquals("BLOCKED", result.output["preflight_status"])
+        assertTrue(result.output["preflight_blockers"].orEmpty().contains("NEEDS_PROVIDER"))
+        assertFalse(executed)
+    }
+
+    @Test fun missionExecutorDefersHeavyWorkWhenLiveMemoryIsTooLow() = runBlocking {
+        var executed = false
+        val renderer = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "video_renderer"
+            override val displayName = "Video Renderer"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> {
+                executed = true
+                return Result.success("rendered")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(renderer) }
+        val workflow = com.deadshot.ai.core.workflow.WorkflowOrchestrator(
+            com.deadshot.ai.core.brain.TaskOrchestrator(registry), registry, emptyList()
+        )
+        val plan = com.deadshot.ai.core.workflow.WorkflowPlan(
+            "mission-resource-01", "Heavy mission",
+            listOf(com.deadshot.ai.core.workflow.WorkflowStepSpec("render", "video_renderer", "Render a video"))
+        )
+        val context = SuperpowerContext(
+            resources = DeviceResourceSnapshot(
+                totalMemoryMb = 6144, availableMemoryMb = 400, availableStorageMb = 4096,
+                batteryPercent = 80, charging = false, thermalSeverity = 0, networkAvailable = true
+            )
+        )
+
+        val result = LongTermMissionExecutorEngine(workflow).execute(
+            context,
+            SuperpowerRequest("mission-resource-01", workflowPlan = plan)
+        )
+
+        assertEquals(SuperpowerStatus.BLOCKED, result.status)
+        assertEquals("DEFER_UNTIL_RESOURCES_AVAILABLE", result.output["resource_mode"])
+        assertFalse(executed)
+    }
+
 }
