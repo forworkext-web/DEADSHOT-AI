@@ -37,15 +37,21 @@ object OneShotScreenCaptureSession {
     val requests = requestChannel.receiveAsFlow()
 
     @Volatile
-    var pendingInteractionId: Long = 0L
-        private set
+    private var pendingInteractionId: Long = 0L
 
     fun request(interactionId: Long) {
         require(interactionId > 0L)
         pendingInteractionId = interactionId
         check(requestChannel.trySend(interactionId).isSuccess) {
+            pendingInteractionId = 0L
             "Could not queue the owner-requested screen capture."
         }
+    }
+
+    fun takePendingInteractionId(): Long {
+        val current = pendingInteractionId
+        pendingInteractionId = 0L
+        return current
     }
 
     @Volatile
