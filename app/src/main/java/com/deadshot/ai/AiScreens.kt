@@ -156,7 +156,7 @@ fun AssistantChatScreen(
     val context = LocalContext.current
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
-    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
+    val conversationStore = remember(context) { AudioUiStateStore.conversationStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwen3Runtime = remember(context) { Qwen3Runtime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
