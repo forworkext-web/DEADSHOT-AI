@@ -78,6 +78,7 @@ data class SuperpowerRequest(
     val proposedSteps: List<SimulatedStep> = emptyList(), val workflowPlan: WorkflowPlan? = null,
     val claimId: String? = null, val evidence: List<ClaimEvidence> = emptyList(),
     val decisionOptions: List<StrategyOption> = emptyList(), val failure: FailureObservation? = null,
+    val counterfactualScenarios: List<CounterfactualScenario> = emptyList(), val scenarioRiskAversion: Double = 0.5,
     val memoryOperation: MemoryOperation? = null, val memoryText: String = "", val memoryQuery: String = "",
     val memoryTags: Set<String> = emptySet(), val memoryLimit: Int = 50, val memoryOffset: Int = 0,
     val mediaReferences: List<String> = emptyList(), val sourceLanguage: String = "", val targetLanguage: String = "",
@@ -275,15 +276,46 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
         val highRiskIds = steps.filter {
             it.risk in setOf(SuperpowerActionRisk.EXTERNAL_WRITE, SuperpowerActionRisk.CODE_CHANGE, SuperpowerActionRisk.DESTRUCTIVE)
         }.map { it.id }
+        val scenarioAssessment = if (request.counterfactualScenarios.isEmpty()) {
+            null
+        } else {
+            try {
+                CounterfactualScenarioPlanner.assess(request.counterfactualScenarios, request.scenarioRiskAversion)
+            } catch (error: IllegalArgumentException) {
+                return SuperpowerReceipt(
+                    request.requestId, id, SuperpowerStatus.BLOCKED,
+                    "Counterfactual scenario input was rejected: \${error.message ?: "invalid scenario data"}"
+                )
+            }
+        }
+        val scenarioOutput = scenarioAssessment?.let { assessment ->
+            mapOf(
+                "scenario_count" to assessment.scenarioCount.toString(),
+                "scenario_expected_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.expectedUtility),
+                "scenario_robust_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.robustUtility),
+                "scenario_best_case_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.bestCaseUtility),
+                "scenario_worst_case_utility" to "%.6f".format(java.util.Locale.ROOT, assessment.worstCaseUtility),
+                "scenario_standard_deviation" to "%.6f".format(java.util.Locale.ROOT, assessment.standardDeviation),
+                "scenario_expected_downside" to "%.6f".format(java.util.Locale.ROOT, assessment.expectedDownside),
+                "scenario_evidence_coverage" to "%.3f".format(java.util.Locale.ROOT, assessment.evidenceCoverage),
+                "scenario_probability_bases" to assessment.probabilityBases.joinToString(",") { it.name }
+            )
+        }.orEmpty()
         val warnings = buildList {
-            add("Deterministic dry-run only; it does not guarantee real-world outcomes or task success.")
+            add("Deterministic workflow dry-run only; scenario analysis is conditional on caller-supplied assumptions and does not guarantee real-world outcomes.")
             if (riskPoints > 0) add("Risk points are ordinal exposure indicators, not probabilities.")
+            if (scenarioAssessment != null && scenarioAssessment.evidenceCoverage < 1.0) {
+                add("Some scenario branches have no attached evidence references; probabilities and utilities must be reviewed.")
+            }
+            if (scenarioAssessment?.probabilityBases?.contains(ScenarioProbabilityBasis.MODEL_ESTIMATE) == true) {
+                add("At least one scenario probability is a model estimate, not an independently measured frequency.")
+            }
         }
         val status = if (approvalIds.isNotEmpty()) SuperpowerStatus.NEEDS_APPROVAL else SuperpowerStatus.COMPLETED
         return SuperpowerReceipt(
             request.requestId, id, status,
             if (approvalIds.isNotEmpty()) "Workflow graph passed simulation; exact sensitive steps await owner approval."
-            else "Workflow graph, critical path and supplied resource envelope passed simulation.",
+            else "Workflow graph, critical path and supplied resource envelope passed simulation; counterfactual analysis is conditional on supplied assumptions.",
             mapOf(
                 "step_count" to steps.size.toString(),
                 "execution_layers" to layers.joinToString(" -> ") { it.joinToString(",") },
@@ -294,7 +326,7 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
                 "approval_step_ids" to approvalIds.joinToString(","),
                 "estimated_memory_mb" to memoryMb.toString(),
                 "estimated_storage_mb" to storageMb.toString()
-            ),
+            ) + scenarioOutput,
             warnings
         )
     }
