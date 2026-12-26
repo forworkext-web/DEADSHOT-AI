@@ -78,7 +78,7 @@ object AudioUiStateStore {
         store.createSession().id.also { activeSessionId = it }
     }
 
-    fun currentSessionId(): String? = activeSessionId
+    fun selectSession(sessionId: String): Boolean = synchronized(eventLock) {\n        val store = conversationJournal ?: return@synchronized false\n        if (store.listSessions(includeArchived = true).none { it.id == sessionId }) return@synchronized false\n        activeSessionId = sessionId\n        true\n    }\n\n    fun currentSessionId(): String? = activeSessionId
 
     private fun journal(role: String, text: String) {
         val store = conversationJournal ?: return
