@@ -29,7 +29,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
+                    // Raw images never leave the device in AUTO; confidential requests remain local even in CLOUD_ONLY.
                     ProviderMode.AUTO -> request.image == null || provider.isLocal
                 } &&
                 when (request.sensitivity) {
@@ -51,21 +51,21 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Settings."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
-                        "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
+                        "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Settings."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local Qwen vision is not ready. Install the combined Qwen Master Brain + Vision bundle in Security."
+                        "Qwen3-1.7B is text-only. Use Android on-device OCR/accessibility text for screen inspection; raw images are not passed to the local Master Brain."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local Qwen is not loaded. Install and load Qwen3.5-2B in Security."
+                        "Qwen3-1.7B is not loaded. Download and load the local Master Brain in Settings."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
+                        "Confidential requests are device-only. Load Qwen3-1.7B in Settings to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support in Settings."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }
