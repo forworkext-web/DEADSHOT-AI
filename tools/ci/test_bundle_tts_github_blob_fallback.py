@@ -41,7 +41,7 @@ class GithubBlobFallbackTests(unittest.TestCase):
         metadata = {
             "sha": blob_sha,
             "encoding": "base64",
-            "content": base64.b64encode(payload).decode("ascii"),
+            "content": base64.b64encode(payload).decode("ascii")[:12] + "\n" + base64.b64encode(payload).decode("ascii")[12:],
         }
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "gu_dict"
