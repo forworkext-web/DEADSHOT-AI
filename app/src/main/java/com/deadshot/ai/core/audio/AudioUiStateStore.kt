@@ -1,5 +1,8 @@
 package com.deadshot.ai.core.audio
 
+import android.content.Context
+import com.deadshot.ai.core.memory.ConversationSessionStore
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +60,31 @@ object AudioUiStateStore {
     private val eventSequenceIds = AtomicLong(0L)
     private val eventLock = Any()
     private val sourceByInteraction = LinkedHashMap<Long, String>()
+    @Volatile private var conversationJournal: ConversationSessionStore? = null
+    @Volatile private var activeSessionId: String? = null
+
+    /** Initialize durable encrypted transcript journaling before the mic service starts. */
+    fun configure(context: Context) = synchronized(eventLock) {
+        if (conversationJournal == null) {
+            val store = ConversationSessionStore(context.applicationContext)
+            conversationJournal = store
+            activeSessionId = runCatching { store.getOrCreateActiveSession().id }.getOrNull()
+        }
+    }
+
+    /** Begin a distinct chat while keeping older sessions available in History. */
+    fun beginNewSession(context: Context): String = synchronized(eventLock) {
+        val store = conversationJournal ?: ConversationSessionStore(context.applicationContext).also { conversationJournal = it }
+        store.createSession().id.also { activeSessionId = it }
+    }
+
+    fun currentSessionId(): String? = activeSessionId
+
+    private fun journal(role: String, text: String) {
+        val store = conversationJournal ?: return
+        val sessionId = activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
+        runCatching { store.appendMessage(sessionId, role, text) }
+    }
 
     private val mutable = MutableStateFlow(AudioUiState())
     val state: StateFlow<AudioUiState> = mutable.asStateFlow()
