@@ -120,7 +120,7 @@ class ProjectMissionCheckpointStoreTest {
             )
         )
         val prefix = com.deadshot.ai.core.workflow.WorkflowCheckpointCodec.encode(prefixPlan, emptyList())
-        val instructionStart = prefix.lastIndexOf("\\"instruction\\":\\"") + "\\"instruction\\":\\"".length
+        val instructionStart = prefix.lastIndexOf("\"instruction\":\"") + "\"instruction\":\"".length
         val xCount = 8_000 - 1 - instructionStart
         assertTrue(xCount in 1..3_000)
         val exactBoundaryPlan = prefixPlan.copy(
