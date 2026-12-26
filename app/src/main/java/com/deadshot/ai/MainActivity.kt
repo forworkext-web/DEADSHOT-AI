@@ -96,6 +96,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            // A fresh process always begins in local Wake Word standby. Continuous
+            // conversation is entered only after the owner says DEADSHOT or starts it.
+            getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
+                .edit().putBoolean("voice_conversation_enabled", false).apply()
+        }
         youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
         }
