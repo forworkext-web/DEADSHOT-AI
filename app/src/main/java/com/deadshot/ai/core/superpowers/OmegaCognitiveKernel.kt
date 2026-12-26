@@ -112,6 +112,7 @@ data class RecoveryRecommendation(
 object CognitiveRecoveryPlanner {
     fun recommend(signal: RecoverySignal): RecoveryRecommendation {
         require(signal.attempt >= 0 && signal.maxAttempts in 1..10) { "Recovery attempt bounds are invalid." }
+        // Reconcile uncertain remote state before considering any retry or approval path.
         if (signal.externalEffectMayHaveOccurred) return RecoveryRecommendation(
             RecoveryAction.RECONCILE_EXTERNAL_EFFECT, false,
             "Reconcile the external system's actual state before retrying or resuming."
