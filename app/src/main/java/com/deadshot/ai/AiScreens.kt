@@ -524,7 +524,8 @@ fun AssistantChatScreen(
                         return
                     }
                     val screenCloudVisionEnabled =
-                        screenShareActiveForTurn &&
+                        attachedFileUris.isEmpty() &&
+                            screenShareActiveForTurn &&
                             allowGeminiScreenFrames &&
                             LiveScreenShareSession.isCloudVisionConsentGranted &&
                             requestSensitivity != DataSensitivity.CONFIDENTIAL &&
