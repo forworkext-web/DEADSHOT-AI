@@ -147,7 +147,9 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    initialSessionId: String? = null,
+    onInitialSessionConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
@@ -1620,10 +1622,14 @@ fun AssistantChatScreen(
 @Composable
 fun ConversationHistoryScreen(
     onResumeProject: (String) -> Unit = {},
-    onPreviewProject: (String) -> Unit = {}
+    onPreviewProject: (String) -> Unit = {},
+    onResumeSession: (String) -> Unit = {},
+    onNewChat: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
+    val sessions = remember { mutableStateListOf<ConversationSession>() }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
@@ -1645,13 +1651,16 @@ fun ConversationHistoryScreen(
         loading = true
         val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
+        val sessionResult = runCatchingCancellable { withContext(Dispatchers.IO) { conversationStore.listSessions(includeArchived = true) } }
+        sessions.clear()
+        sessions.addAll(sessionResult.getOrDefault(emptyList()))
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (memoryResult.isFailure || projectResult.isFailure || sessionResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: sessionResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1786,7 +1795,10 @@ fun ConversationHistoryScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onNewChat) { Text("NEW CHAT") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
                 TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1823,6 +1835,19 @@ fun ConversationHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!showProjects) {
+                    items(sessions, key = { "session-" + it.id }) { session ->
+                        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(session.title, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.updatedAtEpochMs)) + if (session.archived) " · ARCHIVED" else "", color = AiMuted, fontSize = 9.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { onResumeSession(session.id) }) { Text("OPEN") }
+                                    TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { conversationStore.archiveSession(session.id, !session.archived) }; reload() } }) { Text(if (session.archived) "RESTORE" else "ARCHIVE") }
+                                    TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { conversationStore.deleteSession(session.id) }; reload() } }) { Text("DELETE") }
+                                }
+                            }
+                        }
+                    }
                     items(entries, key = { it.id }) { entry ->
                         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
