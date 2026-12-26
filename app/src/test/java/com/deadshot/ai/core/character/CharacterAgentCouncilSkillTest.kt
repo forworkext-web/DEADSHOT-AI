@@ -39,5 +39,9 @@ class CharacterAgentCouncilSkillTest {
         assertTrue(requests.all { it.providerMode == ProviderMode.LOCAL_ONLY })
         assertTrue(result.contains("# DARK Agent Council"))
         assertTrue(result.contains("## Council synthesis"))
+        assertTrue(result.contains("STATUS: MODEL_REVIEW_ONLY"))
+        assertTrue(result.contains("## Execution receipt"))
+        assertTrue(result.contains("tool_receipts: none"))
+        assertTrue(result.contains("shared local Qwen3 model role-conditioned review"))
     }
 }
