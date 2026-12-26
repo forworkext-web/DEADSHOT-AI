@@ -366,4 +366,86 @@ class WorkflowOrchestratorTest {
         assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY, report.status)
     }
 
+    @Test
+    fun workflowRetriesTransientFailureOnlyWhenAdapterDeclaresIdempotency() = runBlocking {
+        var calls = 0
+        val retrySafe = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.SafeRetryDeadshotSkill {
+            override val id = "retry-safe"
+            override val displayName = "Retry Safe"
+            override val maxAutomaticAttempts = 2
+            override fun isRetryableFailure(error: Throwable): Boolean =
+                error.message == "temporary network failure"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                calls++
+                return if (calls == 1) {
+                    Result.failure(IllegalStateException("temporary network failure"))
+                } else {
+                    Result.success("recovered on second attempt")
+                }
+            }
+        }
+        val registry = SkillRegistry().apply { register(retrySafe) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("safe-retry-01", "Retry a declared idempotent step", listOf(
+                WorkflowStepSpec("fetch", "retry-safe", "Fetch a read-only public resource")
+            ))
+        )
+
+        assertEquals(2, calls)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertTrue(result.steps.single().message.contains("SAFE RECOVERY"))
+        assertTrue(result.steps.single().message.contains("2 bounded attempts"))
+    }
+
+    @Test
+    fun workflowNeverRetriesOrdinarySkillFailures() = runBlocking {
+        var calls = 0
+        val ordinary = testSkill("ordinary-failure") {
+            calls++
+            Result.failure(IllegalStateException("temporary network failure"))
+        }
+        val registry = SkillRegistry().apply { register(ordinary) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("no-retry-01", "Do not retry unclassified failures", listOf(
+                WorkflowStepSpec("step", "ordinary-failure", "Run once")
+            ))
+        )
+
+        assertEquals(1, calls)
+        assertEquals(WorkflowStatus.FAILED, result.status)
+        assertFalse(result.steps.single().message.contains("SAFE RECOVERY"))
+    }
+
+    @Test
+    fun safeRetryContractRejectsBudgetsAboveThreeAttempts() = runBlocking {
+        var calls = 0
+        val invalidBudget = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.SafeRetryDeadshotSkill {
+            override val id = "retry-invalid"
+            override val displayName = "Invalid Retry"
+            override val maxAutomaticAttempts = 8
+            override fun isRetryableFailure(error: Throwable): Boolean = true
+            override suspend fun execute(task: BrainTask): Result<String> {
+                calls++
+                return Result.failure(IllegalStateException("temporary network failure"))
+            }
+        }
+        val registry = SkillRegistry().apply { register(invalidBudget) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("retry-budget-01", "Enforce retry limit", listOf(
+                WorkflowStepSpec("step", "retry-invalid", "Run with invalid retry budget")
+            ))
+        )
+
+        assertEquals(1, calls)
+        assertEquals(WorkflowStatus.FAILED, result.status)
+    }
+
 }
