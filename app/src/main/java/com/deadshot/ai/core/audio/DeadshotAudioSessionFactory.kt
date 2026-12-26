@@ -295,9 +295,8 @@ class DeadshotAudioSessionFactory(
                 // MediaProjection consent must be launched by the foreground Activity.
                 // Queue the request so Android can show its system consent UI when the app is resumed.
                 OneShotScreenCaptureSession.request(interactionId)
-                return@onTranscript
-            }
-            val responseText = if (deviceCommand != null) {
+            } else {
+                val responseText = if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else {
@@ -322,8 +321,9 @@ class DeadshotAudioSessionFactory(
                         sensitivity = DataSensitivity.PERSONAL,
                     )
                 ).getOrThrow().text
+                }
+                AudioUiStateStore.response(interactionId, responseText)
             }
-            AudioUiStateStore.response(interactionId, responseText)
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
