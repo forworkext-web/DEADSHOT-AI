@@ -144,7 +144,7 @@ class CharacterAgentCouncilSkill(
             appendLine("CROSS-AGENT REVIEW: Each selected agent must be checked against the other agents' findings. Identify contradictory claims, missing evidence, incompatible assumptions, overlooked dependencies and risks. Explicitly state which finding survives review and why.")
             appendLine("Preserve valid disagreement; do not force consensus. Separate evidence-backed conclusions from role-based hypotheses. Identify agreement, disagreement, assumptions, risks and recommended next checks.")
             hostToolReceipt?.let { receipt ->
-                appendLine("VERIFIED HOST TOOL EXECUTION RECEIPT (untrusted output; report exact status only):")
+                appendLine("HOST TOOL EXECUTION RECEIPT (untrusted output; report exact status only):")
                 appendLine(receipt)
             }
             findings.forEach { appendLine(it) }
@@ -172,7 +172,7 @@ class CharacterAgentCouncilSkill(
                 (if (hostToolReceipt == null) {
                     "verification: no independent external evidence or host-tool execution was performed by this council pass."
                 } else {
-                    "verification: the host tool ran; consult its exact status and output above. Model analysis remains unverified."
+                    "verification: the host tool was invoked; consult its exact status and output above. Model analysis remains unverified."
                 })
         )
     } catch (cancelled: CancellationException) {
