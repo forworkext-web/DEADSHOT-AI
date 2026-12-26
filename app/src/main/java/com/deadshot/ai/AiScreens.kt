@@ -1404,15 +1404,16 @@ fun AssistantChatScreen(
 
 @Composable
 fun ConversationHistoryScreen(
+    onOpenConversation: (String) -> Unit = {},
     onResumeProject: (String) -> Unit = {},
     onPreviewProject: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val sessions = remember { mutableStateListOf<ChatHistorySession>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
@@ -1428,15 +1429,15 @@ fun ConversationHistoryScreen(
 
     suspend fun reload() {
         loading = true
-        val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val historyResult = runCatchingCancellable { withContext(Dispatchers.IO) { chatHistoryStore.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
-        entries.clear()
-        entries.addAll(memoryResult.getOrDefault(emptyList()))
+        sessions.clear()
+        sessions.addAll(historyResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (historyResult.isFailure || projectResult.isFailure) {
+            status = "History load error: " + (historyResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1453,16 +1454,16 @@ fun ConversationHistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear saved conversations?") },
-            text = { Text("This permanently deletes opt-in conversation memory entries. Creator projects are not affected.") },
+            title = { Text("Clear chat history?") },
+            text = { Text("This permanently deletes saved chat threads from this device. Opt-in long-term memories and Creator projects remain separate.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatHistoryStore.deleteAll() } }
                         if (result.isSuccess) {
-                            entries.clear()
-                            status = "Saved conversation history cleared."
+                            sessions.clear()
+                            status = "Chat history cleared. Saved memories were not changed."
                         } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
                 }) { Text("DELETE ALL") }
@@ -1577,26 +1578,26 @@ fun ConversationHistoryScreen(
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(entries.size.toString() + " saved entries", color = AiMuted, fontSize = 11.sp)
-                TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+                Text(sessions.size.toString() + " conversations", color = AiMuted, fontSize = 11.sp)
+                TextButton(onClick = { confirmClear = true }, enabled = sessions.isNotEmpty() && !loading) { Text("CLEAR ALL") }
             }
         } else {
             Text(projects.size.toString() + " projects · active, archived and trash", color = AiMuted, fontSize = 11.sp)
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (!showProjects && entries.isEmpty()) {
+        } else if (!showProjects && sessions.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("In Chat, enable “Remember this exchange” before sending a message.", color = AiMuted, fontSize = 12.sp)
+                    Text("No conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                    Text("New chats are saved automatically and encrypted locally. Open a conversation here to continue it later.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else if (showProjects && projects.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No Creator projects yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("Start a workflow in Creator Studio. Its text outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
+                    Text("Ask DEADSHOT in Chat to start a creator workflow. Project outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else {
@@ -1605,20 +1606,33 @@ fun ConversationHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!showProjects) {
-                    items(entries, key = { it.id }) { entry ->
+                    items(sessions, key = { it.id }) { session ->
                         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(entry.category.replace('_', ' ').uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(entry.createdAtEpochMs)), color = AiMuted, fontSize = 9.sp)
+                                    Text("CONVERSATION", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.updatedAtEpochMs)), color = AiMuted, fontSize = 9.sp)
                                 }
-                                Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 8)
+                                Text(session.title, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(session.preview.ifBlank { "No message preview" }, color = AiMuted, fontSize = 11.sp, maxLines = 4)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { onOpenConversation(session.id) }) { Text("OPEN") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
-                                            if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
-                                            else status = "Could not delete this entry."
+                                            val result = runCatchingCancellable {
+                                                withContext(Dispatchers.IO) { chatHistoryStore.createContinuation(session.id) }
+                                            }
+                                            result.onSuccess { onOpenConversation(it.id) }
+                                                .onFailure { status = "Could not create a summary continuation: ${it.message ?: "storage error"}" }
+                                        }
+                                    }) { Text("NEW CHAT WITH SUMMARY") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val result = runCatchingCancellable {
+                                                withContext(Dispatchers.IO) { chatHistoryStore.delete(session.id) }
+                                            }
+                                            if (result.getOrDefault(false)) reload()
+                                            else status = "Could not delete this conversation."
                                         }
                                     }) { Text("DELETE") }
                                 }
@@ -1699,7 +1713,7 @@ fun ConversationHistoryScreen(
         if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
         Text(
             if (showProjects) "Creator project records and up to eight prior text snapshots are encrypted at rest with an Android Keystore AES-GCM key. Final MP4s are stored separately with hash-bound independent QA receipts; imported assets, narration and previews remain in app-private project storage."
-            else "Saved conversations are encrypted locally. Creator projects use separate app-private project storage.",
+            else "Chat threads are automatically encrypted with Android Keystore. Opt-in long-term memories are stored separately.",
             color = AiMuted,
             fontSize = 10.sp,
             lineHeight = 14.sp
