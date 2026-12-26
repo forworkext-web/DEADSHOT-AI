@@ -1779,7 +1779,7 @@ fun ConversationHistoryScreen(
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
-            TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {\n                TextButton(onClick = onNewChat) { Text("NEW CHAT") }\n                TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }\n            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
@@ -1787,7 +1787,7 @@ fun ConversationHistoryScreen(
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(entries.size.toString() + " saved entries", color = AiMuted, fontSize = 11.sp)
+                Text(sessions.size.toString() + " chat sessions · encrypted", color = AiMuted, fontSize = 11.sp)
                 TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
             }
         } else {
@@ -1795,7 +1795,7 @@ fun ConversationHistoryScreen(
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (!showProjects && entries.isEmpty()) {
+        } else if (!showProjects && sessions.isEmpty() && entries.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
