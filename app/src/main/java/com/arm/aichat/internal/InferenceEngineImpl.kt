@@ -86,6 +86,9 @@ internal class InferenceEngineImpl private constructor(
     private external fun load(modelPath: String): Int
 
     @FastNative
+    private external fun lastLoadError(): String
+
+    @FastNative
     private external fun prepare(): Int
 
     @FastNative
@@ -169,7 +172,12 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.LoadingModel
                 load(pathToModel).let {
                     // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                    if (it != 0) {
+                        val diagnostic = runCatching { lastLoadError() }.getOrDefault("No native diagnostic available.")
+                        throw UnsupportedArchitectureException(
+                            "llama.cpp could not load this GGUF (native load code $it). Native diagnostic: $diagnostic"
+                        )
+                    }
                 }
                 prepare().let {
                     if (it != 0) throw IOException("Failed to prepare resources")
@@ -305,9 +313,15 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
+                    Log.i(TAG, "Releasing partially initialized llama.cpp resources after error...")
+                    _readyForSystemPrompt = false
+                    _state.value = InferenceEngine.State.UnloadingModel
+                    // loadModel()/prepare()/system-prompt failures may leave a model,
+                    // context or sampler allocated even though State.Error is not
+                    // considered loaded. Release them before allowing a retry.
+                    unload()
                     _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Error-state native resources released; retry is safe.")
                     Unit
                 }
 

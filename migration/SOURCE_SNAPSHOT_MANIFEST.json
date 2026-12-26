@@ -961,8 +961,8 @@
     },
     {
       "path": "tools/ci/bundle_model_assets.py",
-      "sha": "5ba993eb3478f9e98e02b8d29665f6291c39173c",
-      "size": 3286,
+      "sha": "b0f14d9442028ce747ad77f245a5ad9003f3c8dd",
+      "size": 2820,
       "storage": "direct"
     },
     {
@@ -1015,8 +1015,8 @@
     },
     {
       "path": "tools/ci/test_bundle_qwen_vision_projector.py",
-      "sha": "4c3d003af58afd0b19f1e5c2892e9366b60e689c",
-      "size": 2229,
+      "sha": "f73047a8e7b09beeece45209241e8a693b0c7fb3",
+      "size": 591,
       "storage": "direct"
     },
     {
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "tools/ci/test_qwen_vision_contract.py",
-      "sha": "2987c1c863f70160db3063a79aa2422b4564df7c",
-      "size": 4454,
+      "sha": "3f45a21a1ba4b86eacfa01921ba7c2c138a18afa",
+      "size": 2857,
       "storage": "direct"
     },
     {
@@ -1051,8 +1051,8 @@
     },
     {
       "path": "tools/ci/verify_apk.py",
-      "sha": "4f05f6c8913091c3a1db7aca075b02d5efbc0dc8",
-      "size": 13198,
+      "sha": "24b8837a588ff4b205df1d9f297e9d7e8e1bd2ea",
+      "size": 11965,
       "storage": "direct"
     }
   ]

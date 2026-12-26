@@ -9,6 +9,8 @@
 
 #pragma once
 #include <android/log.h>
+#include <mutex>
+#include <string>
 
 #ifndef LOG_TAG
 #define LOG_TAG "ai-chat"
@@ -18,6 +20,9 @@
 // Avoid writing token text or prompt-adjacent debug details to normal device logs.
 #define LOG_MIN_LEVEL ANDROID_LOG_WARN
 #endif
+
+static std::mutex g_native_log_mutex;
+static std::string g_native_last_error;
 
 static inline int ai_should_log(int prio) {
     return __android_log_is_loggable(prio, LOG_TAG, LOG_MIN_LEVEL);
@@ -53,6 +58,11 @@ static inline void aichat_android_log_callback(enum ggml_log_level level,
                                               const char* text,
                                               void* /*user*/) {
     const int prio = android_log_prio_from_ggml(level);
+    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+        std::lock_guard<std::mutex> lock(g_native_log_mutex);
+        g_native_last_error.assign(text ? text : "Unknown llama.cpp diagnostic");
+        if (g_native_last_error.size() > 2048) g_native_last_error.resize(2048);
+    }
     if (!ai_should_log(prio)) return;
     __android_log_write(prio, LOG_TAG, text);
 }

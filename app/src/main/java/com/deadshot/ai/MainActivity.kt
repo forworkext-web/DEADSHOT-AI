@@ -1,11 +1,16 @@
 package com.deadshot.ai
 
 import android.os.Bundle
+import com.google.android.gms.tasks.Tasks
+import android.graphics.BitmapFactory
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
@@ -32,10 +37,19 @@ import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.device.OneShotScreenCaptureService
+import com.deadshot.ai.core.device.OneShotScreenCaptureSession
+import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -57,15 +71,114 @@ private val COSMIC_LENS_CHANNEL_MEMORY = """
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
     private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
-
+    private lateinit var screenCaptureLauncher: ActivityResultLauncher<Intent>
+    // Correlates the owner-approved MediaProjection result with its wake-word interaction.
+    private var pendingScreenCaptureInteractionId: Long = 0L
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
         }
+        screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val queuedInteractionId = OneShotScreenCaptureSession.takePendingInteractionId()
+            val interactionId = queuedInteractionId.takeIf { it > 0L } ?: pendingScreenCaptureInteractionId
+            val data = result.data
+            if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
+                pendingScreenCaptureInteractionId = 0L
+                if (interactionId > 0L) AudioUiStateStore.response(
+                    interactionId,
+                    "Android screen-sharing permission was not granted. No screen data was captured."
+                )
+            } else {
+                pendingScreenCaptureInteractionId = interactionId
+                val serviceIntent = Intent(this, OneShotScreenCaptureService::class.java).apply {
+                    action = OneShotScreenCaptureService.ACTION_CAPTURE
+                    putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(OneShotScreenCaptureService.EXTRA_RESULT_DATA, data)
+                }
+                runCatching { startForegroundService(serviceIntent) }.onFailure { error ->
+                    pendingScreenCaptureInteractionId = 0L
+                    if (interactionId > 0L) AudioUiStateStore.response(
+                        interactionId,
+                        "Android approved screen sharing, but the one-time capture service could not start: ${error.message ?: "unknown error"}"
+                    )
+                }
+            }
+        }
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
+        OneShotScreenCaptureSession.onResult = { capture ->
+            val interactionId = pendingScreenCaptureInteractionId
+            pendingScreenCaptureInteractionId = 0L
+            lifecycleScope.launch {
+                val answer = capture.fold(
+                    onSuccess = { bytes ->
+                        try {
+                            val ocrText = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        ?: throw IllegalStateException("Android could not decode the captured screen frame.")
+                                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                                    try {
+                                        Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                                    } finally {
+                                        recognizer.close()
+                                        bitmap.recycle()
+                                    }
+                                }
+                            }.getOrDefault("")
+                            val accessibilityText = DeadshotAccessibilityService
+                                .inspectVisibleScreenText(applicationContext).orEmpty()
+                            val screenText = buildString {
+                                if (accessibilityText.isNotBlank()) {
+                                    append("ANDROID ACCESSIBILITY TEXT:\n")
+                                    append(accessibilityText)
+                                }
+                                if (ocrText.isNotBlank()) {
+                                    if (isNotEmpty()) append("\n\n")
+                                    append("ON-DEVICE OCR TEXT:\n")
+                                    append(ocrText)
+                                }
+                            }.take(4_800)
+                            if (screenText.isBlank()) {
+                                "Android captured the screen, but on-device OCR and accessibility did not return readable text. No screen image was sent to a cloud provider."
+                            } else {
+                                runtime.brain.generate(
+                                    ModelRequest(
+                                        prompt = "The owner explicitly asked DEADSHOT to inspect this one-time screen capture. Use only the extracted visible text below. Do not infer hidden information, expose credentials, or perform actions. Do not repeat passwords, payment details or other secrets.\n\n$screenText",
+                                        sensitivity = DataSensitivity.CONFIDENTIAL,
+                                        providerMode = ProviderMode.LOCAL_ONLY
+                                    )
+                                ).getOrThrow().text
+                            }
+                        } finally {
+                            bytes.fill(0)
+                        }
+                    },
+                    onFailure = { error ->
+                        "One-time screen capture failed: ${error.message ?: "Android did not provide a readable frame."}"
+                    }
+                )
+                if (interactionId > 0L) AudioUiStateStore.response(interactionId, answer)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                OneShotScreenCaptureSession.requests.collect { interactionId ->
+                    pendingScreenCaptureInteractionId = interactionId
+                    val manager = getSystemService(MediaProjectionManager::class.java)
+                    if (manager == null) {
+                        pendingScreenCaptureInteractionId = 0L
+                        OneShotScreenCaptureSession.takePendingInteractionId()
+                        AudioUiStateStore.response(interactionId, "Android screen sharing is unavailable on this device.")
+                    } else {
+                        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                    }
+                }
+            }
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -90,6 +203,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        if (isFinishing) OneShotScreenCaptureSession.onResult = null
+        super.onDestroy()
+    }
 }
 
 /**
@@ -102,6 +220,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var requestedConversationId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -175,15 +294,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         )
     }
     val navItems = listOf(
-        Triple("Home", "home", "⌂"),
+        Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Settings", "settings", "⚙")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
-        "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
+        "ai-provider", "offline-model" -> "settings"
         else -> currentRoute
     }
 
@@ -233,14 +350,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "home",
+            startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
                     onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
-                    onSettings = { nav.navigate("security") },
+                    onSettings = { nav.navigate("settings") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
                 )
@@ -248,16 +365,22 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
-                    onSetup = { nav.navigate("security") },
+                    onSetup = { nav.navigate("settings") },
                     initialPrompt = studioPrompt,
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { studioPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialConversationId = requestedConversationId,
+                    onInitialConversationConsumed = { requestedConversationId = null }
                 )
             }
             composable("history") {
                 ConversationHistoryScreen(
+                    onOpenConversation = { conversationId ->
+                        requestedConversationId = conversationId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
                     onResumeProject = { projectId ->
                         studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
                         nav.navigate("chat") { launchSingleTop = true }
@@ -309,8 +432,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }
-            composable("security") {
-                SecurityScreen(
+            composable("settings") {
+                SettingsScreen(
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
@@ -704,7 +827,7 @@ private fun CreatorStudioScreen(
 }
 
 @Composable
-private fun SecurityScreen(
+private fun SettingsScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
@@ -732,19 +855,19 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "LOCAL MASTER BRAIN + GEMINI ONLINE READY"
+        health.optionalOnlineModelReady -> "GEMINI ONLINE READY · LOCAL MODEL NOT LOADED"
+        health.localModelReady -> "LOCAL MASTER BRAIN READY · GEMINI NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
     val localEngineState by localModel.state.collectAsState()
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 
     Column(
@@ -755,15 +878,15 @@ private fun SecurityScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("SECURITY", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Privacy, permissions and device controls", color = Muted, fontSize = 10.sp)
+                Text("SETTINGS", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("Master Brain, Gemini provider, voice, privacy and device controls", color = Muted, fontSize = 10.sp)
             }
         }
 
         SecurityStatusCard(
-            "ONLINE PROVIDER",
+            "GEMINI ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage the optional Gemini API key and data-routing preferences.",
             onProviderSettings
         )
         Card(
@@ -787,13 +910,11 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "QWEN 3.5-2B MASTER BRAIN",
+            "LOCAL MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the configured local Master Brain for offline reasoning.",
             onOfflineSettings
         )
-
-        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1075,7 +1196,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "Qwen3-1.7B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",

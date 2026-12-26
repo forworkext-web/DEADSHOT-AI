@@ -8,6 +8,7 @@ import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
+import com.deadshot.ai.core.device.OneShotScreenCaptureSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.Closeable
@@ -290,21 +291,14 @@ class DeadshotAudioSessionFactory(
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
             val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
+            if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
+                // MediaProjection consent must be launched by the foreground Activity.
+                // Queue the request so Android can show its system consent UI when the app is resumed.
+                OneShotScreenCaptureSession.request(interactionId)
+            } else {
+                val responseText = if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
-                } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
-                    val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
-                    if (visibleText == null) {
-                        "I could not access the current screen. Check that Phone Control is connected and the screen is not protected."
-                    } else {
-                        brain.generate(
-                            ModelRequest(
-                                prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
-                                sensitivity = DataSensitivity.CONFIDENTIAL,
-                            )
-                        ).getOrThrow().text
-                    }
                 } else {
                     val action = when (deviceCommand) {
                         DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
@@ -312,7 +306,7 @@ class DeadshotAudioSessionFactory(
                         DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
                         DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
                         DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                        DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                        DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen capture is handled before accessibility actions.")
                     }
                     if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
                         "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
@@ -327,8 +321,9 @@ class DeadshotAudioSessionFactory(
                         sensitivity = DataSensitivity.PERSONAL,
                     )
                 ).getOrThrow().text
+                }
+                AudioUiStateStore.response(interactionId, responseText)
             }
-            AudioUiStateStore.response(interactionId, responseText)
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")

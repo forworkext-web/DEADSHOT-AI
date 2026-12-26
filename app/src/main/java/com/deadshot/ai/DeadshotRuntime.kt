@@ -5,7 +5,6 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
-import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -48,7 +47,6 @@ class DeadshotRuntime(context: Context) {
         AndroidKeystoreCreatorProjectDataProtector()
     )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
-    val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
@@ -71,7 +69,7 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
+    /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val localModelProvider = KnowledgeAugmentingProvider(
@@ -174,7 +172,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+        // Qwen3-1.7B via the app's pinned llama.cpp build is the primary local provider.
         add(localModelProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }

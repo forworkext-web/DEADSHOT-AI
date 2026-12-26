@@ -64,9 +64,13 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.EncryptedChatHistoryStore
+import com.deadshot.ai.core.memory.ChatHistoryMessage
+import com.deadshot.ai.core.memory.ChatHistorySession
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
@@ -128,10 +132,15 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    initialConversationId: String? = null,
+    onInitialConversationConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(context.applicationContext) }
+    var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var historyStatus by remember { mutableStateOf("") }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
@@ -145,6 +154,8 @@ fun AssistantChatScreen(
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var lastSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var localOnlyPrompt by remember { mutableStateOf(false) }
@@ -166,6 +177,57 @@ fun AssistantChatScreen(
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun persistChatHistory() {
+        val targetId = conversationId
+        val snapshot = lines.map { line ->
+            ChatHistoryMessage(
+                id = line.id.toString(),
+                isUser = line.isUser,
+                text = line.text,
+                includeInModelContext = line.includeInModelContext
+            )
+        }
+        if (snapshot.isEmpty()) return
+        scope.launch {
+            runCatchingCancellable {
+                withContext(Dispatchers.IO) { chatHistoryStore.save(targetId, snapshot) }
+            }.onFailure { error ->
+                historyStatus = "Chat history save failed: ${error.message ?: "local storage error"}"
+            }
+        }
+    }
+
+    LaunchedEffect(initialConversationId) {
+        val requestedId = initialConversationId ?: return@LaunchedEffect
+        val result = runCatchingCancellable {
+            withContext(Dispatchers.IO) { chatHistoryStore.load(requestedId) }
+        }
+        lines.clear()
+        val session = result.getOrNull()
+        if (session != null) {
+            conversationId = session.id
+            session.messages.forEachIndexed { index, message ->
+                lines += ChatLine(
+                    id = index,
+                    isUser = message.isUser,
+                    text = message.text,
+                    includeInModelContext = message.includeInModelContext
+                )
+            }
+            nextId = session.messages.size
+            lastSubmittedPrompt = session.messages.lastOrNull { it.isUser }?.text
+            draft = ""
+            historyStatus = "Opened: ${session.title}"
+            if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+        } else {
+            conversationId = UUID.randomUUID().toString()
+            nextId = 0
+            lastSubmittedPrompt = null
+            historyStatus = result.exceptionOrNull()?.message ?: "That saved conversation could not be opened."
+        }
+        onInitialConversationConsumed()
+    }
 
     val tts = remember(context) {
         lateinit var engine: TextToSpeech
@@ -195,7 +257,7 @@ fun AssistantChatScreen(
             val voicePreferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
             val shouldResumeWakeListener = voicePreferences.getBoolean("always_ready_voice_enabled", false)
             if (!shouldResumeWakeListener) {
-                voiceStatus = "The shared microphone service is already active. Stop it in Security before manual recording."
+                voiceStatus = "The shared microphone service is already active. Stop it in Settings before manual recording."
                 return
             }
             restoreAlwaysReadyAfterManual = true
@@ -377,18 +439,17 @@ fun AssistantChatScreen(
      * already-selected project brief. A Studio start is submitted automatically
      * so the owner does not need a second Send tap after choosing the topic.
      */
-    fun submitPrompt(promptOverride: String? = null) {
+    fun submitPrompt(promptOverride: String? = null, appendUserMessage: Boolean = true) {
 
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
-                    draft = prompt
+                    if (appendUserMessage) draft = prompt
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    val sensitivity = when {
-                        localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
-                        publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
-                        else -> DataSensitivity.PERSONAL
-                    }
+                    // Normal chat is routed automatically: loaded local Qwen first,
+                    // then eligible Gemini. Explicitly confidential system tasks remain local.
+                    val sensitivity = if (isCreatorStudioRequest) DataSensitivity.PUBLIC
+                        else DataSensitivity.PERSONAL
                     // Keep short-term context for this screen session only. PUBLIC requests never
                     // inherit earlier turns because prior turns may contain private information.
                     val recentSessionContext = if (sensitivity != DataSensitivity.PUBLIC) {
@@ -404,14 +465,17 @@ fun AssistantChatScreen(
                             maxCharacters = 1_200
                         )
                     } else ""
-                    draft = ""
-                    lines += ChatLine(nextId++, true, prompt)
-                    val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
+                    if (appendUserMessage) {
+                        draft = ""
+                        lines += ChatLine(nextId++, true, prompt)
+                        persistChatHistory()
+                    }
+                    val directDeviceCommand = if (appendUserMessage) DeviceOwnerCommandParser.parse(prompt) else null
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when {
                             !connected ->
-                                "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
+                                "Phone Control is not connected. Open Settings → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
                             directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
                                 DeadshotAccessibilityService.inspectVisibleScreenText(context)
                                     ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
@@ -439,15 +503,33 @@ fun AssistantChatScreen(
                             text = deviceMessage,
                             includeInModelContext = false
                         )
+                        persistChatHistory()
                         return
                     }
+                    lastSubmittedPrompt = prompt
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
-                    scope.launch {
+                    activeGenerationJob = scope.launch {
+                        try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
+                        var streamedAssistantMessageId: Int? = null
+                        val tokenCallback: (suspend (String) -> Unit)? =
+                            if (isCreatorStudioRequest || prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")) null
+                            else { token ->
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    val messageId = streamedAssistantMessageId ?: nextId++.also { id ->
+                                        streamedAssistantMessageId = id
+                                        lines += ChatLine(id, false, "")
+                                    }
+                                    val index = lines.indexOfFirst { it.id == messageId }
+                                    if (index >= 0) {
+                                        lines[index] = lines[index].copy(text = lines[index].text + token)
+                                    }
+                                }
+                            }
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
@@ -514,7 +596,9 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                brain.generate(
+                                    ModelRequest(contextualPrompt, sensitivity, onToken = tokenCallback)
+                                ).getOrThrow()
                             }
                         }
 
@@ -603,7 +687,17 @@ fun AssistantChatScreen(
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
-                                lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                val streamedId = streamedAssistantMessageId
+                                if (streamedId != null) {
+                                    val streamedIndex = lines.indexOfFirst { it.id == streamedId }
+                                    if (streamedIndex >= 0) {
+                                        lines[streamedIndex] = lines[streamedIndex].copy(text = assistantTextForMemory)
+                                    } else {
+                                        lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                    }
+                                } else {
+                                    lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                }
                                 if (resumeCheckpoint == null) {
                                     parsedWorkflow.warning?.let { warning ->
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
@@ -773,14 +867,31 @@ fun AssistantChatScreen(
                                 }
                             },
                             onFailure = { error ->
-                                lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                val streamedId = streamedAssistantMessageId
+                                val failureText = "Request not completed: ${error.message ?: "Unknown provider error"}"
+                                if (streamedId != null) {
+                                    val streamedIndex = lines.indexOfFirst { it.id == streamedId }
+                                    if (streamedIndex >= 0) {
+                                        lines[streamedIndex] = lines[streamedIndex].copy(
+                                            text = lines[streamedIndex].text + "\n\n" + failureText
+                                        )
+                                    } else {
+                                        lines += ChatLine(nextId++, false, failureText)
+                                    }
+                                } else {
+                                    lines += ChatLine(nextId++, false, failureText)
+                                }
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
-                        busy = false
-                        AudioUiStateStore.thinkingFinished(
-                            listeningAgain = AudioCaptureController.isActive
-                        )
+                        } finally {
+                            busy = false
+                            activeGenerationJob = null
+                            AudioUiStateStore.thinkingFinished(
+                                listeningAgain = AudioCaptureController.isActive
+                            )
+                            persistChatHistory()
+                        }
                     }
     }
 
@@ -924,10 +1035,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+            "QWEN3-1.7B READY · GEMINI KEY SAVED (CONNECTION NOT VERIFIED)"
+        brainHealth.localModelReady -> "QWEN3-1.7B READY · OFFLINE"
+        brainHealth.optionalOnlineModelReady -> "GEMINI KEY SAVED · CONNECTION NOT VERIFIED · LOCAL MODEL NOT LOADED"
+        else -> "QWEN3-1.7B NOT LOADED · OPEN SETTINGS"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1029,7 +1140,8 @@ fun AssistantChatScreen(
             ) {
                 DeadshotOrb(
                     state = when {
-                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                        sharedAudioState.mode == AudioUiMode.ERROR ||
+                            qwenEngineState is com.arm.aichat.InferenceEngine.State.Error -> "ERROR"
                         isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
                         isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
@@ -1040,16 +1152,39 @@ fun AssistantChatScreen(
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        if (!busy) {
+                            lines.clear()
+                            pendingApprovals.clear()
+                            nextId = 0
+                            draft = ""
+                            lastSubmittedPrompt = null
+                            conversationId = UUID.randomUUID().toString()
+                            historyStatus = "New conversation"
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("NEW CHAT") }
+                TextButton(onClick = onSetup) { Text("SETTINGS ⚙") }
+            }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
-                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+                val nativeError = (qwenEngineState as? com.arm.aichat.InferenceEngine.State.Error)
+                    ?.exception?.message?.take(220)
+                Text(
+                    "Qwen engine: ${nativeError ?: qwenEngineStateName}",
+                    color = if (nativeError != null) Color(0xFFFF8A9A) else AiMuted,
+                    fontSize = 10.sp
+                )
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
+                        Text("Open Settings to download and load the local Master Brain, or add your optional Gemini API key.", color = AiMuted, fontSize = 12.sp)
+                        Button(onClick = onSetup) { Text("OPEN SETTINGS") }
                     }
                 }
             }
@@ -1063,10 +1198,30 @@ fun AssistantChatScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
+                            ChatMarkdownText(line.text, modifier = Modifier.fillMaxWidth())
+                            if (line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = {
+                                        draft = line.text
+                                        lastSubmittedPrompt = null
+                                        lines.removeAll { it.id >= line.id }
+                                    }) { Text("EDIT") }
+                                }
+                            } else {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT response", line.text))
+                                    }) { Text("COPY") }
                                     TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    if (line.id == lines.lastOrNull { !it.isUser }?.id && lastSubmittedPrompt != null) {
+                                        TextButton(onClick = {
+                                            val prompt = lastSubmittedPrompt ?: return@TextButton
+                                            val lastUserId = lines.lastOrNull { it.isUser }?.id
+                                            if (lastUserId != null) lines.removeAll { it.id > lastUserId }
+                                            submitPrompt(prompt, appendUserMessage = false)
+                                        }) { Text("REGENERATE") }
+                                    }
                                 }
                             }
                         }
@@ -1171,24 +1326,6 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = draft,
@@ -1211,35 +1348,27 @@ fun AssistantChatScreen(
                     enabled = !busy && !isListening && !isSpeaking
                 ) { Text("MIC") }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = allowSystemSpeechRecognition,
-                    onCheckedChange = { allowSystemSpeechRecognition = it },
-                    enabled = !isListening && !busy
-                )
-                Text(
-                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
-                    color = AiMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp
-                )
-            }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+                enabled = if (busy) activeGenerationJob != null else connected && draft.isNotBlank(),
+                onClick = {
+                    if (busy) activeGenerationJob?.cancel() else submitPrompt()
+                }
+            ) { Text(if (busy) "STOP GENERATION" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
+            if (historyStatus.isNotBlank()) {
+                Text(historyStatus, color = AiMuted, fontSize = 9.sp)
+            }
             Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
+                "MIC uses local Bengali/English Whisper Tiny when the offline pack is installed. Cloud speech-service fallback is disabled; install the offline ASR pack if it is missing. Native Bengali TTS adapters are still under validation. Raw image input is disabled; voice-triggered screen inspection uses on-device OCR and accessibility text.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "Qwen3-1.7B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
@@ -1250,15 +1379,16 @@ fun AssistantChatScreen(
 
 @Composable
 fun ConversationHistoryScreen(
+    onOpenConversation: (String) -> Unit = {},
     onResumeProject: (String) -> Unit = {},
     onPreviewProject: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val sessions = remember { mutableStateListOf<ChatHistorySession>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
@@ -1274,15 +1404,15 @@ fun ConversationHistoryScreen(
 
     suspend fun reload() {
         loading = true
-        val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val historyResult = runCatchingCancellable { withContext(Dispatchers.IO) { chatHistoryStore.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
-        entries.clear()
-        entries.addAll(memoryResult.getOrDefault(emptyList()))
+        sessions.clear()
+        sessions.addAll(historyResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (historyResult.isFailure || projectResult.isFailure) {
+            status = "History load error: " + (historyResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1299,16 +1429,16 @@ fun ConversationHistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear saved conversations?") },
-            text = { Text("This permanently deletes opt-in conversation memory entries. Creator projects are not affected.") },
+            title = { Text("Clear chat history?") },
+            text = { Text("This permanently deletes saved chat threads from this device. Opt-in long-term memories and Creator projects remain separate.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatHistoryStore.deleteAll() } }
                         if (result.isSuccess) {
-                            entries.clear()
-                            status = "Saved conversation history cleared."
+                            sessions.clear()
+                            status = "Chat history cleared. Saved memories were not changed."
                         } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
                 }) { Text("DELETE ALL") }
@@ -1423,26 +1553,26 @@ fun ConversationHistoryScreen(
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(entries.size.toString() + " saved entries", color = AiMuted, fontSize = 11.sp)
-                TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+                Text(sessions.size.toString() + " conversations", color = AiMuted, fontSize = 11.sp)
+                TextButton(onClick = { confirmClear = true }, enabled = sessions.isNotEmpty() && !loading) { Text("CLEAR ALL") }
             }
         } else {
             Text(projects.size.toString() + " projects · active, archived and trash", color = AiMuted, fontSize = 11.sp)
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (!showProjects && entries.isEmpty()) {
+        } else if (!showProjects && sessions.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("In Chat, enable “Remember this exchange” before sending a message.", color = AiMuted, fontSize = 12.sp)
+                    Text("No conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                    Text("New chats are saved automatically and encrypted locally. Open a conversation here to continue it later.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else if (showProjects && projects.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No Creator projects yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("Start a workflow in Creator Studio. Its text outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
+                    Text("Ask DEADSHOT in Chat to start a creator workflow. Project outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else {
@@ -1451,20 +1581,33 @@ fun ConversationHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!showProjects) {
-                    items(entries, key = { it.id }) { entry ->
+                    items(sessions, key = { it.id }) { session ->
                         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(entry.category.replace('_', ' ').uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(entry.createdAtEpochMs)), color = AiMuted, fontSize = 9.sp)
+                                    Text("CONVERSATION", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.updatedAtEpochMs)), color = AiMuted, fontSize = 9.sp)
                                 }
-                                Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 8)
+                                Text(session.title, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(session.preview.ifBlank { "No message preview" }, color = AiMuted, fontSize = 11.sp, maxLines = 4)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { onOpenConversation(session.id) }) { Text("OPEN") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
-                                            if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
-                                            else status = "Could not delete this entry."
+                                            val result = runCatchingCancellable {
+                                                withContext(Dispatchers.IO) { chatHistoryStore.createContinuation(session.id) }
+                                            }
+                                            result.onSuccess { onOpenConversation(it.id) }
+                                                .onFailure { status = "Could not create a summary continuation: ${it.message ?: "storage error"}" }
+                                        }
+                                    }) { Text("NEW CHAT WITH SUMMARY") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val result = runCatchingCancellable {
+                                                withContext(Dispatchers.IO) { chatHistoryStore.delete(session.id) }
+                                            }
+                                            if (result.getOrDefault(false)) reload()
+                                            else status = "Could not delete this conversation."
                                         }
                                     }) { Text("DELETE") }
                                 }
@@ -1545,7 +1688,7 @@ fun ConversationHistoryScreen(
         if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
         Text(
             if (showProjects) "Creator project records and up to eight prior text snapshots are encrypted at rest with an Android Keystore AES-GCM key. Final MP4s are stored separately with hash-bound independent QA receipts; imported assets, narration and previews remain in app-private project storage."
-            else "Saved conversations are encrypted locally. Creator projects use separate app-private project storage.",
+            else "Chat threads are automatically encrypted with Android Keystore. Opt-in long-term memories are stored separately.",
             color = AiMuted,
             fontSize = 10.sp,
             lineHeight = 14.sp
@@ -1576,12 +1719,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
-    val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
+    val qwenInstalled = remember(refresh) { runtime.isQwen3Installed }
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
-    val qwenLoaded = runtime.isQwen35Loaded
-    val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
+    val qwenLoaded = runtime.isQwen3Loaded
+    val qwenBytes = if (qwenInstalled && selectedId == "qwen3_1_7b") selectedFile?.length() ?: 0L else 0L
     val qwenRequiredRam = if (qwenBytes > 0L) {
         LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
     } else 0L
@@ -1589,14 +1731,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun downloadQwenModel() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
+            operationMessage = "Downloading the pinned Qwen3-1.7B Q4_K_M model. The download can resume after a network interruption; keep at least 1 GiB free."
+            val result = runCatchingCancellable { runtime.downloadQwen3MasterBrain() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
+                    "Qwen3-1.7B Master Brain installed and SHA-256 verified in app-private storage."
                 },
-                onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
+                onFailure = { it.message ?: "Qwen3-1.7B download failed. Any verified partial data is retained for resume." }
             )
             busy = false
         }
@@ -1606,10 +1748,10 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             memoryRefresh++
-            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
+            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3-1.7B with the low-memory CPU profile…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
-                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
+                onSuccess = { "Qwen3-1.7B loaded. The Master Brain is ready for local text reasoning." },
                 onFailure = { it.message ?: "The local model could not be loaded." }
             )
             busy = false
@@ -1625,19 +1767,18 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen3.5-2B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
+                Text("Qwen3-1.7B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN3-1.7B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
+                        qwenLoaded -> "QWEN3-1.7B READY · OFFLINE"
+                        qwenInstalled -> "QWEN3-1.7B VERIFIED · TEXT-ONLY"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
@@ -1645,12 +1786,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
+                    "Qwen3-1.7B Q4_K_M is the only supported local Master Brain. It is downloaded on demand, SHA-256 verified and kept in app-private storage. Screen inspection uses Android on-device OCR and accessibility text.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled || !qwenVisionInstalled) {
+                if (!qwenInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
@@ -1658,15 +1799,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
-                            else "DOWNLOAD QWEN MASTER BRAIN"
+                            else "DOWNLOAD QWEN3-1.7B MASTER BRAIN"
                         )
                     }
                 }
-                if (qwenInstalled && selectedId == "qwen35") {
+                if (qwenInstalled && selectedId == "qwen3_1_7b") {
                     Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
+                if (qwenInstalled && !qwenLoaded && selectedId == "qwen3_1_7b") {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
@@ -1685,8 +1825,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 }
                 if (qwenLoaded) {
                     Text(
-                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
-                        else "Qwen text Master Brain is active; local vision component is not installed.",
+                        "Qwen3-1.7B is active as the sole local text Master Brain.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 }
@@ -1761,7 +1900,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
-        Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+        Text("Screen inspection uses Android on-device OCR and accessibility text. The local Master Brain receives text only.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
@@ -1776,17 +1915,19 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Optional Gemini cloud support. Local Qwen3-1.7B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    if (hasKey) "GEMINI API KEY SAVED ENCRYPTED" else "NO GEMINI API KEY SAVED",
+                    if (hasKey) "GEMINI API KEY SAVED · ENCRYPTED" else "NO GEMINI API KEY SAVED",
                     color = if (hasKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp
                 )
@@ -1819,17 +1960,40 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     "Cloud is optional and used only when the request is eligible. Confidential requests stay on-device. Personal-data transfer is disabled until you enable it.",
                     color = AiMuted, fontSize = 11.sp
                 )
+                Text(
+                    "Connection test sends only a generic public test prompt to Gemini; it does not send your chat history or personal data.",
+                    color = AiMuted, fontSize = 10.sp
+                )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !testing && (hasKey || apiKey.isNotBlank()),
                     onClick = {
-                        status = runCatching {
-                            runtime.configure(apiKey, modelId, allowPersonal)
-                            hasKey = runtime.configuration.hasApiKey()
-                            apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
-                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        val submittedKey = apiKey
+                        status = "Saving settings and testing Gemini API connection…"
+                        testing = true
+                        scope.launch {
+                            val result = runCatchingCancellable {
+                                runtime.configure(submittedKey, modelId, allowPersonal)
+                                hasKey = runtime.configuration.hasApiKey()
+                                apiKey = ""
+                                val response = runtime.brain.generate(
+                                    ModelRequest(
+                                        prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK",
+                                        sensitivity = DataSensitivity.PUBLIC,
+                                        providerMode = ProviderMode.CLOUD_ONLY
+                                    )
+                                ).getOrThrow()
+                                require(response.text.isNotBlank()) { "Gemini returned an empty test response." }
+                                response.text
+                            }
+                            status = result.fold(
+                                onSuccess = { "Gemini API connection verified. Test reply: ${it.take(100)}" },
+                                onFailure = { "Gemini connection test failed: ${it.message ?: "Unknown API error"}" }
+                            )
+                            testing = false
+                        }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text(if (testing) "TESTING GEMINI…" else "SAVE AND TEST GEMINI CONNECTION") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
