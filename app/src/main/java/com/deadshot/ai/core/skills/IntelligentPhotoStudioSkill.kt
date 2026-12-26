@@ -187,12 +187,30 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
     private val engine = LocalPhotoProcessingEngine(appContext)
     private val outputRoot = File(appContext.filesDir, "photo-edits").canonicalFile
 
-    override suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt = engine.edit(source, plan)
-    override suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt =
-        engine.extractSubject(source, maxLongEdge)
-    override suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt =
-        engine.removeForegroundObject(source, maxLongEdge, threshold)
-    override suspend fun restoreX4(source: Uri): PhotoEditReceipt = engine.restoreNeuralX4(source)
+    override suspend fun edit(source: Uri, plan: PhotoEditPlan): PhotoEditReceipt {
+        requireOwnerSelected(source)
+        return engine.edit(source, plan)
+    }
+    override suspend fun extractSubject(source: Uri, maxLongEdge: Int): PhotoEditReceipt {
+        requireOwnerSelected(source)
+        return engine.extractSubject(source, maxLongEdge)
+    }
+    override suspend fun removeForegroundObject(source: Uri, maxLongEdge: Int, threshold: Float): PhotoEditReceipt {
+        requireOwnerSelected(source)
+        return engine.removeForegroundObject(source, maxLongEdge, threshold)
+    }
+    override suspend fun restoreX4(source: Uri): PhotoEditReceipt {
+        requireOwnerSelected(source)
+        return engine.restoreNeuralX4(source)
+    }
+
+    private fun requireOwnerSelected(source: Uri) {
+        require(appContext.contentResolver.persistedUriPermissions.any {
+            it.uri == source && it.isReadPermission
+        }) {
+            "The source image must be selected by the owner and have a persisted read grant."
+        }
+    }
 
     override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String {
         require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
