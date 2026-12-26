@@ -1248,6 +1248,19 @@ fun AssistantChatScreen(
                         )
                         Text("Auto", color = AiText, fontSize = 13.sp)
                     }
+                    TextButton(onClick = {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                            !android.provider.Settings.canDrawOverlays(context)
+                        ) {
+                            val intent = Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            )
+                            runCatching { context.startActivity(intent) }
+                        } else {
+                            showVoiceConsole = false
+                        }
+                    }) { Text("◉") }
                 }
             },
             confirmButton = {
