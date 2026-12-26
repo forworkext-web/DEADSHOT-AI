@@ -1270,7 +1270,17 @@ fun AssistantChatScreen(
                             )
                             runCatching { context.startActivity(intent) }
                         } else {
-                            showVoiceConsole = false
+                            val floatingIntent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+                            runCatching {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    context.startForegroundService(floatingIntent)
+                                } else {
+                                    context.startService(floatingIntent)
+                                }
+                                showVoiceConsole = false
+                            }.onFailure {
+                                AudioUiStateStore.error("Floating Orb could not start: ${it.message ?: "Android rejected the overlay service."}")
+                            }
                         }
                     }) { Text("◉") }
                     TextButton(onClick = { showScreenShareControls = true }) { Text("▣") }
