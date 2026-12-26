@@ -23,13 +23,14 @@ class DualCharacterDebateSkill(
 
     override suspend fun execute(task: BrainTask): Result<String> {
         var sessionStarted = false
+        var sessionJob: Job? = null
         val transcript = mutableListOf<String>()
         try {
             require(task.skillId == id) { "Task skill ID does not match Dual Character Debate." }
             require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TOPIC_CHARS) {
                 "Debate topic must contain 1 to $MAX_TOPIC_CHARS characters."
             }
-            val sessionJob = currentCoroutineContext()[Job]
+            sessionJob = currentCoroutineContext()[Job]
                 ?: throw IllegalStateException("Debate requires a cancellable coroutine session.")
             DualCharacterDebateSessionController.begin(sessionJob, task.instruction)
             sessionStarted = true
@@ -92,7 +93,7 @@ class DualCharacterDebateSkill(
         } catch (error: Exception) {
             return Result.failure(error)
         } finally {
-            if (sessionStarted) DualCharacterDebateSessionController.finish(sessionJob)
+            if (sessionStarted) sessionJob?.let(DualCharacterDebateSessionController::finish)
         }
     }
 
