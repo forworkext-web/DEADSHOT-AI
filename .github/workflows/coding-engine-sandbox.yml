@@ -16,7 +16,7 @@ on:
       - '.github/workflows/android-build.yml'
       - '.github/workflows/coding-engine-sandbox.yml'
   pull_request:
-    branches: [integration/master-execution-2026-12-25]
+    branches: [integration/master-execution-2026-12-25, feature/dual-character-success-plan]
     paths:
       - 'tools/coding_engine/**'
       - 'tools/ci/test_coding_engine_*.py'
