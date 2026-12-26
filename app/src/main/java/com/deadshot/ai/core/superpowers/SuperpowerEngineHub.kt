@@ -332,7 +332,7 @@ class DigitalTwinSimulationEngine : SuperpowerEngine {
         val warnings = buildList {
             add("Deterministic workflow dry-run only; scenario analysis is conditional on caller-supplied assumptions and does not guarantee real-world outcomes.")
             if (riskPoints > 0) add("Risk points are ordinal exposure indicators, not probabilities.")
-            if (scenarioAssessment != null && scenarioAssessment.evidenceCoverage < 1.0) {
+            if (scenarioAssessment != null && scenarioAssessment.evidenceReferenceCoverage < 1.0) {
                 add("Some scenario branches have no attached evidence references; probabilities and utilities must be reviewed.")
             }
             if (scenarioAssessment?.probabilityBases?.contains(ScenarioProbabilityBasis.MODEL_ESTIMATE) == true) {
