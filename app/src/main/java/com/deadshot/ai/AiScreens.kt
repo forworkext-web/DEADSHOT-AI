@@ -522,6 +522,9 @@ fun AssistantChatScreen(
                                     DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
                                     DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
                                     DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                                    DeviceOwnerCommand.OPEN_SETTINGS,
+                                    DeviceOwnerCommand.OPEN_LOCAL_MODEL_SETTINGS,
+                                    DeviceOwnerCommand.OPEN_PROVIDER_SETTINGS -> error("Settings navigation is handled separately.")
                                 }
                                 if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
                                     "Android accepted the owner-requested ${directDeviceCommand.name} navigation action."
