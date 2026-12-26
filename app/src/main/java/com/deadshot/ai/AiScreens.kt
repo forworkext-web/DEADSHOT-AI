@@ -186,7 +186,6 @@ fun AssistantChatScreen(
     val scope = workflowScope
     val listState = rememberLazyListState()
     var isListening by remember { mutableStateOf(false) }
-    var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
