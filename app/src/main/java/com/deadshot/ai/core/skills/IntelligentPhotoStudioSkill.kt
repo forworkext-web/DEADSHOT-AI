@@ -216,7 +216,7 @@ class AndroidPhotoStudioOperations(context: Context) : PhotoStudioOperations {
 
     override suspend fun exportToGallery(receiptId: String, expectedSha256: String): String =
         withContext(Dispatchers.IO) {
-            require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
+            require(receiptId.matches(Regex("[A-Za-z0-9._-]{8,120}\\.(?:jpg|jpeg|png)", RegexOption.IGNORE_CASE))) {
                 "Photo receipt ID is invalid."
             }
             val file = File(outputRoot, receiptId).canonicalFile
