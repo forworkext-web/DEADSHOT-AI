@@ -72,6 +72,34 @@ class OmegaCognitiveKernelTest {
         assertEquals(RecoveryAction.ESCALATE_NO_SAFE_AUTOMATION, missingCheckpoint.action)
     }
 
+    @Test fun operationalSelfModelReportsActualWiringAndGaps() = runBlocking {
+        val hub = SuperpowerEngineHub.standard()
+        val assessment = OperationalSelfModel.assess(hub.readiness())
+        assertTrue(assessment.readyIds.contains(SuperpowerId.DIGITAL_TWIN))
+        assertTrue(assessment.providerRequiredIds.contains(SuperpowerId.AGENT_SWARM))
+        assertTrue(assessment.setupRequiredIds.contains(SuperpowerId.PROJECT_MEMORY))
+
+        val receipt = hub.execute(
+            SuperpowerId.INTENT_PREDICTION,
+            SuperpowerContext(),
+            SuperpowerRequest("omega-self-001", text = "capability report")
+        )
+        assertEquals(SuperpowerStatus.COMPLETED, receipt.status)
+        assertTrue(receipt.output["available_engines"].orEmpty().contains("digital_twin_simulator"))
+        assertTrue(receipt.output["provider_required_engines"].orEmpty().contains("agent_swarm_intelligence"))
+        assertTrue(receipt.warnings.any { it.contains("does not guarantee task quality") })
+    }
+
+    @Test fun operationalSelfModelRejectsPartialOrUntrustedInventory() {
+        try {
+            OperationalSelfModel.assess(mapOf(SuperpowerId.INTENT_PREDICTION to SuperpowerReadiness.AVAILABLE))
+            fail("A partial inventory must not be reported as the system self-model.")
+        } catch (_: IllegalArgumentException) {
+            // Expected fail-closed behavior.
+        }
+    }
+
+
     @Test fun qwenParserAcceptsAttributedScenarioInputsButNeverTrustsModelCheckpointClaims() {
         val request = SuperpowerRequestJsonParser.parse(
             """{"counterfactual_scenarios":[{"id":"best","probability":0.8,"utility":5.0,"assumptions":["provider remains available"],"evidence_references":["https://example.org/status"],"probability_basis":"MEASURED"},{"id":"failure","probability":0.2,"utility":-4.0,"assumptions":["provider outage"],"evidence_references":[],"probability_basis":"MODEL_ESTIMATE"}],"failure":{"stage_id":"upload","message":"network timeout","retryable":true,"idempotent":true,"attempt":1,"max_attempts":3}}""",
