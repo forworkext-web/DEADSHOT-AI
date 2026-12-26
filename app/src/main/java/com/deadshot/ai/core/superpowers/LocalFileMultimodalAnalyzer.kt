@@ -172,20 +172,18 @@ class LocalFileMultimodalAnalyzer(
                 val entry = zip.nextEntry ?: break
                 entries++
                 require(entries <= MAX_ZIP_ENTRIES) { "Office package contains too many ZIP entries." }
-                if (!entry.isDirectory && entry.name in selected) {
-                    val bytes = zip.readBytes()
-                    expanded += bytes.size
-                    require(expanded <= MAX_EXPANDED_OFFICE_BYTES) { "Expanded Office XML exceeds the safety limit." }
-                    output.append(extractXmlText(bytes)).append('\n')
-                } else if (!entry.isDirectory) {
-                    var skipped = 0L
+                if (!entry.isDirectory) {
+                    val selectedEntry = entry.name in selected
+                    val bytes = if (selectedEntry) ByteArrayOutputStream() else null
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     while (true) {
                         val n = zip.read(buffer)
                         if (n < 0) break
-                        skipped += n
-                        require(skipped <= MAX_EXPANDED_OFFICE_BYTES) { "Office archive entry exceeds the safety limit." }
+                        expanded += n
+                        require(expanded <= MAX_EXPANDED_OFFICE_BYTES) { "Expanded Office package exceeds the safety limit." }
+                        bytes?.write(buffer, 0, n)
                     }
+                    if (bytes != null) output.append(extractXmlText(bytes.toByteArray())).append('\n')
                 }
                 zip.closeEntry()
             }
