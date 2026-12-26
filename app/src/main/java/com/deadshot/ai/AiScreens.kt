@@ -1327,7 +1327,7 @@ fun AssistantChatScreen(
         if (pending.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 pending.forEach { line ->
-                    conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text)
+                    conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
                 }
             }
         }
@@ -1824,9 +1824,15 @@ fun ConversationHistoryScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.deleteAll()
+                                conversationStore.deleteAll()
+                            }
+                        }
                         if (result.isSuccess) {
                             entries.clear()
+                            sessions.clear()
                             status = "Saved conversation history cleared."
                         } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
