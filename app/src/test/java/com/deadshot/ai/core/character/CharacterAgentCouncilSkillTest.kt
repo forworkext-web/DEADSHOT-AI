@@ -66,6 +66,28 @@ class CharacterAgentCouncilSkillTest {
     }
 
     @Test
+    fun blockedHostToolReceiptIsPreservedWithoutPromotionToSuccess() = runBlocking {
+        val skill = CharacterAgentCouncilSkill(
+            generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
+            activeMode = { CharacterMode.DARK },
+            executeDarkCapability = {
+                "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: BLOCKED\nRESULT: host approval required"
+            }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "agent-council-blocked-tool-test",
+                instruction = "CAPABILITY: ENGINEERING_STATUS\nTARGET: 0123456789abcdef0123456789abcdef01234567",
+                skillId = skill.id
+            )
+        ).getOrThrow()
+        assertTrue(result.contains("STATUS: BLOCKED"))
+        assertTrue(result.contains("host approval required"))
+        assertTrue(result.contains("tool_receipts: HOST_TOOL_RECEIPT"))
+        assertTrue(result.contains("status: MODEL_REVIEW_ONLY"))
+    }
+
+    @Test
     fun normalCouncilNeverExecutesDarkCapabilities() = runBlocking {
         var toolCalls = 0
         val skill = CharacterAgentCouncilSkill(
