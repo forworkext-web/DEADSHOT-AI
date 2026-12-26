@@ -904,8 +904,28 @@ class ControlledSelfEvolutionEngine(
                     path.split('/').none { it.isBlank() || it == "." || it == ".." } &&
                     allowedRoots.any { path.startsWith(it) }
             }
-        if (!safePaths || p.id.isBlank() || p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000) {
-            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Proposal path or size validation failed.")
+        val diffLines = p.unifiedDiff.lineSequence().toList()
+        val diffTargets = diffLines.filter { it.startsWith("+++ b/") }
+            .map { it.removePrefix("+++ b/").substringBefore('\t') }
+        val diffSources = diffLines.filter { it.startsWith("--- a/") }
+            .map { it.removePrefix("--- a/").substringBefore('\t') }
+        val unsupportedDiffOperation = diffLines.any {
+            it == "+++ /dev/null" || it.startsWith("deleted file mode ") ||
+                it.startsWith("rename from ") || it.startsWith("rename to ") ||
+                it.startsWith("copy from ") || it.startsWith("copy to ")
+        }
+        val diffMatchesTargets = diffTargets.isNotEmpty() &&
+            diffTargets.distinct().size == diffTargets.size &&
+            diffTargets.toSet() == p.targetPaths.toSet() &&
+            diffSources.all { it in p.targetPaths } &&
+            !unsupportedDiffOperation
+        if (!safePaths || !diffMatchesTargets || p.id.isBlank() ||
+            p.unifiedDiff.isBlank() || p.unifiedDiff.length > 100_000
+        ) {
+            return SuperpowerReceipt(
+                request.requestId, id, SuperpowerStatus.BLOCKED,
+                "Proposal path, diff-to-target binding, operation type or size validation failed."
+            )
         }
         if (!context.ownerApproved || request.requestId !in context.approvedActionIds) {
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "Code changes require fresh approval tied to this proposal.")
