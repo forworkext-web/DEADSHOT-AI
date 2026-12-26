@@ -148,3 +148,15 @@ The completion branch adds two verification safeguards:
 3. Listen to generated Bengali Tiny-Swara BF, Mithi Charvi and Mithi English audio; record pronunciation, intelligibility, pauses, clipping and voice consistency.
 4. Record cold-start and repeat synthesis latency, peak RAM/PSS, thermal behavior, cancellation and cleanup.
 5. If Qwen3 fails to load, use **COPY QWEN3 DEVICE DIAGNOSTICS** in Local Model settings and review the copied report. Do not attribute the failure to RAM, JNI, GGUF or a backend until the captured evidence supports it.
+
+
+## Conversational voice and Wake Word acceptance
+
+- App startup enters local DEADSHOT Wake Word standby after explicit microphone consent.
+- Saying DEADSHOT starts a continuous hands-free conversation; the shared 16 kHz stream routes subsequent turns through Silero VAD and local Whisper Tiny without requiring the wake phrase before each turn.
+- Voice Mode Off (voice command or typed chat command) stops continuous conversation and returns the same microphone service to local Wake Word standby. It does not silently stop the Wake Word service.
+- Voice Mode Start (voice or typed command) enables continuous conversation directly.
+- TTS playback is excluded from the local microphone router to prevent the assistant from transcribing its own voice. Tap the Orb to interrupt active speech.
+- Wake Word, VAD and ASR must remain on-device. Raw standby audio is not persisted or uploaded.
+- Background overlay appears only after the owner grants Android Display Over Other Apps permission. The draggable bubble contains no transcript or audio data; tap returns to the full chat.
+- On Android 11, validate foreground microphone notification, screen-off behavior, app background/foreground transitions, overlay lifecycle, Doze/battery behavior, and microphone permission revocation/regrant.
