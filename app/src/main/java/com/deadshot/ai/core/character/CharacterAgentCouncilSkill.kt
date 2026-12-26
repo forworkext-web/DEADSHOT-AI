@@ -157,7 +157,7 @@ class CharacterAgentCouncilSkill(
         val synthesisPrompt = buildString {
             appendLine("DEADSHOT AGENT COUNCIL SYNTHESIS")
             appendLine("Character: " + mode.name)
-            appendLine("Task: " + task.instruction)
+            appendLine("Task: " + task.instruction.take(MAX_SYNTHESIS_TASK_CHARS))
             appendLine("CROSS-AGENT REVIEW: Each selected agent must be checked against the other agents' findings. Identify contradictory claims, missing evidence, incompatible assumptions, overlooked dependencies and risks. Explicitly state which finding survives review and why.")
             appendLine("Preserve valid disagreement; do not force consensus. Separate evidence-backed conclusions from role-based hypotheses. Identify agreement, disagreement, assumptions, risks and recommended next checks.")
             hostToolReceipt?.let { receipt ->
@@ -205,8 +205,9 @@ class CharacterAgentCouncilSkill(
         const val MAX_PROMPT_CHARS = 9_000
         const val MAX_FINDING_CHARS = 4_000
         const val MAX_TOOL_RECEIPT_CHARS = 8_000
-        const val MAX_PROMPT_TOOL_RECEIPT_CHARS = 1_800
-        const val MAX_SYNTHESIS_FINDING_CHARS = 1_800
+        const val MAX_PROMPT_TOOL_RECEIPT_CHARS = 1_200
+        const val MAX_SYNTHESIS_TASK_CHARS = 2_500
+        const val MAX_SYNTHESIS_FINDING_CHARS = 1_200
         val DARK_CAPABILITY_REQUEST = Regex(
             "(?im)^CAPABILITY:[ \\t]*(TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$"
         )
