@@ -49,7 +49,7 @@ object CounterfactualScenarioPlanner {
         require(scenarios.all {
             it.probability.isFinite() && it.probability in 0.0..1.0 &&
                 it.utility.isFinite() && it.assumptions.size <= 32 &&
-                it.assumptions.all(String::isNotBlank) &&
+                it.assumptions.all { assumption -> assumption.isNotBlank() } &&
                 it.evidenceReferences.size <= 64 &&
                 it.evidenceReferences.all { reference -> reference.isNotBlank() && reference.length <= 2_048 }
         }) { "Scenario probabilities, utilities, assumptions or evidence references are invalid." }
