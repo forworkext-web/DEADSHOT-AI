@@ -338,6 +338,7 @@ class BundledTtsNarrationEngine(context: Context) {
         // must never be accepted as a successful neural narration artifact.
         var sampleCount = 0L
         var activeSamples = 0L
+        var clippedSamples = 0L
         var sumSquares = 0.0
         var peak = 0
         FileInputStream(file).buffered(64 * 1024).use { input ->
@@ -355,6 +356,7 @@ class BundledTtsNarrationEngine(context: Context) {
                     val magnitude = kotlin.math.abs(sample)
                     sampleCount++
                     if (magnitude >= 256) activeSamples++
+                    if (magnitude >= 32760) clippedSamples++
                     if (magnitude > peak) peak = magnitude
                     sumSquares += sample.toDouble() * sample.toDouble()
                     index = 1
@@ -367,6 +369,7 @@ class BundledTtsNarrationEngine(context: Context) {
                     val magnitude = kotlin.math.abs(sample)
                     sampleCount++
                     if (magnitude >= 256) activeSamples++
+                    if (magnitude >= 32760) clippedSamples++
                     if (magnitude > peak) peak = magnitude
                     sumSquares += sample.toDouble() * sample.toDouble()
                     index += 2
@@ -378,8 +381,9 @@ class BundledTtsNarrationEngine(context: Context) {
         require(sampleCount > 0L) { "Bundled TTS WAV contains no PCM samples." }
         val rms = kotlin.math.sqrt(sumSquares / sampleCount) / 32768.0
         val activeRatio = activeSamples.toDouble() / sampleCount
-        require(peak >= 512 && rms >= 0.003 && activeRatio >= 0.002) {
-            "Bundled TTS output is silent or degenerate (peak=$peak, rms=$rms, activeRatio=$activeRatio)."
+        val clippedRatio = clippedSamples.toDouble() / sampleCount
+        require(peak >= 512 && rms >= 0.003 && activeRatio >= 0.002 && clippedRatio <= 0.001) {
+            "Bundled TTS output is silent, degenerate or clipped (peak=$peak, rms=$rms, activeRatio=$activeRatio, clippedRatio=$clippedRatio)."
         }
     }
 
