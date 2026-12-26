@@ -1165,7 +1165,7 @@ fun AssistantChatScreen(
                 }
                 withContext(Dispatchers.IO) {
                     lines.filter { it.persistToSession }.forEach { line ->
-                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text)
+                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
                     }
                 }
             }
