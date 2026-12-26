@@ -48,8 +48,9 @@ object CounterfactualScenarioPlanner {
         require(scenarios.map { it.id }.distinct().size == scenarios.size) { "Scenario IDs must be unique." }
         require(scenarios.all {
             it.probability.isFinite() && it.probability in 0.0..1.0 &&
-                it.utility.isFinite() && it.assumptions.size <= 32 &&
-                it.assumptions.all { assumption -> assumption.isNotBlank() } &&
+                it.utility.isFinite() && kotlin.math.abs(it.utility) <= 1_000_000_000.0 &&
+                it.assumptions.size <= 32 &&
+                it.assumptions.all { assumption -> assumption.isNotBlank() && assumption.length <= 2_000 } &&
                 it.evidenceReferences.size <= 64 &&
                 it.evidenceReferences.all { reference -> reference.isNotBlank() && reference.length <= 2_048 }
         }) { "Scenario probabilities, utilities, assumptions or evidence references are invalid." }
