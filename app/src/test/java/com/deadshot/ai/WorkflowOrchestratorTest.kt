@@ -449,4 +449,38 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.FAILED, result.status)
     }
 
+    @Test
+    fun preflightBindsAdapterSpecificApprovalToExactMissionStep() {
+        val approvalSkill = object : DeadshotSkill,
+            com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill {
+            override val id = "approval-required"
+            override val displayName = "Approval Required"
+            override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.failure(IllegalStateException("owner approval missing"))
+            override suspend fun executeWithOwnerApproval(
+                task: BrainTask,
+                ownerApproved: Boolean
+            ): Result<String> = if (ownerApproved) {
+                Result.success("exact step approved")
+            } else {
+                Result.failure(IllegalStateException("owner approval missing"))
+            }
+        }
+        val registry = SkillRegistry().apply { register(approvalSkill) }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("adapter-approval-01", "Adapter approval", listOf(
+            WorkflowStepSpec("sensitive-step", "approval-required", "Perform a gated adapter action")
+        ))
+
+        val pending = runner.preflight(plan)
+        val approved = runner.preflight(plan, ownerApprovedStepIds = setOf("sensitive-step"))
+
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.NEEDS_APPROVAL, pending.status)
+        assertEquals(listOf("sensitive-step"), pending.adapterApprovalStepIds)
+        assertTrue(pending.approvalStepIds.isEmpty())
+        assertEquals(com.deadshot.ai.core.workflow.WorkflowPreflightStatus.READY, approved.status)
+        assertTrue(approved.requiredApprovalStepIds.isEmpty())
+    }
+
 }
