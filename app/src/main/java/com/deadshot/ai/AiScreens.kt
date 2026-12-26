@@ -145,6 +145,8 @@ fun AssistantChatScreen(
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var lastSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var localOnlyPrompt by remember { mutableStateOf(false) }
@@ -377,11 +379,11 @@ fun AssistantChatScreen(
      * already-selected project brief. A Studio start is submitted automatically
      * so the owner does not need a second Send tap after choosing the topic.
      */
-    fun submitPrompt(promptOverride: String? = null) {
+    fun submitPrompt(promptOverride: String? = null, appendUserMessage: Boolean = true) {
 
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
-                    draft = prompt
+                    if (appendUserMessage) draft = prompt
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     val sensitivity = when {
@@ -404,9 +406,11 @@ fun AssistantChatScreen(
                             maxCharacters = 1_200
                         )
                     } else ""
-                    draft = ""
-                    lines += ChatLine(nextId++, true, prompt)
-                    val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
+                    if (appendUserMessage) {
+                        draft = ""
+                        lines += ChatLine(nextId++, true, prompt)
+                    }
+                    val directDeviceCommand = if (appendUserMessage) DeviceOwnerCommandParser.parse(prompt) else null
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when {
@@ -441,9 +445,11 @@ fun AssistantChatScreen(
                         )
                         return
                     }
+                    lastSubmittedPrompt = prompt
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
-                    scope.launch {
+                    activeGenerationJob = scope.launch {
+                        try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
@@ -777,10 +783,13 @@ fun AssistantChatScreen(
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
-                        busy = false
-                        AudioUiStateStore.thinkingFinished(
-                            listeningAgain = AudioCaptureController.isActive
-                        )
+                        } finally {
+                            busy = false
+                            activeGenerationJob = null
+                            AudioUiStateStore.thinkingFinished(
+                                listeningAgain = AudioCaptureController.isActive
+                            )
+                        }
                     }
     }
 
@@ -1066,10 +1075,30 @@ fun AssistantChatScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
+                            ChatMarkdownText(line.text, modifier = Modifier.fillMaxWidth())
+                            if (line.isUser) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = {
+                                        draft = line.text
+                                        lastSubmittedPrompt = null
+                                        lines.removeAll { it.id >= line.id }
+                                    }) { Text("EDIT") }
+                                }
+                            } else {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT response", line.text))
+                                    }) { Text("COPY") }
                                     TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    if (line.id == lines.lastOrNull { !it.isUser }?.id && lastSubmittedPrompt != null) {
+                                        TextButton(onClick = {
+                                            val prompt = lastSubmittedPrompt ?: return@TextButton
+                                            val lastUserId = lines.lastOrNull { it.isUser }?.id
+                                            if (lastUserId != null) lines.removeAll { it.id > lastUserId }
+                                            submitPrompt(prompt, appendUserMessage = false)
+                                        }) { Text("REGENERATE") }
+                                    }
                                 }
                             }
                         }
@@ -1229,9 +1258,11 @@ fun AssistantChatScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+                enabled = if (busy) activeGenerationJob != null else connected && draft.isNotBlank(),
+                onClick = {
+                    if (busy) activeGenerationJob?.cancel() else submitPrompt()
+                }
+            ) { Text(if (busy) "STOP GENERATION" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
