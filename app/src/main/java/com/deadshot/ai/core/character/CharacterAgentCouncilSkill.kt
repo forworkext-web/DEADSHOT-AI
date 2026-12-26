@@ -104,7 +104,13 @@ class CharacterAgentCouncilSkill(
             require(finding.isNotBlank() && finding.length <= MAX_FINDING_CHARS) {
                 "Agent " + role.id + " returned an empty or oversized finding."
             }
-            findings += buildString {\n                appendLine("[" + role.id + "]")\n                appendLine("SOURCE: shared local Qwen3 model role-conditioned review")\n                appendLine("STATUS: MODEL_REVIEW_ONLY")\n                appendLine("TOOL RECEIPTS: none; no host tool was executed by this role pass")\n                append(finding)\n            }
+            findings += buildString {
+                appendLine("[" + role.id + "]")
+                appendLine("SOURCE: shared local Qwen3 model role-conditioned review")
+                appendLine("STATUS: MODEL_REVIEW_ONLY")
+                appendLine("TOOL RECEIPTS: none; no host tool was executed by this role pass")
+                append(finding)
+            }
         }
         val synthesisPrompt = buildString {
             appendLine("DEADSHOT AGENT COUNCIL SYNTHESIS")
@@ -125,7 +131,12 @@ class CharacterAgentCouncilSkill(
         Result.success(
             "# " + mode.name + " Agent Council\n\n" +
                 findings.joinToString("\n\n") +
-                "\n\n## Council synthesis\n" + synthesis
+                "\n\n## Council synthesis\n" + synthesis +
+                "\n\n## Execution receipt\n" +
+                "status: MODEL_REVIEW_ONLY\n" +
+                "provider: local-qwen3-1.7b (shared Master Brain)\n" +
+                "tool_receipts: none\n" +
+                "verification: no independent external evidence or host-tool execution was performed by this council pass."
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
