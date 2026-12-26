@@ -257,6 +257,33 @@ fun AssistantChatScreen(
         engine
     }
 
+    fun speakResponse(text: String) {
+        if (!ttsReady) {
+            voiceStatus = "System text-to-speech is not ready or has no supported voice."
+            AudioUiStateStore.error("System text-to-speech is not ready.")
+            return
+        }
+        runCatching {
+            val utteranceId = UUID.randomUUID().toString()
+            activeUtteranceId = utteranceId
+            tts.stop()
+            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
+            tts.setSpeechRate(voiceProfile.speed)
+            tts.setPitch(voiceProfile.pitch)
+            isSpeaking = true
+            AudioUiStateStore.speaking()
+            voiceStatus = "DEADSHOT is speaking…"
+            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
+        }.onFailure {
+            activeUtteranceId = null
+            isSpeaking = false
+            AudioUiStateStore.error("Speech output failed.")
+            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
+        }
+    }
+
+
     fun stopRecognition() {
         offlineRecordingJob?.cancel()
         offlineRecordingJob = null
@@ -355,31 +382,6 @@ fun AssistantChatScreen(
         }
     }
 
-    fun speakResponse(text: String) {
-        if (!ttsReady) {
-            voiceStatus = "System text-to-speech is not ready or has no supported voice."
-            AudioUiStateStore.error("System text-to-speech is not ready.")
-            return
-        }
-        runCatching {
-            val utteranceId = UUID.randomUUID().toString()
-            activeUtteranceId = utteranceId
-            tts.stop()
-            val voiceProfile = CharacterModeController.mode.value.voicePlaybackProfile
-            tts.setSpeechRate(voiceProfile.speed)
-            tts.setPitch(voiceProfile.pitch)
-            isSpeaking = true
-            AudioUiStateStore.speaking()
-            voiceStatus = "DEADSHOT is speaking…"
-            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
-        }.onFailure {
-            activeUtteranceId = null
-            isSpeaking = false
-            AudioUiStateStore.error("Speech output failed.")
-            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
-        }
-    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
