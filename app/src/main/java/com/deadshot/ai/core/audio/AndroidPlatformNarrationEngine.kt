@@ -33,9 +33,9 @@ data class CreatorNarrationResult(
 )
 
 /**
- * Generates app-private narration audio through the bundled offline neural engines
- * when supported, otherwise through an installed offline Android TTS voice.
- * Network-required voices are never silently selected and narrator changes are blocked.
+ * Generates app-private narration audio through the phone's installed Android
+ * TextToSpeech engine. Only offline voices are eligible; narrator identity is
+ * locked per channel and network-required voices are never silently selected.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
