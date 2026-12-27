@@ -41,6 +41,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -139,7 +140,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             )
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !captureBusy,
+                enabled = !captureBusy && !analysisBusy,
                 onClick = {
                     status = "Waiting for Android screen-capture permission…"
                     runCatching { captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }
@@ -209,6 +210,8 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                                 ).getOrThrow()
                                 analysis = answer.text
                                 status = "Gemini described one frame; local Qwen completed the final reasoning."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 status = "Screen analysis failed: " + (error.message ?: "unknown provider error")
                             } finally {
