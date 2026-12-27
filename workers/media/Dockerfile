@@ -14,7 +14,9 @@ RUN curl -fsSL "https://github.com/Netflix/vmaf/releases/download/${VMAF_VERSION
  && echo "c0bb6d354f7009530fab5749e1309bd90f9c45a5a10e90250e6e558c48cfdd02  /tmp/vmaf.zip" | sha256sum -c - \
  && mkdir -p /opt/vmaf && unzip -q /tmp/vmaf.zip -d /opt/vmaf \
  && VMAF_BIN="$(find /opt/vmaf -type f -name vmaf -perm /111 -print -quit)" \
- && test -n "$VMAF_BIN" && ln -s "$VMAF_BIN" /usr/local/bin/vmaf \
+ && test -n "$VMAF_BIN" \
+ && printf '#!/bin/sh\\nexport LD_LIBRARY_PATH="%s/../lib:%s/../lib64:${LD_LIBRARY_PATH:-}"\\nexec "%s" "$@"\\n' "$(dirname "$VMAF_BIN")" "$(dirname "$VMAF_BIN")" "$VMAF_BIN" > /usr/local/bin/vmaf \
+ && chmod 0755 /usr/local/bin/vmaf \
  && rm -f /tmp/vmaf.zip
 # Natron is a separate headless compositing binary; keep it out of the Android APK.
 ARG NATRON_VERSION=v2.5.0
