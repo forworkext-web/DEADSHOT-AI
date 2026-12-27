@@ -26,7 +26,7 @@
       "playback_pitch": 1.04,
       "tts_model": "reuse_existing_offline_engine",
       "voice_identity_slot": 0,
-      "identity_policy": "prefer_best_matching_installed_offline_voice"
+      "identity_policy": "required_distinct_offline_voice_identity_slot_0"
     }
   },
   "dark": {
@@ -46,11 +46,11 @@
     "voice": {
       "style": "deep_dark",
       "playback_speed": 1.08,
-      "playback_pitch": 0.82,
+      "playback_pitch": 0.90,
       "tts_model": "reuse_existing_offline_engine",
-      "note": "Runtime selects a second matching offline Android Voice when installed. If only one compatible offline voice exists, it reuses that voice with Dark pitch shaping; a distinct speaker cannot be guaranteed until another offline voice is installed.",
+      "note": "Dark requires a second distinct matching offline Android Voice identity for each active language. It fails clearly rather than silently reusing Normal speaker when the second identity is unavailable.",
       "voice_identity_slot": 1,
-      "identity_policy": "prefer_second_distinct_matching_installed_offline_voice; fallback_to_pitch_profile_if_only_one_exists"
+      "identity_policy": "required_distinct_offline_voice_identity_slot_1_no_same_speaker_fallback"
     }
   },
   "accessibility": {
