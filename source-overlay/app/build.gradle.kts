@@ -57,6 +57,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    // Libra-TTS runs its three pinned INT8 graphs with ONNX Runtime on Android CPU.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.1")
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
