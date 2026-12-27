@@ -153,7 +153,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         enqueueTaskRequest(taskId, mode, agents, objective)
         return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
             agents.joinToString { it.id } +
-            ". It will continue independently of the meeting. Ask “Agent Task History” for its verified status and report."
+            ". It continues independently of the meeting. Commands: “show agent task " + taskId + "”, “pause agent task " + taskId + "”, “resume agent task " + taskId + "”, or “cancel agent task " + taskId + "”."
     }
 
     private fun enqueueTaskRequest(taskId: String, mode: BoardMode, agents: List<Agent>, objective: String) {
@@ -598,7 +598,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         appendLine("Normal Board: " + normalAgents.joinToString { "${it.id} — ${it.name}" })
         appendLine("Dark Board: " + darkAgents.joinToString { "${it.id} — ${it.name}" })
         appendLine("These are role agents sharing one Master Brain, not six separately loaded models.")
-        append("Call an agent by ID (for example: “Call N1 to research this topic”) or ask all agents to collaborate.")
+        appendLine("Call an agent by ID (for example: “Call N1 to research this topic”) or ask all agents to collaborate.")
+        append("Agent tasks can be inspected, paused, resumed or cancelled by their task ID.")
     }
 
     private fun parseInvocation(input: String): Invocation? {
