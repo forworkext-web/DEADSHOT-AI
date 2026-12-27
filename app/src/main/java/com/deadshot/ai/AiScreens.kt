@@ -157,6 +157,7 @@ fun AssistantChatScreen(
     onInitialSessionConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var attachmentStatus by remember { mutableStateOf("") }
     val textAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -208,7 +209,6 @@ fun AssistantChatScreen(
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
-    var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var activePromptJob by remember { mutableStateOf<Job?>(null) }
