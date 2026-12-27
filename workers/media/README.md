@@ -6,9 +6,10 @@ Android APK size is kept lean: no FFmpeg, Blender, OpenCV, Whisper model weights
 Start on a private Linux host
 -----------------------------
 1. Generate a unique random secret of at least 32 bytes. Never put it in the APK or commit it.
-2. Set DEADSHOT_WORKER_SECRET in the host environment.
-3. Run: docker compose -f workers/media/compose.yaml up --build -d
-4. Check /health through the TLS reverse proxy. `/v1/tools` is HMAC-authenticated and must be called from the Android Settings connection test, not from an unauthenticated browser.
+2. Copy `.env.example` to `.env`; set a unique random `DEADSHOT_WORKER_SECRET`, `WORKER_DOMAIN` and `ACME_EMAIL`. Never commit `.env`.
+3. Point the domain's A/AAAA records to the Linux host and allow inbound TCP 80/443.
+4. Run `./deploy.sh` from `workers/media`. The script starts Redis/API/worker plus the optional Caddy TLS ingress and verifies HTTPS health.
+5. Check /health through the TLS reverse proxy. `/v1/tools` is HMAC-authenticated and must be called from the Android Settings connection test, not from an unauthenticated browser.
 5. In DEADSHOT Settings → Backend Worker & Zotero Connections, save the HTTPS endpoint and the same per-install HMAC secret. The app encrypts the secret with Android Keystore and performs an authenticated capability probe. Never share one fleet-wide key across production installs.
 6. Mount Whisper GGML models at /models only when transcription is required. Model weights are not downloaded or bundled automatically.
 
