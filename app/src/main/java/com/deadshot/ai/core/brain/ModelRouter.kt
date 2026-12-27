@@ -1,8 +1,12 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Local-first routing across the Qwen Master Brain and optional Gemini provider.
- * AUTO is always device-local; cloud work is available only when explicitly requested.
+ * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
+ *
+ * AUTO always tries Qwen first. A cloud provider is a fallback only when the request's
+ * sensitivity policy permits it: PUBLIC is eligible by default; PERSONAL requires the
+ * owner's existing allow-personal-data consent; CONFIDENTIAL is never eligible.
+ * This keeps Qwen as Master Brain without silently exporting private conversation data.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -20,7 +24,7 @@ class ModelRouter(
         providers = next.toList()
     }
 
-    /** Returns only providers permitted by the explicit mode and data-sensitivity policy. */
+    /** Returns providers in failover order, constrained by mode, readiness and data policy. */
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
@@ -30,9 +34,7 @@ class ModelRouter(
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // Ordinary conversation and unspecified requests stay on Qwen.
-                    // Gemini is supplementary and must be explicitly selected.
-                    ProviderMode.AUTO -> provider.isLocal
+                    ProviderMode.AUTO -> true
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
@@ -40,16 +42,13 @@ class ModelRouter(
                     DataSensitivity.CONFIDENTIAL -> provider.isLocal
                 }
         }
-        if (eligible.size < 2) return eligible
 
-        // Only explicit cloud-only work can reach this ordering branch. Keep measured
-        // ordering for multiple eligible providers without changing AUTO's local-only rule.
-        val measurements = eligible.map { provider ->
-            provider to runCatching { latencyMillis(provider.id) }.getOrNull()?.takeIf { it > 0L }
-        }
-        return measurements.sortedWith(
-            compareBy<Pair<ModelProvider, Long?>> { it.second ?: Long.MAX_VALUE }
-        ).map { it.first }
+        // Local Master Brain always goes first in AUTO. Latency only orders providers
+        // within the same trust boundary; a faster cloud model must never pre-empt Qwen.
+        return eligible.sortedWith(
+            compareBy<ModelProvider> { if (request.providerMode == ProviderMode.AUTO && it.isLocal) 0 else 1 }
+                .thenBy { runCatching { latencyMillis(it.id) }.getOrNull()?.takeIf { value -> value > 0L } ?: Long.MAX_VALUE }
+        )
     }
 
     fun route(request: ModelRequest): ModelRouteResult {
@@ -63,21 +62,24 @@ class ModelRouter(
                         "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen3 route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "Optional cloud provider is not configured or ready. Add and verify a Gemini API key in Security."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
-                        "The connected online provider is not enabled for personal conversation context."
-                    request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
-                        snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Qwen3-1.7B is text-only and cannot process images. Use an explicitly supported image-capable provider."
+                        "Personal data is not approved for the connected online provider. Enable the explicit privacy consent first."
+                    request.image != null && request.providerMode != ProviderMode.LOCAL_ONLY &&
+                        snapshot.none { it.isReady && !it.isLocal && it.supportsImages } ->
+                        "No ready image-capable provider is available. Qwen3-1.7B is text-only."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen3 is not loaded. Install and load Qwen3-1.7B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3-1.7B to process this message locally."
+                    request.sensitivity == DataSensitivity.PERSONAL &&
+                        snapshot.any { !it.isLocal && it.isReady } ->
+                        "Qwen is unavailable and cloud fallback is blocked because personal-data sharing is not enabled. Enable it in Security or load Qwen locally."
                     request.providerMode == ProviderMode.AUTO ->
-                        "Automatic chat uses the local Qwen3-1.7B Master Brain only. Load Qwen locally, or explicitly choose the optional Gemini provider for supplementary cloud work."
+                        "No eligible provider is ready. Load Qwen3-1.7B; public requests can use a verified Gemini fallback when online."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->

@@ -21,16 +21,37 @@ class ModelRouterAdaptiveRoutingTest {
     private val cloud = FakeProvider("google-gemini-interactions", isLocal = false)
 
     @Test
-    fun autoUsesLocalMasterBrainEvenWhenCloudHasLowerMeasuredLatency() {
+    fun autoKeepsQwenFirstEvenWhenCloudHasLowerMeasuredLatency() {
         val router = ModelRouter(
-            providers = listOf(local, cloud),
+            providers = listOf(cloud, local),
             networkAvailable = { true },
             latencyMillis = { id -> if (id == local.id) 1_400L else 320L }
         )
 
         assertEquals(
+            listOf(local, cloud),
+            router.candidates(ModelRequest("public hello", sensitivity = DataSensitivity.PUBLIC))
+        )
+    }
+
+    @Test
+    fun autoPersonalFallbackRequiresExistingExplicitConsent() {
+        val noConsent = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(providers = listOf(local, noConsent), networkAvailable = { true })
+
+        assertEquals(
             listOf(local),
-            router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PERSONAL))
+            router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
+        )
+    }
+
+    @Test
+    fun autoAllowsPersonalFallbackOnlyWhenProviderConsentIsEnabled() {
+        val router = ModelRouter(providers = listOf(local, cloud), networkAvailable = { true })
+
+        assertEquals(
+            listOf(local, cloud),
+            router.candidates(ModelRequest("personal chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
 
@@ -63,20 +84,21 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoDoesNotAttemptCloudWhenNoLatencyMeasurementsExist() {
+    fun publicAutoFallsBackToCloudWhenQwenIsNotReady() {
+        val unavailableLocal = FakeProvider(local.id, isLocal = true, isReady = false)
         val router = ModelRouter(
-            providers = listOf(local, cloud),
+            providers = listOf(unavailableLocal, cloud),
             networkAvailable = { true }
         )
 
         assertEquals(
-            listOf(local),
-            router.candidates(ModelRequest("short chat", sensitivity = DataSensitivity.PERSONAL))
+            listOf(cloud),
+            router.candidates(ModelRequest("public request", sensitivity = DataSensitivity.PUBLIC))
         )
     }
 
     @Test
-    fun cloudIsAvailableOnlyWhenExplicitlySelected() {
+    fun cloudOnlyStillSelectsOnlyCloud() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
