@@ -81,21 +81,33 @@ class OpenScholarlyResearchRepository(
             val openAlex = async(Dispatchers.IO) {
                 captureProvider { parseOpenAlex(getJson(openAlexUrl(normalized))) }
             }
+            val semanticScholar = async(Dispatchers.IO) {
+                captureProvider { parseSemanticScholar(getJson(semanticScholarUrl(normalized))) }
+            }
+            val wikipedia = async(Dispatchers.IO) {
+                captureProvider { parseWikipedia(getJson(wikipediaUrl(normalized))) }
+            }
             val crossrefResult = crossref.await()
             val europePmcResult = europePmc.await()
             val generalWebResult = generalWeb.await()
             val openAlexResult = openAlex.await()
+            val semanticScholarResult = semanticScholar.await()
+            val wikipediaResult = wikipedia.await()
             val success = buildList {
                 if (crossrefResult.isSuccess) add("Crossref")
                 if (europePmcResult.isSuccess) add("Europe PMC")
                 if (generalWebResult.isSuccess) add("GDELT general-web index")
                 if (openAlexResult.isSuccess) add("OpenAlex")
+                if (semanticScholarResult.isSuccess) add("Semantic Scholar")
+                if (wikipediaResult.isSuccess) add("Wikipedia")
             }
             val warnings = buildList {
                 crossrefResult.exceptionOrNull()?.let { add("Crossref: ${safeError(it)}") }
                 europePmcResult.exceptionOrNull()?.let { add("Europe PMC: ${safeError(it)}") }
                 generalWebResult.exceptionOrNull()?.let { add("GDELT: ${safeError(it)}") }
                 openAlexResult.exceptionOrNull()?.let { add("OpenAlex: ${safeError(it)}") }
+                semanticScholarResult.exceptionOrNull()?.let { add("Semantic Scholar: ${safeError(it)}") }
+                wikipediaResult.exceptionOrNull()?.let { add("Wikipedia: ${safeError(it)}") }
             }
             if (success.isEmpty()) {
                 throw IOException("All open scholarly source providers failed. ${warnings.joinToString(" ")}")
@@ -103,7 +115,9 @@ class OpenScholarlyResearchRepository(
             val combined = crossrefResult.getOrDefault(emptyList()) +
                 europePmcResult.getOrDefault(emptyList()) +
                 generalWebResult.getOrDefault(emptyList()) +
-                openAlexResult.getOrDefault(emptyList())
+                openAlexResult.getOrDefault(emptyList()) +
+                semanticScholarResult.getOrDefault(emptyList()) +
+                wikipediaResult.getOrDefault(emptyList())
             val deduplicated = combined
                 .distinctBy {
                     it.doi.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)
@@ -134,6 +148,14 @@ class OpenScholarlyResearchRepository(
     fun openAlexUrl(query: String): String =
         OPENALEX_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
             "&per-page=$RESULTS_PER_PROVIDER"
+
+    fun semanticScholarUrl(query: String): String =
+        SEMANTIC_SCHOLAR_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
+            "&limit=$RESULTS_PER_PROVIDER&fields=title,authors,year,abstract,url,externalIds,venue"
+
+    fun wikipediaUrl(query: String): String =
+        WIKIPEDIA_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
+            "&format=json&origin=*&srlimit=$RESULTS_PER_PROVIDER&srprop=snippet"
 
     private suspend fun <T> captureProvider(block: () -> T): Result<T> = try {
         Result.success(block())
@@ -222,6 +244,55 @@ class OpenScholarlyResearchRepository(
                     doi = doi,
                     url = url,
                     abstractText = ""
+                ))
+            }
+        }.take(RESULTS_PER_PROVIDER)
+    }
+
+    private fun parseSemanticScholar(root: JSONObject): List<PublicResearchSource> {
+        val items = root.optJSONArray("data") ?: JSONArray()
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val title = cleanText(item.optString("title"), 500)
+                if (title.isBlank()) continue
+                val authorsArray = item.optJSONArray("authors")
+                val authors = buildList {
+                    for (i in 0 until (authorsArray?.length() ?: 0)) {
+                        authorsArray?.optJSONObject(i)?.optString("name")
+                            ?.takeIf(String::isNotBlank)?.let(::add)
+                    }
+                }.take(8).joinToString(", ")
+                val externalIds = item.optJSONObject("externalIds")
+                val doi = externalIds?.optString("DOI").orEmpty().trim()
+                if (doi.isNotBlank() && !DOI_PATTERN.matches(doi)) continue
+                val url = if (doi.isNotBlank()) "https://doi.org/$doi"
+                    else item.optString("url").takeIf { it.startsWith("https://") }.orEmpty()
+                add(PublicResearchSource(
+                    provider = "Semantic Scholar", title = title,
+                    authors = cleanText(authors, 500),
+                    publication = cleanText(item.optString("venue"), 220),
+                    year = item.optInt("year", 0).takeIf { it in 1000..9999 }?.toString().orEmpty(),
+                    doi = doi, url = url,
+                    abstractText = cleanText(item.optString("abstract"), MAX_ABSTRACT_CHARS)
+                ))
+            }
+        }.take(RESULTS_PER_PROVIDER)
+    }
+
+    private fun parseWikipedia(root: JSONObject): List<PublicResearchSource> {
+        val items = root.optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val title = cleanText(item.optString("title"), 500)
+                val pageId = item.optLong("pageid", -1L)
+                if (title.isBlank() || pageId <= 0L) continue
+                add(PublicResearchSource(
+                    provider = "Wikipedia (discovery only)", title = title,
+                    authors = "", publication = "Wikipedia", year = "", doi = "",
+                    url = "https://en.wikipedia.org/?curid=$pageId",
+                    abstractText = cleanText(item.optString("snippet"), MAX_ABSTRACT_CHARS)
                 ))
             }
         }.take(RESULTS_PER_PROVIDER)
@@ -318,6 +389,10 @@ class OpenScholarlyResearchRepository(
             "https://api.gdeltproject.org/api/v2/doc/doc?query="
         private const val OPENALEX_ENDPOINT =
             "https://api.openalex.org/works?search="
+        private const val SEMANTIC_SCHOLAR_ENDPOINT =
+            "https://api.semanticscholar.org/graph/v1/paper/search?query="
+        private const val WIKIPEDIA_ENDPOINT =
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch="
         private const val GENERAL_WEB_RESULTS = 8
         private const val RESULTS_PER_PROVIDER = 6
         private const val MAX_TOTAL_RESULTS = 10
