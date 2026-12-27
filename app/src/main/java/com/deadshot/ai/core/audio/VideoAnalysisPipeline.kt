@@ -71,20 +71,24 @@ object VideoAnalysisPipeline {
             val signatures = mutableListOf<Double>()
             for (index in 0 until sampleCount) {
                 val timestampUs = (durationMs * 1_000L * index / (sampleCount - 1)).coerceIn(0L, durationMs * 1_000L)
-                val bitmap = retriever.getFrameAtTime(timestampUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: continue
+                // Ask Android for a bounded decode instead of allocating a full-resolution
+                // 4K/8K frame on the phone just to compute a coarse scene-change signal.
+                val bitmap = retriever.getScaledFrameAtTime(
+                    timestampUs,
+                    android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    128,
+                    128
+                ) ?: continue
                 try {
-                    val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, 32, 32, true)
                     var luminance = 0.0
-                    for (y in 0 until 32 step 2) for (x in 0 until 32 step 2) {
-                        val pixel = scaled.getPixel(x, y)
+                    for (y in 0 until 128 step 8) for (x in 0 until 128 step 8) {
+                        val pixel = bitmap.getPixel(x, y)
                         val r = (pixel shr 16) and 0xff
                         val g = (pixel shr 8) and 0xff
                         val b = pixel and 0xff
                         luminance += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
                     }
                     signatures += luminance / 256.0
-                    if (scaled !== bitmap) scaled.recycle()
                 } finally {
                     if (!bitmap.isRecycled) bitmap.recycle()
                 }
