@@ -1,0 +1,60 @@
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("DEADSHOT_WORK_ROOT", tempfile.mkdtemp(prefix="deadshot-toolchain-smoke-"))
+os.environ.setdefault("CELERY_BROKER_URL", "memory://")
+os.environ.setdefault("CELERY_RESULT_BACKEND", "cache+memory://")
+
+from PIL import Image, ImageDraw, ImageFont
+from app.tasks import _job_dir, run_media_job
+
+job = _job_dir("account-free-toolchain-operations")
+image_path = job / "ocr-source.png"
+image = Image.new("RGB", (960, 240), "white")
+draw = ImageDraw.Draw(image)
+font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 88)
+draw.text((35, 55), "DEADSHOT OCR TEST", fill="black", font=font)
+image.save(image_path)
+
+inspection = run_media_job.run("account-free-toolchain-operations", "image_inspect", image_path.name, {})
+assert "960" in inspection.get("report", ""), inspection
+converted = run_media_job.run("account-free-toolchain-operations", "image_convert", image_path.name, {"format": "jpg"})
+converted_path = Path(converted["artifacts"][0])
+assert converted_path.is_file() and converted_path.stat().st_size > 0
+ocr = run_media_job.run("account-free-toolchain-operations", "ocr_image", image_path.name, {"language": "eng"})
+assert "DEADSHOT" in ocr.get("text", "").upper(), ocr
+
+audio = job / "speech-input.wav"
+subprocess.run([
+    "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+    "sine=frequency=440:sample_rate=16000:duration=0.8", "-ac", "1", str(audio)
+], check=True)
+transcription = run_media_job.run("account-free-toolchain-operations", "transcribe", audio.name, {})
+assert Path(transcription["artifacts"][0]).is_file(), transcription
+
+blend = job / "simple-scene.blend"
+blender_script = f"""
+import bpy, math
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add()
+bpy.ops.object.camera_add(location=(4, -4, 3))
+camera = bpy.context.object
+camera.rotation_euler = (math.radians(63), 0, math.radians(45))
+scene = bpy.context.scene
+scene.camera = camera
+bpy.ops.object.light_add(type='AREA', location=(4, -4, 5))
+bpy.context.object.data.energy = 1200
+scene.render.engine = 'BLENDER_EEVEE_NEXT'
+scene.render.resolution_x = 320
+scene.render.resolution_y = 180
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = 'PNG'
+bpy.ops.wm.save_as_mainfile(filepath=r'{blend}')
+"""
+subprocess.run(["blender", "-b", "--python-expr", blender_script], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+render = run_media_job.run("account-free-toolchain-operations", "render_blender", blend.name, {"frame": 1})
+rendered = Path(render["artifacts"][0])
+assert rendered.is_file() and rendered.stat().st_size > 0
+print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny transcription and Blender frame rendering passed.")
