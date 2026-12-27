@@ -18,6 +18,16 @@ import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
+internal fun normalizeSafeGitHubArchivePath(entryName: String): List<String> {
+    val normalized = entryName.replace(92.toChar(), '/')
+    require(!normalized.startsWith('/')) { "Archive contains an absolute file path." }
+    val parts = normalized.split('/').filter { it.isNotEmpty() }
+    require(parts.isNotEmpty() && parts.all { part ->
+        part != "." && part != ".." && !part.contains(':') && part.all { it.code >= 0x20 }
+    }) { "Archive contains an unsafe path." }
+    return parts
+}
+
 data class GitHubRepositoryCloneResult(
     val fullName: String,
     val commitSha: String,
@@ -164,12 +174,7 @@ class GitHubRepositoryCloneService(
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace(92.toChar(), '/')
-                require(!normalized.startsWith('/')) { "Archive contains an absolute file path." }
-                val parts = normalized.split('/').filter { it.isNotEmpty() }
-                require(parts.isNotEmpty() && parts.all { part ->
-                    part != "." && part != ".." && !part.contains(':') && part.all { it.code >= 0x20 }
-                }) { "Archive contains an unsafe path." }
+                val parts = normalizeSafeGitHubArchivePath(entry.name)
                 if (prefix == null) prefix = parts.first()
                 require(parts.first() == prefix) { "Archive contains entries outside its expected root." }
                 val relative = parts.drop(1)
