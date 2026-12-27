@@ -7,6 +7,13 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -31,13 +38,44 @@ class MediaWorkerGateway(
     private val baseUrl: String,
     private val signer: HmacMediaWorkerRequestSigner,
     private val connectTimeoutMs: Int = 15_000,
-    private val readTimeoutMs: Int = 60_000
+    private val readTimeoutMs: Int = 60_000,
+    private val tlsPinSha256: String? = null
 ) {
     init {
         val parsed = URL(baseUrl)
         require(parsed.protocol == "https" || parsed.host == "10.0.2.2" || parsed.host == "localhost") {
             "Media worker must use HTTPS outside a local development host."
         }
+    }
+
+    private fun openConnection(url: URL): HttpURLConnection {
+        val connection = url.openConnection() as HttpURLConnection
+        val pin = tlsPinSha256?.replace(":", "")?.lowercase()
+        if (pin != null) {
+            require(connection is HttpsURLConnection) { "A TLS certificate pin can only be used with HTTPS." }
+            require(pin.matches(Regex("[a-f0-9]{64}"))) { "Invalid TLS certificate SHA-256 pin." }
+            val trustManager = object : X509TrustManager {
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+                override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+                    throw CertificateException("Worker gateway does not accept client certificates.")
+                }
+                override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                    if (chain.isEmpty()) throw CertificateException("Worker supplied no TLS certificate.")
+                    chain[0].checkValidity()
+                    val actual = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded)
+                        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    if (!MessageDigest.isEqual(pin.toByteArray(StandardCharsets.US_ASCII), actual.toByteArray(StandardCharsets.US_ASCII))) {
+                        throw CertificateException("Worker TLS certificate fingerprint does not match the saved pin.")
+                    }
+                }
+            }
+            val ssl = SSLContext.getInstance("TLS")
+            ssl.init(null, arrayOf(trustManager), SecureRandom())
+            (connection as HttpsURLConnection).sslSocketFactory = ssl.socketFactory
+            // Keep the platform's default hostname verifier: the pinned certificate
+            // must also contain a matching DNS/IP Subject Alternative Name.
+        }
+        return connection
     }
 
     suspend fun submit(operation: String, file: File, optionsJson: String = "{}"): Result<MediaWorkerJob> =
@@ -56,7 +94,7 @@ class MediaWorkerGateway(
                 val length = prefix.size.toLong() + file.length() + suffix.size
                 val path = "/v1/jobs"
                 val timestamp = (System.currentTimeMillis() / 1000L).toString()
-                val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
+                val connection = openConnection(URL(baseUrl.trimEnd('/') + path))
                 try {
                     connection.requestMethod = "POST"
                     connection.connectTimeout = connectTimeoutMs
@@ -88,7 +126,7 @@ class MediaWorkerGateway(
             require(taskId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid worker task ID." }
             val path = "/v1/jobs/$taskId"
             val timestamp = (System.currentTimeMillis() / 1000L).toString()
-            val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            val connection = openConnection(URL(baseUrl.trimEnd('/') + path))
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = connectTimeoutMs
