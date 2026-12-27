@@ -93,4 +93,22 @@ class ModelRouterAdaptiveRoutingTest {
             listOf(cloud),
             router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PUBLIC))
         )
+    
+    @Test
+    fun autoUsesGeminiOnlyWhenQwenIsNotReady() {
+        val unavailableLocal = FakeProvider(
+            "local-qwen3-1.7b",
+            isLocal = true,
+            isReady = false
+        )
+        val router = ModelRouter(
+            providers = listOf(unavailableLocal, cloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(cloud),
+            router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PUBLIC))
+        )
     }
+}
