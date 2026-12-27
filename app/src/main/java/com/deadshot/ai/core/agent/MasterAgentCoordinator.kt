@@ -324,6 +324,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
         }
 
+        when (taskControl(taskId)) {
+            "PAUSE" -> {
+                persistTask(taskId, mode, objective, "PAUSED", startedAt, reports)
+                return "Agent task " + taskId + " paused before final verification. Resume it to continue."
+            }
+            "CANCEL" -> {
+                persistTask(taskId, mode, objective, "CANCELLED", startedAt, reports)
+                return "Agent task " + taskId + " cancelled before final verification. Completed reports remain in history."
+            }
+        }
         persistTask(taskId, mode, objective, "VERIFYING", startedAt, reports)
         val expectedAgentIds = agents.map { it.id }.toSet()
         val reportAgentIds = reports.map { it.optString("agent_id") }.toSet()
