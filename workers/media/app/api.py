@@ -12,6 +12,14 @@ from .tasks import ALLOWED, ROOT, run_media_job, celery_app
 app = FastAPI(title="DEADSHOT Media Worker", version="1.0.0")
 MAX_UPLOAD = 2 * 1024 * 1024 * 1024
 
+@app.middleware("http")
+async def authenticate_worker_api(request: Request, call_next):
+    # Authenticate before FastAPI parses multipart Form/UploadFile bodies; otherwise
+    # an unsigned caller could force disk spooling before the route handler rejects it.
+    if request.url.path.startswith("/v1/"):
+        verify_headers(request)
+    return await call_next(request)
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "deadshot-media-worker"}
