@@ -191,6 +191,11 @@ class DeadshotRuntime(context: Context) {
             measuredLatencyMillis = elapsedMillis
         )
     }
+    init {
+        qwenLocalProvider.onStatus = { message ->
+            com.deadshot.ai.core.audio.AudioUiStateStore.thinking(message)
+        }
+    }
     private val localModelProvider = KnowledgeAugmentingProvider(
         qwenLocalProvider, localKnowledge
     )
