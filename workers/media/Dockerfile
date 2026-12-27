@@ -25,7 +25,8 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
  && mkdir -p /opt/natron && tar -xJf /tmp/natron.tar.xz -C /opt/natron \
  && NATRON_BIN="$(find /opt/natron -type f -name NatronRenderer -perm /111 -print -quit)" \
  && test -n "$NATRON_BIN" \
- && printf '#!/bin/sh\nexport LD_LIBRARY_PATH="/opt/natron/lib:/opt/natron/lib64:${LD_LIBRARY_PATH:-}"\nexec "%s" "$@"\n' "$NATRON_BIN" > /usr/local/bin/NatronRenderer \
+ && NATRON_HOME="$(dirname "$(dirname "$NATRON_BIN")")" \
+ && printf '#!/bin/sh\nexport LD_LIBRARY_PATH="%s/lib:%s/lib64:${LD_LIBRARY_PATH:-}"\nexport NATRON_PLUGIN_PATH="%s/Plugins"\nexec "%s" "$@"\n' "$NATRON_HOME" "$NATRON_HOME" "$NATRON_HOME" "$NATRON_BIN" > /usr/local/bin/NatronRenderer \
  && chmod 0755 /usr/local/bin/NatronRenderer \
  && rm -f /tmp/natron.tar.xz
 COPY app ./app
