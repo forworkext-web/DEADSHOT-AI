@@ -94,8 +94,8 @@ class MediaWorkerContractTests(unittest.TestCase):
         import shutil
         import subprocess
         import opentimelineio as otio
-        if not shutil.which("ffmpeg"):
-            self.skipTest("ffmpeg unavailable")
+        if not shutil.which("ffmpeg") or not shutil.which("toucan-render"):
+            self.skipTest("ffmpeg or Toucan renderer unavailable; Docker integration smoke covers the real renderer")
         job = _job_dir("otio-render-test")
         media = job / "source.mp4"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(media)], check=True)
