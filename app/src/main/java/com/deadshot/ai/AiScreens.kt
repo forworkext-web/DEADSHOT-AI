@@ -1801,11 +1801,42 @@ fun AssistantChatScreen(
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
                 }
             }
+            if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        if (attachmentBusy) "Preparing attachment…" else "📎 ${pendingAttachmentLabel}",
+                        color = AiMuted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        voiceStatus = "Attachment removed."
+                    }, enabled = !attachmentBusy) { Text("REMOVE") }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                OutlinedButton(
+                    onClick = { imageAttachmentLauncher.launch("image/*") },
+                    enabled = historyRestored && !attachmentBusy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("▧", fontSize = 18.sp) }
+                OutlinedButton(
+                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json")) },
+                    enabled = historyRestored && !attachmentBusy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("▤", fontSize = 18.sp) }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
