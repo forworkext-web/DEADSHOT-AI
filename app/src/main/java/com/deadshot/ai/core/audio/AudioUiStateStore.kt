@@ -56,6 +56,7 @@ sealed class AudioUiEvent {
  */
 object AudioUiStateStore {
     private const val MAX_RETAINED_EVENTS = 64
+    private const val MAX_JOURNAL_MESSAGE_CHARS = 7_900
     private const val MAX_PENDING_INTERACTIONS = 128
     private val processJournalId = UUID.randomUUID().toString()
     private val interactionIds = AtomicLong(0L)
@@ -100,12 +101,16 @@ object AudioUiStateStore {
 
     private fun journal(role: String, text: String, messageId: String, targetSessionId: String? = null) {
         val store = conversationJournal ?: return
+        val safeText = if (text.length <= MAX_JOURNAL_MESSAGE_CHARS) text
+            else text.take(MAX_JOURNAL_MESSAGE_CHARS - 32) + "\\n[Transcript truncated for encrypted storage]"
         val preferred = targetSessionId ?: activeSessionId
-        val firstAttempt = preferred?.let { runCatching { store.appendMessage(it, role, text, messageId = messageId) } }
+        val firstAttempt = preferred?.let {
+            runCatching { store.appendMessage(it, role, safeText, messageId = messageId) }
+        }
         if (firstAttempt?.isSuccess == true) return
         val fallback = runCatching { store.getOrCreateActiveSession().id }.getOrNull() ?: return
         activeSessionId = fallback
-        runCatching { store.appendMessage(fallback, role, text, messageId = messageId) }
+        runCatching { store.appendMessage(fallback, role, safeText, messageId = messageId) }
     }
 
     private fun rememberSessionLocked(interactionId: Long) {
