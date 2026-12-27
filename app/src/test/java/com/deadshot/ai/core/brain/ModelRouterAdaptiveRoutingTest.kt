@@ -29,7 +29,7 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(local, cloud),
+            listOf(local),
             router.candidates(ModelRequest("public hello", sensitivity = DataSensitivity.PUBLIC))
         )
     }
@@ -46,11 +46,11 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoAllowsPersonalFallbackOnlyWhenProviderConsentIsEnabled() {
+    fun autoNeverUsesCloudEvenWhenProviderSupportsPersonalData() {
         val router = ModelRouter(providers = listOf(local, cloud), networkAvailable = { true })
 
         assertEquals(
-            listOf(local, cloud),
+            listOf(local),
             router.candidates(ModelRequest("personal chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
@@ -84,7 +84,7 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun publicAutoFallsBackToCloudWhenQwenIsNotReady() {
+    fun publicAutoDoesNotFallbackToCloudWhenQwenIsNotReady() {
         val unavailableLocal = FakeProvider(local.id, isLocal = true, isReady = false)
         val router = ModelRouter(
             providers = listOf(unavailableLocal, cloud),
@@ -92,7 +92,7 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(cloud),
+            emptyList<FakeProvider>(),
             router.candidates(ModelRequest("public request", sensitivity = DataSensitivity.PUBLIC))
         )
     }
