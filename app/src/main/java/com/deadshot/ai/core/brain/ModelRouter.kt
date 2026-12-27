@@ -7,6 +7,7 @@ package com.deadshot.ai.core.brain
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
+    private val networkAvailable: () -> Boolean = { true },
     private val latencyMillis: (providerId: String) -> Long? = { null }
 ) {
     @Volatile
@@ -25,6 +26,7 @@ class ModelRouter(
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
             provider.isReady &&
+                (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
