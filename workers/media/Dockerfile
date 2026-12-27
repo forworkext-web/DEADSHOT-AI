@@ -44,7 +44,7 @@ RUN pip install --no-cache-dir cmake==3.31.6 \
 
 ARG WHISPER_CPP_REF=v1.7.3
 RUN git clone --depth 1 --branch "${WHISPER_CPP_REF}" https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
- && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON \
+ && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON \
  && cmake --build /tmp/whisper.cpp/build --config Release --parallel 2 \
  && install -m 0755 /tmp/whisper.cpp/build/bin/main /usr/local/bin/whisper-cli \
  && rm -rf /tmp/whisper.cpp \
