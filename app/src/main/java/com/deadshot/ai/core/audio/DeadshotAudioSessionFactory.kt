@@ -7,6 +7,8 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.DeviceOwnerCommand
+import com.deadshot.ai.core.device.BoardMeetingCommandParser
+import com.deadshot.ai.core.meeting.BoardMeetingCommandBridge
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -289,8 +291,11 @@ class DeadshotAudioSessionFactory(
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
+            val meetingCommand = BoardMeetingCommandParser.parseAfterWake(transcription.text)
+            val deviceCommand = if (meetingCommand == null) DeviceOwnerCommandParser.parseAfterWake(transcription.text) else null
+            val responseText = if (meetingCommand != null) {
+                BoardMeetingCommandBridge.dispatch(context, meetingCommand)
+            } else if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
