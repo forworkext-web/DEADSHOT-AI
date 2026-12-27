@@ -8,6 +8,7 @@ The ordinary user-facing experience has only:
 - **Chat** — the single assistant surface and entry point for every capability.
 - **Chat History** — resume, inspect and manage conversations and saved workflows.
 - **AI Orb** — the assistant's visual interaction state within the unified experience.
+  - Tapping the Orb produces visual press/pulse feedback only; it never opens a page, popup, panel, menu or chat route.
 
 There is no Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard in the primary navigation. Production progress, contextual previews and explicit approval requests may appear only when needed for an active chat workflow. Specialist agents, skills and workflow orchestration remain backend implementation details.
 
