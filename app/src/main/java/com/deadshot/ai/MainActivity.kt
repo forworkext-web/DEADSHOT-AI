@@ -259,14 +259,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // One unified AI surface: specialist capabilities execute behind the Master Brain.
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
-        Triple("Studio", "studio", "✦"),
         Triple("Chat", "chat", "◉"),
+        Triple("History", "history", "▤"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "history", "research-evidence" -> "studio"
+        "research-evidence", "creator-preview/{projectId}" -> "history"
         else -> currentRoute
     }
 
@@ -319,20 +319,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
-            composable("studio") {
-                CreatorStudioHomeScreen(
-                    onStartDocumentary = { topic, format ->
-                        pendingChatPrompt = if (topic.isBlank()) {
-                            "I want to create a professional $format. Help me choose and verify a suitable topic first. Do not start production until I select the topic."
-                        } else {
-                            "START AUTONOMOUS CONTENT WORKFLOW\nContent format: $format\nOwner-selected topic: $topic"
-                        }
-                        nav.navigate("chat") { launchSingleTop = true }
-                    },
-                    onOpenHistory = { nav.navigate("history") },
-                    onOpenResearchEvidence = { nav.navigate("research-evidence") }
-                )
-            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
