@@ -810,6 +810,7 @@ fun AssistantChatScreen(
                     CharacterModeController.applyAutomaticSelection(context, prompt)
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
+                        scope.launch {
                         val connected = DeadshotAccessibilityService.isConnected(context)
                         val deviceMessage = when (directDeviceCommand) {
                             DeviceOwnerCommand.VOLUME_UP -> brain.executeSkillToolCall(
@@ -863,6 +864,8 @@ fun AssistantChatScreen(
                             text = deviceMessage,
                             includeInModelContext = false
                         )
+                        return@launch
+                        }
                         return
                     }
                     val screenCloudVisionEnabled =

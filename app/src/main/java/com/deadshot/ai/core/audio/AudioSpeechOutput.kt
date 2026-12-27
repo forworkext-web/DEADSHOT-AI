@@ -203,20 +203,20 @@ object AudioSpeechOutput {
 /** Deterministic script routing shared by the assistant's native voice output. */
 internal object AssistantSpeechLanguageRouter {
     private val scriptLanguages = listOf(
-        ('\\u0980'..'\\u09FF') to "bn-BD",
-        ('\\u0900'..'\\u097F') to "hi-IN",
-        ('\\u0A80'..'\\u0AFF') to "gu-IN",
-        ('\\u0C80'..'\\u0CFF') to "kn-IN",
-        ('\\u0D00'..'\\u0D7F') to "ml-IN",
-        ('\\u0B00'..'\\u0B7F') to "or-IN",
-        ('\\u0A00'..'\\u0A7F') to "pa-IN",
-        ('\\u0B80'..'\\u0BFF') to "ta-IN",
-        ('\\u0C00'..'\\u0C7F') to "te-IN"
+        (0x0980..0x09FF) to "bn-BD",
+        (0x0900..0x097F) to "hi-IN",
+        (0x0A80..0x0AFF) to "gu-IN",
+        (0x0C80..0x0CFF) to "kn-IN",
+        (0x0D00..0x0D7F) to "ml-IN",
+        (0x0B00..0x0B7F) to "or-IN",
+        (0x0A00..0x0A7F) to "pa-IN",
+        (0x0B80..0x0BFF) to "ta-IN",
+        (0x0C00..0x0C7F) to "te-IN"
     )
 
     fun resolve(text: String, deviceLocale: Locale = Locale.getDefault()): String {
         val detected = scriptLanguages
-            .map { (range, tag) -> tag to text.count { it in range } }
+            .map { (range, tag) -> tag to text.count { it.code in range } }
             .maxByOrNull { it.second }
         if (detected != null && detected.second > 0) return detected.first
         val deviceLanguage = deviceLocale.language.lowercase(Locale.ROOT)

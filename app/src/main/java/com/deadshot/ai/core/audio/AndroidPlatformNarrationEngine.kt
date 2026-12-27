@@ -20,6 +20,10 @@ import java.util.Locale
 import java.text.Normalizer
 import java.util.UUID
 
+internal object CreatorNarratorIdentityLock {
+    val monitor: Any = Any()
+}
+
 data class CreatorNarrationChunk(val index: Int, val file: File, val characters: Int, val bytes: Long, val sha256: String)
 data class CreatorNarrationResult(
     val projectId: String,
