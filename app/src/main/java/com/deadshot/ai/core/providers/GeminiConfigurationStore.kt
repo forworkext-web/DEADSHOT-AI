@@ -16,8 +16,9 @@ class GeminiConfigurationStore(context: Context) {
 
     init {
         if (!preferences.getBoolean(KEY_PERSONAL_POLICY_MIGRATED, false)) {
-            // A saved API key is not blanket consent to send personal chat content
-            // to a cloud provider. Require a separate, explicit owner opt-in.
+            // Retain the legacy preference marker for upgrade compatibility.
+            // Current AUTO routing is controlled by a verified API key; no separate
+            // per-category personal-context switch is presented in Settings.
             check(
                 preferences.edit()
                     .putBoolean(KEY_ALLOW_PERSONAL, false)
