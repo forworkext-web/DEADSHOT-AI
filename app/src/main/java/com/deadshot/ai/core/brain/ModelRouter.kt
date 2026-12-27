@@ -3,10 +3,11 @@ package com.deadshot.ai.core.brain
 /**
  * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
  *
- * AUTO is strictly local-only and selects Qwen when it is ready. Gemini is used only
- * when the caller explicitly selects CLOUD_ONLY for an online task. This prevents
- * quota exhaustion, network loss, or a local inference error from silently moving
- * normal chat and private work to a cloud provider. CONFIDENTIAL is never cloud-eligible.
+ * AUTO candidates are local-only and select Qwen for ordinary chat and device work.
+ * The higher-level brain orchestrator may separately request CLOUD_ONLY for an
+ * eligible complex research task, after checking network, provider readiness and
+ * data sensitivity. This keeps routine/offline work local while allowing deliberate
+ * hybrid research. CONFIDENTIAL is never cloud-eligible.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
