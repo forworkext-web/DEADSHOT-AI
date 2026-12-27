@@ -53,7 +53,8 @@ class BundledTtsNarrationEngine(context: Context) {
         channelId: String,
         engineId: String,
         speed: Float = 0.94f,
-        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF
+        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF,
+        emotion: NarrationEmotion = NarrationEmotion.CINEMATIC
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid narration project ID." }
         require(channelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Invalid narration channel ID." }
@@ -76,8 +77,8 @@ class BundledTtsNarrationEngine(context: Context) {
 
         try {
             val generated = when (engineId) {
-                ENGINE_TINY_SWARA -> generateTinySwara(textChunks, outputDirectory, speed, tinySwaraVoice)
-                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed)
+                ENGINE_TINY_SWARA -> generateTinySwara(\n                    textChunks, outputDirectory, speed * emotion.speedMultiplier, tinySwaraVoice,\n                    emotion.pitchShift, emotion.pitchRange\n                )
+                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed * emotion.speedMultiplier)
                 else -> error("Unknown bundled TTS engine.")
             }
             val manifest = File(outputDirectory, "narration-manifest.json")
