@@ -9,6 +9,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -177,6 +178,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
             } else null
             val report = if (skillId != null) {
+                val selectedSkill = brain.skillRegistry.find(skillId)
                 val result = brain.taskOrchestrator.execute(
                     BrainTask(
                         id = "$taskId-${agent.id.lowercase(Locale.ROOT)}",
@@ -187,12 +189,18 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         sensitivity = DataSensitivity.PERSONAL
                     )
                 )
+                val isModelOnlyAdapter = selectedSkill is ModelAssistedSpecialistSkill
+                val truthfulStatus = when {
+                    result.status.name != "SUCCEEDED" -> result.status.name
+                    isModelOnlyAdapter -> "ANALYSIS_ONLY"
+                    else -> "SUCCEEDED"
+                }
                 JSONObject()
                     .put("agent_id", agent.id)
                     .put("agent_name", agent.name)
                     .put("skill_id", skillId)
-                    .put("execution", "REGISTERED_SKILL_ADAPTER")
-                    .put("status", result.status.name)
+                    .put("execution", if (isModelOnlyAdapter) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
+                    .put("status", truthfulStatus)
                     .put("output", result.message.take(MAX_REPORT_CHARS))
             } else {
                 val request = ModelRequest(
@@ -277,7 +285,6 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             skill to score
         }.sortedWith(compareByDescending<Pair<com.deadshot.ai.core.skills.DeadshotSkill, Int>> { it.second }.thenBy { it.first.id })
         return ranked.firstOrNull()?.takeIf { it.second > 0 }?.first?.id
-            ?: available.firstOrNull { it.id == "local_knowledge_lookup" }?.id
     }
 
     private fun persistTask(
