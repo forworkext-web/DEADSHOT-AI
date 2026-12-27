@@ -8,7 +8,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * A real media-producing specialist. It writes verified WAV narration files through
- * the bundled offline neural TTS router. Explicit emotion metadata is translated
+ * Android's installed offline TextToSpeech engine. Explicit emotion metadata is translated
  * into supported prosody controls without changing the channel's locked narrator.
  */
 class CreatorVoiceoverSkill(
