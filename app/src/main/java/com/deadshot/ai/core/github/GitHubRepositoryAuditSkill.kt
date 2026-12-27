@@ -28,15 +28,25 @@ private val OWNER_REPO = Regex("^[A-Za-z0-9_.-]{1,100}$")
 
 /** Read-only GitHub audit skill. It never executes or integrates repository code. */
 class GitHubRepositoryAuditSkill(
-    private val inspector: GitHubRepositoryInspector
+    private val inspector: GitHubRepositoryInspector,
+    private val cloneService: GitHubRepositoryCloneService? = null
 ) : DeadshotSkill {
     override val id: String = "github_repository_intelligence"
-    override val displayName: String = "GitHub Repository Intelligence"
+    override val displayName: String = "GitHub Repository Intelligence & Safe Clone"
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match GitHub Repository Intelligence." }
         val target = parseGitHubRepositoryTarget(task.instruction)
         val audit = inspector.inspectPublicRepository(target.owner, target.repository)
+        val cloneRequested = Regex(
+            """\\b(clone|download source|stage source|fetch source|checkout source)\\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(task.instruction)
+        val cloneResult = if (cloneRequested) {
+            val service = cloneService
+                ?: throw IllegalStateException("GitHub safe-clone service is not configured in this app build.")
+            service.clonePublicRepository(target.owner, target.repository)
+        } else null
         Result.success(buildString {
             appendLine("GITHUB REPOSITORY AUDIT")
             appendLine("Repository: ${audit.fullName}")
@@ -55,7 +65,19 @@ class GitHubRepositoryAuditSkill(
             appendLine("Recommendation: ${audit.recommendation}")
             appendLine("WARNINGS:")
             audit.warnings.forEach { appendLine("- $it") }
-            appendLine("LIMITATION: Metadata/tree inspection is not source-code security analysis, dependency vulnerability scanning, legal review, build verification or approval to copy code into the APK.")
+            cloneResult?.let { clone ->
+                appendLine()
+                appendLine("SOURCE SNAPSHOT CLONE: SUCCESS")
+                appendLine("Pinned commit: ${clone.commitSha}")
+                appendLine("Files staged: ${clone.fileCount}")
+                appendLine("Expanded source size: ${clone.unpackedBytes / (1024L * 1024L)} MiB")
+                appendLine("Private workspace: ${clone.workspaceDirectory.absolutePath}")
+                appendLine("Existing snapshot reused: ${clone.reusedExistingSnapshot}")
+                appendLine("Git history included: NO (commit-pinned source snapshot)")
+                appendLine("Repository code executed: NO")
+                appendLine("INTEGRATION GATE: Review the staged source and port only the required functionality into the app's existing allowlisted architecture. Gradle wrappers, build scripts, native code and repository tasks were not run.")
+            }
+            appendLine("LIMITATION: A source snapshot is not a full .git clone, source-code security audit, dependency vulnerability scan, legal review, build verification or approval to copy code into the APK.")
         })
     } catch (cancelled: CancellationException) {
         throw cancelled
