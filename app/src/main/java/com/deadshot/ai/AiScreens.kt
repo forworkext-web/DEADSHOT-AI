@@ -818,7 +818,7 @@ fun AssistantChatScreen(
                         ProviderMode.AUTO
                     }
                     busy = true
-                    AudioUiStateStore.thinking("Qwen 3 1.7B Master Brain is primary; Gemini is only a permitted fallback.")
+                    AudioUiStateStore.thinking("Qwen 3 1.7B Master Brain is selected for AUTO. Gemini requires explicit CLOUD_ONLY selection.")
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -884,7 +884,7 @@ fun AssistantChatScreen(
                                         )
                                     ).getOrThrow()
                                 } ?: throw IllegalStateException(
-                                    "No provider completed this message within 3 minutes. The request was stopped safely after the provider deadline. Check Qwen model readiness and Gemini connection, then retry."
+                                    "No provider completed this message within 3 minutes. The request was stopped safely after the provider deadline. AUTO uses local Qwen only; check its model readiness or explicitly choose CLOUD_ONLY in Settings."
                                 )
                             }
                             }
