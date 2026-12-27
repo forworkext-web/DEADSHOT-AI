@@ -327,7 +327,7 @@ class DeadshotAudioSessionFactory(
                         "Android did not accept that phone-control action. Check the Accessibility service status and try again."
                     }
                 }
-            } else {
+            } else -> {
                 brain.generate(
                     ModelRequest(
                         prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",

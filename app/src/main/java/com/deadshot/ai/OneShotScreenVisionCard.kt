@@ -146,6 +146,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
+            }
             if (status.isNotBlank()) Text(status, color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Text(
                 "Captured preview remains in memory locally until discarded. Avoid capturing passwords, OTPs or banking/payment details; the local model may still show sensitive text in its response.",
