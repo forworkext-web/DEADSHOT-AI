@@ -26,7 +26,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -118,7 +117,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             )
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !captureBusy && !analysisBusy,
+                enabled = !captureBusy,
                 onClick = {
                     status = "Waiting for Android screen-capture permission…"
                     runCatching { captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }
@@ -149,7 +148,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 ) { Text("DISCARD CAPTURE") }
             if (status.isNotBlank()) Text(status, color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Text(
-                "Screen analysis stays on the device. Avoid capturing passwords, OTPs or banking/payment details; the local model may still show sensitive text in its response.",
+                "Captured preview remains in memory locally until discarded. Avoid capturing passwords, OTPs or banking/payment details; the local model may still show sensitive text in its response.",
                 color = Color(0xFF9DA3AE), fontSize = 9.sp
             )
         }
