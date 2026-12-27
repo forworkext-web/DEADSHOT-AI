@@ -81,7 +81,7 @@ class BundledTtsNarrationEngine(context: Context) {
                 else -> error("Unknown bundled TTS engine.")
             }
             val manifest = File(outputDirectory, "narration-manifest.json")
-            writeManifest(manifest, projectId, channelId, locale.toLanguageTag(), voiceName, enginePackage, engineId, generated)
+            writeManifest(manifest, projectId, channelId, locale.toLanguageTag(), voiceName, enginePackage, engineId, generated, emotion)
             // Persist the channel's exact narrator only after synthesis and manifest
             // validation succeed; failed runs must not permanently lock a channel.
             lockNarrator(channelId, enginePackage, voiceName, locale.toLanguageTag(), persist = true)
@@ -108,7 +108,7 @@ class BundledTtsNarrationEngine(context: Context) {
         try {
             val result = mutableListOf<CreatorNarrationChunk>()
             textChunks.forEachIndexed { index, text ->
-                val audio = runtime.synthesize(text, voice = voice, speed = speed)
+                val audio = runtime.synthesize(text, voice = voice, speed = speed, pitchShift = pitchShift, pitchRange = pitchRange)
                 val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
                 val temporary = File.createTempFile(".tiny-swara-", ".part", outputDirectory)
                 try {
