@@ -127,20 +127,22 @@ class GitHubRepositoryCloneService(
             }
             var copied = 0L
             connection.inputStream.buffered().use { input ->
-                FileOutputStream(destination).buffered(COPY_BUFFER_BYTES).use { output ->
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        copied += count
-                        require(copied <= MAX_COMPRESSED_BYTES) {
-                            "Repository archive exceeded the 64 MiB compressed-size limit."
+                FileOutputStream(destination).use { rawOutput ->
+                    rawOutput.buffered(COPY_BUFFER_BYTES).use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            require(copied <= MAX_COMPRESSED_BYTES) {
+                                "Repository archive exceeded the 64 MiB compressed-size limit."
+                            }
+                            output.write(buffer, 0, count)
                         }
-                        output.write(buffer, 0, count)
+                        output.flush()
+                        rawOutput.fd.sync()
                     }
-                    output.flush()
-                    output.fd.sync()
                 }
             }
             require(copied > 0L) { "GitHub returned an empty source archive." }
