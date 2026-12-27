@@ -701,7 +701,7 @@ private fun SecurityScreen(
                 Text("ADAPTIVE PROVIDER ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED)
-                        "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
+                        "ONLINE + LOCAL READY · HYBRID DUAL-BRAIN"
                     else
                         "LOCAL QWEN FALLBACK · GEMINI CONNECTION REQUIRED",
                     color = if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED) Color(0xFF75D49B) else Color(0xFFFFC36D),
@@ -709,7 +709,7 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Qwen 3 1.7B remains the local Master Brain. If the owner configures Gemini, eligible non-sensitive online requests may use that provider; offline requests and provider failures return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
+                    "Qwen 3 1.7B remains the local Master Brain. Ordinary chat and direct actions stay local; eligible complex research/planning can use Gemini alongside Qwen when the API key is verified. Confidential requests stay on-device. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
