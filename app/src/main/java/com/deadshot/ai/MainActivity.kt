@@ -1501,7 +1501,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "ANDROID SYSTEM VOICE OUTPUT",
-            "DEADSHOT uses the phone's Android TextToSpeech engine and an installed offline voice. Tiny-Swara, Mithi Tiny, their inference adapters and bundled TTS assets have been retired to reduce APK size and memory use. Bengali voice availability depends on offline language data installed in Android Text-to-speech settings."
+            "DEADSHOT uses the phone's Android TextToSpeech engine and an installed offline voice. The previous bundled neural TTS adapters and model weights have been retired to reduce APK size and memory use. Bengali voice availability depends on offline language data installed in Android Text-to-speech settings."
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
