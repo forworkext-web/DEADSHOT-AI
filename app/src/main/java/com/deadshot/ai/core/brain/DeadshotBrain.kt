@@ -294,9 +294,9 @@ class DeadshotBrain(
     }
 
     /**
-     * Bound each provider attempt so a stalled local runtime cannot consume the
-     * entire chat deadline and prevent a permitted fallback from being tried.
-     * Cancellation is forwarded to Qwen's native generation before continuing.
+     * Bound each provider attempt so a stalled model cannot consume the entire
+     * chat deadline. Cancellation is forwarded to Qwen's native generation before
+     * a clear failure is returned; AUTO never silently changes the data boundary.
      */
     private suspend fun generateFromProvider(
         provider: ModelProvider,
