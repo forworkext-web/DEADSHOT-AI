@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "product": "DEADSHOT AI",
   "scope": "Dark Character defensive security curriculum and authorized assessment capabilities",
   "architecture": {
@@ -80,11 +80,11 @@
     },
     {
       "id": "DARK_SECURITY_MODULE_ENGINE",
-      "state": "ADAPTER_IMPLEMENTED_PENDING_CI",
-      "scope": "19 bounded offline static/config/log text analyzers invoked through Dark Capability Bridge; no network probing, exploit execution or file mutation"
+      "state": "INTEGRATED_PENDING_CI",
+      "scope": "19 module-specific offline rule packs; individual and all-19 batch triage through Dark Capability Bridge; no network probing, exploit execution or file mutation"
     }
   ],
-  "shared_engine_contract": {
+  "batch_execution": {\n    "capability_id": "SECURITY_MODULE_BATCH",\n    "input": "one caller-supplied text artifact",\n    "output": "19 independently labeled module analyses with aggregate counts and explicit limitations",\n    "bounds": "64 KiB input, 2000 lines per module, 100 findings per module",\n    "network": false,\n    "file_mutation": false\n  },\n  "shared_engine_contract": {
     "input": "typed request with task_id, capability_id, target, scope, authorization_receipt, sensitivity, deadline",
     "output": "typed analysis result with status, module_id, findings, evidence lines, remediation and explicit limitations",
     "required_guards": [
