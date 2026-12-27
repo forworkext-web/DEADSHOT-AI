@@ -11,24 +11,37 @@ import org.json.JSONObject
 class MediaWorkerSkill(
     private val config: AndroidKeystoreMediaWorkerConfig,
     private val projectsRoot: File
-) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill {
     override val id = "media_worker"
     override val displayName = "Media Processing Worker"
     override val description = "Submit approved project media to the isolated FFmpeg/OTIO/Blender worker and poll its job state."
     override val executionReadiness: String
         get() = if (config.endpoint() != null && config.secret().size >= 32) "configured" else "awaiting secure worker enrollment"
 
+    override fun requiresOwnerApproval(task: BrainTask): Boolean =
+        ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() == "SUBMIT"
+
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
+        if (requiresOwnerApproval(task) && !ownerApproved) {
+            return Result.failure(IllegalStateException("Explicit owner approval is required before project media is uploaded to the remote worker."))
+        }
+        return executeInternal(task, ownerApproved)
+    }
+
     private fun gateway(): MediaWorkerGateway {
         val endpoint = config.endpoint() ?: throw IllegalStateException("Media worker is not enrolled. Configure its HTTPS endpoint and per-install HMAC key first.")
         return MediaWorkerGateway(endpoint, HmacMediaWorkerRequestSigner(config))
     }
 
-    override suspend fun execute(task: BrainTask): Result<String> = runCatching {
+    override suspend fun execute(task: BrainTask): Result<String> = executeInternal(task, false)
+
+    private suspend fun executeInternal(task: BrainTask, ownerApproved: Boolean): Result<String> = runCatching {
         require(task.skillId == id) { "Task skill ID mismatch." }
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
             ?: throw IllegalArgumentException("ACTION must be SUBMIT, STATUS or DOWNLOAD.")
         when (action) {
             "SUBMIT" -> {
+                require(ownerApproved) { "Remote media upload requires host owner approval." }
                 val operation = OPERATION.find(task.instruction)?.groupValues?.get(1)
                     ?: throw IllegalArgumentException("OPERATION is required.")
                 val relative = FILE.find(task.instruction)?.groupValues?.get(1)
