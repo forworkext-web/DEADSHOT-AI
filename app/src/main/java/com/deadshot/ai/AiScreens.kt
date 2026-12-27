@@ -331,6 +331,8 @@ fun AssistantChatScreen(
     var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
     var lastPersistedLineId by remember { mutableStateOf(-1) }
     val scope = workflowScope
+    val queuedPrompts = remember { mutableStateListOf<QueuedChatPrompt>() }
+    var voiceStatus by remember { mutableStateOf("") }
     var pendingAttachmentContext by remember { mutableStateOf("") }
     var pendingAttachmentLabel by remember { mutableStateOf("") }
     var attachmentBusy by remember { mutableStateOf(false) }
@@ -430,7 +432,6 @@ fun AssistantChatScreen(
     }
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
-    var voiceStatus by remember { mutableStateOf("") }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var autoSubmitNextVoiceResult by remember { mutableStateOf(false) }
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
