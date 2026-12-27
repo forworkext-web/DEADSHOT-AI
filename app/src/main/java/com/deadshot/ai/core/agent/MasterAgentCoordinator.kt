@@ -82,7 +82,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             parseInvocation(input) != null ||
             isAgentDirectoryRequest(input) ||
             isTaskHistoryRequest(input) ||
-            parseTaskControlCommand(input) != null
+            parseTaskControlCommand(input) != null ||
+            parseTaskDetailCommand(input) != null
 
     suspend fun handleOwnerCommand(input: String): String {
         when (BoardMeetingCommandParser.parse(input)) {
@@ -94,6 +95,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
 
         if (isAgentDirectoryRequest(input)) return describeAgents()
         if (isTaskHistoryRequest(input)) return taskHistory()
+        parseTaskDetailCommand(input)?.let { return taskDetail(it) }
         parseTaskControlCommand(input)?.let { return controlTask(it.first, it.second) }
 
         val invocation = parseInvocation(input)
@@ -536,6 +538,29 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             }
         }
         return "Unsupported task control action."
+    }
+
+    private fun parseTaskDetailCommand(input: String): String? {
+        val normalized = normalize(input)
+        return Regex("^(?:show|open|read|report\\s+for|দেখাও)\\s+(?:agent\\s+)?task\\s+(task-[a-f0-9]{14})$", RegexOption.IGNORE_CASE)
+            .matchEntire(normalized)?.groupValues?.get(1)
+    }
+
+    private fun taskDetail(taskId: String): String {
+        val task = findTask(taskId) ?: return "No saved Agent Task exists with ID " + taskId + "."
+        val reports = task.optJSONArray("reports") ?: JSONArray()
+        return buildString {
+            appendLine("AGENT TASK DETAIL · " + taskId)
+            appendLine("Board: " + task.optString("board") + " · Status: " + task.optString("status"))
+            appendLine("Objective: " + task.optString("objective"))
+            for (index in 0 until reports.length()) {
+                val report = reports.optJSONObject(index) ?: continue
+                appendLine()
+                appendLine("[" + report.optString("agent_id") + " · " + report.optString("agent_name") + "]")
+                appendLine("Status: " + report.optString("status") + " · Execution: " + report.optString("execution"))
+                appendLine(report.optString("output").take(MAX_REPORT_CHARS))
+            }
+        }.take(MAX_FINAL_RESPONSE_CHARS)
     }
 
     private fun parseTaskControlCommand(input: String): Pair<String, String>? {
