@@ -101,6 +101,7 @@ import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.VideoAnalysisPipeline
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -530,6 +531,16 @@ fun AssistantChatScreen(
                         val attachmentContext = withContext(Dispatchers.IO) {
                             buildAttachmentPromptContext(context, attachmentsForPrompt)
                         }
+                        val selectedVideo = attachmentsForPrompt.firstOrNull { attachment ->
+                            val mime = attachment.mimeType.orEmpty().lowercase(Locale.ROOT)
+                            val name = attachment.displayName.lowercase(Locale.ROOT)
+                            mime.startsWith("video/") || listOf(".mp4", ".mov", ".m4v", ".webm", ".3gp").any(name::endsWith)
+                        }
+                        val videoAnalysis = selectedVideo?.let { video ->
+                            runCatchingCancellable {
+                                VideoAnalysisPipeline.analyze(context, video.uri, offlineAsr)
+                            }
+                        }
                         selectedAttachments = emptyList()
                         if (hasVisualMedia) allowMediaCloudAnalysis = false
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -557,7 +568,21 @@ fun AssistantChatScreen(
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
                             val visualContext = preparedMedia?.description?.let { "\nVISUAL EVIDENCE:\n" + it }.orEmpty()
-                            val boundedCurrentPrompt = (prompt + attachmentContext + visualContext).take(6_000)
+                            val localVideoContext = videoAnalysis?.fold(
+                                onSuccess = { report ->
+                                    buildString {
+                                        appendLine("\nLOCAL VIDEO ANALYSIS:")
+                                        appendLine(report.structuralReport)
+                                        appendLine(report.audioStatus)
+                                        if (report.transcript.isNotBlank()) {
+                                            appendLine("VIDEO AUDIO TRANSCRIPT (Whisper Tiny, local):")
+                                            appendLine(report.transcript.take(4_000))
+                                        }
+                                    }
+                                },
+                                onFailure = { "\nLOCAL VIDEO ANALYSIS ERROR: ${it.message ?: "unknown error"}" }
+                            ).orEmpty()
+                            val boundedCurrentPrompt = (prompt + attachmentContext + visualContext + localVideoContext).take(6_000)
 
                             val contextualPrompt = buildString {
                                 appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
