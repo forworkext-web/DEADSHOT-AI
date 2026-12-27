@@ -94,7 +94,7 @@ class DarkCapabilityBridgeSkill(
     }
 
     private companion object {
-        const val MAX_INPUT_CHARS = 2_000
+        const val MAX_INPUT_CHARS = 66 * 1024
         const val MAX_COMMAND_OUTPUT = 1_200
         const val COMMAND_TIMEOUT_SECONDS = 2L
         val CAPABILITY = Regex("(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$")
