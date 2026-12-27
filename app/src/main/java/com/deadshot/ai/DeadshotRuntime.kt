@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import android.content.Context
 import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
@@ -91,12 +92,15 @@ class DeadshotRuntime(context: Context) {
         modelRouter = ModelRouter(initialProviders()),
         professionalSkillProfiles = professionalSkillProfiles
     )
+    /** Shared board/task coordinator used by Chatbox and the always-ready wake-word path. */
+    val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
 
     init {
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
             brain = brain,
+            boardroom = masterAgentCoordinator,
         )
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
