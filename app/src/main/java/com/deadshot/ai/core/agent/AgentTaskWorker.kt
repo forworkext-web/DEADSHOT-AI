@@ -30,13 +30,15 @@ class AgentTaskWorker(
             val runtime = DeadshotRuntime(applicationContext)
             // Dark Board evidence adapters are deterministic and local; they do not require a model.
             // Normal Board may lazily restore the already-selected Qwen model after process death.
+            val coordinator = runtime.masterAgentCoordinator
             if (mode == BoardMode.NORMAL &&
+                coordinator.shouldLoadModelForTask(taskId) &&
                 !runtime.localModel.isQwen3Loaded &&
                 runtime.localModel.selectedModel != null
             ) {
                 runtime.localModel.loadSelectedModel()
             }
-            val report = runtime.masterAgentCoordinator.executeBackgroundTask(
+            val report = coordinator.executeBackgroundTask(
                 taskId = taskId,
                 mode = mode,
                 agentIds = agentIds,
