@@ -8,7 +8,7 @@ import org.junit.Test
 
 class OpenScholarlyResearchRepositoryTest {
     @Test
-    fun searchesBothPublicProvidersAndReturnsCitedMetadata() {
+    fun searchesPublicScholarlyAndGeneralWebProvidersAndReturnsCitedMetadata() {
         val urls = mutableListOf<String>()
         val repository = OpenScholarlyResearchRepository(getJson = { url ->
             urls += url
@@ -20,16 +20,20 @@ class OpenScholarlyResearchRepositoryTest {
                     """{"resultList":{"result":[{"title":"Venus atmospheric chemistry study","doi":"10.1000/venus.2","authorString":"B. Jones","journalTitle":"Space Research","pubYear":"2023","abstractText":"Sulfur chemistry and atmospheric circulation."}]}}"""
                 )
                 url.startsWith("https://api.gdeltproject.org/") -> JSONObject("""{"articles":[]}""")
+                url.startsWith("https://api.openalex.org/") -> JSONObject(
+                    """{"results":[{"id":"https://openalex.org/W123","doi":"https://doi.org/10.1000/venus.3","title":"OpenAlex Venus paper","publication_year":2025,"authorships":[{"author":{"display_name":"C. Doe"}}],"primary_location":{"source":{"display_name":"Open Space Journal"}}}]}"""
+                )
                 else -> throw AssertionError("Unexpected research host: $url")
             }
         }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("Venus atmosphere") }
 
-        assertEquals(3, report.providersSucceeded.size)
-        assertEquals(2, report.sources.size)
+        assertEquals(4, report.providersSucceeded.size)
+        assertEquals(3, report.sources.size)
         assertTrue(report.sources.any { it.doi == "10.1000/venus.1" && it.url == "https://doi.org/10.1000/venus.1" })
         assertTrue(report.sources.any { it.provider == "Europe PMC" && it.year == "2023" })
+        assertTrue(report.sources.any { it.provider == "OpenAlex" && it.year == "2025" && it.authors.contains("C. Doe") })
         assertTrue(urls.all { it.startsWith("https://") })
         assertTrue(report.asPromptContext().contains("bibliographic metadata was retrieved"))
     }
