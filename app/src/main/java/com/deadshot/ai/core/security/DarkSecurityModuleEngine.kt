@@ -40,7 +40,7 @@ object DarkSecurityModuleEngine {
 
     private val modules = listOf(
         Module("advanced-sql-injection", listOf(
-            rule("SQLI-001","HIGH","SQL assembled by string concatenation","(?i)(SELECT|UPDATE|DELETE|INSERT)[^\\n]{0,160}(\\+|\\$\\{)|query\\s*\\([^)]*\\+","Use parameterized queries and bind variables."),
+            rule("SQLI-001","HIGH","SQL assembled by string concatenation","(?i)(SELECT|UPDATE|DELETE|INSERT)[^\\n]{0,160}\\+|query\\s*\\([^)]*\\+","Use parameterized queries and bind variables."),
             rule("SQLI-002","HIGH","Dynamic SQL execution API","(?i)(rawQuery|execSQL|createStatement)\\s*\\(","Review all dynamic inputs and replace concatenated SQL with prepared statements."),
             rule("SQLI-003","MEDIUM","SQL input appears unsanitized","(?i)(request\\.(getParameter|query)|params\\[)[^\\n]{0,100}(query|sql)","Validate inputs by type and allowlist; do not rely on escaping alone.")
         ),"source code, query builders and database access snippets"),
