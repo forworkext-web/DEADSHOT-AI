@@ -1,0 +1,63 @@
+package com.deadshot.ai.core.agent
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.deadshot.ai.DeadshotRuntime
+
+/**
+ * Durable task runner. WorkManager persists this work across meeting closure and app restarts.
+ * The worker reloads the already-selected local model only when a task needs it.
+ */
+class AgentTaskWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
+        val mode = runCatching {
+            BoardMode.valueOf(inputData.getString(KEY_BOARD_MODE) ?: "")
+        }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Invalid board mode.")) }
+        val objective = inputData.getString(KEY_OBJECTIVE).orEmpty()
+        val agentIds = inputData.getString(KEY_AGENT_IDS).orEmpty()
+            .split(",").map(String::trim).filter(String::isNotBlank).toSet()
+        if (objective.isBlank()) return Result.failure(workDataOf(KEY_ERROR to "Task objective is empty."))
+
+        return try {
+            val runtime = DeadshotRuntime(applicationContext)
+            if (!runtime.localModel.isQwen3Loaded) {
+                runtime.localModel.loadSelectedModel()
+            }
+            val report = runtime.masterAgentCoordinator.executeBackgroundTask(
+                taskId = taskId,
+                mode = mode,
+                agentIds = agentIds,
+                objective = objective
+            )
+            Result.success(workDataOf(KEY_REPORT to report))
+        } catch (error: Exception) {
+            val reason = error.message ?: error::class.java.simpleName
+            if (runAttemptCount < MAX_RETRIES) {
+                Result.retry()
+            } else {
+                runCatching {
+                    DeadshotRuntime(applicationContext).masterAgentCoordinator
+                        .markBackgroundTaskFailed(taskId, mode, objective, reason)
+                }
+                Result.failure(workDataOf(KEY_ERROR to reason.take(1_500)))
+            }
+        }
+    }
+
+    companion object {
+        const val KEY_TASK_ID = "task_id"
+        const val KEY_BOARD_MODE = "board_mode"
+        const val KEY_AGENT_IDS = "agent_ids"
+        const val KEY_OBJECTIVE = "objective"
+        const val KEY_REPORT = "report"
+        const val KEY_ERROR = "error"
+        private const val MAX_RETRIES = 2
+    }
+}

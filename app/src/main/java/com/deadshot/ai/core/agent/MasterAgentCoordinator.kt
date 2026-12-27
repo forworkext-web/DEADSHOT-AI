@@ -1,6 +1,12 @@
 package com.deadshot.ai.core.agent
 
 import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 import com.deadshot.ai.core.audio.BoardMeetingCommand
 import com.deadshot.ai.core.audio.BoardMeetingCommandParser
 import com.deadshot.ai.core.brain.BrainTask
@@ -25,7 +31,8 @@ enum class BoardMode { NORMAL, DARK }
  * local-only analysis profiles and does not perform network scans or intrusive actions.
  */
 class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain) {
-    private val preferences = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val executionMutex = Mutex()
 
     private data class Agent(
@@ -102,9 +109,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             return invocation.agents.joinToString("\n") { "${it.id} · ${it.name}: ${it.mission}" } +
                 "\nTell the selected agent what task to handle."
         }
-        return executionMutex.withLock {
-            executeCollaboration(selectedMode, invocation.agents, invocation.objective)
-        }
+        return enqueueCollaboration(selectedMode, invocation.agents, invocation.objective)
     }
 
     private fun startMeeting(mode: BoardMode): String {
@@ -134,15 +139,61 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         return "${current.optString("mode")} Board Meeting ended. Assigned tasks are not cancelled; their results remain in Agent Task History."
     }
 
-    private suspend fun executeCollaboration(
-        mode: BoardMode,
-        agents: List<Agent>,
-        objective: String
-    ): String {
+    private fun enqueueCollaboration(mode: BoardMode, agents: List<Agent>, objective: String): String {
         require(objective.length <= MAX_OBJECTIVE_CHARS) {
             "Agent task is too long. Keep it below $MAX_OBJECTIVE_CHARS characters."
         }
         val taskId = "task-" + UUID.randomUUID().toString().replace("-", "").take(14)
+        persistTask(taskId, mode, objective, "QUEUED", System.currentTimeMillis(), emptyList())
+        val request = OneTimeWorkRequestBuilder<AgentTaskWorker>()
+            .setInputData(workDataOf(
+                AgentTaskWorker.KEY_TASK_ID to taskId,
+                AgentTaskWorker.KEY_BOARD_MODE to mode.name,
+                AgentTaskWorker.KEY_AGENT_IDS to agents.joinToString(",") { it.id },
+                AgentTaskWorker.KEY_OBJECTIVE to objective
+            ))
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            "deadshot-agent-" + taskId,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+        return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
+            agents.joinToString { it.id } +
+            ". It will continue independently of the meeting. Ask “Agent Task History” for its verified status and report."
+    }
+
+    suspend fun executeBackgroundTask(
+        taskId: String,
+        mode: BoardMode,
+        agentIds: Set<String>,
+        objective: String
+    ): String = executionMutex.withLock {
+        val available = agentsFor(mode)
+        val selected = available.filter { it.id in agentIds }.ifEmpty { available }
+        executeCollaboration(mode, selected, objective, taskId)
+    }
+
+    fun markBackgroundTaskFailed(taskId: String, mode: BoardMode, objective: String, reason: String) {
+        val report = JSONObject()
+            .put("agent_id", "SYSTEM")
+            .put("agent_name", "Task Runtime")
+            .put("execution", "WORK_MANAGER")
+            .put("status", "FAILED")
+            .put("output", reason.take(MAX_REPORT_CHARS))
+        persistTask(taskId, mode, objective, "FAILED", System.currentTimeMillis(), listOf(report))
+    }
+
+    private suspend fun executeCollaboration(
+        mode: BoardMode,
+        agents: List<Agent>,
+        objective: String,
+        taskId: String
+    ): String {
+        require(objective.length <= MAX_OBJECTIVE_CHARS) {
+            "Agent task is too long. Keep it below $MAX_OBJECTIVE_CHARS characters."
+        }
         val startedAt = System.currentTimeMillis()
         val reports = mutableListOf<JSONObject>()
         persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
