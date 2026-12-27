@@ -205,16 +205,11 @@ class GeminiInteractionsProvider(
                     if (data.isBlank() || data == "[DONE]") continue
                     val event = runCatching { JSONObject(data) }.getOrNull() ?: continue
                     val eventType = event.optString("event_type", event.optString("type"))
-                    if (eventType == "step.delta") {
-                        val delta = event.optJSONObject("delta")
-                        if (delta?.optString("type") == "text") {
-                            val textDelta = delta.optString("text")
-                            if (textDelta.isNotEmpty()) {
-                                output.append(textDelta)
-                                request.onToken?.invoke(textDelta)
-                            }
-                        }
-                    } else if (eventType == "interaction.failed" || eventType == "error") {
+                    extractGeminiStreamTextDelta(event)?.let { textDelta ->
+                        output.append(textDelta)
+                        request.onToken?.invoke(textDelta)
+                    }
+                    if (eventType == "interaction.failed" || eventType == "error") {
                         val errorText = event.optJSONObject("error")?.optString("message")
                             ?: event.optString("message")
                         throw IOException(errorText.ifBlank { "Gemini interaction failed during streaming." })
@@ -305,6 +300,15 @@ internal fun extractGeminiOutputText(root: JSONObject): String {
     val chunks = mutableListOf<String>()
     collectGeminiOutputText(output, chunks)
     return chunks.joinToString("\n").trim()
+}
+
+/** Only user-visible model text deltas are forwarded; thought/tool events stay private. */
+internal fun extractGeminiStreamTextDelta(event: JSONObject): String? {
+    val eventType = event.optString("event_type", event.optString("type"))
+    if (eventType != "step.delta") return null
+    val delta = event.optJSONObject("delta") ?: return null
+    if (delta.optString("type") != "text") return null
+    return delta.optString("text").takeIf { it.isNotEmpty() }
 }
 
 private fun collectGeminiOutputText(value: Any?, target: MutableList<String>) {
