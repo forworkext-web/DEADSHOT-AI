@@ -1,5 +1,6 @@
 import array
 import ctypes
+import ctypes.util
 import json
 import os
 import shutil
@@ -102,20 +103,6 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
         raise RuntimeError("FFmpeg OTIO materializer produced no output.")
     return {"artifact": str(target), "clips": len(clips), "width": width, "height": height, "fps": fps}
 
-def _rnnoise_denoise(source: Path, target: Path) -> dict:
-    lib_path = shutil.which("rnnoise_demo")
-    library = ctypes.util.find_library("rnnoise") if hasattr(ctypes, "util") else None
-    if not library:
-        raise RuntimeError("RNNoise shared library was not found.")
-    rn = ctypes.CDLL(library)
-    rn.rnnoise_create.restype = ctypes.c_void_p
-    rn.rnnoise_create.argtypes = [ctypes.c_void_p]
-    rn.rnnoise_destroy.argtypes = [ctypes.c_void_p]
-    rn.rnnoise_process_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)]
-    rn.rnnoise_process_frame.restype = ctypes.c_float
-    pcm = _run(["ffmpeg", "-v", "error", "-i", str(source), "-f", "f32le", "-ac", "1", "-ar", "48000", "pipe:1"], timeout=3600)
-    raise RuntimeError("Use the streaming PCM bridge endpoint for RNNoise; in-memory subprocess capture is intentionally disabled for large audio.")
-    
 @celery_app.task(bind=True, name="deadshot.run_media_job")
 def run_media_job(self, job_id: str, operation: str, filename: str, options: dict | None = None):
     if operation not in ALLOWED:
