@@ -1766,9 +1766,29 @@ fun AssistantChatScreen(
                                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DEADSHOT message", line.text))
                                         }) { Text("⧉") }
                                         if (!line.isUser && line.id == lines.lastOrNull()?.id) {
+                                            if (line.text.startsWith("Request failed:")) {
+                                                TextButton(
+                                                    onClick = {
+                                                        val previousPrompt = lines.lastOrNull { it.isUser }?.let {
+                                                            it.modelContextText ?: it.text
+                                                        }
+                                                        if (previousPrompt != null && !busy) {
+                                                            lines.removeAll { it.id == line.id }
+                                                            draft = ""
+                                                            submitPrompt(
+                                                                promptOverride = previousPrompt,
+                                                                userMessageAlreadyAdded = true
+                                                            )
+                                                        }
+                                                    },
+                                                    enabled = !busy
+                                                ) { Text("RETRY") }
+                                            }
                                             TextButton(
                                                 onClick = {
-                                                    val previousPrompt = lines.lastOrNull { it.isUser }?.text
+                                                    val previousPrompt = lines.lastOrNull { it.isUser }?.let {
+                                                        it.modelContextText ?: it.text
+                                                    }
                                                     if (previousPrompt != null && !busy) {
                                                         while (lines.isNotEmpty() && !lines.last().isUser) lines.removeAt(lines.lastIndex)
                                                         if (lines.isNotEmpty() && lines.last().isUser) lines.removeAt(lines.lastIndex)
