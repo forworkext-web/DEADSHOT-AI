@@ -742,13 +742,17 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(
-                                    ModelRequest(
-                                        prompt = contextualPrompt,
-                                        sensitivity = requestSensitivity,
-                                        providerMode = requestProviderMode
-                                    )
-                                ).getOrThrow()
+                                withTimeoutOrNull(180_000L) {
+                                    brain.generate(
+                                        ModelRequest(
+                                            prompt = contextualPrompt,
+                                            sensitivity = requestSensitivity,
+                                            providerMode = requestProviderMode
+                                        )
+                                    ).getOrThrow()
+                                } ?: throw IllegalStateException(
+                                    "No provider completed this message within 3 minutes. The request was stopped cleanly; retry or switch provider in Settings."
+                                )
                             }
                             }
 
