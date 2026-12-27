@@ -128,10 +128,37 @@ object AudioSpeechOutput {
                         failure = cancelled
                         throw cancelled
                     } catch (error: Exception) {
-                        failure = error
-                        AudioUiStateStore.error(
-                            "Offline voice output failed: ${error.message ?: "unknown synthesis or playback error"}"
-                        )
+                        try {
+                            val fallbackLanguageTag = AssistantSpeechLanguageRouter.resolve(response, Locale.getDefault())
+                            val fallbackMode = CharacterModeController.mode.value
+                            generated = withContext(Dispatchers.IO) {
+                                AndroidPlatformNarrationEngine(application).generate(
+                                    projectId = ASSISTANT_PROJECT_ID,
+                                    script = response,
+                                    languageTag = fallbackLanguageTag,
+                                    channelId = (AssistantSpeechLanguageRouter.channelId(fallbackLanguageTag) + "-system-fallback").take(48),
+                                    engineId = "android-platform",
+                                    speechRate = 1.0f,
+                                    tinySwaraVoice = tinySwaraVoiceFor(fallbackMode)
+                                )
+                            }
+                            generated?.chunks?.forEach { chunk ->
+                                currentCoroutineContext().ensureActive()
+                                playWaveFile(chunk.file, fallbackMode)
+                            }
+                            AudioUiStateStore.idle("Offline Android voice fallback finished.")
+                            failure = null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (fallbackError: Exception) {
+                            fallbackError.addSuppressed(error)
+                            failure = IllegalStateException(
+                                "Tiny-Swara offline voice failed and the installed offline Android TTS fallback also failed: " +
+                                    (fallbackError.message ?: "no compatible offline voice is installed."),
+                                fallbackError
+                            )
+                            AudioUiStateStore.error(failure?.message ?: "Offline voice output failed.")
+                        }
                     } finally {
                         generated?.outputDirectory?.let { directory ->
                             withContext(NonCancellable + Dispatchers.IO) { directory.deleteRecursively() }
