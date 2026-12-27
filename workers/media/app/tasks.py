@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -116,10 +117,32 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
     output.mkdir(exist_ok=True)
     result = {"job_id": job_id, "operation": operation, "status": "succeeded", "artifacts": []}
     if operation == "render_timeline":
-        if source.suffix.lower() not in {".otio", ".json"}:
-            raise ValueError("Timeline input must be OTIO or JSON.")
+        timeline_source = source
+        if source.suffix.lower() == ".zip":
+            package = job / "media-package"
+            package.mkdir(exist_ok=True)
+            with zipfile.ZipFile(source) as archive:
+                members = archive.infolist()
+                if len(members) > 2000 or sum(item.file_size for item in members) > MAX_INPUT_BYTES:
+                    raise ValueError("Timeline media package exceeds archive safety limits.")
+                for item in members:
+                    destination = (package / item.filename).resolve()
+                    if package.resolve() not in destination.parents and destination != package.resolve():
+                        raise ValueError("Media package contains a path traversal entry.")
+                    if item.is_dir():
+                        destination.mkdir(parents=True, exist_ok=True)
+                        continue
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(item) as src, destination.open("wb") as dst:
+                        shutil.copyfileobj(src, dst, 1024 * 1024)
+            timelines = list(package.rglob("*.otio")) + list(package.rglob("*.json"))
+            if len(timelines) != 1:
+                raise ValueError("Media package must contain exactly one OTIO timeline.")
+            timeline_source = timelines[0]
+        elif source.suffix.lower() not in {".otio", ".json"}:
+            raise ValueError("Timeline input must be OTIO, JSON or a packaged ZIP.")
         target = output / "timeline-master-2k.mp4"
-        report = _render_otio(job, source, target, options)
+        report = _render_otio(job, timeline_source, target, options)
         result["artifacts"] = [report["artifact"]]
         result["render"] = report
     elif operation == "denoise_audio":
