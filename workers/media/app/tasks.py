@@ -459,9 +459,9 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         manager.detect_scenes(video)
         result["scenes"] = [{"start": str(a.get_timecode()), "end": str(b.get_timecode())} for a, b in manager.get_scene_list()]
     elif operation == "transcribe":
-        model = Path(str(options.get("model_path", ""))).resolve()
+        model = Path(str(options.get("model_path", "/models/ggml-tiny.bin"))).resolve()
         if not model.is_file() or not str(model).startswith("/models/"):
-            raise ValueError("A Whisper model mounted under /models is required.")
+            raise ValueError("The bundled Whisper Tiny model or a custom model under /models is required.")
         target = output / "transcript"
         _run(["whisper-cli", "-m", str(model), "-f", str(source), "-osrt", "-of", str(target)])
         artifact = target.with_suffix(".srt")
