@@ -1,7 +1,7 @@
-# Creator Media Engine Status
+# Documentary Workflow Backend Status
 
-Candidate: integration/pr16-pr17-consolidation · PR #20 (Draft)  
-Status: media workflow is integrated for owner-review output, not a fully automated production studio.
+Candidate: integration/deadshot-openultron-superpowers-2026-12-27 · PR #66 (Draft)  
+Status: backend workflow foundations produce owner-review outputs; there is no Content Studio screen or separate production destination.
 
 ## Working source adapters
 - Project-scoped trusted asset library stores provenance metadata and SHA-256 hashes; timeline materialization rechecks identity before use.
