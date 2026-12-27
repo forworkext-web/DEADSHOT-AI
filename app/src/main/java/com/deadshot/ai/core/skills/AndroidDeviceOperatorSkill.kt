@@ -65,6 +65,9 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
                 DeadshotAccessibilityService.inspectVisibleScreenText(appContext)
                     ?: throw IllegalStateException("The foreground accessibility tree is unavailable.")
             }
+            DeviceOwnerCommand.VOLUME_UP,
+            DeviceOwnerCommand.VOLUME_DOWN,
+            DeviceOwnerCommand.BATTERY_STATUS -> error("Native device command was already handled.")
             DeviceOwnerCommand.BACK,
             DeviceOwnerCommand.HOME,
             DeviceOwnerCommand.RECENTS,
