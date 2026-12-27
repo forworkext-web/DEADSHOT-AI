@@ -135,7 +135,12 @@ object AudioSpeechOutput {
         val completion = CompletableDeferred<Unit>()
         utteranceWaiters[utteranceId] = completion
         withContext(Dispatchers.Main.immediate) {
-            val languageStatus = tts.setLanguage(locale)
+            var languageStatus = tts.setLanguage(locale)
+            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                // Some Android engines ship Bengali (bn-IN) but not a separate
+                // Bangladesh locale (bn-BD). Fall back by language, never network.
+                languageStatus = tts.setLanguage(Locale(locale.language))
+            }
             check(languageStatus >= TextToSpeech.LANG_AVAILABLE) {
                 "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
             }
@@ -161,12 +166,12 @@ object AudioSpeechOutput {
     private fun selectVoice(tts: TextToSpeech, locale: Locale): Voice? {
         val candidates = tts.voices.orEmpty().filter { voice ->
             voice.locale.language.equals(locale.language, ignoreCase = true) &&
-                (locale.country.isBlank() || voice.locale.country.isBlank() ||
-                    voice.locale.country.equals(locale.country, ignoreCase = true)) &&
                 !voice.isNetworkConnectionRequired
         }
         return candidates.sortedWith(
-            compareByDescending<Voice> { it.quality }.thenBy { it.latency }
+            compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
+                .thenByDescending { it.quality }
+                .thenBy { it.latency }
         ).firstOrNull()
     }
 
