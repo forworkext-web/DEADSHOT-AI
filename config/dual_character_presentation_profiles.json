@@ -13,13 +13,20 @@
       "surface": "#11151D",
       "typography_family": "sans_serif",
       "typography_direction": "clean_rounded_readable",
-      "orb_palette": ["#39C8FF", "#2369F5", "#AC5CFF", "#EAF4FF"]
+      "orb_palette": [
+        "#39C8FF",
+        "#2369F5",
+        "#AC5CFF",
+        "#EAF4FF"
+      ]
     },
     "voice": {
       "style": "soft_natural",
       "playback_speed": 1.08,
       "playback_pitch": 1.04,
-      "tts_model": "reuse_existing_offline_engine"
+      "tts_model": "reuse_existing_offline_engine",
+      "voice_identity_slot": 0,
+      "identity_policy": "prefer_best_matching_installed_offline_voice"
     }
   },
   "dark": {
@@ -29,14 +36,21 @@
       "outline": "#59436F",
       "typography_family": "monospace_fallback",
       "typography_direction": "sharp_tactical_high_contrast",
-      "orb_palette": ["#C38AFF", "#5B32A8", "#FF477E", "#E6D6FF"]
+      "orb_palette": [
+        "#C38AFF",
+        "#5B32A8",
+        "#FF477E",
+        "#E6D6FF"
+      ]
     },
     "voice": {
       "style": "deep_dark",
       "playback_speed": 1.08,
       "playback_pitch": 0.82,
       "tts_model": "reuse_existing_offline_engine",
-      "note": "Android platform TTS currently reuses the installed offline voice for both characters; pitch shaping changes delivery but does not create a separately trained speaker identity."
+      "note": "Runtime selects a second matching offline Android Voice when installed. If only one compatible offline voice exists, it reuses that voice with Dark pitch shaping; a distinct speaker cannot be guaranteed until another offline voice is installed.",
+      "voice_identity_slot": 1,
+      "identity_policy": "prefer_second_distinct_matching_installed_offline_voice; fallback_to_pitch_profile_if_only_one_exists"
     }
   },
   "accessibility": {
