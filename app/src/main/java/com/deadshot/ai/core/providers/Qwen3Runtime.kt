@@ -291,6 +291,7 @@ val model = selectedModel ?: throw IllegalStateException(
             try {
                 collectGeneration(prompt, outputBudget, onToken)
             } catch (firstError: Exception) {
+                if (firstError is kotlinx.coroutines.CancellationException) throw firstError
                 // A native decode/runtime error can leave llama.cpp in Error state. Reset and
                 // reload the verified model once, then retry the same request exactly once.
                 if (!nativeInitialized || engine.state.value !is InferenceEngine.State.Error) throw firstError
