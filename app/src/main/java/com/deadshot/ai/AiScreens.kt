@@ -4,9 +4,15 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -119,12 +125,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -140,6 +152,118 @@ private data class ChatLine(
     /** Voice events are journaled at the audio source, including when Chat is off-screen. */
     val persistToSession: Boolean = true
 )
+
+
+private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String {
+    require(SpeechRecognizer.isRecognitionAvailable(context)) {
+        "Android does not expose a speech recognition service on this device."
+    }
+    return withContext(Dispatchers.Main.immediate) {
+        withTimeout(60_000L) {
+            suspendCancellableCoroutine { continuation ->
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
+                val cleaned = AtomicBoolean(false)
+                fun cleanup() {
+                    if (cleaned.compareAndSet(false, true)) runCatching { recognizer.destroy() }
+                }
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) = Unit
+                    override fun onBeginningOfSpeech() = Unit
+                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBufferReceived(buffer: ByteArray?) = Unit
+                    override fun onEndOfSpeech() = Unit
+                    override fun onPartialResults(partialResults: Bundle?) = Unit
+                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+                    override fun onResults(results: Bundle?) {
+                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()?.trim().orEmpty()
+                        cleanup()
+                        if (continuation.isActive && text.isNotBlank()) continuation.resume(text)
+                        else if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Android speech service returned no recognized words.")
+                        )
+                    }
+
+                    override fun onError(error: Int) {
+                        cleanup()
+                        if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Android speech service failed (error $error). An offline language pack may be missing.")
+                        )
+                    }
+                })
+                continuation.invokeOnCancellation {
+                    Handler(Looper.getMainLooper()).post {
+                        runCatching { recognizer.cancel() }
+                        cleanup()
+                    }
+                }
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                try {
+                    recognizer.startListening(intent)
+                } catch (error: Exception) {
+                    cleanup()
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+            }
+        }
+    }
+}
+
+private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 12_000
+private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
+
+private fun encodeChatImageForOcr(context: Context, uri: android.net.Uri): ByteArray {
+    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: throw IllegalArgumentException("Android could not read the selected image.")
+    val scale = minOf(1f, 1_280f / maxOf(decoded.width, decoded.height).toFloat())
+    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+        decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1), true
+    ) else decoded
+    try {
+        var quality = 88
+        while (quality >= 55) {
+            val output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            val bytes = output.toByteArray()
+            if (bytes.size <= 2 * 1024 * 1024) return bytes
+            quality -= 8
+        }
+        throw IllegalArgumentException("The selected image is too large after safe compression.")
+    } finally {
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+    }
+}
+
+private fun readChatTextAttachment(context: Context, uri: android.net.Uri): String {
+    val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
+    require(mime.startsWith("text/") || mime == "application/json") {
+        "Only plain-text, Markdown and JSON documents can currently be attached."
+    }
+    val output = ByteArrayOutputStream()
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_CHAT_ATTACHMENT_BYTES) { "Text attachment exceeds the 64 KiB limit." }
+            output.write(buffer, 0, count)
+        }
+    } ?: throw IllegalArgumentException("Android could not open the selected document.")
+    return output.toString(Charsets.UTF_8.name()).replace('\u0000', ' ')
+        .take(MAX_CHAT_ATTACHMENT_TEXT_CHARS).trim()
+}
+
 
 @Composable
 fun AssistantChatScreen(
