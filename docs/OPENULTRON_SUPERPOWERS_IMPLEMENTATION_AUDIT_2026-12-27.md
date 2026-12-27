@@ -63,3 +63,12 @@ The source baseline was taken from the already-open PR #63 candidate because it 
 - Add and test action-specific approval for UI tap and text-entry flows before enabling them.
 - Verify routine creation/voice triggers, task resume, memory continuity and stop/interruption behavior on device.
 - Test microphone permission denial/revocation, Android SpeechRecognizer provider availability, Bengali/English recognition, TTS fallback and battery/thermal impact on the target phone.
+
+
+## Voice-output architecture correction — 2026-12-27
+
+- Read OpenUltron's Android `VoicePlugin.kt` and `VoiceRules.kt`. Its Android voice output uses the platform `TextToSpeech` service, not a bundled neural TTS stack. The Android plugin also uses Android `SpeechRecognizer` for input; DEADSHOT retains its existing offline Whisper Tiny ASR-first path and consent-gated system recognizer fallback.
+- DEADSHOT now routes all conversational speech and long-form narration through Android system TextToSpeech. Long-form WAV chunking, offline-voice-only selection, per-channel narrator identity lock, bounded prosody and output validation are retained.
+- Removed Tiny-Swara and Mithi Tiny Kotlin inference/frontends, phonemizer helpers, model asset installers, their tests, eSpeak NG JNI source/build steps, TTS model bundler and native APK verifier from the active root Android source/build.
+- Historical migration/source-snapshot copies remain immutable recovery/audit material and are not compiled or packaged by the active root app.
+- Device acceptance remains outstanding: confirm Bengali offline voice availability on Infinix HOT 11S / Android 11, intelligibility, stop/interruption, memory, battery and thermal behavior. If no offline Bengali system voice is installed, report that clearly rather than silently selecting a network voice or downloading a neural model.
