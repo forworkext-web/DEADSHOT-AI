@@ -6,8 +6,8 @@ import java.util.Locale
 internal object CreatorNarratorIdentityLock { val monitor = Any() }
 
 /**
- * Compatibility guard for saved settings and older workflow payloads.
- * All new and automatic narration is handled by Android TextToSpeech.
+ * Migration guard for saved settings and older workflow payloads.
+ * Tiny-Swara and Mithi Tiny are retired; all narration uses Android TextToSpeech.
  */
 internal object CreatorNarrationEngineRouter {
     fun resolve(engineId: String, language: String): String? {
