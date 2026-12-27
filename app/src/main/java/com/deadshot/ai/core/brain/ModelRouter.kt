@@ -5,6 +5,7 @@ package com.deadshot.ai.core.brain
  * AUTO always tries Qwen first; an eligible Gemini provider is a fallback only.
  * Cached latency may order providers within the same locality, never promote cloud
  * ahead of the local Master Brain.
+ */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
     private val networkAvailable: () -> Boolean = { true },
