@@ -63,6 +63,22 @@ subprocess.run(["blender", "-b", "--python-expr", blender_script], check=True, s
 render = run_media_job.run("account-free-toolchain-operations", "render_blender", blend.name, {"frame": 1})
 rendered = Path(render["artifacts"][0])
 assert rendered.is_file() and rendered.stat().st_size > 0
-print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny transcription and Blender frame rendering passed.")
+
+# Real Natron 2.5 headless render using its pinned Constant/Read/Write project fixture.
+fixture_dir = Path("/opt/deadshot/natron-fixtures")
+ocio_dirs = [path for path in Path("/opt/natron").rglob("OpenColorIO-Configs") if path.is_dir()]
+assert ocio_dirs, "Natron OpenColorIO configuration bundle is missing."
+natron_project = job / "OcioRoles-2.5.ntp"
+project_text = (fixture_dir / "OcioRoles-2.5.ntp").read_text(encoding="utf-8")
+project_text = project_text.replace(
+    "/tmp/natron250/natron/Resources/OpenColorIO-Configs", str(ocio_dirs[0])
+).replace("/tmp/n25ocio", str(job))
+natron_project.write_text(project_text, encoding="utf-8")
+(job / "OcioRoles-2.5.pfm").write_bytes((fixture_dir / "OcioRoles-2.5.pfm").read_bytes())
+natron = run_media_job.run("account-free-toolchain-operations", "natron_render", natron_project.name, {})
+natron_artifacts = [Path(item) for item in natron["artifacts"]]
+assert natron_artifacts and all(item.is_file() and item.stat().st_size > 0 for item in natron_artifacts), natron
+
+print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny, Blender and Natron headless rendering passed.")
 import shutil
 shutil.rmtree(Path(os.environ["DEADSHOT_WORK_ROOT"]), ignore_errors=True)
