@@ -119,6 +119,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -276,9 +277,13 @@ private data class ChatLine(
     val id: Int,
     val isUser: Boolean,
     val text: String,
-    /** Device observations stay visible in this session but are never replayed to a model. */
-    val includeInModelContext: Boolean = true
+    /** Device observations and queued turns can remain visible without entering the active model context. */
+    val includeInModelContext: Boolean = true,
+    /** Voice events are journaled by AudioUiStateStore even when Chat is not composed. */
+    val persistToSession: Boolean = true
 )
+
+private data class QueuedChatPrompt(val text: String, val lineId: Int)
 
 @Composable
 fun AssistantChatScreen(
@@ -323,6 +328,7 @@ fun AssistantChatScreen(
     var historyRestored by remember { mutableStateOf(false) }
     var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
     var lastPersistedLineId by remember { mutableStateOf(-1) }
+    val queuedPrompts = remember { mutableStateListOf<QueuedChatPrompt>() }
     val scope = workflowScope
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
@@ -544,19 +550,25 @@ fun AssistantChatScreen(
      * background production briefs. A queued workflow starts automatically
      * so the owner does not need a second Send tap after choosing the topic.
      */
-    fun submitPrompt(promptOverride: String? = null) {
-                    // Prevent the asynchronous encrypted-history restore from clearing a
-                    // just-submitted message while the initial conversation is being loaded.
+    fun submitPrompt(promptOverride: String? = null, userMessageAlreadyAdded: Boolean = false) {
                     if (!historyRestored) {
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
                     val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank() || busy) return
+                    if (prompt.isBlank()) return
+                    if (busy) {
+                        val queuedId = nextId++
+                        lines += ChatLine(queuedId, true, prompt, includeInModelContext = false)
+                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
+                        draft = ""
+                        voiceStatus = "Message queued and will be processed in order."
+                        return
+                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
-                        lines += ChatLine(nextId++, true, prompt)
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, prompt)
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
                             lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
@@ -616,7 +628,7 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
-                    lines += ChatLine(nextId++, true, prompt)
+                    if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, prompt)
                     val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
                     if (explicitCharacterTransition != null) {
                         val acknowledgement = explicitCharacterTransition.responseText
@@ -1706,7 +1718,7 @@ fun AssistantChatScreen(
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
                     // Keep the composer usable before a provider is configured.
                     // Sending without a provider returns a clear routing error in chat.
-                    enabled = !busy && historyRestored,
+                    enabled = historyRestored,
                     placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
                     maxLines = 4,
