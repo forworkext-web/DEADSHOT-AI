@@ -170,7 +170,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine("Return a concise actionable contribution with: findings, work completed, handoff, blockers.")
             }.take(MAX_AGENT_INSTRUCTION_CHARS)
 
-            val skillId = if (mode == BoardMode.NORMAL) chooseRegisteredSkill(agent, objective) else null
+            val alreadyAssignedSkills = reports.mapNotNull { report ->
+                report.optString("skill_id").takeIf { it.isNotBlank() && it != "null" }
+            }.toSet()
+            val skillId = if (mode == BoardMode.NORMAL) {
+                chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
+            } else null
             val report = if (skillId != null) {
                 val result = brain.taskOrchestrator.execute(
                     BrainTask(
@@ -241,8 +246,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
      * Capability-based shared registry: every Normal Board agent may use any
      * installed adapter. Role identity never limits tool access.
      */
-    private fun chooseRegisteredSkill(agent: Agent, objective: String): String? {
-        val available = brain.skillRegistry.all()
+    private fun chooseRegisteredSkill(
+        agent: Agent,
+        objective: String,
+        excludedSkillIds: Set<String> = emptySet()
+    ): String? {
+        val available = brain.skillRegistry.all().filterNot { it.id in excludedSkillIds }
         if (available.isEmpty()) return null
         val text = objective.lowercase(Locale.ROOT)
         val groups = listOf(
@@ -257,10 +266,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val terms = groups.filter { pair -> pair.first.any { text.contains(it) } }.flatMap { it.second }
         val ranked = available.map { skill ->
             val label = (skill.id + " " + skill.displayName).lowercase(Locale.ROOT)
+            val affinity = when (agent.id) {
+                "N1" -> listOf("research", "evidence", "knowledge", "story", "workflow", "memory")
+                "N2" -> listOf("video", "timeline", "sound", "voice", "audio", "script", "motion")
+                "N3" -> listOf("youtube", "thumbnail", "publish", "metadata", "copyright", "licensing")
+                else -> emptyList()
+            }
             val score = terms.sumOf { term -> if (label.contains(term)) 3 else 0 } +
-                (if (agent.id == "N2" && listOf("video", "timeline", "sound", "voice").any { label.contains(it) }) 1 else 0) +
-                (if (agent.id == "N1" && listOf("research", "evidence", "knowledge").any { label.contains(it) }) 1 else 0) +
-                (if (agent.id == "N3" && listOf("youtube", "thumbnail", "publish").any { label.contains(it) }) 1 else 0)
+                affinity.sumOf { term -> if (label.contains(term)) 4 else 0 }
             skill to score
         }.sortedWith(compareByDescending<Pair<com.deadshot.ai.core.skills.DeadshotSkill, Int>> { it.second }.thenBy { it.first.id })
         return ranked.firstOrNull()?.takeIf { it.second > 0 }?.first?.id
