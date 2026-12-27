@@ -150,7 +150,10 @@ private data class ChatLine(
     /** Device observations stay visible in this session but are never replayed to a model. */
     val includeInModelContext: Boolean = true,
     /** Voice events are journaled at the audio source, including when Chat is off-screen. */
-    val persistToSession: Boolean = true
+    val persistToSession: Boolean = true,
+    /** Keep extracted attachment text in model context and encrypted history without rendering it inline. */
+    val modelContextText: String? = null,
+    val persistedText: String? = null
 )package com.deadshot.ai
 
 import android.Manifest
@@ -795,7 +798,7 @@ fun AssistantChatScreen(
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
                     if (busy) {
                         val queuedId = nextId++
-                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false)
+                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
                         queuedPrompts += QueuedChatPrompt(prompt, queuedId)
                         pendingAttachmentContext = ""
                         pendingAttachmentLabel = ""
@@ -806,7 +809,7 @@ fun AssistantChatScreen(
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
-                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt)
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
                             lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
@@ -857,7 +860,7 @@ fun AssistantChatScreen(
                             lines.map { line ->
                                 ConversationContextEntry(
                                     isUser = line.isUser,
-                                    text = line.text,
+                                    text = line.modelContextText ?: line.text,
                                     includeInModelContext = line.includeInModelContext
                                 )
                             },
@@ -1610,8 +1613,8 @@ fun AssistantChatScreen(
                         conversationStore.appendMessage(
                             sessionId,
                             if (line.isUser) "user" else "assistant",
-                            line.text,
-                            messageId = "chat-line-${line.id}"
+                            line.persistedText ?: line.text,
+                            messageId = "$sessionId:chat-line-${line.id}"
                         )
                     }
                 }
