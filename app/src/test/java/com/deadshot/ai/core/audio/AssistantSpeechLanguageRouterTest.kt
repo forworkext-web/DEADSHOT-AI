@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -32,6 +33,23 @@ class AssistantSpeechLanguageRouterTest {
         samples.forEach { (text, expected) ->
             assertEquals(expected, AssistantSpeechLanguageRouter.resolve(text, Locale.US))
         }
+    }
+
+    @Test
+    fun mixedBengaliAndEnglishTextUsesSeparateLanguageSegments() {
+        val segments = AssistantSpeechLanguageRouter.splitByLanguage(
+            "আমি DEADSHOT ব্যবহার করছি. Please check this.",
+            Locale.forLanguageTag("bn-BD")
+        )
+        assertTrue(segments.size >= 2)
+        assertTrue(segments.any { it.languageTag == "bn-BD" && it.text.contains("আমি") })
+        assertTrue(segments.any { it.languageTag == "en-US" && it.text.contains("DEADSHOT") })
+    }
+
+    @Test
+    fun devanagariAndArabicScriptsAreRecognized() {
+        assertEquals("hi-IN", AssistantSpeechLanguageRouter.resolve("नमस्ते", Locale.US))
+        assertEquals("ar", AssistantSpeechLanguageRouter.resolve("مرحبا", Locale.US))
     }
 
     @Test
