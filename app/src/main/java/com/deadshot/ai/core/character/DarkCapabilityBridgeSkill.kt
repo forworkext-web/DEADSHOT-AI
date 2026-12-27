@@ -43,6 +43,12 @@ class DarkCapabilityBridgeSkill(
                 val artifact = task.instruction.substring(inputStart).trim()
                 DarkSecurityModuleEngine.render(DarkSecurityModuleEngine.analyze(moduleId, artifact))
             }
+            "SECURITY_MODULE_BATCH" -> {
+                val inputStart = INPUT_MARKER.find(task.instruction)?.range?.last
+                    ?: throw IllegalArgumentException("Provide INPUT: followed by the text artifact to inspect.")
+                val artifact = task.instruction.substring(inputStart).trim()
+                DarkSecurityModuleEngine.renderBatch(DarkSecurityModuleEngine.analyzeAll(artifact))
+            }
             "TERMINAL_DIAGNOSTICS" -> terminalDiagnostics()
             "CYBER_DEPENDENCY_AUDIT" -> delegate(
                 "engine_forge_dependency_audit",
@@ -97,7 +103,7 @@ class DarkCapabilityBridgeSkill(
         const val MAX_INPUT_CHARS = 66 * 1024
         const val MAX_COMMAND_OUTPUT = 1_200
         const val COMMAND_TIMEOUT_SECONDS = 2L
-        val CAPABILITY = Regex("(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$")
+        val CAPABILITY = Regex("(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|SECURITY_MODULE_BATCH|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$")
         val MODULE_ID = Regex("(?im)^MODULE_ID:[ \\t]*([a-z0-9-]+)[ \\t]*$")
         val INPUT_MARKER = Regex("(?im)^INPUT:[ \\t]*")
         val PAYLOAD = Regex("(?im)^TARGET:[ \\t]*(.+)$")
