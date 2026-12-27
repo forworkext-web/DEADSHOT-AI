@@ -40,7 +40,7 @@ class Qwen3Provider(
             runtime.failureMessage ?: "Qwen3-1.7B native model load did not reach the ready state."
         }
         val startedAt = System.nanoTime()
-        val answer = runtime.generate(request.prompt)
+        val answer = runtime.generate(request.prompt, onToken = request.onToken, onStreamReset = request.onStreamReset)
         val elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
         require(answer.isNotBlank()) { "Qwen3-1.7B returned an empty response." }
         lastSuccessfulResponseLatencyMs = elapsedMs
