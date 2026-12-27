@@ -27,6 +27,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   # PR head branches and main pushes use one run each; feature branches do not
@@ -334,6 +335,25 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
+      - name: Pull the immutable media-worker image built and tested for this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for attempt in $(seq 1 90); do
+            if docker pull "$IMAGE_TAG"; then
+              echo "DEADSHOT_MEDIA_IMAGE=$IMAGE_TAG" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "Waiting for the verified worker image (attempt $attempt/90)."
+            sleep 20
+          done
+          echo "::error::Worker CI did not publish the tested image for commit $GITHUB_SHA."
+          exit 1
+
       - name: Deploy ephemeral real media worker for Android gateway acceptance
         shell: bash
         working-directory: workers/media
@@ -341,7 +361,7 @@ jobs:
           DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
         run: |
           set -euo pipefail
-          docker compose -f compose.yaml up -d --build
+          docker compose -f compose.yaml up -d --no-build
           for attempt in $(seq 1 90); do
             if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
               echo "Real Docker media worker is healthy."
