@@ -22,6 +22,7 @@ on:
       - 'tools/ci/**'
       - 'tools/coding_engine/**'
       - '.github/workflows/media-worker-ci.yml'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
 permissions:
