@@ -19,7 +19,7 @@ class GeminiInteractionsResponseTest {
     @Test
     fun usesCurrentOfficialGeminiInteractionsEndpoint() {
         assertEquals(
-            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            "https://generativelanguage.googleapis.com/v1/interactions",
             GEMINI_INTERACTIONS_ENDPOINT
         )
     }
