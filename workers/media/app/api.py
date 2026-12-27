@@ -60,3 +60,22 @@ async def job_status(task_id: str, request: Request):
     elif task.failed():
         payload["error"] = "Task failed; inspect worker logs using the job ID."
     return JSONResponse(payload)
+
+@app.get("/v1/jobs/{task_id}/artifacts/{artifact_name}")
+async def download_artifact(task_id: str, artifact_name: str, request: Request):
+    verify_headers(request)
+    if not artifact_name or Path(artifact_name).name != artifact_name:
+        raise HTTPException(status_code=400, detail="Invalid artifact name.")
+    task = celery_app.AsyncResult(task_id)
+    if not task.successful():
+        raise HTTPException(status_code=409, detail="Job has not completed successfully.")
+    result = task.result if isinstance(task.result, dict) else {}
+    candidates = result.get("artifacts", [])
+    matches = [Path(item).resolve() for item in candidates if Path(item).name == artifact_name]
+    if len(matches) != 1:
+        raise HTTPException(status_code=404, detail="Artifact not found.")
+    artifact = matches[0]
+    if ROOT.resolve() not in artifact.parents or not artifact.is_file():
+        raise HTTPException(status_code=404, detail="Artifact is unavailable.")
+    from fastapi.responses import FileResponse
+    return FileResponse(artifact, filename=artifact.name, media_type="application/octet-stream")
