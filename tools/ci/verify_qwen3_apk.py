@@ -67,6 +67,16 @@ def main() -> None:
     try:
         with zipfile.ZipFile(apk) as archive:
             names = set(archive.namelist())
+            retired_tts = sorted(
+                name for name in names
+                if name.startswith("assets/tts/")
+                or "tiny-swara" in name.lower()
+                or "mithi-tiny" in name.lower()
+                or "espeak" in name.lower()
+            )
+            if retired_tts:
+                fail("Retired neural TTS assets/native binaries must not be packaged: " +
+                     ", ".join(retired_tts[:12]))
             missing = [name for name in REQUIRED if name not in names]
             if missing:
                 fail("APK is missing required files: " + ", ".join(missing))
