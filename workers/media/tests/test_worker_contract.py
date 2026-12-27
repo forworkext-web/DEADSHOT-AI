@@ -7,7 +7,7 @@ os.environ.setdefault("DEADSHOT_WORK_ROOT", tempfile.mkdtemp(prefix="deadshot-me
 os.environ.setdefault("CELERY_BROKER_URL", "memory://")
 os.environ.setdefault("CELERY_RESULT_BACKEND", "cache+memory://")
 
-from app.tasks import ALLOWED, ROOT, _job_dir
+from app.tasks import ALLOWED, ROOT, _job_dir, _safe_job_file, _render_otio
 
 class MediaWorkerContractTests(unittest.TestCase):
     def test_allowlist_is_bounded(self):
@@ -20,6 +20,45 @@ class MediaWorkerContractTests(unittest.TestCase):
     def test_invalid_job_ids_rejected(self):
         with self.assertRaises(ValueError):
             _job_dir("../outside")
+
+    def test_media_reference_cannot_escape_job(self):
+        job = _job_dir("path-test")
+        fd, name = tempfile.mkstemp()
+        os.close(fd)
+        outside = Path(name)
+        try:
+            with self.assertRaises(ValueError):
+                _safe_job_file(job, str(outside))
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_otio_timeline_renders_a_real_mp4(self):
+        import shutil
+        import subprocess
+        import opentimelineio as otio
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg unavailable")
+        job = _job_dir("otio-render-test")
+        media = job / "source.mp4"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(media)], check=True)
+        timeline = otio.schema.Timeline(name="test")
+        track = otio.schema.Track(kind=otio.schema.TrackKind.Video)
+        track.append(otio.schema.Clip(
+            name="one",
+            media_reference=otio.schema.ExternalReference(target_url="source.mp4"),
+            source_range=otio.opentime.TimeRange(
+                start_time=otio.opentime.RationalTime(0, 24),
+                duration=otio.opentime.RationalTime(24, 24)
+            )
+        ))
+        timeline.tracks.append(track)
+        timeline_file = job / "test.otio"
+        otio.adapters.write_to_file(timeline, str(timeline_file))
+        output = job / "output" / "render.mp4"
+        output.parent.mkdir(exist_ok=True)
+        report = _render_otio(job, timeline_file, output, {"width": 320, "height": 180, "fps": 24})
+        self.assertTrue(output.is_file())
+        self.assertEqual(report["clips"], 1)
 
 if __name__ == "__main__":
     unittest.main()
