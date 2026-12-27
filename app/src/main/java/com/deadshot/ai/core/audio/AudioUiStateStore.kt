@@ -2,7 +2,6 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import com.deadshot.ai.core.memory.ConversationSessionStore
-import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,10 +87,12 @@ object AudioUiStateStore {
 
     fun currentSessionId(): String? = activeSessionId
 
-    private fun journal(role: String, text: String, messageId: String, targetSessionId: String? = null) {
-        val store = conversationJournal ?: return
-        val sessionId = targetSessionId ?: activeSessionId ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it } ?: return
-        runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }
+    private fun journal(role: String, text: String, messageId: String, targetSessionId: String? = null): Boolean {
+        val store = conversationJournal ?: return false
+        val sessionId = targetSessionId ?: activeSessionId
+            ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it }
+            ?: return false
+        return runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }.isSuccess
     }
 
     private fun rememberSessionLocked(interactionId: Long) {
@@ -151,6 +152,7 @@ object AudioUiStateStore {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "voice")
         rememberSessionLocked(id)
+        journal("user", text, messageId = "audio-user-$id", targetSessionId = sessionByInteraction[id])
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Processing your voice command on-device where available.",
@@ -174,6 +176,7 @@ object AudioUiStateStore {
         val id = interactionIds.incrementAndGet()
         rememberSourceLocked(id, "environment")
         rememberSessionLocked(id)
+        journal("system", "Environmental sound detected: $text", messageId = "audio-environment-$id", targetSessionId = sessionByInteraction[id])
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Environmental sound detected. Sending event context to the Master Brain.",
@@ -198,6 +201,7 @@ object AudioUiStateStore {
         val source = sourceByInteraction.remove(id)
             ?: if (mutable.value.interactionId == id) mutable.value.source else "voice"
         val targetSessionId = sessionByInteraction.remove(id)
+        journal("assistant", text, messageId = "audio-assistant-$id", targetSessionId = targetSessionId)
 
         // Always append the result; a newer interaction must not erase an older response.
         appendEventLocked(
@@ -251,6 +255,7 @@ object AudioUiStateStore {
     }
 
     fun error(message: String) = synchronized(eventLock) {
+        journal("system", "Audio error: $message", messageId = "audio-error-${eventSequenceIds.incrementAndGet()}")
         mutable.value = mutable.value.copy(mode = AudioUiMode.ERROR, status = message)
         appendEventLocked(
             AudioUiEvent.Error(
