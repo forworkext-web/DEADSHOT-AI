@@ -101,6 +101,8 @@ import com.deadshot.ai.core.providers.Qwen3DiagnosticSnapshot
 import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
+import com.deadshot.ai.core.brain.ProactiveIntelligenceEngine
+import com.deadshot.ai.core.brain.DeviceHealthSnapshot
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
@@ -929,6 +931,23 @@ fun AssistantChatScreen(
                             val boundedCurrentPrompt = prompt
                             val recentContext = recentSessionContext.takeLast(3_000)
                             val memoryContext = savedMemoryContext.takeLast(1_600)
+                            val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                            val deviceMemoryInfo = android.app.ActivityManager.MemoryInfo().also { info ->
+                                activityManager?.getMemoryInfo(info)
+                            }
+                            val batteryPercent = (context.getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager)
+                                ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                ?.takeIf { it in 0..100 }
+                            val proactiveInsights = ProactiveIntelligenceEngine.evaluate(
+                                DeviceHealthSnapshot(
+                                    masterBrainReady = brain.health().localModelReady,
+                                    accessibilityConnected = DeadshotAccessibilityService.isConnected(context),
+                                    batteryPercent = batteryPercent,
+                                    availableMemoryBytes = deviceMemoryInfo.availMem.takeIf { it > 0L },
+                                    lowMemory = deviceMemoryInfo.lowMemory
+                                )
+                            )
+                            val proactiveContext = ProactiveIntelligenceEngine.toPromptContext(proactiveInsights)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
                                 appendLine("You are DEADSHOT's conversation engine, coordinated by the Adaptive Dual-Brain Orchestrator (local Qwen 3 1.7B + verified Gemini) and registered specialist adapters. Normal/Dark Dual Character modes are separate presentation/personality layers and must never be treated as model-routing modes. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
@@ -939,6 +958,7 @@ fun AssistantChatScreen(
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
+                                if (proactiveContext.isNotBlank()) appendLine("PROACTIVE DEVICE READINESS (local diagnostics; mention only when relevant): " + proactiveContext)
                                 if (screenOcrForTurn.isNotBlank()) {
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
