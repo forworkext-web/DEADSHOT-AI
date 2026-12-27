@@ -1331,6 +1331,7 @@ private fun SecurityScreen(
         }
 
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
+        val audioIntelligenceState by com.deadshot.ai.core.audio.AudioUiStateStore.state.collectAsState()
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
         val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
             contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -1341,7 +1342,7 @@ private fun SecurityScreen(
                             .putBoolean("voice_conversation_enabled", false).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
+                    audioCaptureStatus = "Microphone service requested. Wake Word model must install and pass integrity checks before detection becomes ready."
                 }.onFailure {
                     audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
                 }
@@ -1363,16 +1364,33 @@ private fun SecurityScreen(
             ) {
                 Text("DEADSHOT AUDIO INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (audioCaptureEnabled) "MICROPHONE ACTIVE · SHARED STREAM RUNNING" else "MICROPHONE OFF",
-                    color = if (audioCaptureEnabled) Color(0xFF75D49B) else Muted,
+                    when {
+                        !audioCaptureEnabled -> "MICROPHONE OFF"
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.LISTENING &&
+                            audioIntelligenceState.status.contains("Wake-word listener is active", ignoreCase = true) ->
+                            "WAKE WORD READY · LOCAL STANDBY"
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR ->
+                            "MICROPHONE ACTIVE · WAKE WORD ERROR"
+                        else -> "MICROPHONE ACTIVE · WAKE WORD INITIALIZING"
+                    },
+                    color = when {
+                        !audioCaptureEnabled -> Muted
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR -> Color(0xFFFF667A)
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.LISTENING -> Color(0xFF75D49B)
+                        else -> Color(0xFFFFC66D)
+                    },
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "This enables the single shared local microphone stream. Bundled DEADSHOT Wake Word, Whisper Tiny ASR and Silero VAD models install and verify on first activation. Environmental tagging remains separately opt-in.",
+                    "One local microphone stream is shared by Wake Word and command recognition. Whisper Tiny is bundled; the Wake Word model and optional Silero VAD are installed and integrity-checked on first activation. Environmental tagging remains separately opt-in.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
-                Text(audioCaptureStatus, color = Muted, fontSize = 9.sp)
+                Text(
+                    if (audioCaptureEnabled) audioIntelligenceState.status else audioCaptureStatus,
+                    color = if (audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR) Color(0xFFFF8895) else Muted,
+                    fontSize = 9.sp
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
