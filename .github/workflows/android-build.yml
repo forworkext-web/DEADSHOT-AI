@@ -23,6 +23,7 @@ on:
       - 'gradlew.bat'
       - 'tools/ci/**'
       - '.github/workflows/android-build.yml'
+      - '.github/workflows/media-worker-ci.yml'
   workflow_dispatch:
 
 permissions:
