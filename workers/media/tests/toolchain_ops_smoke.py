@@ -29,7 +29,7 @@ assert "DEADSHOT" in ocr.get("text", "").upper(), ocr
 audio = job / "speech-input.wav"
 subprocess.run([
     "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
-    "sine=frequency=440:sample_rate=16000:duration=0.8", "-ac", "1", str(audio)
+    "sine=frequency=440:sample_rate=16000:duration=1.5", "-ac", "1", str(audio)
 ], check=True)
 transcription = run_media_job.run("account-free-toolchain-operations", "transcribe", audio.name, {})
 assert Path(transcription["artifacts"][0]).is_file(), transcription
