@@ -13,13 +13,20 @@
       "surface": "#11151D",
       "typography_family": "sans_serif",
       "typography_direction": "clean_rounded_readable",
-      "orb_palette": ["#39C8FF", "#2369F5", "#AC5CFF", "#EAF4FF"]
+      "orb_palette": [
+        "#39C8FF",
+        "#2369F5",
+        "#AC5CFF",
+        "#EAF4FF"
+      ]
     },
     "voice": {
-      "style": "soft_natural",
-      "playback_speed": 1.0,
+      "style": "warm_natural_companion",
+      "playback_speed": 1.08,
       "playback_pitch": 1.04,
-      "tts_model": "reuse_existing_offline_engine"
+      "tts_model": "reuse_existing_offline_engine",
+      "voice_identity_slot": 0,
+      "identity_policy": "distinct_offline_android_voice_id_slot_0_per_language"
     }
   },
   "dark": {
@@ -29,14 +36,21 @@
       "outline": "#59436F",
       "typography_family": "monospace_fallback",
       "typography_direction": "sharp_tactical_high_contrast",
-      "orb_palette": ["#C38AFF", "#5B32A8", "#FF477E", "#E6D6FF"]
+      "orb_palette": [
+        "#C38AFF",
+        "#5B32A8",
+        "#FF477E",
+        "#E6D6FF"
+      ]
     },
     "voice": {
-      "style": "deep_dark",
-      "playback_speed": 0.94,
-      "playback_pitch": 0.82,
+      "style": "deep_tactical_authoritative",
+      "playback_speed": 1.08,
+      "playback_pitch": 0.88,
       "tts_model": "reuse_existing_offline_engine",
-      "note": "Current bundled Bengali speaker is shared; playback shaping changes delivery but does not create a separately trained speaker identity."
+      "note": "Normal and Dark use separate installed offline Android Voice IDs for each language. If a second offline speaker is unavailable, playback reports a clear blocker instead of reusing Normal's speaker. Different IDs must still be listening-tested on the target phone.",
+      "voice_identity_slot": 1,
+      "identity_policy": "distinct_offline_android_voice_id_slot_1_per_language_no_same_speaker_fallback"
     }
   },
   "accessibility": {
@@ -44,5 +58,10 @@
     "respect_system_font_scale": true,
     "maintain_readable_contrast": true,
     "keep_code_monospace": true
+  },
+  "language_policy": {
+    "text": "Mirror Bengali, English, and any other language the Master Brain can reliably handle.",
+    "speech": "Split mixed-script text by detected script and select an installed offline TTS voice for each segment.",
+    "limitation": "Speech coverage and voice identity depend on installed offline language data and distinct Voice IDs available from the Android TTS engine."
   }
 }

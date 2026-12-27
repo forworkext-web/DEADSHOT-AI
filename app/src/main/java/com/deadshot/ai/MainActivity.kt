@@ -375,10 +375,9 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val characterMode by CharacterModeController.mode.collectAsState()
     var automaticCharacterSelection by remember(context) {
         mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", android.content.Context.MODE_PRIVATE)
-            .getBoolean("automatic_selection_enabled", true))
+            .getBoolean("automatic_selection_enabled", false))
     }
     var floatingOrbEnabled by remember(context) {
         mutableStateOf(context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
@@ -630,17 +629,7 @@ private fun SecurityScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, Line)
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("CHARACTER & ORB CONTROLS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to normal mode") }
-                    ) { Text(if (characterMode == CharacterMode.NORMAL) "NORMAL ✓" else "NORMAL") }
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to dark mode") }
-                    ) { Text(if (characterMode == CharacterMode.DARK) "DARK ✓" else "DARK") }
-                }
+                Text("CHARACTER BEHAVIOUR", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = automaticCharacterSelection,

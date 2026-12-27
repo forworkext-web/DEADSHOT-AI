@@ -11,9 +11,11 @@ class CharacterVoiceIdentityTest {
         val normal = CharacterMode.NORMAL.voicePlaybackProfile
         val dark = CharacterMode.DARK.voicePlaybackProfile
 
-        assertEquals("soft-natural-fast", normal.styleName)
-        assertEquals("deep-dark-fast", dark.styleName)
+        assertEquals("warm-natural", normal.styleName)
+        assertEquals("deep-tactical", dark.styleName)
         assertNotEquals(normal.pitch, dark.pitch)
         assertEquals(normal.speed, dark.speed)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
     }
 }

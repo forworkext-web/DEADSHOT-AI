@@ -21,13 +21,16 @@
       "id": "normal",
       "display_name": "Normal",
       "personality": [
+        "warm",
         "calm",
         "friendly",
-        "natural",
         "patient",
-        "analytical"
+        "clear",
+        "collaborative",
+        "emotionally-aware",
+        "practical"
       ],
-      "voice_profile_id": "normal-natural",
+      "voice_profile_id": "normal-warm-natural",
       "theme_profile_id": "normal-clean",
       "agent_team": "normal-agent-team",
       "capability_access": "all_shared_capabilities"
@@ -36,13 +39,16 @@
       "id": "dark",
       "display_name": "Dark",
       "personality": [
+        "tactical",
+        "analytical",
+        "skeptical",
+        "decisive",
+        "precise",
         "strategic",
-        "witty",
-        "confident",
-        "deep",
-        "decisive"
+        "authoritative",
+        "evidence-led"
       ],
-      "voice_profile_id": "dark-deep",
+      "voice_profile_id": "dark-deep-tactical",
       "theme_profile_id": "dark-tactical",
       "agent_team": "dark-agent-team",
       "capability_access": "all_shared_capabilities_plus_dark_specialists"
@@ -83,7 +89,7 @@
   ],
   "dark_additional_domains": [
     "allowlisted_read_only_android_terminal_diagnostics",
-    "osv_dependency_security_audit",
+    "OSV_dependency_security_audit",
     "public_repository_metadata_and_source_tree_audit",
     "exact_sha_coding_engineer_status_check"
   ],
@@ -124,5 +130,54 @@
     "sandboxed_exploit_validation",
     "arbitrary_terminal_execution",
     "unrestricted_parallel_mission_orchestration"
-  ]
+  ],
+  "dark_specialist_framework": {
+    "module_count": 19,
+    "modules": [
+      "AI assistant, prompt-injection and model-interface security",
+      "AI tools, plugins, connectors and agent permission security",
+      "Multi-agent orchestration, workflow and automation security",
+      "Android application and platform security",
+      "iOS and mobile application security",
+      "Web application security",
+      "REST and GraphQL API security",
+      "Database, SQL-injection and data-layer security",
+      "Network architecture, protocol and service security",
+      "Wi-Fi and wireless security",
+      "IoT and embedded-device security",
+      "Hardware, boot-chain and firmware security",
+      "Cloud security, IAM and secrets management",
+      "Active Directory, identity and enterprise directory security",
+      "Containers, Kubernetes and workload isolation",
+      "Software supply-chain, SBOM and dependency vulnerability analysis",
+      "Cryptographic implementation and key-management review",
+      "Digital forensics, incident response and isolated malware triage",
+      "SOC operations, detection engineering and defensive threat hunting"
+    ],
+    "execution_contract": {
+      "default": "passive_read_only_analysis_of_owner_supplied_or_authorized_assets",
+      "module_without_registered_executor": "ANALYSIS_ONLY_NOT_EXECUTED",
+      "active_testing": "explicit_owner_approval_and_defined_written_scope_required",
+      "tool_policy": "only_registered_host_capabilities_may_execute",
+      "evidence": "record evidence, severity, confidence, limitations, remediation and retest criteria",
+      "no_fabricated_execution": true
+    },
+    "implementation_status": "19 offline static defensive analyzers and SECURITY_MODULE_BATCH are present in source; exact-head CI and target-device acceptance remain pending. This is not live exploitation or a production certification.",
+    "current_registered_executor_count": 5,
+    "registered_execution_paths": [
+      "SECURITY_MODULE: one selected offline analyzer from DarkSecurityModuleEngine",
+      "SECURITY_MODULE_BATCH: bounded batch triage across all 19 offline analyzers",
+      "TERMINAL_DIAGNOSTICS: fixed read-only Android diagnostics",
+      "CYBER_DEPENDENCY_AUDIT: OSV dependency audit adapter",
+      "REPOSITORY_AUDIT: public repository metadata/tree adapter",
+      "ENGINEERING_STATUS: exact-SHA Coding Engineer status adapter"
+    ]
+  },
+  "voice_identity_contract": {
+    "normal_voice_slot": 0,
+    "dark_voice_slot": 1,
+    "distinct_offline_voice_per_language_required": true,
+    "fallback_to_same_speaker": false,
+    "missing_voice_behavior": "clear_runtime_blocker"
+  }
 }

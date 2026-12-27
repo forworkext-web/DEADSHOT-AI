@@ -31,10 +31,33 @@ class CharacterModeControllerTest {
     }
 
     @Test
+    fun recognizesNaturalBanglaAndMixedLanguageCharacterCommands() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT ডার্ক ক্যারেক্টারে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("ডার্কে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("switch to dark character"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("স্বাভাবিক চরিত্রে ফিরে এসো"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল চরিত্রে যাও"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("go back to normal"))
+    }
+
+    @Test
     fun ordinaryConversationAndAmbiguousCommandsDoNotSwitch() {
         assertNull(CharacterModeController.resolveVoiceCommand("আজ ডার্ক মোড সম্পর্কে বলো"))
         assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোড নাকি নরমাল মোড?"))
         assertNull(CharacterModeController.resolveVoiceCommand(""))
+    }
+
+    @Test
+    fun normalAndDarkHaveDistinctPersonalityProfiles() {
+        val normal = CharacterMode.NORMAL.promptDirective
+        val dark = CharacterMode.DARK.promptDirective
+        assertTrue(normal.contains("supportive"))
+        assertTrue(dark.contains("skeptical"))
+        assertTrue(dark.contains("failure modes"))
+        assertTrue(dark.contains("19-MODULE CYBER OPERATIONS FRAMEWORK"))
+        assertTrue(dark.contains("ANALYSIS_ONLY / NOT_EXECUTED"))
+        assertTrue(dark.contains("written authorization"))
+        assertTrue(normal != dark)
     }
 
     @Test
@@ -44,8 +67,10 @@ class CharacterModeControllerTest {
         assertTrue(normal.speed >= 1.0f)
         assertEquals(normal.speed, dark.speed, 0.0f)
         assertTrue(dark.pitch < normal.pitch)
-        assertEquals("soft-natural-fast", normal.styleName)
-        assertEquals("deep-dark-fast", dark.styleName)
+        assertEquals("warm-natural", normal.styleName)
+        assertEquals("deep-tactical", dark.styleName)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
     }
 
     @Test
