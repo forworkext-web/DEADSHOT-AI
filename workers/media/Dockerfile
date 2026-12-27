@@ -83,10 +83,10 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
 
 COPY app ./app
 COPY tests ./tests
-# Fail the image build if native OCR, image, speech or Blender operations are not functional.
-RUN python tests/toolchain_ops_smoke.py
 RUN useradd --create-home --uid 10001 deadshot && mkdir -p /work/jobs /models && chown -R deadshot:deadshot /work /opt/deadshot /models
 USER deadshot
 ENV DEADSHOT_WORK_ROOT=/work/jobs
+# Fail the image build if native OCR, image, speech, Blender or Natron operations are not functional.
+RUN python tests/toolchain_ops_smoke.py
 EXPOSE 8080
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8080"]
