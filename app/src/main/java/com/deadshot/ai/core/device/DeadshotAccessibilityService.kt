@@ -110,6 +110,9 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 check(before.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT")) {
                     "The foreground window does not expose verifiable text; the tap was not executed."
                 }
+                check(!isSensitiveFinancialScreen(before)) {
+                    "UI automation is disabled on credential, banking, wallet and payment screens."
+                }
                 val root = service.rootInActiveWindow ?: error("The current foreground window exposes no accessibility tree.")
                 val packageName = root.packageName?.toString().orEmpty()
                 try {
@@ -164,6 +167,10 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 }
                 check(isConnected(context)) { "DEADSHOT Accessibility is not connected." }
                 val service = activeService ?: error("DEADSHOT Accessibility service is unavailable.")
+                val before = inspectVisibleScreenText(context).orEmpty()
+                check(before.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT") && !isSensitiveFinancialScreen(before)) {
+                    "Text entry is disabled when the foreground screen is protected or cannot be safely inspected."
+                }
                 val root = service.rootInActiveWindow ?: error("The current foreground window exposes no accessibility tree.")
                 val packageName = root.packageName?.toString().orEmpty()
                 val matches = mutableListOf<AccessibilityNodeInfo>()
@@ -296,6 +303,11 @@ class DeadshotAccessibilityService : AccessibilityService() {
             return SENSITIVE_ACTION_TERMS.any(normalized::contains)
         }
 
+        private fun isSensitiveFinancialScreen(screenText: String): Boolean {
+            val normalized = screenText.lowercase()
+            return SENSITIVE_SCREEN_TERMS.any(normalized::contains)
+        }
+
         private fun isSensitiveAppPackage(packageName: String): Boolean {
             val normalized = packageName.lowercase()
             return SENSITIVE_APP_TERMS.any(normalized::contains)
@@ -402,6 +414,11 @@ class DeadshotAccessibilityService : AccessibilityService() {
         private val SENSITIVE_APP_TERMS = listOf(
             "bank", "wallet", "payment", "pay", "finance", "bkash", "nagad", "rocket", "upay",
             "paytm", "upi", "com.android.vending", "walletnfcrel"
+        )
+        private val SENSITIVE_SCREEN_TERMS = listOf(
+            "password", "passcode", "otp", "verification code", "security code", "card number",
+            "cvv", "cvc", "bank", "wallet", "payment", "pay now", "transfer", "withdraw",
+            "bkash", "nagad", "rocket", "upi"
         )
         private const val MAX_SCREEN_NODES = 180
         private const val MAX_NODE_TEXT_CHARS = 700
