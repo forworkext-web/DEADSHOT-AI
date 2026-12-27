@@ -168,7 +168,7 @@ object AudioSpeechOutput {
             voice.locale.language.equals(locale.language, ignoreCase = true) &&
                 !voice.isNetworkConnectionRequired
         }
-        val ranked = candidates.sortedWith(
+        val ranked = candidates.distinctBy { it.name }.sortedWith(
             compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
