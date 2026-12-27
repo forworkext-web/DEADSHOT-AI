@@ -7,8 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libopenblas-dev libsndfile1 autoconf automake libtool \
     xorg-dev libglu1-mesa-dev mesa-common-dev mesa-utils \
     libgl1 libxrender1 libxext6 libsm6 libice6 libfontconfig1 libfreetype6 \
-    libx11-6 libxcb1 libxcb-shm0 libxcb-xfixes0 libglib2.0-0 libnss3 \
-    libasound2 libdbus-1-3 libxkbcommon0 libopengl0 libegl1 libxrandr2 \
+    libx11-6 libxcb1 libxcb-shm0 libxcb-xfixes0 libxcb-icccm4 libxcb-image0 \
+    libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-randr0 \
+    libxcb-shape0 libxcb-sync1 libxcb-xkb1 libxcb-util1 libglib2.0-0 libnss3 \
+    libasound2 libdbus-1-3 libxkbcommon0 libxkbcommon-x11-0 libopengl0 libegl1 libxrandr2 libgomp1 \
     libxfixes3 libxdamage1 libxcomposite1 libxcursor1 libxi6 \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/deadshot
