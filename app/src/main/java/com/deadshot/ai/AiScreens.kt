@@ -2569,7 +2569,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ANDROID SYSTEM VOICE OUTPUT", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "DEADSHOT uses OpenUltron-inspired Android TextToSpeech with the phone's installed offline voice. No Tiny-Swara/Mithi Tiny weights, ONNX TTS inference, or extra model download is required. Bengali voice availability depends on the offline language data installed on this phone.",
+                    "DEADSHOT uses OpenUltron-inspired Android TextToSpeech with the phone's installed offline voice. No separate neural TTS model, ONNX TTS inference, or extra model download is required. Bengali voice availability depends on the offline language data installed on this phone.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
