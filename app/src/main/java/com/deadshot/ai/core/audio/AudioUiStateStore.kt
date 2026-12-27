@@ -151,6 +151,14 @@ object AudioUiStateStore {
         }
     }
 
+    fun initializing(message: String = "Preparing verified Wake Word and offline speech models…") = synchronized(eventLock) {
+        mutable.value = mutable.value.copy(
+            mode = AudioUiMode.IDLE,
+            status = message,
+            response = null,
+        )
+    }
+
     fun armed() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.LISTENING,
