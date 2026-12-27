@@ -1,0 +1,31 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes: ["redis_data:/data"]
+    restart: unless-stopped
+  api:
+    build: .
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DEADSHOT_WORKER_SECRET: ${DEADSHOT_WORKER_SECRET:?Set a long random secret}
+      DEADSHOT_WORK_ROOT: /work/jobs
+    ports: ["8080:8080"]
+    volumes: ["media_jobs:/work/jobs", "whisper_models:/models:ro"]
+    depends_on: [redis]
+    restart: unless-stopped
+  worker:
+    build: .
+    command: ["celery", "-A", "app.tasks:celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DEADSHOT_WORK_ROOT: /work/jobs
+    volumes: ["media_jobs:/work/jobs", "whisper_models:/models:ro"]
+    depends_on: [redis]
+    restart: unless-stopped
+volumes:
+  redis_data:
+  media_jobs:
+  whisper_models:
