@@ -34,9 +34,9 @@ def _job_dir(job_id: str) -> Path:
 def _run(args: list[str], timeout: int = 3600) -> str:
     try:
         completed = subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout, shell=False)
-        return (completed.stdout + "\\n" + completed.stderr)[-12000:]
+        return (completed.stdout + "\n" + completed.stderr)[-12000:]
     except subprocess.CalledProcessError as error:
-        details = (error.stdout or "") + "\\n" + (error.stderr or "")
+        details = (error.stdout or "") + "\n" + (error.stderr or "")
         raise RuntimeError(f"Media tool exited with code {error.returncode}: {details[-8000:]}") from error
 
 def _pad_pcm_frame(chunk: bytes, frame_bytes: int) -> bytes:
@@ -247,7 +247,7 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
                 with raw_in.open("rb") as inp, raw_out.open("wb") as out:
                     while chunk := inp.read(frame_bytes):
                         if len(chunk) < frame_bytes:
-                            chunk += b"\\x00" * (frame_bytes - len(chunk))
+                            chunk = _pad_pcm_frame(chunk, frame_bytes)
                         interleaved = (ctypes.c_float * 960).from_buffer_copy(chunk)
                         left_in, right_in = (ctypes.c_float * 480)(), (ctypes.c_float * 480)()
                         for sample_index in range(480):
