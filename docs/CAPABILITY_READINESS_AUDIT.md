@@ -1,14 +1,14 @@
 # DEADSHOT AI — Capability Readiness Audit
 
-Active candidate: integration/pr16-pr17-consolidation  
-Review target: Draft PR #28 (`work/deadshot-unified-final-2026-12-24`) into main  
-Release state: Not production-ready; target-device acceptance and several core engines remain incomplete.
+Active candidate: `integration/deadshot-openultron-superpowers-2026-12-27`  
+Review target: Draft PR #66 into main  
+Release state: Not production-ready; exact-head CI and target-device acceptance remain incomplete.
 
 A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
 
 ## 2026-12-25 — Master execution reconciliation
 
-The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and the AI Orb. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
+The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and Settings. The AI Orb is visual feedback only: tapping it triggers animation and never opens a screen or panel. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
 
 The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 23 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
 
@@ -47,7 +47,7 @@ The retrieved approved 42-Superpower blueprint explicitly identifies entries 28�
 | 36 | Real-time Editing Copilot | No real-time editing copilot adapter is registered. | MISSING |
 | 37 | Social Media Command Center | YouTube Data/Analytics API foundations exist; other social platforms and cross-platform command orchestration are absent. | PARTIALLY_IMPLEMENTED |
 | 38 | Community Intelligence | Bounded YouTube comment reading and approval-based replies exist; cross-platform community intelligence is absent. | PARTIALLY_IMPLEMENTED |
-| 39 | Real-time Voice Intelligence | Wake-word, ASR and Android platform TTS foundations exist; Tiny-Swara/Mithi native inference and full voice-loop acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
+| 39 | Real-time Voice Intelligence | Offline Whisper/wake-word foundations remain; Android SpeechRecognizer provides the explicitly consented foreground fallback, and Android TextToSpeech is now the only speech-output engine. No separate neural TTS model is bundled. | PARTIALLY_IMPLEMENTED |
 | 40 | Screen & UI Operator | Android Accessibility, MediaProjection, local OCR and consent-gated single-frame analysis exist; full UI operation and target-device acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
 | 41 | Universal Event Scheduler | WorkManager jobs/checkpoints exist for selected workflows; a general event-trigger/scheduling engine is not registered. | PARTIALLY_IMPLEMENTED |
 | 42 | Intelligent Data Analyst | Deterministic local bounded CSV descriptive analysis is implemented and unit-tested; broader analytics and device acceptance are not established. | IMPLEMENTED (BOUNDED SCOPE) |
@@ -101,11 +101,11 @@ Still requires exact-head CI, Gemini personal-data setting, MediaProjection life
 
 ## Voice Intelligence
 
-Implemented: offline wake-word/ASR asset installation paths and Android platform TextToSpeech WAV generation.
+Implemented in source: offline wake-word/Whisper ASR asset installation paths; a reusable Android SpeechRecognizer foreground fallback with bounded service-disconnect recovery and explicit Android 11 online-processing consent; Android TextToSpeech for chat playback and app-private WAV narration; offline-only voice selection, language routing, interruption and Normal/Dark prosody controls.
 
-Not implemented: native Tiny-Swara Bengali inference or native Mithi Tiny inference. Bundled weights and hash verification are not an inference adapter. Their model frontends, token/phoneme processing, native runtime compatibility and HOT 11S playback acceptance remain outstanding.
+Removed: Tiny-Swara, Mithi Tiny, their model weights, phonemizers, inference adapters, eSpeak native build, ONNX TTS runtime and related CI asset pipeline. Bengali speech output depends on an offline Bengali voice being installed in Android's system Text-to-speech settings. Actual Bengali/English intelligibility, voice latency, wake-word accuracy, battery and sustained playback still require HOT 11S device acceptance.
 
-## Creator Studio
+## Documentary workflow backend (no Content Studio UI)
 
 Implemented foundations: Crossref/Europe PMC metadata intake into a pending evidence ledger; script/story planning; one locked narrator identity per channel; Android platform TTS; stereo narration-only PCM mix; editable timeline; procedural animation; H.264/AAC review preview; procedural 1280x720 thumbnails with manifests; project history; media QA and delivery-packaging foundations.
 
