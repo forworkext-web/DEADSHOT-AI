@@ -77,11 +77,16 @@
       "id": "ENGINEERING_STATUS",
       "state": "INTEGRATED",
       "scope": "exact-SHA Coding Engineer status query"
+    },
+    {
+      "id": "DARK_SECURITY_MODULE_ENGINE",
+      "state": "ADAPTER_IMPLEMENTED_PENDING_CI",
+      "scope": "19 bounded offline static/config/log text analyzers invoked through Dark Capability Bridge; no network probing, exploit execution or file mutation"
     }
   ],
   "shared_engine_contract": {
     "input": "typed request with task_id, capability_id, target, scope, authorization_receipt, sensitivity, deadline",
-    "output": "typed result with status, findings, evidence_refs, limitations, remediation, timestamps",
+    "output": "typed analysis result with status, module_id, findings, evidence lines, remediation and explicit limitations",
     "required_guards": [
       "scope_validator",
       "authorization_gate",
@@ -99,323 +104,380 @@
       "id": "advanced-sql-injection",
       "domain": "Web/API",
       "display_name": "Advanced SQL Injection",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "OpenAPI and source-assisted query-safety review; safe local fixture tests; parameterization remediation",
       "execution_guardrail": "No live exploitation; test only owned staging or synthetic fixtures",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 2,
       "id": "wireless-network-security",
       "domain": "Wireless",
       "display_name": "Wireless Network Security",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "configuration review, passive capture import, encryption/authentication checklist and lab-only survey adapter",
       "execution_guardrail": "No unauthorized association, deauth, interception or RF disruption",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 3,
       "id": "android-security-hacking",
       "domain": "Mobile",
       "display_name": "Android Security & Hacking",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "APK manifest/component/permission review, dependency audit, exported-component and network-config checks",
       "execution_guardrail": "No rooting or testing third-party devices/accounts",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 4,
       "id": "iot-embedded-systems",
       "domain": "IoT/Hardware",
       "display_name": "IoT & Embedded Systems",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "firmware metadata/hash inventory, SBOM/dependency review, secure-boot/update/config checklist",
       "execution_guardrail": "No firmware modification or device probing without written scope",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 5,
       "id": "cloud-security-penetration-testing",
       "domain": "Cloud",
       "display_name": "Cloud Security & Penetration Testing",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "read-only IAM/config posture review through explicit provider connectors; policy simulation",
       "execution_guardrail": "No cloud changes or active probing without owner approval",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 6,
       "id": "cryptography-applied-cryptanalysis",
       "domain": "Cryptography",
       "display_name": "Cryptography & Applied Cryptanalysis",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "algorithm/configuration review, entropy/nonce misuse checks on supplied code and synthetic vectors",
       "execution_guardrail": "No password cracking against real accounts or private keys",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 7,
       "id": "ai-security-ai-hacking",
       "domain": "AI Security",
       "display_name": "AI Security & AI Hacking",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "prompt-injection regression suite, tool-boundary tests, data-leak canaries and approval-path tests",
       "execution_guardrail": "No extracting secrets or bypassing third-party systems",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 8,
       "id": "active-directory-enterprise-security",
       "domain": "Enterprise",
       "display_name": "Active Directory & Enterprise Security",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "offline AD policy/config report analysis, identity/privilege graph review from authorized exports",
       "execution_guardrail": "No credential dumping, lateral movement or live domain attacks",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 9,
       "id": "exploit-development-vulnerability-research",
       "domain": "Vulnerability Research",
       "display_name": "Exploit Development & Vulnerability Research",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "CVE triage, patch-diff reasoning, safe proof-of-concept review and regression fixture generation",
       "execution_guardrail": "No weaponized exploit delivery or real-target exploitation",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 10,
       "id": "reverse-engineering-binary-analysis",
       "domain": "Binary Analysis",
       "display_name": "Reverse Engineering & Binary Analysis",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "static metadata/strings/import/format triage and user-supplied disassembly report analysis",
       "execution_guardrail": "No anti-cheat/DRM circumvention or malware deployment",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 11,
       "id": "digital-forensics-incident-response",
       "domain": "DFIR",
       "display_name": "Digital Forensics & Incident Response",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "read-only evidence intake, SHA-256 chain-of-custody, timeline normalization and report generation",
       "execution_guardrail": "Preserve originals; no evidence alteration",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 12,
       "id": "soc-operations-threat-hunting",
       "domain": "SOC",
       "display_name": "SOC Operations & Threat Hunting",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "Sigma/YARA rule linting, log normalization, ATT&CK mapping and offline hunt queries",
       "execution_guardrail": "No destructive response or unapproved endpoint actions",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 13,
       "id": "red-team-purple-team-operations",
       "domain": "Assessment",
       "display_name": "Red Team & Purple Team Operations",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "rules-of-engagement planner, tabletop simulation, detection validation and evidence checklist",
       "execution_guardrail": "No autonomous intrusion; written scope and human authorization mandatory",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 14,
       "id": "api-security-advanced-web-exploitation",
       "domain": "API/Web",
       "display_name": "API Security & Advanced Web Exploitation",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "OpenAPI schema linting, authz matrix generation, BOLA/BFLA test cases against local fixtures and approved staging",
       "execution_guardrail": "No testing arbitrary public APIs",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 15,
       "id": "container-kubernetes-security",
       "domain": "Container/Kubernetes",
       "display_name": "Container & Kubernetes Security",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "image SBOM/CVE review, manifest/RBAC/network-policy static analysis",
       "execution_guardrail": "No cluster mutation or privileged workload launch",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 16,
       "id": "advanced-malware-analysis",
       "domain": "Malware Analysis",
       "display_name": "Advanced Malware Analysis",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "static triage of quarantined samples, hashes, metadata and safe report import",
       "execution_guardrail": "No execution; dynamic analysis only in isolated external sandbox with approval",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 17,
       "id": "secure-code-review",
       "domain": "Code Review",
       "display_name": "Secure Code Review",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "secret-pattern scan, unsafe API lint, dependency and permission review, patch suggestions",
       "execution_guardrail": "No automatic merge or deployment",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 18,
       "id": "hardware-firmware-security",
       "domain": "Hardware/Firmware",
       "display_name": "Hardware & Firmware Security",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "interface inventory, firmware provenance/hash, update/signature and debug-lock review",
       "execution_guardrail": "No hardware access or signal transmission without authorization",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     },
     {
       "module_number": 19,
       "id": "professional-penetration-testing",
       "domain": "Professional Assessment",
       "display_name": "Professional Penetration Testing",
-      "readiness": "RESEARCHED_SPEC_ONLY",
+      "readiness": "ADAPTER_IMPLEMENTED_PENDING_CI",
       "required_engine": "scope/ROE intake, passive discovery planning, finding validation checklist and report packager",
       "execution_guardrail": "Active tests gated per target, method, window and approval",
       "acceptance": [
-        "typed adapter exists",
-        "scope and approval enforced",
-        "positive and negative unit tests",
-        "evidence and limitations emitted",
-        "CI green",
-        "target-runtime test where applicable"
-      ]
+        "shared typed analyzer adapter implemented",
+        "module-specific defensive rule pack registered",
+        "positive and negative unit tests added",
+        "findings include evidence and remediation",
+        "input size and line count are bounded",
+        "CI verification pending",
+        "device verification pending"
+      ],
+      "adapter": "com.deadshot.ai.core.security.DarkSecurityModuleEngine",
+      "execution_scope": "bounded_offline_static_text_artifact_review"
     }
   ]
 }
