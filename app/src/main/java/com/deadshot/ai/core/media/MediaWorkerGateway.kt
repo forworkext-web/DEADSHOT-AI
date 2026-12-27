@@ -56,10 +56,10 @@ class MediaWorkerGateway(
             require(pin.matches(Regex("[a-f0-9]{64}"))) { "Invalid TLS certificate SHA-256 pin." }
             val trustManager = object : X509TrustManager {
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-                override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
                     throw CertificateException("Worker gateway does not accept client certificates.")
                 }
-                override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
                     if (chain.isEmpty()) throw CertificateException("Worker supplied no TLS certificate.")
                     chain[0].checkValidity()
                     val actual = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded)
