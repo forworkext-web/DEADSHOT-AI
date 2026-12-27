@@ -323,6 +323,10 @@ fun AssistantChatScreen(
         mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
             .getBoolean("automatic_selection_enabled", true))
     }
+    var floatingOrbEnabled by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+            .getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, true))
+    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -1447,7 +1451,39 @@ fun AssistantChatScreen(
                                     .edit().putBoolean("automatic_selection_enabled", enabled).apply()
                             }
                         )
-                        Text("Auto", color = AiText, fontSize = 13.sp)
+                        Text("Auto character", color = AiText, fontSize = 13.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = floatingOrbEnabled,
+                            onCheckedChange = { enabled ->
+                                floatingOrbEnabled = enabled
+                                context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+                                    .edit().putBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, enabled)
+                                    .commit()
+                                val serviceIntent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+                                if (!enabled) {
+                                    context.stopService(serviceIntent)
+                                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                                    !android.provider.Settings.canDrawOverlays(context)
+                                ) {
+                                    val permissionIntent = Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    )
+                                    runCatching { context.startActivity(permissionIntent) }
+                                } else if (AudioCaptureController.isActive) {
+                                    runCatching {
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                            context.startForegroundService(serviceIntent)
+                                        } else context.startService(serviceIntent)
+                                    }.onFailure {
+                                        voiceStatus = "Floating icon could not start: ${it.message ?: "Android rejected the overlay service."}"
+                                    }
+                                }
+                            }
+                        )
+                        Text("Floating icon", color = AiText, fontSize = 13.sp)
                     }
                     TextButton(onClick = {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
@@ -1983,15 +2019,12 @@ fun ConversationHistoryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
+                Text("STUDIO", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Conversations and projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onNewChat) { Text("NEW CHAT") }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
                 TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
-            }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
