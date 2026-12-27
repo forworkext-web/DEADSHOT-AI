@@ -143,7 +143,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
     
                 val manifest = File(outputDirectory, "narration-manifest.json")
                 writeManifest(
-                    manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
+                    manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId, emotion
                 )
                 // Lock the narrator only after all audio chunks and the manifest exist.
                 persistOfflineVoiceLock(normalizedChannelId, voice, tts.defaultEngine.orEmpty(), locale.toLanguageTag())
