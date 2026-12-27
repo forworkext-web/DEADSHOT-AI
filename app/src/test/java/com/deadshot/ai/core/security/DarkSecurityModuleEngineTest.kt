@@ -8,7 +8,7 @@ class DarkSecurityModuleEngineTest {
     @Test
     fun allNineteenModulesAreExecutableAndReturnBoundedAnalysis() {
         val samples = mapOf(
-            "advanced-sql-injection" to "SELECT * FROM users WHERE id = " + "${userId}",
+            "advanced-sql-injection" to "SELECT * FROM users WHERE id = 7 + userId",
             "wireless-network-security" to "security=WEP",
             "android-security-hacking" to "android:exported=\"true\"",
             "iot-embedded-systems" to "firmware_signature=false",
