@@ -14,9 +14,10 @@ There is no Content Studio, Creator Studio, Documentary Studio, Photo Studio or 
 ## Architecture
 
 - **Only local Master Brain:** Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. No retired model or alternate local fallback is permitted.
-- **Supplementary online provider:** Gemini is optional and user-keyed. Automatic chat routing remains local-only; cloud inference is used only when a caller explicitly selects CLOUD_ONLY for a supplementary task or a separately approved visual operation. Gemini never becomes the default assistant brain.
+- **Supplementary online provider:** Gemini is optional and user-keyed. AUTO tries Qwen3-1.7B first; it may fall back to Gemini only for PUBLIC requests by default, or PERSONAL requests when the existing explicit personal-data consent is enabled. CONFIDENTIAL requests never go to cloud. CLOUD_ONLY remains an explicit route for supplementary tasks. Gemini never becomes the default assistant brain.
 - **Tool execution:** the Android host owns the allowlisted SkillRegistry. The model can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
 - **Private data:** conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content without explicit consent.
+- **Voice input:** Bundled offline Whisper Tiny is primary. If it fails, Android SpeechRecognizer is offered only behind an explicit consent dialog warning that Android 11 may process audio online. Wake-word listening remains a separate owner-enabled foreground service.
 - **Background work:** WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
 - **Target:** Android 11+, arm64-v8a, no root; physical acceptance target is Infinix HOT 11S class hardware.
 
