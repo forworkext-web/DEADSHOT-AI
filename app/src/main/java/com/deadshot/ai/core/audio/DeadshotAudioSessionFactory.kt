@@ -4,6 +4,7 @@ import android.content.Context
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -239,6 +240,7 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
+    private val boardroom: MasterAgentCoordinator,
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         // All voice model weights are bundled in the APK. First activation copies
@@ -289,14 +291,12 @@ class DeadshotAudioSessionFactory(
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val meetingCommand = BoardMeetingCommandParser.parse(transcription.text)
+            val boardResponse = if (boardroom.recognizesOwnerCommand(transcription.text)) {
+                boardroom.handleOwnerCommand(transcription.text)
+            } else null
             val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             val responseText = when {
-                meetingCommand != null -> when (meetingCommand) {
-                    BoardMeetingCommand.START_NORMAL -> "Normal Board meeting request recognized; meeting runtime is not yet connected."
-                    BoardMeetingCommand.START_DARK -> "Dark Board meeting request recognized; meeting runtime is not yet connected."
-                    BoardMeetingCommand.END -> "Meeting end request recognized; meeting runtime is not yet connected."
-                }
+                boardResponse != null -> boardResponse
                 deviceCommand != null -> {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
