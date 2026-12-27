@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 
 /** Qwen3-1.7B is DEADSHOT's only active local conversational Master Brain. */
 class Qwen3Provider(
@@ -13,6 +14,9 @@ class Qwen3Provider(
     override val id: String = "local-qwen3-1.7b"
 
     @Volatile private var lastSuccessfulResponseLatencyMs: Long? = null
+    /** Host UI status hook for separating model-load time from inference time. */
+    @Volatile var onStatus: (String) -> Unit = {}
+
     @Volatile private var lastSuccessfulResponseAtMs: Long = 0L
 
     /** Cached real inference latency. A stale measurement never influences routing. */
@@ -35,12 +39,16 @@ class Qwen3Provider(
         require(runtime.isQwen3Installed) {
             "Qwen3-1.7B is not installed or has not passed its pinned file checks. Install it in Settings."
         }
-        if (!runtime.isQwen3Loaded) runtime.loadSelectedModel()
+        if (!runtime.isQwen3Loaded) {
+            onStatus("Loading verified Qwen3 Master Brain…")
+            withTimeout(55_000L) { runtime.loadSelectedModel() }
+        }
         check(runtime.isQwen3Loaded) {
             runtime.failureMessage ?: "Qwen3-1.7B native model load did not reach the ready state."
         }
+        onStatus("Qwen3 is ready · generating your reply…")
         val startedAt = System.nanoTime()
-        val answer = runtime.generate(request.prompt)
+        val answer = withTimeout(120_000L) { runtime.generate(request.prompt) }
         val elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
         require(answer.isNotBlank()) { "Qwen3-1.7B returned an empty response." }
         lastSuccessfulResponseLatencyMs = elapsedMs
@@ -48,6 +56,7 @@ class Qwen3Provider(
         // Cache writes are best-effort; a preference failure must not turn a
         // successful local inference into a failed user request.
         runCatching { onInferenceMeasured(elapsedMs) }
+        onStatus("Reply generated in ${elapsedMs / 1_000L}s.")
         Result.success(ModelResponse(answer, id))
     } catch (cancelled: CancellationException) {
         throw cancelled
