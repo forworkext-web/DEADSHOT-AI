@@ -947,10 +947,10 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
+            "QWEN 3 1.7B READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "QWEN 3 1.7B READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+        else -> "QWEN 3 1.7B NOT LOADED · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1071,7 +1071,7 @@ fun AssistantChatScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to download Qwen 3 1.7B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -1262,7 +1262,7 @@ fun AssistantChatScreen(
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "Qwen 3 1.7B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
@@ -1599,12 +1599,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
-    val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
+    val qwenInstalled = remember(refresh) { runtime.isQwen3Installed }
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
-    val qwenLoaded = runtime.isQwen35Loaded
-    val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
+    val qwenLoaded = runtime.isQwen3Loaded
+    val qwenBytes = if (qwenInstalled && selectedId == "qwen3_1_7b") selectedFile?.length() ?: 0L else 0L
     val qwenRequiredRam = if (qwenBytes > 0L) {
         LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
     } else 0L
@@ -1612,14 +1611,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun downloadQwenModel() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
+            operationMessage = "Downloading the pinned Qwen 3 1.7B model. The download can resume after a network interruption; keep at least 1 GiB free."
+            val result = runCatchingCancellable { runtime.downloadQwen3MasterBrain() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
+                    "Qwen 3 1.7B Master Brain downloaded and passed SHA-256 verification."
                 },
-                onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
+                onFailure = { it.message ?: "Qwen 3 download failed. Any verified partial data is retained for resume." }
             )
             busy = false
         }
@@ -1629,10 +1628,10 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             memoryRefresh++
-            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
+            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen 3 with the low-memory CPU profile…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
-                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
+                onSuccess = { "Qwen 3 loaded. The Master Brain is ready for local text reasoning." },
                 onFailure = { it.message ?: "The local model could not be loaded." }
             )
             busy = false
@@ -1648,19 +1647,19 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen3.5-2B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
+                Text("Qwen 3 1.7B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QWEN 3.5-2B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN 3 1.7B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
+                        qwenInstalled && qwenInstalled -> "QWEN 3 1.7B VERIFIED · NOT IN RAM"
+                        qwenInstalled -> "QWEN 3 1.7B VERIFIED · NOT IN RAM"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
@@ -1668,12 +1667,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
+                    "Qwen 3 1.7B Q4_K_M is the single local Master Brain. It is downloaded on demand and accepted only after SHA-256 verification; no vision projector is bundled.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled || !qwenVisionInstalled) {
+                if (!qwenInstalled || !qwenInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
@@ -1681,15 +1680,15 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
+                            else if (qwenInstalled) "DOWNLOAD QWEN 3 1.7B MASTER BRAIN"
                             else "DOWNLOAD QWEN MASTER BRAIN"
                         )
                     }
                 }
-                if (qwenInstalled && selectedId == "qwen35") {
+                if (qwenInstalled && selectedId == "qwen3_1_7b") {
                     Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
+                if (qwenInstalled && !qwenLoaded && selectedId == "qwen3_1_7b") {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
@@ -1708,8 +1707,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 }
                 if (qwenLoaded) {
                     Text(
-                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
-                        else "Qwen text Master Brain is active; local vision component is not installed.",
+                        if (qwenInstalled) "Qwen 3 1.7B is active as the single local Master Brain."
+                        else "Qwen 3 1.7B is active as the single local Master Brain.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 }
@@ -1805,7 +1804,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
+        Text("Optional Gemini cloud support. Local Qwen 3 1.7B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
