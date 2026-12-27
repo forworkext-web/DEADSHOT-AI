@@ -1,7 +1,7 @@
 # DEADSHOT AI — Android 11 Device Acceptance Test
 
 **Target:** Infinix HOT 11S (X6812/X6812B family), Android 11, ARM64, 6 GB RAM, no root  
-**Candidate:** `upgrade/master-blueprint-v3-qwen3-background` — Qwen3-1.7B Q4_K_M local Master Brain, llama.cpp Android runtime and encrypted resumable WorkManager workflows  
+**Candidate:** `integration/deadshot-openultron-superpowers-2026-12-27` — Qwen3-1.7B Q4_K_M local Master Brain, OpenUltron-style Android system voice, llama.cpp Android runtime and encrypted resumable WorkManager workflows  
 **Model asset:** `Qwen3-1.7B-Q4_K_M.gguf`, 1,282,439,264 bytes, SHA-256 `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`  
 **Build evidence:** Run CI for the exact candidate commit. Confirm native backend registration, model asset integrity checks and the generated APK artifact.  
 **Purpose:** Collect physical-device evidence required before DEADSHOT is considered release-ready. CI success is not a phone pass.
@@ -27,7 +27,7 @@ Record the exact screen/message, approximate time and reproducibility. Never inc
 
 1. Install the candidate APK without uninstalling a working production app.
 2. Launch DEADSHOT; confirm it opens without crashing.
-3. Navigate Home, Chat, History and Settings/Tools.
+3. Navigate Chat, History and Settings. Verify the Orb tap only animates and does not navigate or open a panel.
 4. Background the app using Android navigation, then return.
 5. Force-stop and relaunch; verify encrypted project/history data remains.
 6. Review Android app permissions; verify microphone, camera, files and accessibility access were not granted unexpectedly.
@@ -77,14 +77,18 @@ Pass criteria: key-only setup works; model discovery does not run on every chat 
 
 Pass criteria: permission and capture states are truthful; no unbounded recording or hidden audio upload. Record positive/negative wake results, ASR results and asset hashes.
 
-## E. Tiny-Swara and Mithi Tiny TTS
+## E. Android system TextToSpeech output
 
-1. Review asset install/hash status for Tiny-Swara and Mithi Tiny.
-2. Attempt a Bengali narration with Tiny-Swara and a multilingual narration with Mithi Tiny only when the corresponding engine reports fully ready.
-3. Confirm valid playable WAV output, phonemizer/runtime identity and SHA-256 output receipt.
-4. If only assets are present without an inference/phonemizer adapter, mark the voice **BLOCKED**. Android platform TTS working does not prove either adapter works.
+1. Open Android Settings → Text-to-speech output and identify the installed preferred engine.
+2. Install offline Bengali (Bangladesh) and English voice data if the selected Android engine offers them. Do not enable a network-required voice for this test.
+3. In DEADSHOT, request Bengali-only, English-only and mixed Bengali/English spoken responses.
+4. Verify the selected voice is offline, the requested language is selected, playback starts, and the Orb/status reflects SPEAKING then IDLE.
+5. Interrupt speech with Stop or a new voice request. Confirm the previous utterance stops and the next response does not overlap.
+6. Switch Normal/Dark character modes and confirm only the selected mode's pitch/rate profile is applied.
+7. Run a short creator narration request. Verify the generated WAV opens, has non-zero duration, and includes a valid SHA-256 manifest.
+8. Disable or remove the Bengali offline voice and retry. DEADSHOT must report a clear missing-language-data error; it must not silently switch to a network voice or claim Bengali speech succeeded.
 
-Pass criteria: each named voice must independently synthesize its own test audio. Asset presence alone is not a PASS.
+Pass criteria: chat and narration use only Android platform TextToSpeech; no Tiny-Swara/Mithi Tiny model files, phonemizer, inference runtime or extra TTS download is required. Record Bengali/English intelligibility, latency, audio quality, RAM and thermal behavior. Physical HOT 11S testing is mandatory.
 
 ## F. Screen inspection and privacy
 
