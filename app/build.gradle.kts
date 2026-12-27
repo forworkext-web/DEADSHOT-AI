@@ -126,48 +126,9 @@ $dependenciesJson
         file.writeText(inventory, Charsets.UTF_8)
     }
 }
-// Sherpa-ONNX 1.13.5 embeds ONNX Runtime 1.27.1. The matching Android AAR
-// is prepared from the SHA-256-pinned upstream release archive in CI.
-// Verify both resolved AARs contain byte-identical arm64 native payloads.
-val verifySharedOnnxRuntime by tasks.registering {
-    doLast {
-        val configurationsToCheck = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
-        configurationsToCheck.forEach { configurationName ->
-            val copies = configurations.getByName(configurationName).resolvedConfiguration.resolvedArtifacts
-                .filter { it.type == "aar" }
-                .mapNotNull { artifact ->
-                    val archive = artifact.file
-                    if (!archive.isFile) return@mapNotNull null
-                    ZipFile(archive).use { zip ->
-                        val entry = zip.getEntry("jni/arm64-v8a/libonnxruntime.so")
-                            ?: zip.getEntry("lib/arm64-v8a/libonnxruntime.so")
-                            ?: return@use null
-                        val digest = MessageDigest.getInstance("SHA-256")
-                        zip.getInputStream(entry).use { input ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                digest.update(buffer, 0, count)
-                            }
-                        }
-                        artifact.moduleVersion.id.toString() to digest.digest().joinToString("") { "%02x".format(it) }
-                    }
-                }
-            require(copies.size >= 2) {
-                "$configurationName must resolve both native AAR payloads; found ${copies.size}."
-            }
-            val hashes = copies.map { it.second }.distinct()
-            require(hashes.size == 1) {
-                "$configurationName contains incompatible libonnxruntime.so binaries: " +
-                    copies.joinToString { "${it.first}=${it.second}" }
-            }
-        }
-    }
-}
 android.sourceSets.getByName("main").assets.srcDir(dependencyAuditAssetRoot.get().asFile)
 tasks.named("preBuild").configure {
-    dependsOn(generateDependencyAuditInventory, verifySharedOnnxRuntime)
+    dependsOn(generateDependencyAuditInventory)
 }
 
 dependencies {
@@ -181,8 +142,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("org.commonmark:commonmark:0.24.0")
-    // CPU ONNX inference for the bundled Tiny-Swara Bengali acoustic graph.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // Explicit, local-only Bengali/English OCR for one-shot screen understanding.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
