@@ -7,12 +7,13 @@ import org.junit.Test
 
 class CharacterVoiceIdentityTest {
     @Test
-    fun normalAndDarkUseDistinctBundledTinySwaraSpeakerIdentities() {
-        assertEquals(TinySwaraVoice.BF, tinySwaraVoiceFor(CharacterMode.NORMAL))
-        assertEquals(TinySwaraVoice.BM, tinySwaraVoiceFor(CharacterMode.DARK))
-        assertNotEquals(
-            tinySwaraVoiceFor(CharacterMode.NORMAL),
-            tinySwaraVoiceFor(CharacterMode.DARK)
-        )
+    fun normalAndDarkKeepDistinctAndroidPlatformVoiceProfiles() {
+        val normal = CharacterMode.NORMAL.voicePlaybackProfile
+        val dark = CharacterMode.DARK.voicePlaybackProfile
+
+        assertEquals("soft-natural-fast", normal.styleName)
+        assertEquals("deep-dark-fast", dark.styleName)
+        assertNotEquals(normal.pitch, dark.pitch)
+        assertEquals(normal.speed, dark.speed)
     }
 }
