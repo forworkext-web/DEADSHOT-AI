@@ -175,4 +175,41 @@ class DeadshotBrainProviderFailoverTest {
         assertTrue("The internally timed-out local provider must receive cancellation.", localCancelled)
     }
 
+
+    @Test
+    fun complexResearchRequestKeepsQwenAsSingleMasterWhenLocalProviderIsReady() = runBlocking {
+        val attempted = mutableListOf<String>()
+        val local = object : ModelProvider {
+            override val id = "local-qwen3-1.7b"
+            override val isLocal = true
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.success(ModelResponse("Qwen Master Brain result", id))
+            }
+        }
+        val cloud = object : ModelProvider {
+            override val id = "google-gemini-interactions"
+            override val isLocal = false
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.success(ModelResponse("Gemini must remain unused", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(cloud, local), networkAvailable = { true })
+        )
+        val prompt = "Please research, compare and analyze the following topic in depth. " +
+            "Produce a structured report with assumptions, evidence gaps, risks and recommendations. ".repeat(6)
+        val result = brain.generate(
+            ModelRequest(prompt, sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
+        )
+        assertTrue(result.isSuccess)
+        assertEquals(local.id, result.getOrThrow().providerId)
+        assertEquals(listOf(local.id), attempted)
+    }
+
 }
