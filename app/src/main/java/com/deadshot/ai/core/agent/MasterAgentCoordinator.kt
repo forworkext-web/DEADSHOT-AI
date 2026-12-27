@@ -60,13 +60,13 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
 
     private val darkAgents = listOf(
         Agent("D1", "Cyber Intelligence",
-            "Defensive OSINT, threat intelligence, public vulnerability research and authorized attack-surface review. Analysis only; no intrusive scanning.",
+            "Defensive triage of owner-supplied advisories and logs; extract CVE, IP, domain, URL and hash indicators. No live reputation lookup or network scan.",
             mode = BoardMode.DARK),
         Agent("D2", "Security Engineering",
-            "Secure design review, code and configuration audit, defensive vulnerability validation plans and isolated-lab test design. No live exploitation.",
+            "Run local heuristic static checks against owner-supplied source and configuration text; report line-specific evidence for manual review. No binary execution or exploitation.",
             mode = BoardMode.DARK),
         Agent("D3", "Forensics & Defense",
-            "Evidence triage, log interpretation, incident response, malware containment planning, hardening and recovery guidance.",
+            "Triage owner-supplied incident logs, preserve evidence context, identify suspicious lines and prepare defensive response recommendations.",
             mode = BoardMode.DARK)
     )
 
@@ -190,7 +190,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 val result = brain.taskOrchestrator.execute(
                     BrainTask(
                         id = "$taskId-${agent.id.lowercase(Locale.ROOT)}",
-                        instruction = instruction,
+                        instruction = if (mode == BoardMode.DARK) {
+                            "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\\n" + objective
+                        } else instruction,
                         skillId = skillId,
                         actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
                         requiresApproval = false,
