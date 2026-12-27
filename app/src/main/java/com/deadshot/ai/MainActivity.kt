@@ -79,9 +79,12 @@ class MainActivity : ComponentActivity() {
         val microphoneAllowed = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         val captureActive = com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        val floatingEnabled = preferences.getBoolean(
+            com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, true
+        )
         val overlayAllowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(this)
-        if (!isChangingConfigurations && wakeEnabled && microphoneAllowed && captureActive && overlayAllowed) {
+        if (!isChangingConfigurations && wakeEnabled && floatingEnabled && microphoneAllowed && captureActive && overlayAllowed) {
             val intent = Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -250,9 +253,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
         )
     }
-    // One unified AI surface: specialist capabilities execute behind the Master Brain.
-    // Only Chat and conversation History are user-facing destinations.
+    // The owner-facing shell exposes Studio, Chat, History and Settings;
+    // specialist skills remain inside the Master Brain.
     val navItems = listOf(
+        Triple("Studio", "studio", "✦"),
         Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
         Triple("Settings", "security", "⚙")
@@ -311,6 +315,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
+            composable("studio") {
+                DeadshotDashboardScreen(
+                    runtime = runtime,
+                    onOpenStudio = { nav.navigate("chat") },
+                    onOpenChat = { nav.navigate("chat") },
+                    onOpenSettings = { nav.navigate("security") }
+                )
+            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
@@ -380,6 +392,12 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val floatingPreferences = remember(context) {
+        context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var floatingOrbEnabled by remember(floatingPreferences) {
+        mutableStateOf(floatingPreferences.getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, true))
+    }
     val youtubeQueueScope = rememberCoroutineScope()
     val githubConnectionPreferences = remember(context) {
         context.getSharedPreferences("deadshot_github_app_connection", android.content.Context.MODE_PRIVATE)
@@ -615,6 +633,38 @@ private fun SecurityScreen(
             }
         }
 
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("FLOATING ORB", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (floatingOrbEnabled) "SHOW WHEN APP IS IN BACKGROUND" else "DISABLED",
+                        color = if (floatingOrbEnabled) Crimson else Muted,
+                        fontSize = 9.sp
+                    )
+                    Text("Turn off to remove the floating icon. You can also close it from its ongoing notification.", color = Muted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = floatingOrbEnabled,
+                    onCheckedChange = { enabled ->
+                        floatingOrbEnabled = enabled
+                        floatingPreferences.edit().putBoolean(
+                            com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, enabled
+                        ).apply()
+                        if (!enabled) {
+                            context.stopService(Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java))
+                        }
+                    }
+                )
+            }
+        }
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
