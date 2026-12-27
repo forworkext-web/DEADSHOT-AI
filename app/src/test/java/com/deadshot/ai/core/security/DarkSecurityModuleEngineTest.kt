@@ -58,7 +58,7 @@ class DarkSecurityModuleEngineTest {
 
     @Test
     fun batchTriageRunsAllRegisteredModulesWithIndependentStatuses() {
-        val results = DarkSecurityModuleEngine.analyzeAll("security=none\\nsecure_boot=false")
+        val results = DarkSecurityModuleEngine.analyzeAll("security=none\nsecure_boot=false")
         assertEquals(19, results.size)
         assertEquals(19, results.map { it.moduleId }.distinct().size)
         assertTrue(results.any { it.findings.isNotEmpty() })
