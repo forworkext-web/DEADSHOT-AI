@@ -212,7 +212,7 @@ class CharacterAgentCouncilSkill(
         const val MAX_SYNTHESIS_TASK_CHARS = 2_500
         const val MAX_SYNTHESIS_FINDING_CHARS = 1_200
         val DARK_CAPABILITY_REQUEST = Regex(
-            "(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$"
+            "(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|SECURITY_MODULE_BATCH|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$"
         )
         val DARK_SECURITY_TASK = Regex(
             "(?i)(cyber|security|hacking|penetration|sql injection|wireless|iot|firmware|cloud|active directory|api security|forensics|incident response|threat hunt|malware|reverse engineering|cryptography|vulnerability|red team|soc|হ্যাক|সাইবার|নিরাপত্তা)"
