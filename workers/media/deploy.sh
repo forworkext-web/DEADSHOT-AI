@@ -9,7 +9,7 @@ set -a
 . ./.env
 set +a
 [ "${#DEADSHOT_WORKER_SECRET}" -ge 32 ] && [ "$DEADSHOT_WORKER_SECRET" != "replace-with-a-unique-random-64-character-hex-secret" ] || { echo "Set a unique random DEADSHOT_WORKER_SECRET of at least 32 characters." >&2; exit 2; }
-[ "$WORKER_DOMAIN" != "192.168.1.10" ] || { echo "Replace WORKER_DOMAIN with this Linux host's actual LAN IP or LAN hostname." >&2; exit 2; }
+[ "$WORKER_DOMAIN" != "CHANGE_ME_TO_LAN_IP" ] || { echo "Set WORKER_DOMAIN to this Linux host's actual LAN IP or LAN hostname." >&2; exit 2; }
 command -v openssl >/dev/null 2>&1 || { echo "OpenSSL is required to generate the local TLS certificate." >&2; exit 2; }
 mkdir -p certs
 if [ ! -s certs/worker.crt ] || [ ! -s certs/worker.key ]; then
