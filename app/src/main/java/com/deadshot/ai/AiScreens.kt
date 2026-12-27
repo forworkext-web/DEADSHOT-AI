@@ -382,6 +382,7 @@ fun AssistantChatScreen(
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var autoSubmittedPrompt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var streamingResponse by remember { mutableStateOf("") }
     var activePromptJob by remember { mutableStateOf<Job?>(null) }
     var workflowProcessing by remember { mutableStateOf(false) }
     var localBrainLoading by remember { mutableStateOf(false) }
@@ -888,6 +889,7 @@ fun AssistantChatScreen(
                         ProviderMode.AUTO
                     }
                     busy = true
+                    streamingResponse = ""
                     AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
                     activePromptJob = scope.launch {
                         try {
@@ -895,6 +897,22 @@ fun AssistantChatScreen(
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
+                        val tokenBuffer = StringBuilder()
+                        val streamToken: (String) -> Unit = { token ->
+                            tokenBuffer.append(token)
+                            val candidate = tokenBuffer.toString()
+                            val trimmed = candidate.trimStart()
+                            val toolTag = "<tool_call>"
+                            // Never display the host's private tool-call protocol as chat text.
+                            val isToolCallPrefix = toolTag.startsWith(trimmed) || trimmed.startsWith(toolTag)
+                            if (!isToolCallPrefix) {
+                                mainHandler.post { streamingResponse = candidate }
+                            }
+                        }
+                        val resetStream: () -> Unit = {
+                            tokenBuffer.setLength(0)
+                            mainHandler.post { streamingResponse = "" }
+                        }
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
@@ -950,7 +968,9 @@ fun AssistantChatScreen(
                                         ModelRequest(
                                             prompt = contextualPrompt,
                                             sensitivity = requestSensitivity,
-                                            providerMode = requestProviderMode
+                                            providerMode = requestProviderMode,
+                                            onToken = streamToken,
+                                            onStreamReset = resetStream
                                         )
                                     ).getOrThrow()
                                 } ?: throw IllegalStateException(
@@ -961,6 +981,7 @@ fun AssistantChatScreen(
 
                         result.fold(
                             onSuccess = { response ->
+                                streamingResponse = ""
                                 // Host-generated tool receipts are untrusted output, not a new
                                 // model instruction. Never parse their contents as another workflow/tool call.
                                 val isDirectToolReceipt =
@@ -1323,6 +1344,7 @@ fun AssistantChatScreen(
                                 }
                             },
                             onFailure = { error ->
+                                streamingResponse = ""
                                 workflowProcessing = false
                                 speakNextResponse = false
                                 val failureMessage = error.message ?: "Unknown provider error"
@@ -1348,6 +1370,7 @@ fun AssistantChatScreen(
                             lines += ChatLine(nextId++, false, "Request failed: ${error.message ?: "unexpected processing error"}. You can retry this message.")
                             voiceStatus = "The request failed before a reply was delivered."
                         } finally {
+                            streamingResponse = ""
                             busy = false
                             workflowProcessing = false
                             activePromptJob = null
@@ -1519,6 +1542,13 @@ fun AssistantChatScreen(
             voiceStatus = "Chat history could not be restored: ${error.message ?: "encrypted storage error"}"
         } finally {
             historyRestored = true
+        }
+    }
+
+    LaunchedEffect(streamingResponse) {
+        if (streamingResponse.isNotBlank()) {
+            val lastItem = listState.layoutInfo.totalItemsCount - 1
+            if (lastItem >= 0) listState.animateScrollToItem(lastItem)
         }
     }
 
@@ -1830,7 +1860,21 @@ fun AssistantChatScreen(
                         }
                     }
                 }
-                if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
+                if (streamingResponse.isNotBlank()) item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(0.98f),
+                            colors = CardDefaults.cardColors(containerColor = AiPanel),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                DeadshotMarkdownMessage(streamingResponse, Modifier.fillMaxWidth())
+                                Text("GENERATING", color = AiMuted, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                }
+                if (busy && streamingResponse.isBlank()) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
                 items(pendingApprovals, key = { it.id }) { approval ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
