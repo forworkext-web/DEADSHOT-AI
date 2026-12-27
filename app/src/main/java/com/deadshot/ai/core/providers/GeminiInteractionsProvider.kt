@@ -100,6 +100,13 @@ internal suspend fun <T> withGeminiTransientRetry(
                 .coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
             delay(waitMillis)
             retryIndex += 1
+        } catch (error: IOException) {
+            if (retryIndex >= maxRetries) throw error
+            onRetry?.invoke()
+            val waitMillis = retryDelayMillis(retryIndex, null)
+                .coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
+            delay(waitMillis)
+            retryIndex += 1
         }
     }
 }
