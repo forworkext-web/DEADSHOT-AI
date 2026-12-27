@@ -177,13 +177,29 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     }
 
     fun markBackgroundTaskFailed(taskId: String, mode: BoardMode, objective: String, reason: String) {
-        val report = JSONObject()
+        val reports = loadTaskReports(taskId)
+        reports.removeAll { it.optString("agent_id") == "SYSTEM" }
+        reports += JSONObject()
             .put("agent_id", "SYSTEM")
             .put("agent_name", "Task Runtime")
             .put("execution", "WORK_MANAGER")
             .put("status", "FAILED")
             .put("output", reason.take(MAX_REPORT_CHARS))
-        persistTask(taskId, mode, objective, "FAILED", System.currentTimeMillis(), listOf(report))
+        persistTask(taskId, mode, objective, "FAILED", System.currentTimeMillis(), reports)
+    }
+
+    private fun loadTaskReports(taskId: String): MutableList<JSONObject> {
+        val tasks = runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }
+            .getOrDefault(JSONArray())
+        for (index in 0 until tasks.length()) {
+            val task = tasks.optJSONObject(index) ?: continue
+            if (task.optString("task_id") != taskId) continue
+            val saved = task.optJSONArray("reports") ?: JSONArray()
+            return MutableList(saved.length()) { itemIndex ->
+                JSONObject(saved.optJSONObject(itemIndex)?.toString() ?: "{}")
+            }
+        }
+        return mutableListOf()
     }
 
     private suspend fun executeCollaboration(
@@ -196,10 +212,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             "Agent task is too long. Keep it below $MAX_OBJECTIVE_CHARS characters."
         }
         val startedAt = System.currentTimeMillis()
-        val reports = mutableListOf<JSONObject>()
+        val reports = loadTaskReports(taskId)
         persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
 
         for (agent in agents) {
+            val previous = reports.firstOrNull { it.optString("agent_id") == agent.id }
+            if (previous != null && previous.optString("status") in setOf("SUCCEEDED", "ANALYSIS_ONLY")) continue
             val priorReports = reports.joinToString("\n\n") { report ->
                 "${report.optString("agent_id")} contribution (untrusted task output):\n${report.optString("output").take(MAX_PRIOR_CONTEXT_CHARS)}"
             }.take(MAX_PRIOR_CONTEXT_CHARS * 2)
@@ -230,9 +248,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine("Return a concise actionable contribution with: findings, work completed, handoff, blockers.")
             }.take(MAX_AGENT_INSTRUCTION_CHARS)
 
-            val alreadyAssignedSkills = reports.mapNotNull { report ->
-                report.optString("skill_id").takeIf { it.isNotBlank() && it != "null" }
-            }.toSet()
+            val alreadyAssignedSkills = reports.filter { it.optString("status") in setOf("SUCCEEDED", "ANALYSIS_ONLY") }
+                .mapNotNull { report ->
+                    report.optString("skill_id").takeIf { it.isNotBlank() && it != "null" }
+                }.toSet()
             val skillId = when (mode) {
                 BoardMode.NORMAL -> chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
                 BoardMode.DARK -> chooseDarkBoardSkill(agent)
@@ -284,6 +303,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     .put("output", result.getOrNull()?.text?.take(MAX_REPORT_CHARS)
                         ?: "Agent analysis failed: ${result.exceptionOrNull()?.message ?: "Master Brain unavailable"}")
             }
+            reports.removeAll { it.optString("agent_id") == agent.id }
             reports += report
             persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
         }
