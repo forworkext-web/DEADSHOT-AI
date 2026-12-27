@@ -177,7 +177,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
         Triple("Security", "security", "◇")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
@@ -186,51 +185,62 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         "chat" -> "home"
         else -> currentRoute
     }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    Scaffold(
-        containerColor = Obsidian,
-        bottomBar = {
-            Row(
-                Modifier.fillMaxWidth()
-                    .background(Color(0xFF020817))
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF07101F),
+                drawerContentColor = Color(0xFFE1E5EC)
             ) {
+                Text("DEADSHOT AI", modifier = Modifier.padding(start = 22.dp, top = 28.dp, bottom = 20.dp),
+                    color = Color(0xFF55DFFF), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 navItems.forEach { (label, route, glyph) ->
-                    val selected = selectedRoute == route
-                    Surface(
+                    NavigationDrawerItem(
+                        label = { Text(label) },
+                        icon = { Text(glyph, fontSize = 20.sp) },
+                        selected = selectedRoute == route,
                         onClick = {
-                            nav.navigate(route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            workflowScope.launch {
+                                drawerState.close()
+                                nav.navigate(route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         },
-                        modifier = Modifier.weight(1f).height(61.dp),
-                        color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
-                        contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
-                        shape = RoundedCornerShape(13.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            if (selected) 1.5.dp else 0.8.dp,
-                            if (selected) Color(0xFF28D7FF) else Color(0xFF233B61)
-                        ),
-                        shadowElevation = if (selected) 9.dp else 0.dp
-                    ) {
-                        Column(
-                            Modifier.fillMaxSize().padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text(label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = Color(0xFF102D50),
+                            selectedTextColor = Color(0xFF55DFFF),
+                            selectedIconColor = Color(0xFF55DFFF),
+                            unselectedTextColor = Color(0xFFE1E5EC),
+                            unselectedIconColor = Color(0xFF9AAAC0)
+                        )
+                    )
                 }
             }
         }
-    ) { padding ->
+    ) {
+        Scaffold(
+            containerColor = Obsidian,
+            topBar = {
+                Surface(color = Color(0xFF050C18), shadowElevation = 5.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+                            .height(58.dp).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { workflowScope.launch { drawerState.open() } }) {
+                            Text("☰", color = Color(0xFF55DFFF), fontSize = 25.sp)
+                        }
+                        Text("DEADSHOT AI", color = Silver, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        ) { padding ->
         NavHost(
             navController = nav,
             startDestination = "home",
