@@ -25,19 +25,22 @@
       "id": "ffmpeg",
       "target": "remote-worker",
       "state": "cataloged-not-installed",
-      "repo": "https://github.com/FFmpeg/FFmpeg"
+      "repo": "https://github.com/FFmpeg/FFmpeg",
+      "sourceRevision": "4bb39122545d627f11db62ff3fb503c1d27218aa"
     },
     {
       "id": "opentimelineio",
       "target": "remote-worker",
       "state": "cataloged-not-installed",
-      "repo": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO"
+      "repo": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
+      "sourceRevision": "8d601ce3c8591942306ffb65d46acddec9c6fb7b"
     },
     {
       "id": "blender",
       "target": "remote-worker",
       "state": "cataloged-not-installed",
-      "repo": "https://github.com/blender/blender"
+      "repo": "https://github.com/blender/blender",
+      "sourceRevision": "322b32c6356a3eb85a78b3a3d7151f6478610f55"
     },
     {
       "id": "pyscenedetect",
