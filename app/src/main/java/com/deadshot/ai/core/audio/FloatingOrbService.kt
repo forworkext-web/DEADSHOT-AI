@@ -32,7 +32,15 @@ class FloatingOrbService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CLOSE) {
+            getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ENABLED, false).apply()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -142,11 +150,18 @@ class FloatingOrbService : Service() {
             this, 0, openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
+        val closeIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FloatingOrbService::class.java).setAction(ACTION_CLOSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("DEADSHOT is ready")
             .setContentText("Tap the floating orb to return to chat.")
             .setContentIntent(pending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close floating icon", closeIntent)
             .setOngoing(true)
             .build()
         startForeground(NOTIFICATION_ID, notification)
@@ -164,6 +179,9 @@ class FloatingOrbService : Service() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        const val ACTION_CLOSE = "com.deadshot.ai.action.CLOSE_FLOATING_ORB"
+        const val PREFERENCES = "deadshot_voice_preferences"
+        const val KEY_ENABLED = "floating_orb_enabled"
         private const val CHANNEL_ID = "deadshot_floating_orb"
         private const val NOTIFICATION_ID = 7312
     }
