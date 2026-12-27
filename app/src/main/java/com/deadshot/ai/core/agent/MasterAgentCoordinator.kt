@@ -154,6 +154,13 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             val instruction = buildString {
                 appendLine("You are ${agent.id}, ${agent.name}, in DEADSHOT's ${mode.label()} Board.")
                 appendLine("ROLE MISSION: ${agent.mission}")
+                if (mode == BoardMode.NORMAL) {
+                    val capabilities = brain.skillRegistry.all().joinToString { "${it.id} (${it.displayName})" }
+                    appendLine("SHARED SKILL REGISTRY: You may use any installed adapter, not only your role specialties. Available now: $capabilities")
+                    appendLine("ROLE SPECIALTIES ARE PREFERENCES, NOT ACCESS RESTRICTIONS: ${agent.skillIds.joinToString()}")
+                } else {
+                    appendLine("DARK BOARD TOOL SCOPE: This build has no dedicated cyber-intelligence, penetration-testing or forensic execution adapters. You may provide local-only defensive analysis, but must not claim scans, binary analysis, malware analysis or vulnerability tests were executed.")
+                }
                 appendLine("OWNER'S OBJECTIVE: $objective")
                 appendLine("YOUR ASSIGNMENT: identify your distinct part of the objective, complete your part, state assumptions and blockers, and hand off useful findings to the next agent.")
                 if (priorReports.isNotBlank()) {
