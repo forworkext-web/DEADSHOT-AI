@@ -202,7 +202,7 @@ class OpenScholarlyResearchRepository(
                     for (authorIndex in 0 until (authorships?.length() ?: 0)) {
                         val author = authorships?.optJSONObject(authorIndex)
                             ?.optJSONObject("author") ?: continue
-                        author.optString("display_name").takeIf(String::isNotBlank)?.let(::add)
+                        author.optString("display_name").takeIf { it.isNotBlank() }?.let { add(it) }
                     }
                 }.take(8).joinToString(", ")
                 val venue = item.optJSONObject("primary_location")
