@@ -1442,14 +1442,8 @@ private fun SecurityScreen(
             "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
         )
         SecurityNote(
-            "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
-            if (runtime.ttsAssets.isBundled) {
-                val models = runtime.ttsAssets.models().joinToString(" + ") { it.name }
-                val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
-                "$models · about $sizeMb MB bundled in this APK. These are model assets only; the native eSpeak/ONNX and Mithi Android inference adapters must pass validation before they are shown as active offline voices."
-            } else {
-                "tiny-swara and Mithi Tiny assets are not present in this APK build."
-            }
+            "ANDROID SYSTEM VOICE OUTPUT",
+            "DEADSHOT uses the phone's Android TextToSpeech engine and an installed offline voice. Tiny-Swara, Mithi Tiny, their inference adapters and bundled TTS assets have been retired to reduce APK size and memory use. Bengali voice availability depends on offline language data installed in Android Text-to-speech settings."
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
