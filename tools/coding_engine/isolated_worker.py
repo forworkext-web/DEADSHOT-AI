@@ -125,9 +125,6 @@ def _copy_prepared_build_inputs(repo: Path, worktree: Path) -> None:
     required = (
         ".ci/maven",
         ".ci/llama.cpp",
-        ".ci/espeak-ng",
-        ".ci/espeak-ng-native",
-        ".ci/sonic",
         "app/src/main/assets",
     )
     for relative in required:
