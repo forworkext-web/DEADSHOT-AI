@@ -87,9 +87,6 @@ jobs:
           # Keep the committed Android project only before generating fresh assets.
           git clean -fd -- app tools/ci tools/coding_engine
           test -f tools/ci/universal_project.py
-          test -f tools/ci/bundle_tts_assets.py
-          test -f tools/ci/verify_tts_native_runtime.py
-          test -f tools/ci/verify_mithi_pos_tagger.py
           grep -q 'LiveScreenShareService' tools/ci/universal_project.py
 
       - name: Retire legacy Qwen vision CI scripts from active workspace
@@ -193,31 +190,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
-      - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
-      - name: Validate all pinned Mithi Tiny Safetensors headers
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_safetensors.py \
-            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
-
-      - name: Validate Mithi Tiny quantized depth and prosody tensors
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
-
-      - name: Validate Misaki English POS tagger weights and metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
 
       - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
