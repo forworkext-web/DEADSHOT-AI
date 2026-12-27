@@ -9,10 +9,10 @@ Main branch: unchanged. PR remains draft and unmerged.
 
 | Area | Implementation | Status |
 |---|---|---|
-| Voice-only switching | Bangla/English deterministic parser, persisted Normal/Dark mode; no switch UI | IMPLEMENTED |
+| Voice-only switching | Bangla/English deterministic parser, persisted Normal/Dark mode; Settings switch buttons removed; automatic selection defaults off | IMPLEMENTED, wake/ASR device acceptance pending |
 | Switch latency | Shared Qwen, shared audio coordinator and context; no model reload on mode change | IMPLEMENTED, device latency pending |
 | Fast voice playback | Normal and Dark both use 1.08x playback speed; mode changes persist asynchronously and do not reload Qwen | IMPLEMENTED, listening test pending |
-| Character speaker identity | Bengali chat replies and alternating debate speech route Normal to Tiny-Swara BF and Dark to Tiny-Swara BM; the same bundled ONNX model exposes both trained speaker IDs, with per-mode channel locks and pitch shaping | IMPLEMENTED, physical listening test pending |
+| Character speaker identity | Normal uses offline Android TTS identity slot 0; Dark requires a distinct offline identity slot 1 for the same language. Dark fails with a clear missing-voice diagnostic rather than silently reusing Normal's speaker. Pitch, rhythm and character-specific delivery remain separate | CODE PATH IMPLEMENTED; two-voice availability and listening test pending on target phone |
 | Theme and orb | Animated palette transition, Normal sans / Dark monospace typography fallback, mode-specific orb palette and motion | IMPLEMENTED, Bengali glyph/device review pending |
 | Debate lifecycle | Voice Pause/Resume/Stop; pause gates between safe rounds; Stop cancels active debate coroutine | IMPLEMENTED, device voice test pending |
 | Debate transcript | Each completed round saved in encrypted memory; Chat History restores the latest checkpoint per topic without duplicating every round | IMPLEMENTED, latest CI pending |
@@ -28,7 +28,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 - Android CI run #1241 on `963f256391f052eb64303ff88f99ada25a232479` reached unit tests; 629 tests ran and two Bengali command tests failed because normalization removed Unicode combining marks. The parser now preserves `\p{M}` and has regression tests for Bengali vowel marks and punctuation.
 - Android CI #1278 and Coding Engineer run #522 on `0996df69b7f973cc9195a5e70446ac41483de6a8` were cancelled by later branch updates before tests/build began. Current code head `d029065ab761c611ce323e812c8122feafd2fbce` has no exact-head CI run/result available yet.
 - Unit tests cover mode commands, fast equal playback speed, debate round order, debate session controls, speech-segment attribution, Dark bridge allowlisting and orb motion. New agent tests also assert MODEL_REVIEW_ONLY receipts and reject non-Qwen provider responses. None of the changes after the failing run are yet confirmed passing on CI.
-- Tiny-Swara now selects distinct bundled speaker IDs (BF for Normal, BM for Dark) from the same ONNX model, including Bengali chat replies and segmented debate speech. No second TTS model is loaded; actual perceived voice quality still needs listening tests on the target phone. Non-Bengali Mithi/system speech still uses its existing speaker with character playback shaping; distinct trained non-Bengali speakers are not claimed.
+- After the OpenUltron-style migration, assistant speech uses Android platform TextToSpeech. Normal selects the first matching installed offline voice; Dark selects the second distinct voice identity for the same language. The runtime now refuses to pretend one speaker is two: if slot 1 is unavailable it reports a clear missing-voice error. Physical voice inventory and listening tests on the target phone remain required.
 - Character typography currently selects Android system sans-serif/serif families; dedicated bundled Bengali font assets are not yet present.
 - The 4–5x Dark mission throughput/coverage target has not been measured and is not claimed. Normal and Dark share one serialized Qwen model, so raw token generation is not 4–5x faster.
 - Infinix HOT 11S / Android 11 physical testing remains pending. A CI build is not a substitute for device acceptance.
@@ -45,7 +45,7 @@ Main branch: unchanged. PR remains draft and unmerged.
 
 1. Run tests and assemble APK on exact latest PR head `d029065ab761c611ce323e812c8122feafd2fbce`; fix every source failure. Confirm encrypted debate transcript restore, Bengali BF/BM voice routing and neural chat playback callback/cancellation.
 2. Review the current Android SDK/Gradle API compatibility and verify native asset packaging.
-3. Listen-test the bundled BF/BM Bengali identities on the Infinix HOT 11S; investigate distinct Mithi speakers for other supported languages only if the pinned model actually provides them.
+3. Enumerate compatible offline Android voices on the Infinix HOT 11S for Bengali and English; install/enable a second licensed offline voice per language if needed, then listen-test that Normal and Dark actually sound like different speakers. Confirm the runtime reports a blocker rather than reusing one speaker.
 4. Bundle licensed Bengali fonts only after validating glyph coverage, APK size and license notices.
 5. Benchmark identical tasks on Normal and Dark with equal quality/resource limits; report measured throughput, latency, RAM, thermal and battery.
 6. Install and test on the actual Infinix HOT 11S (Android 11, ARM64, 6 GB RAM), including mode switch, voice controls, history restore and terminal diagnostics.
@@ -54,5 +54,5 @@ Main branch: unchanged. PR remains draft and unmerged.
 
 - Qwen3-1.7B remains the only active local Master Brain.
 - No mode button, selector or separate Creator/Content Studio destination is added.
-- No arbitrary shell, root, unauthorized cyber activity or owner-approval bypass.
+- Normal and Dark have fixed, distinct multilingual speaking/personality/work-style directives. Dark retains the full security-specialist prompt and registered 19-module defensive analyzer routing; no arbitrary shell, root, unauthorized cyber activity or owner-approval bypass.
 - Main remains untouched; no merge, publish, signing or deployment is performed.

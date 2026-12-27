@@ -31,10 +31,40 @@ class CharacterModeControllerTest {
     }
 
     @Test
+    fun recognizesNaturalBanglaAndMixedLanguageCharacterCommands() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT ডার্ক ক্যারেক্টারে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("ডার্কে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("switch to dark character"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("স্বাভাবিক চরিত্রে ফিরে এসো"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল চরিত্রে যাও"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("go back to normal"))
+    }
+
+    @Test
     fun ordinaryConversationAndAmbiguousCommandsDoNotSwitch() {
         assertNull(CharacterModeController.resolveVoiceCommand("আজ ডার্ক মোড সম্পর্কে বলো"))
         assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোড নাকি নরমাল মোড?"))
         assertNull(CharacterModeController.resolveVoiceCommand(""))
+    }
+
+    @Test
+    fun normalAndDarkHaveDistinctPersonalityProfiles() {
+        val normal = CharacterMode.NORMAL.promptDirective
+        val dark = CharacterMode.DARK.promptDirective
+        assertTrue(normal.contains("supportive"))
+        assertTrue(dark.contains("skeptical"))
+        assertTrue(dark.contains("failure modes"))
+        assertTrue(normal.contains("Bengali and English"))
+        assertTrue(normal.contains("whichever language"))
+        assertTrue(normal.contains("patient teacher"))
+        assertTrue(dark.contains("Bengali and English"))
+        assertTrue(dark.contains("tactical strategist"))
+        assertTrue(dark.contains("DARK SECURITY / ADVANCED HACKING LAB"))
+        assertTrue(dark.contains("SECURITY_MODULE_BATCH"))
+        assertTrue(dark.contains("DarkSecurityModuleEngine"))
+        assertTrue(dark.contains("19 module-specific offline analyzers"))
+        assertTrue(dark.contains("Do not bypass host authorization"))
+        assertTrue(normal != dark)
     }
 
     @Test
@@ -46,6 +76,8 @@ class CharacterModeControllerTest {
         assertTrue(dark.pitch < normal.pitch)
         assertEquals("soft-natural-fast", normal.styleName)
         assertEquals("deep-dark-fast", dark.styleName)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
     }
 
     @Test
