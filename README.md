@@ -18,12 +18,14 @@ There is no Content Studio, Creator Studio, Documentary Studio, Photo Studio or 
 - **Tool execution:** the Android host owns the allowlisted SkillRegistry. The model can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
 - **Private data:** conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content without explicit consent.
 - **Voice input:** Bundled offline Whisper Tiny is primary. If it fails, Android SpeechRecognizer is offered only behind an explicit consent dialog warning that Android 11 may process audio online. Wake-word listening remains a separate owner-enabled foreground service.
+- **Phone pilot:** Owner-requested foreground screen reading, Back/Home/Recents/Notifications/Quick Settings, bounded scroll up/down, media volume up/down and battery status are routed through the existing Android device skill. Arbitrary tap, text entry, message sending, purchase and deletion remain blocked pending a dedicated approval UI and action-verification gate.
 - **Background work:** WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
 - **Target:** Android 11+, arm64-v8a, no root; physical acceptance target is Infinix HOT 11S class hardware.
 
 ## Implemented foundations (not equivalent to release acceptance)
 
-- Local Qwen3 chat/provider routing, encrypted history/project-memory foundations and a host-controlled tool bridge.
+- Local Qwen3 chat/provider routing with per-provider deadlines and cancellation-aware failover, encrypted history/project-memory foundations and a host-controlled tool bridge.
+- Offline Whisper-first voice input with an explicit Android SpeechRecognizer fallback consent gate; native Bengali/English wake-command parsing for supported phone actions.
 - Read-only GitHub repository inspection, Gradle dependency inventory and security-audit foundations.
 - Scholarly metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web claim verification.
 - Creator timeline materialization, procedural motion, trusted imported-asset references, bounded image/video decoding, H.264/AAC owner-review previews and independent MP4 QA foundations.
