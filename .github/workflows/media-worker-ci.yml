@@ -5,11 +5,28 @@ on:
     branches: [feat/media-worker-execution-2026-12-27]
     paths:
       - 'workers/media/**'
+      - 'app/**'
+      - 'migration/source-snapshot/**'
+      - 'migration/source-snapshot-binary/**'
+      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
+      - 'migration/restore_snapshot.py'
+      - 'source-overlay/**'
+      - 'source-overlay.b64.*'
+      - 'source-overlay.zip'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tools/ci/**'
+      - 'tools/coding_engine/**'
       - '.github/workflows/media-worker-ci.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: deadshot-media-worker-final-acceptance
@@ -43,7 +60,9 @@ jobs:
           DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
         run: docker compose -f compose.yaml config --quiet
       - name: Build media worker image
-        run: docker build --tag deadshot-media-worker:ci .
+        env:
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+        run: docker build --tag deadshot-media-worker:ci --tag "$IMAGE_TAG" .
       - name: Smoke test required toolchain binaries
         run: |
           docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
@@ -112,5 +131,15 @@ jobs:
         run: |
           set -eu
           trap 'docker compose -f compose.yaml down -v' EXIT
-          docker compose -f compose.yaml up -d --build
+          DEADSHOT_MEDIA_IMAGE=deadshot-media-worker:ci docker compose -f compose.yaml up -d --no-build
           python tests/compose_e2e.py
+
+      - name: Publish immutable media-worker image after all acceptance tests
+        if: success()
+        env:
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE_TAG"
