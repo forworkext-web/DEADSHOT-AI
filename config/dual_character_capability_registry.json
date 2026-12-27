@@ -162,8 +162,16 @@
       "evidence": "record evidence, severity, confidence, limitations, remediation and retest criteria",
       "no_fabricated_execution": true
     },
-    "implementation_status": "PROMPT_ROUTED_SPECIALIST_FRAMEWORK; not all 19 modules have dedicated executable analyzers",
-    "current_registered_executor_count": 4
+    "implementation_status": "19 offline static defensive analyzers and SECURITY_MODULE_BATCH are present in source; exact-head CI and target-device acceptance remain pending. This is not live exploitation or a production certification.",
+    "current_registered_executor_count": 5,
+    "registered_execution_paths": [
+      "SECURITY_MODULE: one selected offline analyzer from DarkSecurityModuleEngine",
+      "SECURITY_MODULE_BATCH: bounded batch triage across all 19 offline analyzers",
+      "TERMINAL_DIAGNOSTICS: fixed read-only Android diagnostics",
+      "CYBER_DEPENDENCY_AUDIT: OSV dependency audit adapter",
+      "REPOSITORY_AUDIT: public repository metadata/tree adapter",
+      "ENGINEERING_STATUS: exact-SHA Coding Engineer status adapter"
+    ]
   },
   "voice_identity_contract": {
     "normal_voice_slot": 0,
