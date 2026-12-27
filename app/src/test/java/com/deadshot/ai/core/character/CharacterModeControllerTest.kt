@@ -48,6 +48,16 @@ class CharacterModeControllerTest {
     }
 
     @Test
+    fun normalAndDarkHaveDistinctPersonalityProfiles() {
+        val normal = CharacterMode.NORMAL.promptDirective
+        val dark = CharacterMode.DARK.promptDirective
+        assertTrue(normal.contains("supportive"))
+        assertTrue(dark.contains("skeptical"))
+        assertTrue(dark.contains("failure modes"))
+        assertTrue(normal != dark)
+    }
+
+    @Test
     fun bothCharactersKeepFastPlaybackWhileDarkUsesLowerPitch() {
         val normal = CharacterMode.NORMAL.voicePlaybackProfile
         val dark = CharacterMode.DARK.voicePlaybackProfile
