@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeadshotBrainFallbackTest {
@@ -9,50 +10,65 @@ class DeadshotBrainFallbackTest {
         override val id: String,
         override val isLocal: Boolean,
         private val result: Result<ModelResponse>,
-        private val order: MutableList<String>
+        private val calls: MutableList<String>
     ) : ModelProvider {
         override val supportsPersonalData: Boolean = true
         override val supportsImages: Boolean = false
         override val isReady: Boolean = true
 
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
-            order += id
+            calls += id
             return result
         }
     }
 
     @Test
-    fun qwenIsTriedFirstAndGeminiIsUsedOnlyAfterLocalFailure() = runBlocking {
-        val order = mutableListOf<String>()
+    fun autoDoesNotSilentlyFallbackToGeminiWhenQwenFails() = runBlocking {
+        val calls = mutableListOf<String>()
         val qwen = RecordingProvider(
             id = "local-qwen3-1.7b",
             isLocal = true,
             result = Result.failure(IllegalStateException("simulated Qwen load failure")),
-            order = order
+            calls = calls
         )
         val gemini = RecordingProvider(
             id = "google-gemini-interactions",
             isLocal = false,
-            result = Result.success(ModelResponse("Fallback response", "google-gemini-interactions")),
-            order = order
+            result = Result.success(ModelResponse("Cloud response", "google-gemini-interactions")),
+            calls = calls
         )
-        val brain = DeadshotBrain(
-            modelRouter = ModelRouter(
-                providers = listOf(gemini, qwen),
-                networkAvailable = { true }
-            )
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(gemini, qwen), networkAvailable = { true }))
+
+        val result = brain.generateTextOnly(
+            ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
+
+        assertTrue(result.isFailure)
+        assertEquals(listOf(qwen.id), calls)
+    }
+
+    @Test
+    fun explicitCloudOnlyUsesGeminiWithoutCallingQwen() = runBlocking {
+        val calls = mutableListOf<String>()
+        val qwen = RecordingProvider(
+            id = "local-qwen3-1.7b",
+            isLocal = true,
+            result = Result.success(ModelResponse("Local response", "local-qwen3-1.7b")),
+            calls = calls
+        )
+        val gemini = RecordingProvider(
+            id = "google-gemini-interactions",
+            isLocal = false,
+            result = Result.success(ModelResponse("Cloud response", "google-gemini-interactions")),
+            calls = calls
+        )
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(qwen, gemini), networkAvailable = { true }))
 
         val response = brain.generateTextOnly(
-            ModelRequest(
-                prompt = "Hi",
-                sensitivity = DataSensitivity.PUBLIC,
-                providerMode = ProviderMode.AUTO
-            )
+            ModelRequest("Public research", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.CLOUD_ONLY)
         ).getOrThrow()
 
-        assertEquals(listOf(qwen.id, gemini.id), order)
+        assertEquals(listOf(gemini.id), calls)
         assertEquals(gemini.id, response.providerId)
-        assertEquals("Fallback response", response.text)
     }
 }
