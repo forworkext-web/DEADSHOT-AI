@@ -1,34 +1,17 @@
-# Third-party notices for the bundled offline TTS engines
+# Third-party notices
 
-## Tiny-Swara Bengali frontend and model
-- Model: Xeven7/tiny-swara, Apache-2.0.
-- Frontend algorithm ported from Xeven777/tiny-swara-gh, Apache-2.0.
-- Source revision used for the frontend reference: `fa27ce78258a2ed69385cf4d715f0708a3c3fd27`.
-- The APK packages the full Apache license at `assets/licenses/TINY-SWARA-APACHE-2.0.txt`.
+## OpenUltron Android voice lifecycle adaptation
 
-## Mithi Tiny Android graph runtime
-- The Kotlin dynamic ONNX graph pipeline and depth decoder are adapted from NekoSpeak.
-- Source revision: `758a327e60f99e5849eeaf5910432c73e964a1fc`.
-- License: MIT; full notice is packaged at `app/src/main/assets/licenses/NEKOSPEAK-MIT.txt`.
+- Upstream project: https://github.com/codeWithNitish01/OpenUltron
+- Upstream revision reviewed: `f412cac82da8606dc847585bc82100722e0edec4`
+- Adapted source: `android/src-tauri/gen/android/app/src/main/java/com/ultron/phone/VoicePlugin.kt`
+- License: Apache License 2.0. The corresponding license text is included at `app/src/main/assets/licenses/OPENULTRON-APACHE-2.0.txt`.
+- DEADSHOT's implementation uses Android platform `SpeechRecognizer` and `TextToSpeech`; it does not package OpenUltron binaries or its desktop Python TTS stack.
 
-## eSpeak NG phonemizer
-- eSpeak NG 1.52.0, GPL-3.0-or-later.
-- Exact corresponding source commit: `4870adfa25b1a32b4361592f1be8a40337c58d6c`.
-- Source: https://github.com/espeak-ng/espeak-ng/tree/4870adfa25b1a32b4361592f1be8a40337c58d6c
-- The Android build fetches this exact source and builds `libdeadshot_espeak.so`; it does not ship an opaque prebuilt eSpeak binary.
-- The APK packages the complete upstream `COPYING` text at `assets/licenses/ESPEAK-NG-GPL-3.0.txt` and a corresponding-source pointer at `assets/licenses/ESPEAK-NG-SOURCE.txt`.
-- Voice data is pinned by Git blob SHA-1 and independently recorded with SHA-256 in `tts/asset-manifest.json`.
+## Retired TTS dependencies
 
-eSpeak NG is copyleft software. Distributors must preserve the GPL notice and make the exact corresponding source available under GPL-3.0-or-later. The project repository and the pinned upstream source URL are provided for that purpose.
+Tiny-Swara, Mithi Tiny, their ONNX/Safetensors weights, model-specific phonemizers, eSpeak NG native library, NekoSpeak-derived TTS assets and their CI download/build steps have been removed from the active Android implementation. They are not runtime dependencies of DEADSHOT.
 
+## Other packaged components
 
-## Misaki English G2P data and number normalization
-
-Mithi Tiny's English and code-mixed Latin runs use the pinned Misaki US gold
-and silver pronunciation lexicons, spaCy-style POS tagger weights/metadata,
-and number-normalization code from the MIT-licensed NekoSpeak repository
-at commit 758a327e60f99e5849eeaf5910432c73e964a1fc. The lexicon JSON assets are
-stored gzip-compressed in the APK and SHA-256 verified before installation.
-The English number detector and number-to-words implementation are adapted
-from the same MIT-licensed NekoSpeak source. Preserve the included
-NEKOSPEAK-MIT.txt notice and immutable source revision.
+See `app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt` for the active Tesseract4Android/OCR notices.
