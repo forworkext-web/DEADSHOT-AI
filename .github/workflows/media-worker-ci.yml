@@ -1,7 +1,11 @@
 name: DEADSHOT media worker CI
 
 on:
-  # Manual final acceptance only. Keep implementation commits from launching partial builds.
+  push:
+    branches: [feat/media-worker-execution-2026-12-27]
+    paths:
+      - 'workers/media/**'
+      - '.github/workflows/media-worker-ci.yml'
   workflow_dispatch:
 
 permissions:
