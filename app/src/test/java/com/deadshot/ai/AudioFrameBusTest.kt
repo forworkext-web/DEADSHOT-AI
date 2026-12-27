@@ -7,25 +7,52 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class AudioFrameBusTest {
     @Test
-    fun publishesFramesOnlyToRegisteredProcessors() {
-        var received = 0
+    fun publishesFramesAsynchronouslyOnlyToRegisteredProcessors() {
+        val received = AtomicInteger()
+        val delivered = CountDownLatch(1)
         val processor = AudioFrameProcessor { samples, rate ->
             assertEquals(16_000, rate)
             assertEquals(3, samples.size)
-            received++
+            received.incrementAndGet()
+            delivered.countDown()
         }
         AudioFrameBus.register(processor)
         try {
             AudioFrameBus.publish(floatArrayOf(0.1f, 0.2f, 0.3f), 16_000)
-            assertEquals(1, received)
+            assertTrue("Registered processor did not receive the frame", delivered.await(2, TimeUnit.SECONDS))
+            assertEquals(1, received.get())
         } finally {
             AudioFrameBus.unregister(processor)
         }
         AudioFrameBus.publish(floatArrayOf(0.1f), 16_000)
-        assertEquals(1, received)
+        Thread.sleep(50)
+        assertEquals(1, received.get())
+    }
+
+    @Test
+    fun slowConsumerDoesNotBlockCapturePublisher() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val processor = AudioFrameProcessor { _, _ ->
+            entered.countDown()
+            release.await(1, TimeUnit.SECONDS)
+        }
+        AudioFrameBus.register(processor)
+        try {
+            val started = System.nanoTime()
+            AudioFrameBus.publish(FloatArray(160), 16_000)
+            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 100)
+            assertTrue(entered.await(1, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            AudioFrameBus.unregister(processor)
+        }
     }
 
     @Test
