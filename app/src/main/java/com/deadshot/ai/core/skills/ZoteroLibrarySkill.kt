@@ -23,17 +23,19 @@ class ZoteroLibrarySkill(private val credentials: ZoteroCredentialProvider) : De
 
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> {
         if (requiresOwnerApproval(task) && !ownerApproved) return Result.failure(IllegalStateException("Owner approval is required before writing to Zotero."))
-        return execute(task)
+        return executeInternal(task, ownerApproved)
     }
 
-    override suspend fun execute(task: BrainTask): Result<String> = withContext(Dispatchers.IO) {
+    override suspend fun execute(task: BrainTask): Result<String> = executeInternal(task, false)
+
+    private suspend fun executeInternal(task: BrainTask, ownerApproved: Boolean): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             require(task.skillId == id) { "Task skill ID mismatch." }
             val (userId, apiKey) = credentials.credentials()
                 ?: throw IllegalStateException("Zotero is not connected. Configure the Zotero user ID and API key in secure account settings.")
             val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
                 ?: throw IllegalArgumentException("ACTION must be SEARCH or ADD_NOTE.")
-            if (action == "ADD_NOTE" && !task.instruction.contains("OWNER_APPROVED: true")) {
+            if (action == "ADD_NOTE" && !ownerApproved) {
                 throw IllegalStateException("Zotero note creation requires the host owner-approval gate.")
             }
             when (action) {
