@@ -74,8 +74,17 @@ fun DeadshotOrb(
     modifier: Modifier = Modifier
 ) {
     val characterMode by CharacterModeController.mode.collectAsState()
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        val batterySaver = powerManager?.isPowerSaveMode == true
+        val animatorScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        batterySaver || animatorScale == 0f
+    }
     val darkIdentity = characterMode == CharacterMode.DARK
-    val profile = orbMotionProfile(state, darkMode = darkIdentity)
+    val profile = orbMotionProfile(state, darkMode = darkIdentity, reducedMotion = reducedMotion)
     val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
     val rotation by motion.animateFloat(
         initialValue = 0f,
