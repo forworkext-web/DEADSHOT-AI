@@ -70,7 +70,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
 
         // OpenUltron Android voice path: use the phone's installed Android TTS
-        // engine directly. No Tiny-Swara/Mithi model, ONNX inference or download.
+        // engine directly. No separate neural TTS model, ONNX inference or download.
         require(engineId == "auto" || engineId == "android-platform") {
             "Only Android platform TextToSpeech is supported on this phone."
         }
