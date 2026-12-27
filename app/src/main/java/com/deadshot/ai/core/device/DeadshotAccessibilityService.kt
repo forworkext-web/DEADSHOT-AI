@@ -15,7 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  * understanding must be explicit, foreground-visible and owner-requested.
  * Android secure windows and protected surfaces remain inaccessible.
  */
-enum class AccessibilityDiagnosticAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
+enum class AccessibilityDiagnosticAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS, SCROLL_FORWARD, SCROLL_BACKWARD }
 
 class DeadshotAccessibilityService : AccessibilityService() {
 
@@ -68,14 +68,52 @@ class DeadshotAccessibilityService : AccessibilityService() {
         ): Boolean {
             if (!isConnected(context)) return false
             val service = activeService ?: return false
-            val globalAction = when (action) {
-                AccessibilityDiagnosticAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
-                AccessibilityDiagnosticAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
-                AccessibilityDiagnosticAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
-                AccessibilityDiagnosticAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-                AccessibilityDiagnosticAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+            return when (action) {
+                AccessibilityDiagnosticAction.SCROLL_FORWARD ->
+                    runCatching { service.scrollActiveWindow(true) }.getOrDefault(false)
+                AccessibilityDiagnosticAction.SCROLL_BACKWARD ->
+                    runCatching { service.scrollActiveWindow(false) }.getOrDefault(false)
+                else -> {
+                    val globalAction = when (action) {
+                        AccessibilityDiagnosticAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+                        AccessibilityDiagnosticAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
+                        AccessibilityDiagnosticAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+                        AccessibilityDiagnosticAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                        AccessibilityDiagnosticAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                        AccessibilityDiagnosticAction.SCROLL_FORWARD,
+                        AccessibilityDiagnosticAction.SCROLL_BACKWARD -> return false
+                    }
+                    runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
+                }
             }
-            return runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
+        }
+
+        /** Scroll only the first visible, enabled scroll container in the foreground window. */
+        private fun scrollActiveWindow(forward: Boolean): Boolean {
+            val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+            return try {
+                performScrollOnFirstContainer(root, forward)
+            } finally {
+                runCatching { root.recycle() }
+            }
+        }
+
+        private fun performScrollOnFirstContainer(node: AccessibilityNodeInfo, forward: Boolean): Boolean {
+            if (node.isVisibleToUser && node.isEnabled && node.isScrollable) {
+                val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                if (runCatching { node.performAction(action) }.getOrDefault(false)) return true
+            }
+            for (index in 0 until node.childCount) {
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                val handled = try {
+                    performScrollOnFirstContainer(child, forward)
+                } finally {
+                    runCatching { child.recycle() }
+                }
+                if (handled) return true
+            }
+            return false
         }
 
  
