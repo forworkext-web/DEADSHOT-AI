@@ -299,6 +299,7 @@ class DeadshotBrain(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                request.onStreamReset?.invoke()
                 lastFailure = error
                 failures += "${provider.id}: ${error.message ?: error::class.simpleName ?: "unknown error"}"
             } finally {
