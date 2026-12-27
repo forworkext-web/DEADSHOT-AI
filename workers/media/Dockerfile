@@ -15,7 +15,7 @@ RUN curl -fsSL "https://github.com/Netflix/vmaf/releases/download/${VMAF_VERSION
  && mkdir -p /opt/vmaf && unzip -q /tmp/vmaf.zip -d /opt/vmaf \
  && VMAF_BIN="$(find /opt/vmaf -type f -name vmaf -perm /111 -print -quit)" \
  && test -n "$VMAF_BIN" \
- && printf '#!/bin/sh\\nexport LD_LIBRARY_PATH="%s/../lib:%s/../lib64:${LD_LIBRARY_PATH:-}"\\nexec "%s" "$@"\\n' "$(dirname "$VMAF_BIN")" "$(dirname "$VMAF_BIN")" "$VMAF_BIN" > /usr/local/bin/vmaf \
+ && printf '#!/bin/sh\nexport LD_LIBRARY_PATH="%s/../lib:%s/../lib64:${LD_LIBRARY_PATH:-}"\nexec "%s" "$@"\n' "$(dirname "$VMAF_BIN")" "$(dirname "$VMAF_BIN")" "$VMAF_BIN" > /usr/local/bin/vmaf \
  && chmod 0755 /usr/local/bin/vmaf \
  && rm -f /tmp/vmaf.zip
 # Natron is a separate headless compositing binary; keep it out of the Android APK.
@@ -25,7 +25,7 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
  && mkdir -p /opt/natron && tar -xJf /tmp/natron.tar.xz -C /opt/natron \
  && NATRON_BIN="$(find /opt/natron -type f -name NatronRenderer -perm /111 -print -quit)" \
  && test -n "$NATRON_BIN" \
- && printf '#!/bin/sh\\nexport LD_LIBRARY_PATH="/opt/natron/lib:/opt/natron/lib64:${LD_LIBRARY_PATH:-}"\\nexec "%s" "$@"\\n' "$NATRON_BIN" > /usr/local/bin/NatronRenderer \
+ && printf '#!/bin/sh\nexport LD_LIBRARY_PATH="/opt/natron/lib:/opt/natron/lib64:${LD_LIBRARY_PATH:-}"\nexec "%s" "$@"\n' "$NATRON_BIN" > /usr/local/bin/NatronRenderer \
  && chmod 0755 /usr/local/bin/NatronRenderer \
  && rm -f /tmp/natron.tar.xz
 COPY app ./app
