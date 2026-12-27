@@ -82,7 +82,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
     if width < 320 or width > 2560 or height < 180 or height > 1440 or width % 2 or height % 2 or not 1 <= fps <= 60:
         raise ValueError("Render profile must use even dimensions within 320p-2K and 1-60fps.")
     total_duration = sum(
-        otio.opentime.to_seconds(item.source_range.duration if isinstance(item, otio.schema.Clip) else item.duration)
+        otio.opentime.to_seconds(item.source_range.duration if isinstance(item, otio.schema.Clip) else item.duration())
         for item in video_segments
     )
     if total_duration <= 0 or total_duration > 4 * 60 * 60:
@@ -91,7 +91,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
     clip_count = 0
     for index, item in enumerate(video_segments):
         if isinstance(item, otio.schema.Gap):
-            duration = otio.opentime.to_seconds(item.duration)
+            duration = otio.opentime.to_seconds(item.duration())
             if duration <= 0:
                 raise ValueError("Timeline contains a non-positive gap.")
             filters.append(f"color=c=black:s={width}x{height}:r={fps}:d={duration:.6f},format=yuv420p[v{index}]")
