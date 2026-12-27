@@ -165,7 +165,7 @@ class MediaWorkerGatewayIntegrationTest {
         val destination = File.createTempFile("deadshot-real-worker-report-", ".json")
         try {
             source.writeText(
-                "1\\n00:00:00,000 --> 00:00:01,000\\nDEADSHOT worker integration\\n",
+                "1\n00:00:00,000 --> 00:00:01,000\nDEADSHOT worker integration\n",
                 Charsets.UTF_8
             )
             val gateway = MediaWorkerGateway(
