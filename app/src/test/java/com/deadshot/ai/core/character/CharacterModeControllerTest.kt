@@ -54,6 +54,9 @@ class CharacterModeControllerTest {
         assertTrue(normal.contains("supportive"))
         assertTrue(dark.contains("skeptical"))
         assertTrue(dark.contains("failure modes"))
+        assertTrue(dark.contains("19-MODULE CYBER OPERATIONS FRAMEWORK"))
+        assertTrue(dark.contains("ANALYSIS_ONLY / NOT_EXECUTED"))
+        assertTrue(dark.contains("written authorization"))
         assertTrue(normal != dark)
     }
 
@@ -64,8 +67,11 @@ class CharacterModeControllerTest {
         assertTrue(normal.speed >= 1.0f)
         assertEquals(normal.speed, dark.speed, 0.0f)
         assertTrue(dark.pitch < normal.pitch)
-        assertEquals("soft-natural-fast", normal.styleName)
-        assertEquals("deep-dark-fast", dark.styleName)
+        assertEquals("warm-natural", normal.styleName)
+        assertEquals("deep-tactical", dark.styleName)
+        assertEquals("warm-natural", normal.styleName)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
     }
 
     @Test
