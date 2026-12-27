@@ -1,4 +1,3 @@
-import array
 import ctypes
 import ctypes.util
 import json
@@ -39,6 +38,12 @@ def _run(args: list[str], timeout: int = 3600) -> str:
     except subprocess.CalledProcessError as error:
         details = (error.stdout or "") + "\\n" + (error.stderr or "")
         raise RuntimeError(f"Media tool exited with code {error.returncode}: {details[-8000:]}") from error
+
+def _pad_pcm_frame(chunk: bytes, frame_bytes: int) -> bytes:
+    if frame_bytes <= 0 or len(chunk) > frame_bytes:
+        raise ValueError("Invalid PCM frame size.")
+    return chunk.ljust(frame_bytes, b"\x00")
+
 
 def _tool(name: str) -> str:
     found = shutil.which(name)
@@ -218,7 +223,7 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         target = output / "denoised.wav"
         # RNNoise processes 480-sample float frames at 48 kHz. Convert in bounded
         # chunks, not by buffering an entire feature-length soundtrack in RAM.
-        import tempfile, struct
+        import tempfile
         rn_lib = ctypes.util.find_library("rnnoise")
         if not rn_lib:
             raise RuntimeError("RNNoise native library is unavailable.")
