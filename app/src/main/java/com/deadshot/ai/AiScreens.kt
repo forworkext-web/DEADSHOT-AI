@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
@@ -123,6 +124,7 @@ private data class ChatLine(
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
+    boardroom: MasterAgentCoordinator,
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
@@ -406,6 +408,27 @@ fun AssistantChatScreen(
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
+                    if (boardroom.recognizesOwnerCommand(prompt)) {
+                        busy = true
+                        AudioUiStateStore.thinking("Coordinating DEADSHOT agents.")
+                        scope.launch {
+                            try {
+                                val teamResponse = boardroom.handleOwnerCommand(prompt)
+                                lines += ChatLine(nextId++, false, teamResponse)
+                                speakResponse(teamResponse)
+                                AudioUiStateStore.idle("Agent response completed.")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                val message = "Agent coordination failed: ${error.message ?: "unknown error"}"
+                                lines += ChatLine(nextId++, false, message)
+                                AudioUiStateStore.error(message)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                        return
+                    }
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
@@ -1226,7 +1249,7 @@ fun AssistantChatScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
+                enabled = !busy && draft.isNotBlank() && (connected || boardroom.recognizesOwnerCommand(draft)),
                 onClick = { submitPrompt() }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
