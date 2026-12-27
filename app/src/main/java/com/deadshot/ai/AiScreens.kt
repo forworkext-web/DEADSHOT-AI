@@ -122,7 +122,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -157,6 +160,46 @@ fun AssistantChatScreen(
     onInitialSessionConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var attachmentStatus by remember { mutableStateOf("") }
+    val textAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        require(mime.startsWith("text/") || mime in setOf("application/json", "application/xml")) {
+                            "Only text, Markdown, CSV, JSON and XML files can currently be read as chat context."
+                        }
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(4096)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 64 * 1024) { "Text attachment exceeds the 64 KiB limit." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: throw IOException("Android could not open this attachment.")
+                        String(bytes, Charsets.UTF_8)
+                    }
+                }
+                result.fold(
+                    onSuccess = { text ->
+                        draft = (draft + "\n\n[Attached text file]\n" + text).take(70_000)
+                        attachmentStatus = "Text attachment added to the message."
+                    },
+                    onFailure = { error -> attachmentStatus = "Attachment not added: ${error.message ?: "unsupported file"}" }
+                )
+            }
+        }
+    }
+    val imageAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        attachmentStatus = if (uri == null) "" else
+            "Image selected, but image-to-model attachment processing is not yet connected. No image data was sent."
+    }
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val conversationStore = remember(context) { AudioUiStateStore.conversationStore(context.applicationContext) }
@@ -594,13 +637,17 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(
-                                    ModelRequest(
-                                        prompt = contextualPrompt,
-                                        sensitivity = requestSensitivity,
-                                        providerMode = requestProviderMode
-                                    )
-                                ).getOrThrow()
+                                withTimeoutOrNull(180_000L) {
+                                    brain.generate(
+                                        ModelRequest(
+                                            prompt = contextualPrompt,
+                                            sensitivity = requestSensitivity,
+                                            providerMode = requestProviderMode
+                                        )
+                                    ).getOrThrow()
+                                } ?: throw IOException(
+                                    "No provider reply arrived within 180 seconds. The request was stopped; check the selected model/provider and retry."
+                                )
                             }
                             }
 
@@ -1566,11 +1613,26 @@ fun AssistantChatScreen(
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
                 }
             }
+            if (attachmentStatus.isNotBlank()) {
+                Text(attachmentStatus, color = AiMuted, fontSize = 9.sp, maxLines = 2)
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                OutlinedButton(
+                    onClick = { textAttachmentPicker.launch("*/*") },
+                    enabled = !busy && historyRestored,
+                    modifier = Modifier.height(52.dp).widthIn(min = 44.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 8.dp)
+                ) { Text("📎") }
+                OutlinedButton(
+                    onClick = { imageAttachmentPicker.launch("image/*") },
+                    enabled = !busy && historyRestored,
+                    modifier = Modifier.height(52.dp).widthIn(min = 44.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 8.dp)
+                ) { Text("▧") }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
