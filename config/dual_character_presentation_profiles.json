@@ -17,7 +17,7 @@
     },
     "voice": {
       "style": "soft_natural",
-      "playback_speed": 1.0,
+      "playback_speed": 1.08,
       "playback_pitch": 1.04,
       "tts_model": "reuse_existing_offline_engine"
     }
@@ -33,10 +33,10 @@
     },
     "voice": {
       "style": "deep_dark",
-      "playback_speed": 0.94,
+      "playback_speed": 1.08,
       "playback_pitch": 0.82,
       "tts_model": "reuse_existing_offline_engine",
-      "note": "Current bundled Bengali speaker is shared; playback shaping changes delivery but does not create a separately trained speaker identity."
+      "note": "Android platform TTS currently reuses the installed offline voice for both characters; pitch shaping changes delivery but does not create a separately trained speaker identity."
     }
   },
   "accessibility": {
