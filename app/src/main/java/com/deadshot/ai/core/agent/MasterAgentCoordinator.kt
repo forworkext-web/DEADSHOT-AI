@@ -173,6 +173,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         )
     }
 
+    fun shouldLoadModelForTask(taskId: String): Boolean = taskControl(taskId) == "RUN"
+
     suspend fun executeBackgroundTask(
         taskId: String,
         mode: BoardMode,
