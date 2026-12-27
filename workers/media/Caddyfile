@@ -1,0 +1,16 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$WORKER_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 2149MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    reverse_proxy api:8080
+}
