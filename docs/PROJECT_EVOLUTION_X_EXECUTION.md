@@ -62,5 +62,53 @@ Acceptance:
 - The source already contains adaptive routing, Qwen memory budgeting, task orchestration, a Compose Orb, character-mode separation, audio runtimes and creator-media components. Presence in source is not proof of end-to-end operation.
 - No physical Infinix HOT 11S verification is available from this execution environment.
 
+
+## Owner-confirmed five-phase scope (2026-12-27)
+
+The owner explicitly requires all five phases as one coordinated upgrade. The following items are mandatory implementation scope, not optional suggestions.
+
+### Phase 1 — Core Performance
+- [ ] Smart provider/model router with measured latency and eligibility-aware fallback.
+- [ ] Token streaming and responsive cancellation.
+- [ ] Runtime memory optimization for the 6 GB target, including concurrent audio/UI pressure.
+- [ ] Stable model loading/unloading, duplicate-load prevention and actionable diagnostics.
+- [ ] Bounded cache with model/config fingerprints and invalidation.
+- [ ] Resource scheduler aware of available RAM, thermal state, battery and foreground priority.
+
+### Phase 2 — Offline & Online Intelligence
+- [ ] Offline Qwen chat, local memory and safe local commands.
+- [ ] Online Gemini integration with explicit connection validation.
+- [ ] DEADSHOT wake-word standby, command ASR and Bengali/English TTS.
+- [ ] Dual-Brain provider routing; keep it independent from Normal/Dark character selection.
+- [ ] Network-loss fallback to local Qwen, with clear user-visible state.
+- [ ] Background processing with durable work, constraints and cancellation/resume.
+
+### Phase 3 — Autonomous Engine
+- [ ] Task planner that turns an approved request into validated steps.
+- [ ] Agent coordinator with dependency-aware execution and bounded concurrency.
+- [ ] Durable checkpoints, retry policy, pause/resume/stop and error recovery.
+- [ ] Permission-aware execution and least-privilege access.
+- [ ] Explicit owner approval for sensitive, destructive, external-communication and publishing actions.
+- [ ] Status derived from actual tool results, never generated claims.
+
+### Phase 4 — Visual Evolution
+- [ ] Distinct Normal and Dark skins, independent from provider routing.
+- [ ] State-driven Orb animation and micro-interactions.
+- [ ] Listening/thinking/speaking/offline/error indicators.
+- [ ] Battery-aware animation and reduced-motion support.
+- [ ] Chat UI streaming, markdown/code, edit/regenerate/stop and keyboard-safe composer.
+- [ ] Complete Settings experience while preserving Chat, History, Settings navigation.
+
+### Phase 5 — Full Integration & Testing
+- [ ] Integration tests across router, audio, task engine, UI and persistence.
+- [ ] Unit tests and Android build on the final commit.
+- [ ] APK artifact, package/signature/manifest and SHA-256 verification.
+- [ ] CI smoke tests and artifact retrieval verification.
+- [ ] Physical Infinix HOT 11S Android 11 checks: install/launch, permissions, Qwen load, offline chat, online fallback, wake-word, ASR/TTS, chat UI and thermal/battery behavior.
+- [ ] Record physical-device evidence. Emulator/CI cannot substitute for phone testing.
+
+## Status correction
+As of this commit, none of the owner-confirmed implementation checkboxes above is being claimed complete by this execution record. Existing source components are baseline assets only. The branch currently contains this scope record; code implementation, CI and physical-device acceptance remain outstanding. A phase may be marked complete only when its acceptance evidence is linked here.
+
 ## Execution rule
 Implement and test code in small coherent batches on this branch. Update this record only when evidence exists. Do not mark all five phases complete until the final CI build and the device acceptance gate have passed.
