@@ -128,6 +128,31 @@ class MediaWorkerGateway(
         }
     }
 
+    /** Authenticated capability probe used by Settings before marking the worker connected. */
+    suspend fun tools(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val path = "/v1/tools"
+            val timestamp = (System.currentTimeMillis() / 1000L).toString()
+            val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = connectTimeoutMs
+                connection.readTimeout = readTimeoutMs
+                connection.setRequestProperty("X-Deadshot-Timestamp", timestamp)
+                connection.setRequestProperty("X-Deadshot-Signature", signer.sign(timestamp, "GET", path, 0L))
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                check(code in 200..299) { "Worker capability check failed (HTTP $code)." }
+                val json = JSONObject(body)
+                check(json.optJSONArray("available") != null && json.optJSONObject("binaries") != null) {
+                    "Worker returned an invalid capability document."
+                }
+                body
+            } finally { connection.disconnect() }
+        }
+    }
+
     companion object {
         private const val MAX_UPLOAD_BYTES = 2L * 1024L * 1024L * 1024L
         private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode", "render_timeline", "denoise_audio", "natron_render", "image_inspect", "image_convert", "vmaf_compare", "ocr_image", "validate_subtitles")
