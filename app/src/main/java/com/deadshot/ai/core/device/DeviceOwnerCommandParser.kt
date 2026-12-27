@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.device
 
+enum class BoardMeetingCommand { START_NORMAL, START_DARK, END }
+
 enum class DeviceOwnerCommand {
     BACK,
     HOME,
@@ -13,6 +15,36 @@ enum class DeviceOwnerCommand {
  * Exact, owner-authored command allowlist. It intentionally does not infer
  * device actions from ordinary questions, quoted text or model-generated plans.
  */
+
+object BoardMeetingCommandParser {
+    private val aliases = mapOf(
+        BoardMeetingCommand.START_NORMAL to setOf(
+            "normal board meeting", "start normal board meeting", "normal board meeting start",
+            "নরমাল বোর্ড মিটিং", "নরমাল বোর্ড মিটিং শুরু করো", "নরমাল বোর্ড মিটিং চালু করো"
+        ),
+        BoardMeetingCommand.START_DARK to setOf(
+            "dark board meeting", "start dark board meeting", "dark board meeting start",
+            "ডার্ক বোর্ড মিটিং", "ডার্ক বোর্ড মিটিং শুরু করো", "ডার্ক বোর্ড মিটিং চালু করো"
+        ),
+        BoardMeetingCommand.END to setOf(
+            "end meeting", "stop meeting", "close meeting", "meeting end",
+            "মিটিং শেষ করো", "মিটিং বন্ধ করো", "মিটিং শেষ"
+        )
+    )
+
+    /** Exact allowlist; called only after the dedicated DEADSHOT wake-word detector fires. */
+    fun parseAfterWake(utterance: String): BoardMeetingCommand? {
+        val normalized = utterance.lowercase()
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*")) { it.groupValues[1] + " " }
+            .trim()
+            .replace(Regex("^(deadshot|ডেডশট)\\s+"), "")
+            .trim()
+            .trimEnd('.', '!', '?', '।')
+        return aliases.entries.firstOrNull { normalized in it.value }?.key
+    }
+}
+
 object DeviceOwnerCommandParser {
     private val aliases = mapOf(
         DeviceOwnerCommand.BACK to setOf(
