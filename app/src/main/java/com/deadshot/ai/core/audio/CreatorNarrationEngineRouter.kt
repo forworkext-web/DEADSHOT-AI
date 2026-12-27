@@ -16,9 +16,8 @@ internal object CreatorNarrationEngineRouter {
         require(lang.isNotBlank()) { "Narration language is missing." }
         return when (requested) {
             "auto", "android-platform" -> null
-            "tiny-swara", "mithi-tiny" -> throw IllegalArgumentException(
-                "The selected TTS engine has been retired. Choose Android system Text-to-Speech."
-            )
+            // Migrate previously saved model choices to Android system TTS; never load the retired models.
+            "tiny-swara", "mithi-tiny" -> null
             else -> throw IllegalArgumentException("Unknown narration engine: " + engineId)
         }
     }
