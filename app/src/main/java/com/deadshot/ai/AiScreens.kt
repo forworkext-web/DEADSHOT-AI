@@ -1971,14 +1971,9 @@ fun AssistantChatScreen(
                         onClick = {
                             brain.cancelCurrentGeneration()
                             activePromptJob?.cancel(CancellationException("Stopped by owner."))
-                            activePromptJob = null
-                            busy = false
-                            workflowProcessing = false
                             speakNextResponse = false
-                            lines += ChatLine(nextId++, false, "Generation stopped by owner.")
-                            AudioUiStateStore.thinkingFinished(
-                                listeningAgain = AudioCaptureController.isActive
-                            )
+                            voiceStatus = "Stopping current request. Queued messages will continue in order."
+                            lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
                         },
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
