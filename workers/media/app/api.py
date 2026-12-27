@@ -40,7 +40,7 @@ def tools(request: Request):
         binaries["rnnoise_library"] = ctypes.util.find_library("rnnoise") is not None
     except Exception:
         binaries["rnnoise_library"] = False
-    return {"available": sorted(ALLOWED), "binaries": binaries, "core": ["ffmpeg", "opentimelineio", "blender"], "notes": {"audacity": "desktop-only", "subtitle_edit": "desktop-only", "crossref": "Android research provider", "openalex": "Android research provider", "zotero": "Android encrypted API connector"}}
+    return {"available": sorted(ALLOWED), "binaries": binaries, "core": ["ffmpeg", "opentimelineio", "blender"], "notes": {"audacity": "desktop-only", "subtitle_edit": "desktop-only", "crossref": "public scholarly metadata API; no account required", "openalex": "public scholarly metadata API; no account required", "research_library": "local encrypted project evidence ledger; no external account required"}}
 
 @app.post("/v1/jobs")
 async def create_job(request: Request, operation: str = Form(...), options_json: str = Form("{}"), file: UploadFile = File(...)):
