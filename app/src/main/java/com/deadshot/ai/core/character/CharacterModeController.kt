@@ -102,7 +102,7 @@ object CharacterModeController {
     @Synchronized
     fun applyAutomaticSelection(context: Context, transcript: String): CharacterModeTransition? {
         val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        if (!preferences.getBoolean("automatic_selection_enabled", true)) return null
+        if (!preferences.getBoolean("automatic_selection_enabled", false)) return null
         val text = normalize(transcript)
         if (text.isBlank() || text.length > MAX_COMMAND_LENGTH * 4) return null
         val target = when {
@@ -127,13 +127,13 @@ object CharacterModeController {
         phrases.any { phrase -> text.contains(phrase) }
 
     private val DARK_PHRASES = listOf(
-        "ডার্ক মোড", "ডার্ক ক্যারেক্টার", "dark mode", "dark character"
+        "ডার্ক মোড", "ডার্ক ক্যারেক্টার", "ডার্ক চরিত্র", "ডার্কে", "dark mode", "dark character"
     )
     private val NORMAL_PHRASES = listOf(
-        "নরমাল মোড", "স্বাভাবিক মোড", "নরমাল ক্যারেক্টার", "normal mode", "normal character"
+        "নরমাল মোড", "স্বাভাবিক মোড", "নরমাল ক্যারেক্টার", "নরমাল চরিত্র", "স্বাভাবিক চরিত্র", "normal mode", "normal character", "back to normal", "return to normal"
     )
     private val SWITCH_VERBS = listOf(
-        "যাও", "চালু", "কর", "হও", "ফিরে", "switch", "change", "activate", "enable",
+        "যাও", "চালু", "কর", "হও", "ফিরে", "ফিরে এসো", "switch", "change", "activate", "enable",
         "turn on", "go to", "return", "back to"
     )
 
