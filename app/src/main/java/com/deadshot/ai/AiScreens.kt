@@ -166,7 +166,7 @@ private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String
     return withContext(Dispatchers.Main.immediate) {
         withTimeout(60_000L) {
             suspendCancellableCoroutine { continuation ->
-                val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
                 val cleaned = AtomicBoolean(false)
                 fun cleanup() {
                     if (cleaned.compareAndSet(false, true)) runCatching { recognizer.destroy() }
@@ -206,7 +206,7 @@ private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 }
@@ -619,7 +619,7 @@ fun AssistantChatScreen(
             AudioCaptureController.stop(context)
         }
         isListening = true
-        voiceStatus = "Trying Android speech service with offline preference…"
+        voiceStatus = "Trying Android speech service (network may be used with your approval)…"
         AudioUiStateStore.listening()
         scope.launch {
             try {
@@ -1545,7 +1545,7 @@ fun AssistantChatScreen(
             title = { Text("Try Android speech fallback?") },
             text = {
                 Text(
-                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service will be asked to prefer offline recognition, but Android 11 cannot guarantee that its provider will stay on-device. It may require network access. Continue only if you approve sending audio to the Android speech service."
+                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service may process audio online. Android 11 cannot guarantee on-device recognition. Continue only if you approve sending this voice recording to the Android speech provider."
                 )
             },
             confirmButton = {
