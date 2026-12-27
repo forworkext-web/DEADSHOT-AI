@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -242,3 +243,8 @@ fun DeadshotOrb(
         drawCircle(Color.White.copy(alpha = 0.94f), radius = unit * 0.014f, center = Offset(center.x - unit * 0.035f, center.y - unit * 0.05f))
     }
 }
+
+
+/** Orb tap feedback invokes only its animation/state callback; it never opens a menu or sheet. */
+private fun Modifier.deadshotPressFeedback(onClick: () -> Unit): Modifier =
+    clickable(onClick = onClick)

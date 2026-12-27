@@ -3,10 +3,11 @@ package com.deadshot.ai.core.brain
 /**
  * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
  *
- * AUTO always tries Qwen first. A cloud provider is a fallback only when the request's
- * sensitivity policy permits it: PUBLIC is eligible by default; PERSONAL requires the
- * owner's existing allow-personal-data consent; CONFIDENTIAL is never eligible.
- * This keeps Qwen as Master Brain without silently exporting private conversation data.
+ * AUTO candidates are local-only and select Qwen for ordinary chat and device work.
+ * The higher-level brain orchestrator may separately request CLOUD_ONLY for an
+ * eligible complex research task, after checking network, provider readiness and
+ * data sensitivity. This keeps routine/offline work local while allowing deliberate
+ * hybrid research. CONFIDENTIAL is never cloud-eligible.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -29,6 +30,7 @@ class ModelRouter(
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
             provider.isReady &&
+                (request.providerMode != ProviderMode.AUTO || provider.isLocal) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
@@ -43,8 +45,8 @@ class ModelRouter(
                 }
         }
 
-        // Local Master Brain always goes first in AUTO. Latency only orders providers
-        // within the same trust boundary; a faster cloud model must never pre-empt Qwen.
+        // AUTO has a strict local trust boundary. Latency only orders providers
+        // within the eligible boundary; Gemini requires explicit CLOUD_ONLY selection.
         return eligible.sortedWith(
             compareBy<ModelProvider> { if (request.providerMode == ProviderMode.AUTO && it.isLocal) 0 else 1 }
                 .thenBy { runCatching { latencyMillis(it.id) }.getOrNull()?.takeIf { value -> value > 0L } ?: Long.MAX_VALUE }
@@ -79,7 +81,7 @@ class ModelRouter(
                         snapshot.any { !it.isLocal && it.isReady } ->
                         "Qwen is unavailable and cloud fallback is blocked because personal-data sharing is not enabled. Enable it in Security or load Qwen locally."
                     request.providerMode == ProviderMode.AUTO ->
-                        "No eligible provider is ready. Load Qwen3-1.7B; public requests can use a verified Gemini fallback when online."
+                        "No eligible local provider is ready. Load Qwen3-1.7B for offline work, or explicitly select the Gemini online provider for public online tasks."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->

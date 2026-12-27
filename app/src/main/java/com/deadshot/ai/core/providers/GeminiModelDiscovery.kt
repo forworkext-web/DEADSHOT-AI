@@ -68,26 +68,18 @@ internal object GeminiModelDiscovery {
     }
 
     /**
-     * Prefer the current general-purpose Flash model, then other Flash models.
-     * The live probe below rejects any model not actually usable through the
-     * Interactions endpoint for this particular key/project.
+     * Free-only automatic model policy: probe only the currently documented
+     * Free Tier Flash candidates. Pro/paid-only models are never auto-selected.
+     * The live Interactions probe still verifies access for this key/project.
      */
     fun rankedCandidateIds(models: List<GeminiApiModel>): List<String> {
-        fun priority(model: GeminiApiModel): Int = when {
-            model.id.equals("gemini-3.8-flash", ignoreCase = true) -> 0
-            model.id.contains("flash", ignoreCase = true) &&
-                model.id.contains("lite", ignoreCase = true) -> 1
-            model.id.contains("flash", ignoreCase = true) -> 2
-            model.id.contains("pro", ignoreCase = true) -> 3
-            else -> 4
-        }
-
+        val freeTierPriority = mapOf(
+            "gemini-3.8-flash" to 0,
+            "gemini-3.5-flash-lite" to 1
+        )
         return models
-            .sortedWith(
-                compareBy<GeminiApiModel> { priority(it) }
-                    .thenByDescending { it.outputTokenLimit }
-                    .thenBy { it.id }
-            )
+            .filter { freeTierPriority.containsKey(it.id.lowercase()) }
+            .sortedBy { freeTierPriority[it.id.lowercase()] ?: Int.MAX_VALUE }
             .map { it.id }
             .distinct()
     }

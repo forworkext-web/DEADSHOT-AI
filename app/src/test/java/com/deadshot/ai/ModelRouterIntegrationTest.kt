@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
@@ -80,6 +81,61 @@ class ModelRouterIntegrationTest {
         assertEquals("local", response.providerId)
         assertEquals(0, cloud.generateCalls)
     }
+    @Test fun autoRoutesImageUnderstandingToGeminiBecauseLocalQwenIsTextOnly() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true, supportsImages = true)
+        val response = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud))
+        ).generate(
+            ModelRequest(
+                prompt = "Describe this image accurately.",
+                sensitivity = DataSensitivity.PUBLIC,
+                image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+            )
+        ).getOrThrow()
+
+        assertEquals("cloud", response.providerId)
+        assertEquals(0, local.generateCalls)
+        assertEquals(1, cloud.generateCalls)
+    }
+
+    @Test fun confidentialImageNeverRoutesToGemini() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = true, supportsImages = true)
+        val result = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud))
+        ).generate(
+            ModelRequest(
+                prompt = "Describe this confidential image.",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+            )
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(0, cloud.generateCalls)
+    }
+
+    @Test fun complexPublicResearchUsesBothLocalQwenAndConnectedGeminiInAutoMode() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val prompt = """
+            Please research, analyze, compare and investigate the evidence for this complex topic.
+            Prepare a detailed report with alternative explanations, practical implications,
+            source quality, uncertainty and a structured plan for the next steps.
+            Include enough analysis to distinguish established facts from assumptions.
+        """.trimIndent()
+        val response = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud))
+        ).generate(ModelRequest(prompt, DataSensitivity.PUBLIC)).getOrThrow()
+
+        assertEquals("dual-brain", response.providerId)
+        assertTrue(response.text.contains("Gemini · Research and Analysis"))
+        assertTrue(response.text.contains("Qwen 3 1.7B · Feasibility and Execution Structure"))
+        assertEquals(1, local.generateCalls)
+        assertEquals(1, cloud.generateCalls)
+    }
+
     @Test fun brainDoesNotFallbackToGeminiWhenLocalInferenceFailsForPublicData() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed")
         val cloud = StubProvider("cloud", supportsPersonalData = false)
@@ -117,7 +173,14 @@ class ModelRouterIntegrationTest {
         try { router.replaceProviders(listOf(first, second)); throw AssertionError("Duplicate provider IDs should be rejected.") }
         catch (_: IllegalArgumentException) { /* Expected fail-closed behavior. */ }
     }
-    private class StubProvider(override val id: String, override val supportsPersonalData: Boolean, override val isLocal: Boolean = false, override val isReady: Boolean = true, private val failureMessage: String? = null) : ModelProvider {
+    private class StubProvider(
+        override val id: String,
+        override val supportsPersonalData: Boolean,
+        override val isLocal: Boolean = false,
+        override val isReady: Boolean = true,
+        private val failureMessage: String? = null,
+        override val supportsImages: Boolean = false
+    ) : ModelProvider {
         var generateCalls: Int = 0
             private set
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> {

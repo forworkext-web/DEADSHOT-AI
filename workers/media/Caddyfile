@@ -1,0 +1,13 @@
+{$WORKER_DOMAIN} {
+    tls /etc/caddy/certs/worker.crt /etc/caddy/certs/worker.key
+    encode zstd gzip
+    request_body {
+        max_size 2149MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    reverse_proxy api:8080
+}

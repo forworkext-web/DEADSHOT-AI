@@ -1,0 +1,46 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes: ["redis_data:/data"]
+    restart: unless-stopped
+  api:
+    image: ${DEADSHOT_MEDIA_IMAGE:-deadshot-media-worker:local}
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DEADSHOT_WORKER_SECRET: ${DEADSHOT_WORKER_SECRET:?Set a long random secret}
+      DEADSHOT_WORK_ROOT: /work/jobs
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["media_jobs:/work/jobs"]
+    depends_on: [redis]
+    restart: unless-stopped
+  worker:
+    image: ${DEADSHOT_MEDIA_IMAGE:-deadshot-media-worker:local}
+    command: ["celery", "-A", "app.tasks:celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DEADSHOT_WORK_ROOT: /work/jobs
+    volumes: ["media_jobs:/work/jobs", "${WHISPER_MODELS_DIR:-./models}:/models/custom:ro"]
+    depends_on: [redis]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["tls"]
+    environment:
+      WORKER_DOMAIN: ${WORKER_DOMAIN:-worker.example.com}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  media_jobs:
+  caddy_data:
+  caddy_config:

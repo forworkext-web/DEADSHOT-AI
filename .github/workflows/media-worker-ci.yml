@@ -1,0 +1,181 @@
+name: DEADSHOT media worker CI
+
+on:
+  push:
+    branches: [feat/media-worker-execution-2026-12-27]
+    paths:
+      - 'workers/media/**'
+      - 'app/**'
+      - 'migration/source-snapshot/**'
+      - 'migration/source-snapshot-binary/**'
+      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
+      - 'migration/restore_snapshot.py'
+      - 'source-overlay/**'
+      - 'source-overlay.b64.*'
+      - 'source-overlay.zip'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tools/ci/**'
+      - 'tools/coding_engine/**'
+      - '.github/workflows/media-worker-ci.yml'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deadshot-media-worker-final-acceptance
+  cancel-in-progress: true
+
+jobs:
+  worker-contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: workers/media/requirements.txt
+      - name: Install system probes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg mediainfo tesseract-ocr
+      - name: Install worker dependencies
+        run: pip install -r requirements.txt
+      - name: Python syntax check
+        run: python -m compileall -q app tests
+      - name: Worker contract tests
+        run: python -m unittest discover -s tests -v
+      - name: Docker Compose configuration
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: docker compose -f compose.yaml config --quiet
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Restore or bootstrap the pinned native media toolchain image
+        env:
+          TOOLCHAIN_IMAGE: ghcr.io/forworkext-web/deadshot-media-worker:toolchain-v1
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$TOOLCHAIN_IMAGE" >/dev/null 2>&1; then
+            echo "Using the previously verified, version-pinned native toolchain."
+            docker pull "$TOOLCHAIN_IMAGE"
+          else
+            echo "Bootstrapping the native toolchain once; it will be persisted in GHCR."
+            docker build --file Dockerfile.toolchain --tag "$TOOLCHAIN_IMAGE" .
+            docker run --rm --entrypoint sh "$TOOLCHAIN_IMAGE" -ec '
+              command -v ffmpeg
+              command -v blender
+              command -v whisper-cli
+              command -v tesseract
+              command -v mediainfo
+              command -v NatronRenderer
+              command -v oiiotool
+              command -v vmaf
+              tesseract --list-langs 2>&1 | grep -q eng
+              tesseract --list-langs 2>&1 | grep -q ben
+              ldconfig -p | grep -q librnnoise
+              timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true
+              if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi
+            '
+            docker push "$TOOLCHAIN_IMAGE"
+          fi
+
+      - name: Build media worker application image from the pinned toolchain
+        env:
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+          TOOLCHAIN_IMAGE: ghcr.io/forworkext-web/deadshot-media-worker:toolchain-v1
+        run: docker build --build-arg TOOLCHAIN_IMAGE="$TOOLCHAIN_IMAGE" --tag deadshot-media-worker:ci --tag "$IMAGE_TAG" .
+      - name: Smoke test required toolchain binaries
+        run: |
+          docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
+            command -v ffmpeg
+            command -v toucan-render
+            command -v ffprobe
+            command -v blender
+            command -v whisper-cli
+            command -v tesseract
+            command -v mediainfo
+            command -v NatronRenderer
+            command -v oiiotool
+            command -v vmaf
+            tesseract --list-langs 2>&1 | grep -q eng
+            tesseract --list-langs 2>&1 | grep -q ben
+            ldconfig -p | grep -q librnnoise
+          '
+      - name: Full OTIO multi-track, image-sequence, transition and effects render
+        run: docker run --rm --entrypoint python deadshot-media-worker:ci tests/toucan_render_smoke.py
+      - name: RNNoise stereo PCM execution smoke test
+        run: |
+          docker run --rm --entrypoint python deadshot-media-worker:ci -c '
+          import subprocess
+          from pathlib import Path
+          from app.tasks import _job_dir, run_media_job
+          job = _job_dir("ci-rnnoise-smoke")
+          source = job / "stereo.wav"
+          subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","sine=frequency=440:duration=0.213","-ac","2","-ar","48000",str(source)],check=True)
+          result = run_media_job.run("ci-rnnoise-smoke","denoise_audio","stereo.wav",{})
+          output = Path(result["artifacts"][0])
+          assert output.is_file() and output.stat().st_size > 0
+          probe = subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=channels","-of","csv=p=0",str(output)],text=True).strip()
+          assert probe == "2", probe
+          print("RNNoise stereo PCM smoke test passed")
+          '
+      - name: VMAF comparison execution smoke test
+        run: |
+          docker run --rm --entrypoint python deadshot-media-worker:ci -c '
+          import shutil, subprocess, zipfile
+          from pathlib import Path
+          from app.tasks import _job_dir, run_media_job
+          job = _job_dir("ci-vmaf-smoke")
+          reference = job / "reference.mp4"
+          distorted = job / "distorted.mp4"
+          subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","testsrc=size=320x180:rate=24","-t","1","-c:v","libx264","-pix_fmt","yuv420p",str(reference)],check=True)
+          shutil.copyfile(reference,distorted)
+          package = job / "pair.zip"
+          with zipfile.ZipFile(package,"w") as archive:
+              archive.write(reference,"reference.mp4")
+              archive.write(distorted,"distorted.mp4")
+          result = run_media_job.run("ci-vmaf-smoke","vmaf_compare","pair.zip",{})
+          assert Path(result["artifacts"][0]).is_file()
+          print("VMAF comparison smoke test passed")
+          '
+      - name: Natron and OpenImageIO startup smoke test
+        run: |
+          docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
+            timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true
+            if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi
+            oiiotool --help >/dev/null 2>&1
+            vmaf --version
+          '
+      - name: End-to-end API, Redis, Celery worker and artifact download
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: |
+          set -eu
+          trap 'docker compose -f compose.yaml down -v' EXIT
+          DEADSHOT_MEDIA_IMAGE=deadshot-media-worker:ci docker compose -f compose.yaml up -d --no-build
+          python tests/compose_e2e.py
+
+      - name: Publish immutable media-worker image after all acceptance tests
+        if: success()
+        env:
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE_TAG"

@@ -426,6 +426,12 @@ private fun SecurityScreen(
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+    var mediaWorkerEndpoint by remember(runtime) { mutableStateOf(runtime.mediaWorkerConfiguration.endpoint().orEmpty()) }
+    var mediaWorkerSecret by remember { mutableStateOf("") }
+    var mediaWorkerHasSavedSecret by remember(runtime) { mutableStateOf(runtime.mediaWorkerConfiguration.secret().size >= 32) }
+    var mediaWorkerPin by remember(runtime) { mutableStateOf(runtime.mediaWorkerConfiguration.tlsPinSha256().orEmpty()) }
+    var mediaWorkerStatus by remember { mutableStateOf("NOT CONFIGURED") }
+    var mediaWorkerBusy by remember { mutableStateOf(false) }
     if (pendingCodingDispatchSha != null) {
         val approvedSha = pendingCodingDispatchSha!!
         AlertDialog(
@@ -695,7 +701,7 @@ private fun SecurityScreen(
                 Text("ADAPTIVE PROVIDER ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED)
-                        "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
+                        "ONLINE + LOCAL READY · HYBRID DUAL-BRAIN"
                     else
                         "LOCAL QWEN FALLBACK · GEMINI CONNECTION REQUIRED",
                     color = if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED) Color(0xFF75D49B) else Color(0xFFFFC36D),
@@ -703,13 +709,59 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Qwen 3 1.7B remains the local Master Brain. If the owner configures Gemini, eligible non-sensitive online requests may use that provider; offline requests and provider failures return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
+                    "Qwen 3 1.7B remains the local Master Brain. Ordinary chat and direct actions stay local; eligible complex research/planning can use Gemini alongside Qwen when the API key is verified. Confidential requests stay on-device. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
             }
         }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MEDIA WORKER CONNECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Optional advanced remote worker. If you do not have a Linux host/LAN endpoint, leave this unconfigured; local Creator preview and supported final export continue on-device. When a host is available, deploy.sh creates a self-signed TLS certificate and prints its SHA-256 fingerprint. Pin it here. The HMAC secret is encrypted with Android Keystore.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                OutlinedTextField(value = mediaWorkerEndpoint, onValueChange = { mediaWorkerEndpoint = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("Media worker HTTPS endpoint") }, singleLine = true)
+                OutlinedTextField(value = mediaWorkerSecret, onValueChange = { mediaWorkerSecret = it.take(256) }, modifier = Modifier.fillMaxWidth(), label = { Text(if (mediaWorkerHasSavedSecret) "Worker HMAC secret · blank keeps saved key" else "Worker HMAC secret · required") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                OutlinedTextField(value = mediaWorkerPin, onValueChange = { mediaWorkerPin = it.filter { ch -> ch.isLetterOrDigit() || ch == ':' }.take(95) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS certificate SHA-256 fingerprint (required; copy from deploy.sh)") }, singleLine = true)
+                Text(mediaWorkerStatus, color = if (mediaWorkerStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        mediaWorkerBusy = true
+                        mediaWorkerStatus = "SAVING & TESTING WORKER…"
+                        youtubeQueueScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val workerSecret = if (mediaWorkerSecret.isBlank() && mediaWorkerHasSavedSecret) {
+                                        runtime.mediaWorkerConfiguration.secret()
+                                    } else {
+                                        mediaWorkerSecret.toByteArray(Charsets.UTF_8)
+                                    }
+                                    require(workerSecret.size >= 32) { "Enter a new HMAC secret with at least 32 characters." }
+                                    runtime.mediaWorkerConfiguration.configure(mediaWorkerEndpoint.trim(), workerSecret, mediaWorkerPin.trim().ifBlank { null })
+                                }
+                                mediaWorkerSecret = ""
+                                mediaWorkerHasSavedSecret = true
+                                val result = com.deadshot.ai.core.media.MediaWorkerGateway(mediaWorkerEndpoint.trim(), com.deadshot.ai.core.media.HmacMediaWorkerRequestSigner(runtime.mediaWorkerConfiguration), tlsPinSha256 = runtime.mediaWorkerConfiguration.tlsPinSha256()).tools().getOrThrow()
+                                val available = org.json.JSONObject(result).optJSONArray("available")?.length() ?: 0
+                                mediaWorkerStatus = "CONNECTED · " + available + " worker operations discovered"
+                            } catch (error: Exception) {
+                                mediaWorkerStatus = "WORKER TEST FAILED · " + (error.message ?: "unknown error")
+                            } finally { mediaWorkerBusy = false }
+                        }
+                    }, enabled = !mediaWorkerBusy && mediaWorkerEndpoint.startsWith("https://") && (mediaWorkerSecret.length >= 32 || mediaWorkerHasSavedSecret) && mediaWorkerPin.replace(":", "").matches(Regex("[A-Fa-f0-9]{64}")), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                        Text(if (mediaWorkerBusy) "TESTING…" else "SAVE & TEST WORKER")
+                    }
+                    OutlinedButton(onClick = { runtime.mediaWorkerConfiguration.clear(); mediaWorkerEndpoint = ""; mediaWorkerSecret = ""; mediaWorkerHasSavedSecret = false; mediaWorkerPin = ""; mediaWorkerStatus = "CLEARED" }, enabled = !mediaWorkerBusy) { Text("CLEAR") }
+                }
+
+            }
+        }
+
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),

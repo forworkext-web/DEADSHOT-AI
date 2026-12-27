@@ -95,7 +95,7 @@ class GeminiModelDiscoveryTest {
         val models = GeminiModelDiscovery.parseModelCatalog(catalog)
 
         assertEquals(
-            listOf("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-4-argon"),
+            listOf("gemini-3.8-flash", "gemini-3.5-flash-lite"),
             GeminiModelDiscovery.rankedCandidateIds(models)
         )
     }

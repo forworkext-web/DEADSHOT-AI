@@ -1,0 +1,1 @@
+"""DEADSHOT isolated media worker."""

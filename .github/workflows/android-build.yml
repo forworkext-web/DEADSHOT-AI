@@ -4,13 +4,14 @@ on:
   push:
     # Main gets direct push builds. Feature branches are validated by their PR
     # event only, avoiding duplicate push + pull_request builds for one commit.
-    branches: [main]
+    branches: [main, feat/media-worker-execution-2026-12-27]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
       - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
       - 'migration/restore_snapshot.py'
       - 'app/**'
+      - 'workers/media/**'
       - 'source-overlay/**'
       - 'source-overlay.b64.*'
       - 'source-overlay.zip'
@@ -22,30 +23,12 @@ on:
       - 'gradlew.bat'
       - 'tools/ci/**'
       - '.github/workflows/android-build.yml'
-  pull_request:
-    # Also validate stacked implementation PRs targeting this integration branch.
-    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25, integration/deadshot-openultron-superpowers-2026-12-27, feature/dual-character-success-plan]
-    paths:
-      - 'migration/source-snapshot/**'
-      - 'migration/source-snapshot-binary/**'
-      - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
-      - 'migration/restore_snapshot.py'
-      - 'app/**'
-      - 'source-overlay/**'
-      - 'source-overlay.b64.*'
-      - 'source-overlay.zip'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'tools/ci/**'
-      - '.github/workflows/android-build.yml'
+      - '.github/workflows/media-worker-ci.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   # PR head branches and main pushes use one run each; feature branches do not
@@ -57,7 +40,7 @@ jobs:
   validate-and-build:
     name: Validate, test and build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -353,11 +336,51 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
+      - name: Pull the immutable media-worker image built and tested for this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for attempt in $(seq 1 90); do
+            if docker pull "$IMAGE_TAG"; then
+              echo "DEADSHOT_MEDIA_IMAGE=$IMAGE_TAG" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "Waiting for the verified worker image (attempt $attempt/90)."
+            sleep 20
+          done
+          echo "::error::Worker CI did not publish the tested image for commit $GITHUB_SHA."
+          exit 1
+
+      - name: Deploy ephemeral real media worker for Android gateway acceptance
+        shell: bash
+        working-directory: workers/media
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: |
+          set -euo pipefail
+          docker compose -f compose.yaml up -d --no-build
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
+              echo "Real Docker media worker is healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f compose.yaml logs --no-color
+          echo "::error::Real Docker media worker did not become healthy."
+          exit 1
+
       - name: Run unit tests and assemble debug APK
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
         env:
           TMPDIR: ${{ runner.temp }}/deadshot-ai-tmp
+          DEADSHOT_WORKER_E2E_URL: http://localhost:8080
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
         run: |
           set -euo pipefail
           # Source ZIPs may contain wrapper properties but omit the wrapper scripts/JAR.
@@ -380,6 +403,14 @@ jobs:
           fi
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebugAndroidTest assembleDebug
+
+      - name: Stop ephemeral media worker
+        if: always()
+        shell: bash
+        working-directory: workers/media
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: docker compose -f compose.yaml down -v
 
       - name: Locate generated debug APK
         id: apk

@@ -2751,7 +2751,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen3 inference.", color = AiMuted, fontSize = 11.sp)
+        Text("FREE-TIER ONLY: use an unbilled Google AI Studio project. DEADSHOT auto-selects only its Free Tier Flash allowlist and never enables billing, but it cannot inspect your project's billing status. If billing is enabled, Google may charge. When free quota is exhausted, Gemini stops and local Qwen remains available.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
