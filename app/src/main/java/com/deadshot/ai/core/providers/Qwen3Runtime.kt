@@ -243,7 +243,6 @@ val model = selectedModel ?: throw IllegalStateException(
 
                 // Retry once from the same verified model after releasing any partial
                 // model/context allocations. Re-check RAM before doing another native load.
-                onStreamReset?.invoke()
                 engine.cleanUp()
                 validateGguf(model)
                 require(sha256(model).equals(MODEL_SHA256, true)) {
@@ -295,6 +294,7 @@ val model = selectedModel ?: throw IllegalStateException(
                 // A native decode/runtime error can leave llama.cpp in Error state. Reset and
                 // reload the verified model once, then retry the same request exactly once.
                 if (!nativeInitialized || engine.state.value !is InferenceEngine.State.Error) throw firstError
+                onStreamReset?.invoke()
                 engine.cleanUp()
                 validateGguf(model)
                 require(sha256(model).equals(MODEL_SHA256, true)) {
