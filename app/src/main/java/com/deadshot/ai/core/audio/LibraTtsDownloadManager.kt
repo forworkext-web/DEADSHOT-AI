@@ -54,10 +54,10 @@ class LibraTtsDownloadManager(context: Context) {
     private val appContext = context.applicationContext
     private val manager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val destination = File(
-        appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-        "deadshot/libra"
-    ).apply {
+    private val downloadRoot = requireNotNull(
+        appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+    ) { "Android external app storage is unavailable for model downloads." }
+    private val destination = File(downloadRoot, "deadshot/libra").apply {
         require(exists() || mkdirs()) { "Could not create private Libra model download directory." }
     }
 
