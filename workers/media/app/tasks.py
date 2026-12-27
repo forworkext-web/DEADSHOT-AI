@@ -423,9 +423,9 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
                 errors.append(f"cue {index}: empty subtitle text")
             if len(cue_text) > 1000:
                 errors.append(f"cue {index}: text exceeds 1000 characters")
-            if any(ord(char) < 32 and char not in "\\r\\n\\t" for char in cue_text):
+            if any(ord(char) < 32 and char not in "\r\n\t" for char in cue_text):
                 errors.append(f"cue {index}: contains unsupported control characters")
-            if "\\ufffd" in cue_text:
+            if "\ufffd" in cue_text:
                 warnings.append(f"cue {index}: contains Unicode replacement characters; check source encoding")
             previous_start = line.start
             previous_end = max(previous_end, line.end)
