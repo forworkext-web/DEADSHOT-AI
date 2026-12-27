@@ -45,6 +45,18 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn("supportsImages: Boolean", local)
         self.assertIn("Qwen 3 1.7B is text-only", local)
 
+    def test_agent_tasks_are_persisted_and_serialized_by_workmanager(self):
+        coordinator = self.read("app/src/main/java/com/deadshot/ai/core/agent/MasterAgentCoordinator.kt")
+        worker = self.read("app/src/main/java/com/deadshot/ai/core/agent/AgentTaskWorker.kt")
+        gradle = self.read("app/build.gradle.kts")
+        self.assertIn("deadshot-agent-task-queue", coordinator)
+        self.assertIn("ExistingWorkPolicy.APPEND_OR_REPLACE", coordinator)
+        self.assertIn('"VERIFYING"', coordinator)
+        self.assertIn("executeBackgroundTask", coordinator)
+        self.assertIn("CoroutineWorker", worker)
+        self.assertIn("loadSelectedModel()", worker)
+        self.assertIn("work-runtime-ktx:2.10.1", gradle)
+
     def test_model_manifest_keeps_qwen_3_1_7b_text_only_without_projector(self):
         bundler = self.read("tools/ci/bundle_model_assets.py")
         verifier = self.read("tools/ci/verify_apk.py")
