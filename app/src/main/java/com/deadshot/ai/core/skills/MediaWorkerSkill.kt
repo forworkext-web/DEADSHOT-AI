@@ -26,7 +26,7 @@ class MediaWorkerSkill(
     override suspend fun execute(task: BrainTask): Result<String> = runCatching {
         require(task.skillId == id) { "Task skill ID mismatch." }
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
-            ?: throw IllegalArgumentException("ACTION must be SUBMIT or STATUS.")
+            ?: throw IllegalArgumentException("ACTION must be SUBMIT, STATUS or DOWNLOAD.")
         when (action) {
             "SUBMIT" -> {
                 val operation = OPERATION.find(task.instruction)?.groupValues?.get(1)
@@ -42,6 +42,20 @@ class MediaWorkerSkill(
                 val job = gateway().submit(operation, file, options).getOrThrow()
                 "MEDIA_JOB_QUEUED\nJOB_ID: ${job.jobId}\nTASK_ID: ${job.taskId}\nSTATUS: ${job.status}"
             }
+            "DOWNLOAD" -> {
+                val id = TASK_ID.find(task.instruction)?.groupValues?.get(1)
+                    ?: throw IllegalArgumentException("TASK_ID is required.")
+                val artifact = ARTIFACT.find(task.instruction)?.groupValues?.get(1)
+                    ?: throw IllegalArgumentException("ARTIFACT_NAME is required.")
+                val relative = OUTPUT.find(task.instruction)?.groupValues?.get(1)
+                    ?: throw IllegalArgumentException("OUTPUT_FILE relative path is required.")
+                val destination = File(projectsRoot, relative).canonicalFile
+                require(destination.toPath().startsWith(projectsRoot.canonicalFile.toPath())) {
+                    "Output file must remain inside the private creator workspace."
+                }
+                val downloaded = gateway().downloadArtifact(id, artifact, destination).getOrThrow()
+                "MEDIA_ARTIFACT_DOWNLOADED\\nFILE: " + downloaded.relativeTo(projectsRoot.canonicalFile).path + "\\nBYTES: " + downloaded.length()
+            }
             "STATUS" -> {
                 val id = TASK_ID.find(task.instruction)?.groupValues?.get(1)
                     ?: throw IllegalArgumentException("TASK_ID is required.")
@@ -53,7 +67,9 @@ class MediaWorkerSkill(
     }
 
     private companion object {
-        val ACTION = Regex("(?im)^ACTION:\\s*(SUBMIT|STATUS)\\s*$")
+        val ACTION = Regex("(?im)^ACTION:\\s*(SUBMIT|STATUS|DOWNLOAD)\\s*$")
+        val ARTIFACT = Regex("(?im)^ARTIFACT_NAME:\\s*([A-Za-z0-9_.-]{1,160})\\s*$")
+        val OUTPUT = Regex("(?im)^OUTPUT_FILE:\\s*([A-Za-z0-9_./-]{1,240})\\s*$")
         val OPERATION = Regex("(?im)^OPERATION:\\s*([a-z_]+)\\s*$")
         val FILE = Regex("(?im)^PROJECT_FILE:\\s*([A-Za-z0-9_./-]{1,240})\\s*$")
         val TASK_ID = Regex("(?im)^TASK_ID:\\s*([A-Za-z0-9_-]{1,80})\\s*$")
