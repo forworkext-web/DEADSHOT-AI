@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
+import kotlinx.coroutines.CancellationException
 
 /**
  * Durable task runner. WorkManager persists this work across meeting closure and app restarts.
@@ -42,6 +43,9 @@ class AgentTaskWorker(
                 objective = objective
             )
             Result.success(workDataOf(KEY_REPORT to report))
+        } catch (cancelled: CancellationException) {
+            // WorkManager cancellation is an owner/system control signal, not a task failure.
+            throw cancelled
         } catch (error: Exception) {
             val reason = error.message ?: error::class.java.simpleName
             if (runAttemptCount < MAX_RETRIES) {
