@@ -221,7 +221,7 @@ private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String
     }
 }
 
-private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 12_000
+private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 6_000
 private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
 
 private fun encodeChatImageForOcr(context: Context, uri: android.net.Uri): ByteArray {
@@ -635,6 +635,7 @@ fun AssistantChatScreen(
                 throw cancelled
             } catch (error: Exception) {
                 pendingFallbackAutoSubmit = false
+                autoSubmitNextVoiceResult = false
                 voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
                 AudioUiStateStore.error("Android speech fallback failed.")
             } finally {
@@ -668,6 +669,11 @@ fun AssistantChatScreen(
                     val prompt = if (attachmentContext.isNotBlank()) {
                         basePrompt + "\n\n[Attached ${attachmentLabel.ifBlank { "content" }} — extracted locally]\n" + attachmentContext
                     } else basePrompt
+                    if (prompt.length > 7_900) {
+                        lines += ChatLine(nextId++, false, "This message plus its attachment exceeds the encrypted chat limit. Shorten the message or reduce the attachment text and retry.")
+                        voiceStatus = "Message is too long for encrypted session storage."
+                        return
+                    }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
                     if (busy) {
                         val queuedId = nextId++
