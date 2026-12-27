@@ -559,12 +559,27 @@ fun AssistantChatScreen(
         voiceStatus = if (offlineAsr.isInstalled) "Starting offline Bengali/English recognition…"
             else "Installing bundled Whisper Tiny for offline voice input…"
         offlineRecordingJob = scope.launch {
+            val masterBrainWasLoaded = qwen3Runtime.isQwen3Loaded
+            var voiceTurnWillAutoSubmit = false
             try {
-                if (!offlineAsr.isInstalled) offlineAsr.installBundledModel()
-                voiceStatus = "Listening with local Whisper Tiny…"
-                val result = offlineAsr.recordAndTranscribe { message ->
-                    mainHandler.post { voiceStatus = message }
+                // Do not keep the 1.7B LLM resident beside Whisper Tiny on a 6 GB
+                // phone. The model remains installed and Qwen will lazy-load on the
+                // next chat request; this frees native RAM for local ASR.
+                if (masterBrainWasLoaded) {
+                    voiceStatus = "Freeing RAM for offline Whisper Tiny…"
+                    withContext(Dispatchers.IO) { qwen3Runtime.unloadModel() }
                 }
+                if (!offlineAsr.isInstalled) {
+                    val installed = withTimeoutOrNull(90_000L) { offlineAsr.installBundledModel() }
+                        ?: throw IllegalStateException("Bundled Whisper Tiny installation timed out.")
+                    check(installed) { "Bundled Whisper Tiny could not be installed." }
+                }
+                voiceStatus = "Listening with local Whisper Tiny…"
+                val result = withTimeoutOrNull(90_000L) {
+                    offlineAsr.recordAndTranscribe { message ->
+                        mainHandler.post { voiceStatus = message }
+                    }
+                } ?: throw IllegalStateException("Whisper Tiny did not finish within 90 seconds. Check free RAM and microphone input.")
                 if (result.text.isNotBlank()) {
                     val characterTransition = CharacterModeController.applyVoiceCommand(context, result.text)
                     val debateControl = if (characterTransition == null) {
@@ -605,6 +620,7 @@ fun AssistantChatScreen(
                     voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     if (autoSubmitNextVoiceResult) {
                         autoSubmitNextVoiceResult = false
+                        voiceTurnWillAutoSubmit = true
                         speakNextResponse = true
                         submitRecognizedVoiceDraft = true
                     }
@@ -621,6 +637,13 @@ fun AssistantChatScreen(
             } finally {
                 isListening = false
                 offlineRecordingJob = null
+                if (masterBrainWasLoaded && !voiceTurnWillAutoSubmit) {
+                    runCatchingCancellable {
+                        withContext(Dispatchers.IO) { qwen3Runtime.loadSelectedModel() }
+                    }.onFailure { restoreError ->
+                        voiceStatus = "Whisper finished, but Qwen3 could not be restored yet: ${restoreError.message ?: "model reload failed"}"
+                    }
+                }
                 if (restoreAlwaysReadyAfterManual) {
                     restoreAlwaysReadyAfterManual = false
                     val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
