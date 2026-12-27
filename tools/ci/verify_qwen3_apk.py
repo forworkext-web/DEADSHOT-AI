@@ -9,10 +9,9 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 MAX_APK_BYTES = 900 * 1024 * 1024
-MAX_TTS_BYTES = 64 * 1024 * 1024
 MAX_OFFLINE_AUDIO_BYTES = 140 * 1024 * 1024
 REQUIRED = [
-    "AndroidManifest.xml", "classes.dex", "assets/tts/asset-manifest.json",
+    "AndroidManifest.xml", "classes.dex",
     "assets/audio/deadshot-keywords.txt", "assets/audio/deadshot-keywords-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/model-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
@@ -27,10 +26,7 @@ REQUIRED = [
     "assets/audio/models/vad/silero_vad.onnx",
     "assets/licenses/OPENAI-WHISPER-MIT-LICENSE.txt",
     "assets/licenses/SHERPA-ONNX-APACHE-2.0-LICENSE.txt",
-    "assets/tts/tiny-swara/onnx/tiny-swara-int8.onnx",
-    "assets/tts/mithi-tiny/decoder.safetensors",
-    # AAPT strips a terminal .gz suffix; .gzasset retains the exact compressed payload.
-    "assets/tts/mithi-tiny/onnx/decoder.onnx.gzasset",
+    "assets/licenses/OPENULTRON-APACHE-2.0.txt",
     "lib/arm64-v8a/libai-chat.so", "lib/arm64-v8a/libggml.so",
     "lib/arm64-v8a/libggml-base.so", "lib/arm64-v8a/libggml-cpu-android_armv8.0_1.so",
     "lib/arm64-v8a/libllama.so", "lib/arm64-v8a/libllama-common.so",
@@ -73,10 +69,7 @@ def main() -> None:
             names = set(archive.namelist())
             missing = [name for name in REQUIRED if name not in names]
             if missing:
-                nearby = sorted(name for name in names
-                                if name.startswith("assets/tts/mithi-tiny/onnx/"))
-                fail("APK is missing required files: " + ", ".join(missing) +
-                     "; packaged Mithi ONNX paths: " + (", ".join(nearby) or "(none)"))
+                fail("APK is missing required files: " + ", ".join(missing))
             gguf = sorted(name for name in names if name.lower().endswith(".gguf"))
             if gguf:
                 fail("No GGUF model weights may be embedded in the APK; Qwen3-1.7B weights are downloaded on demand and must not be embedded: " + ", ".join(gguf[:8]))
@@ -137,32 +130,6 @@ def main() -> None:
             if offline_audio_bytes > MAX_OFFLINE_AUDIO_BYTES:
                 fail("Bundled offline voice payload exceeds the 140 MiB safety limit.")
 
-            tts_manifest = json.loads(archive.read("assets/tts/asset-manifest.json"))
-            if tts_manifest.get("assets_are_bundled") is not True:
-                fail("TTS asset manifest does not confirm the bundled TTS assets.")
-            total = 0
-            for item in tts_manifest.get("files", []):
-                relative = str(item.get("path", ""))
-                safe = PurePosixPath(relative)
-                if not relative or safe.is_absolute() or ".." in safe.parts:
-                    fail(f"Unsafe TTS asset path in manifest: {relative!r}")
-                archive_path = "assets/tts/" + relative
-                if archive_path not in names:
-                    fail(f"TTS asset listed in manifest is missing: {archive_path}")
-                data = archive.read(archive_path)
-                total += len(data)
-                if len(data) != int(item.get("size_bytes", -1)):
-                    fail(f"TTS asset size mismatch: {archive_path}")
-                digest = hashlib.sha256(data).hexdigest()
-                if digest.lower() != str(item.get("sha256", "")).lower():
-                    fail(f"TTS asset SHA-256 mismatch: {archive_path}")
-                if item.get("storage_encoding") == "gzip":
-                    if not relative.endswith(".gzasset") or not data.startswith(bytes((0x1f, 0x8b))):
-                        fail(f"Gzip TTS asset was not preserved under an AAPT-safe path: {archive_path}")
-            if total != int(tts_manifest.get("total_size_bytes", -1)):
-                fail("TTS asset total does not match its manifest.")
-            if total > MAX_TTS_BYTES:
-                fail(f"TTS payload exceeds the {MAX_TTS_BYTES:,}-byte limit.")
             foreign_native = sorted(
                 set(find_non_android_sherpa_assets(names))
                 | {name for name in names if name.lower().endswith((".dll", ".dylib"))}
@@ -197,9 +164,8 @@ def main() -> None:
                     "Stored entries: " + ", ".join(stored_native[:8])
                 )
             print(f"APK verification passed: {apk.stat().st_size:,} bytes; "
-                  f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
                   f"{offline_audio_bytes:,} verified offline audio bytes; "
-                  f"native ABI={','.join(sorted(native_abis))}; no GGUF weights embedded.")
+                  f"native ABI={','.join(sorted(native_abis))}; no bundled TTS model or GGUF weights.")
     except zipfile.BadZipFile:
         fail("Generated APK is not a valid ZIP/APK archive.")
 
