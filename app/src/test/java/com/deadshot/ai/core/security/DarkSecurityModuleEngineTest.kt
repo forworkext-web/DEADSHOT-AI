@@ -82,7 +82,7 @@ class DarkSecurityModuleEngineTest {
 
     @Test
     fun analysisCapsInspectedLinesAndFindings() {
-        val input = (1..2_100).joinToString("\\n") { "secure_boot=false" }
+        val input = (1..2_100).joinToString("\n") { "secure_boot=false" }
         val result = DarkSecurityModuleEngine.analyze("hardware-firmware-security", input)
         assertEquals(2_000, result.inspectedLines)
         assertTrue(result.findings.size <= 100)
