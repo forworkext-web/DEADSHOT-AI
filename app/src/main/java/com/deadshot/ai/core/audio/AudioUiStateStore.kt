@@ -92,7 +92,9 @@ object AudioUiStateStore {
         val sessionId = targetSessionId ?: activeSessionId
             ?: runCatching { store.getOrCreateActiveSession().id }.getOrNull()?.also { activeSessionId = it }
             ?: return false
-        return runCatching { store.appendMessage(sessionId, role, text, messageId = messageId) }.isSuccess
+        return runCatching {
+            store.appendMessage(sessionId, role, text, messageId = "$sessionId:$messageId")
+        }.isSuccess
     }
 
     private fun rememberSessionLocked(interactionId: Long) {
