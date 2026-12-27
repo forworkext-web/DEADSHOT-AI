@@ -11,6 +11,10 @@ class VoiceConversationModeTest {
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("Voice Mode Off"))
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("Stop voice mode"))
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("Please turn voice mode off"))
+        assertEquals(VoiceConversationMode.Command.START, VoiceConversationMode.parseCommand("Enable voice mode"))
+        assertEquals(VoiceConversationMode.Command.START, VoiceConversationMode.parseCommand("Turn voice mode on"))
+        assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("Stop listening"))
+        assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("Switch voice mode off"))
     }
 
     @Test fun parsesBengaliStartAndStopCommands() {
@@ -18,6 +22,8 @@ class VoiceConversationModeTest {
         assertEquals(VoiceConversationMode.Command.START, VoiceConversationMode.parseCommand("ভয়েস মোড স্টার্ট"))
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("ভয়েস মোড বন্ধ করো"))
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("ভয়েস মোড অফ"))
+        assertEquals(VoiceConversationMode.Command.START, VoiceConversationMode.parseCommand("ভয়েস চালু করো"))
+        assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("ভয়েস বন্ধ করো"))
     }
 
     @Test fun ignoresAmbiguousOrUnrelatedText() {
