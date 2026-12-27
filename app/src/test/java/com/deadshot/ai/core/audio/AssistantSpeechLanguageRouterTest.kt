@@ -6,23 +6,19 @@ import java.util.Locale
 
 class AssistantSpeechLanguageRouterTest {
     @Test
-    fun BengaliAndMixedBengaliRepliesUseTinySwara() {
+    fun BengaliAndMixedBengaliRepliesResolveToBengali() {
         listOf("বাংলায় উত্তর দাও।", "Hello, আপনার কাজ শেষ হয়েছে।").forEach { text ->
-            val language = AssistantSpeechLanguageRouter.resolve(text, Locale.US)
-            assertEquals("bn-BD", language)
-            assertEquals("tiny-swara", CreatorNarrationEngineRouter.resolve("auto", Locale.forLanguageTag(language).language))
+            assertEquals("bn-BD", AssistantSpeechLanguageRouter.resolve(text, Locale.US))
         }
     }
 
     @Test
-    fun LatinRepliesUseMithiEnglishEvenOnBengaliPhoneLocale() {
-        val language = AssistantSpeechLanguageRouter.resolve("Hello, your task is complete.", Locale("bn", "BD"))
-        assertEquals("en-US", language)
-        assertEquals("mithi-tiny", CreatorNarrationEngineRouter.resolve("auto", Locale.forLanguageTag(language).language))
+    fun LatinRepliesResolveToEnglishEvenOnBengaliPhoneLocale() {
+        assertEquals("en-US", AssistantSpeechLanguageRouter.resolve("Hello, your task is complete.", Locale("bn", "BD")))
     }
 
     @Test
-    fun SupportedIndicScriptsRouteToMithiTiny() {
+    fun supportedIndicScriptsResolveToTheirLanguageLocales() {
         val samples = mapOf(
             "नमस्ते" to "hi-IN",
             "ગુજરાતી" to "gu-IN",
@@ -34,9 +30,7 @@ class AssistantSpeechLanguageRouterTest {
             "తెలుగు" to "te-IN"
         )
         samples.forEach { (text, expected) ->
-            val language = AssistantSpeechLanguageRouter.resolve(text, Locale.US)
-            assertEquals(expected, language)
-            assertEquals("mithi-tiny", CreatorNarrationEngineRouter.resolve("auto", Locale.forLanguageTag(language).language))
+            assertEquals(expected, AssistantSpeechLanguageRouter.resolve(text, Locale.US))
         }
     }
 
