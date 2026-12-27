@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 set -eu
+umask 077
 cd "$(dirname "$0")"
 if [ ! -f .env ]; then
   echo "Missing workers/media/.env. Copy .env.example and set a unique HMAC secret and this host's LAN IP." >&2
@@ -8,9 +9,17 @@ fi
 set -a
 . ./.env
 set +a
-[ "${#DEADSHOT_WORKER_SECRET}" -ge 32 ] && [ "$DEADSHOT_WORKER_SECRET" != "replace-with-a-unique-random-64-character-hex-secret" ] || { echo "Set a unique random DEADSHOT_WORKER_SECRET of at least 32 characters." >&2; exit 2; }
+command -v openssl >/dev/null 2>&1 || { echo "OpenSSL is required to generate the HMAC secret and local TLS certificate." >&2; exit 2; }
+if [ "${#DEADSHOT_WORKER_SECRET}" -lt 32 ] || [ "$DEADSHOT_WORKER_SECRET" = "replace-with-a-unique-random-64-character-hex-secret" ]; then
+  DEADSHOT_WORKER_SECRET="$(openssl rand -hex 32)"
+  if grep -q '^DEADSHOT_WORKER_SECRET=' .env; then
+    sed -i "s/^DEADSHOT_WORKER_SECRET=.*/DEADSHOT_WORKER_SECRET=$DEADSHOT_WORKER_SECRET/" .env
+  else
+    printf '\\nDEADSHOT_WORKER_SECRET=%s\\n' "$DEADSHOT_WORKER_SECRET" >> .env
+  fi
+  chmod 600 .env
+fi
 [ "$WORKER_DOMAIN" != "CHANGE_ME_TO_LAN_IP" ] || { echo "Set WORKER_DOMAIN to this Linux host's actual LAN IP or LAN hostname." >&2; exit 2; }
-command -v openssl >/dev/null 2>&1 || { echo "OpenSSL is required to generate the local TLS certificate." >&2; exit 2; }
 mkdir -p certs
 if [ ! -s certs/worker.crt ] || [ ! -s certs/worker.key ]; then
   case "$WORKER_DOMAIN" in
@@ -30,4 +39,5 @@ PIN="$(openssl x509 -in certs/worker.crt -noout -fingerprint -sha256 | cut -d= -
 printf '\nLocal worker is ready. No public DNS, ACME account or vendor account was used.\n'
 printf 'DEADSHOT Settings endpoint: https://%s\n' "$WORKER_DOMAIN"
 printf 'TLS SHA-256 pin: %s\n' "$PIN"
-printf 'Enter that endpoint and fingerprint in Settings, plus the same HMAC secret from .env.\n'
+printf 'HMAC secret (paste into DEADSHOT Settings): %s\n' "$DEADSHOT_WORKER_SECRET"
+printf 'Enter the endpoint, TLS fingerprint and HMAC secret in Settings.\n'
