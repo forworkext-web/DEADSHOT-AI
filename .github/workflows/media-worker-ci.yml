@@ -48,7 +48,7 @@ jobs:
         run: docker build --tag deadshot-media-worker:ci .
       - name: Smoke test built media worker image
         run: |
-          docker run --rm --entrypoint sh deadshot-media-worker:ci -c 'set -eu; command -v ffmpeg; command -v blender; command -v whisper-cli; command -v tesseract; command -v mediainfo; tesseract --list-langs 2>&1 | grep -q eng; tesseract --list-langs 2>&1 | grep -q ben; python -c "import ctypes.util; assert ctypes.util.find_library(\\"rnnoise\\")"'
+          docker run --rm --entrypoint sh deadshot-media-worker:ci -c 'set -eu; command -v ffmpeg; command -v blender; command -v whisper-cli; command -v tesseract; command -v mediainfo; tesseract --list-langs 2>&1 | grep -q eng; tesseract --list-langs 2>&1 | grep -q ben; python -c "import ctypes.util; assert ctypes.util.find_library(chr(114)+chr(110)+chr(110)+chr(111)+chr(105)+chr(115)+chr(101))"'
           docker run --rm --entrypoint python deadshot-media-worker:ci -c 'import subprocess; from pathlib import Path; from app.tasks import _job_dir, run_media_job; job=_job_dir("ci-rnnoise-smoke"); source=job/"stereo.wav"; subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","sine=frequency=440:duration=0.2","-ac","2","-ar","48000",str(source)],check=True); result=run_media_job.run("ci-rnnoise-smoke","denoise_audio","stereo.wav",{}); output=Path(result["artifacts"][0]); assert output.is_file() and output.stat().st_size > 0; probe=subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=channels","-of","csv=p=0",str(output)],text=True).strip(); assert probe == "2", probe; print("RNNoise stereo PCM smoke test passed")'
           docker run -i --rm --entrypoint python deadshot-media-worker:ci - <<'PY'
           import shutil
