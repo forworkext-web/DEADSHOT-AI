@@ -90,7 +90,22 @@ Pass criteria: permission and capture states are truthful; no unbounded recordin
 
 Pass criteria: chat and narration use only Android platform TextToSpeech; no Tiny-Swara/Mithi Tiny model files, phonemizer, inference runtime or extra TTS download is required. Record Bengali/English intelligibility, latency, audio quality, RAM and thermal behavior. Physical HOT 11S testing is mandatory.
 
-## F. Screen inspection and privacy
+## F. Owner-approved bounded UI interaction
+
+1. Enable DEADSHOT Accessibility explicitly in Android Settings.
+2. Open a harmless app or Android Settings page. Ask DEADSHOT to tap one exact visible label, for example `tap exact visible text: Battery`.
+3. Confirm Chat displays the exact target and risk in an OWNER APPROVAL REQUIRED card. Decline once and verify nothing is tapped.
+4. Repeat and approve. Verify exactly one matching visible control is tapped and a changed foreground accessibility snapshot is required before DEADSHOT reports success.
+5. Repeat with a label shown twice. DEADSHOT must refuse as ambiguous and perform no action.
+6. Focus an empty, ordinary search field manually. Ask `type into focused field: DEADSHOT test`. Approve the exact text and verify it appears in that field.
+7. Verify the text-entry action does not press Enter, Search, Send or Submit. A later tap on a Send button must create a separate approval card.
+8. Try a password, PIN, OTP, verification, card or account field and a financial/wallet app. DEADSHOT must block the interaction even if approval is requested.
+9. Try coordinate-based tap, arbitrary swipe, delete, purchase or payment actions. DEADSHOT must reject them.
+10. Stop or decline at each approval point and verify no action runs.
+
+Pass criteria: exact-label taps and focused-field text entry are owner-approved per action, bounded, foreground-only and verified. Ambiguous targets, sensitive fields, financial apps and destructive actions fail closed.
+
+## G. Screen inspection and privacy
 
 1. Enable the Android Accessibility service manually only when screen-text inspection is needed.
 2. Open a disposable page with non-private sample text and invoke an owner-triggered inspection.
