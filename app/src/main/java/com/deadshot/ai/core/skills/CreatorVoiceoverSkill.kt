@@ -51,7 +51,7 @@ class CreatorVoiceoverSkill(
                 appendLine("Primary voice: ${result.voiceName}")
                 appendLine("Voice identity lock: persisted per channel; silent substitution is blocked")
                 appendLine("Engine: ${result.enginePackage ?: "Android platform TTS"}")
-                appendLine("Synthesis mode: Offline voice only")
+                appendLine("Synthesis mode: Android offline system voice only")
                 appendLine("Expressive delivery: " + emotion.name)
                 appendLine("Output directory: ${result.outputDirectory.absolutePath}")
                 appendLine("Manifest: ${result.manifestFile.absolutePath}")
