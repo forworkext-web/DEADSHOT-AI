@@ -1027,8 +1027,8 @@
     },
     {
       "path": "tools/ci/test_qwen_vision_contract.py",
-      "sha": "34b058f8afb3c1fc705d50b70c99a1dfaed26fb1",
-      "size": 2803,
+      "sha": "89d3687a6241ae54b8fc62b7204c60bef540d35b",
+      "size": 3244,
       "storage": "direct"
     },
     {

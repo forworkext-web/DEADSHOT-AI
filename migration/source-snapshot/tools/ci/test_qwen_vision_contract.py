@@ -23,6 +23,14 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn("METADATA_KEY_DURATION", chat)
         self.assertIn("Video understanding uses four sampled frames", chat)
 
+    def test_one_shot_screen_capture_uses_the_same_consent_gated_bridge(self):
+        card = self.read("app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt")
+        self.assertIn("approveCloudAnalysis", card)
+        self.assertIn("ProviderMode.CLOUD_ONLY", card)
+        self.assertIn("ProviderMode.LOCAL_ONLY", card)
+        self.assertIn("frameUploaded", card)
+        self.assertIn("ModelImage(\"image/jpeg\", bytes)", card)
+
     def test_vision_requires_explicit_consent_and_returns_to_local_qwen(self):
         chat = self.read("app/src/main/java/com/deadshot/ai/AiScreens.kt")
         provider = self.read("app/src/main/java/com/deadshot/ai/core/providers/GeminiInteractionsProvider.kt")
