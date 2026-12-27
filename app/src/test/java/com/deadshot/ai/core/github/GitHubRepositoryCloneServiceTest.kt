@@ -30,6 +30,6 @@ class GitHubRepositoryCloneServiceTest {
     @Test
     fun rejectsControlCharactersAndEmptyEntries() {
         assertTrue(runCatching { normalizeSafeGitHubArchivePath("") }.isFailure)
-        assertTrue(runCatching { normalizeSafeGitHubArchivePath("repo/\\u0001file") }.isFailure)
+        assertTrue(runCatching { normalizeSafeGitHubArchivePath("repo/" + 1.toChar() + "file") }.isFailure)
     }
 }
