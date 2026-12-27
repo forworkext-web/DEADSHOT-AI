@@ -89,7 +89,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val invocation = parseInvocation(input)
             ?: return "I could not match that to a board or agent command."
         if (invocation.agents.any { it.mode == BoardMode.DARK } &&
-            activeMeetingMode() != BoardMode.DARK && !invocation.isTeam
+            activeMeetingMode() != BoardMode.DARK
         ) {
             return "Start a Dark Board Meeting first: “DEADSHOT, Dark Board Meeting শুরু করো।” Dark Board agents are kept separate from Normal Board tools."
         }
