@@ -1657,8 +1657,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text("QWEN 3 1.7B · MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenInstalled -> "QWEN 3 1.7B VERIFIED · NOT IN RAM"
+                        qwenLoaded -> "QWEN 3 1.7B READY · OFFLINE"
                         qwenInstalled -> "QWEN 3 1.7B VERIFIED · NOT IN RAM"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
@@ -1672,18 +1671,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled || !qwenInstalled) {
+                if (!qwenInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         onClick = { downloadQwenModel() }
-                    ) {
-                        Text(
-                            if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "DOWNLOAD QWEN 3 1.7B MASTER BRAIN"
-                            else "DOWNLOAD QWEN MASTER BRAIN"
-                        )
-                    }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN 3 1.7B MASTER BRAIN") }
                 }
                 if (qwenInstalled && selectedId == "qwen3_1_7b") {
                     Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
@@ -1693,7 +1686,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
                         onClick = { loadModel() }
-                    ) { Text("LOAD QWEN MASTER BRAIN") }
+                    ) { Text("LOAD QWEN 3 1.7B MASTER BRAIN") }
                     if (availableRamBytes < qwenRequiredRam) {
                         Text(
                             "Low-memory text profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close apps and refresh.",
@@ -1706,13 +1699,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (qwenLoaded) {
-                    Text(
-                        if (qwenInstalled) "Qwen 3 1.7B is active as the single local Master Brain."
-                        else "Qwen 3 1.7B is active as the single local Master Brain.",
-                        color = Color(0xFF8ED6B1), fontSize = 10.sp
-                    )
-                }
-            }
+                    Text("Qwen 3 1.7B is active as the single local Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                }            }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
