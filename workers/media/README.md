@@ -33,10 +33,6 @@ Optional binaries
 -----------------
 Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac3112aafa09`; it builds the OTIO/OpenFX compositor and plugins from source. OpenImageIO tools are a required Debian package; Natron and VMAF are installed from pinned upstream releases. CI verifies the headless Natron binary, OpenImageIO, VMAF and RNNoise smoke paths. No Android APK payload is added.
 
-Zotero
-------
-The Android Zotero connector is separate from the media worker. Its API key is stored encrypted with Android Keystore. Search is read-only; creating a Zotero note requires the host owner-approval gate.
-
 Security
 --------
 The API and worker are not internet-public by default. Put API behind TLS, restrict source IPs, do not expose Redis, use unique per-device credentials, enforce retention/quotas and malware scanning, and rotate keys. HMAC signs timestamp, method, path and content length; TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
