@@ -281,13 +281,55 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         _run([_tool("oiiotool"), str(source), "-o", str(target)], timeout=600)
         result["artifacts"] = [str(target)]
     elif operation == "vmaf_compare":
-        reference = _safe_job_file(job, str(options.get("reference", "")))
+        if source.suffix.lower() == ".zip":
+            package = job / "vmaf-package"
+            package.mkdir(exist_ok=True)
+            with zipfile.ZipFile(source) as archive:
+                members = archive.infolist()
+                if len(members) > 100 or sum(item.file_size for item in members) > MAX_INPUT_BYTES:
+                    raise ValueError("VMAF comparison package exceeds archive safety limits.")
+                for item in members:
+                    destination = (package / item.filename).resolve()
+                    if package.resolve() not in destination.parents and destination != package.resolve():
+                        raise ValueError("VMAF package contains a path traversal entry.")
+                    if item.is_dir():
+                        destination.mkdir(parents=True, exist_ok=True)
+                        continue
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(item) as src, destination.open("wb") as dst:
+                        shutil.copyfileobj(src, dst, 1024 * 1024)
+            reference_matches = [p for p in package.rglob("*") if p.is_file() and p.stem.lower() == "reference"]
+            distorted_matches = [p for p in package.rglob("*") if p.is_file() and p.stem.lower() == "distorted"]
+            if len(reference_matches) != 1 or len(distorted_matches) != 1:
+                raise ValueError("VMAF ZIP must contain exactly one reference.* and one distorted.* video.")
+            reference, distorted = reference_matches[0], distorted_matches[0]
+        else:
+            reference = _safe_job_file(job, str(options.get("reference", "")))
+            distorted = source
+        probe = json.loads(subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "json", str(reference)],
+            text=True, timeout=60
+        ))
+        streams = probe.get("streams", [])
+        if not streams:
+            raise ValueError("Reference file has no video stream.")
+        width = int(streams[0]["width"])
+        height = int(streams[0]["height"])
+        fps = str(streams[0].get("r_frame_rate", "30/1"))
+        if width < 16 or height < 16:
+            raise ValueError("Reference video dimensions are invalid.")
+        if width > 2560 or height > 1440:
+            scale = min(2560 / width, 1440 / height)
+            width, height = max(16, int(width * scale) // 2 * 2), max(16, int(height * scale) // 2 * 2)
+        ref_y4m, dist_y4m = output / "reference.y4m", output / "distorted.y4m"
+        for media, y4m in ((reference, ref_y4m), (distorted, dist_y4m)):
+            _run(["ffmpeg", "-y", "-v", "error", "-i", str(media), "-vf", f"scale={width}:{height},fps={fps},format=yuv420p", "-an", "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", str(y4m)], timeout=7200)
         target = output / "vmaf.json"
-        graph = f"[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=log_fmt=json:log_path={target}"
-        _run(["ffmpeg", "-i", str(source), "-i", str(reference), "-lavfi", graph, "-f", "null", "-"], timeout=7200)
-        if not target.is_file():
-            raise RuntimeError("VMAF filter is not enabled in this FFmpeg build or did not emit its report.")
+        _run([_tool("vmaf"), "--reference", str(ref_y4m), "--distorted", str(dist_y4m), "--output", str(target), "--json", "--model", "version=vmaf_v0.6.1", "--threads", "2"], timeout=7200)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError("VMAF CLI did not emit its JSON quality report.")
         result["artifacts"] = [str(target)]
+        result["comparison"] = {"width": width, "height": height, "fps": fps, "report": str(target)}
     elif operation == "ocr_image":
         lang = str(options.get("language", "eng"))
         if not lang.replace("+", "").isalnum():
