@@ -45,7 +45,11 @@ RUN git clone --depth 1 --branch "${WHISPER_CPP_REF}" https://github.com/ggml-or
  && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON \
  && cmake --build /tmp/whisper.cpp/build --config Release --parallel 2 \
  && install -m 0755 /tmp/whisper.cpp/build/bin/main /usr/local/bin/whisper-cli \
- && rm -rf /tmp/whisper.cpp
+ && rm -rf /tmp/whisper.cpp \
+ && mkdir -p /models \
+ && curl -fsSL "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin" -o /models/ggml-tiny.bin \
+ && echo "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  /models/ggml-tiny.bin" | sha256sum -c - \
+ && test "$(stat -c%s /models/ggml-tiny.bin)" -eq 77691713
 
 ARG RNNOISE_REF=v0.1.1
 RUN git clone --depth 1 --branch "${RNNOISE_REF}" https://github.com/xiph/rnnoise.git /tmp/rnnoise \
@@ -73,7 +77,7 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
 
 COPY app ./app
 COPY tests ./tests
-RUN useradd --create-home --uid 10001 deadshot && mkdir -p /work/jobs /models && chown -R deadshot:deadshot /work /opt/deadshot
+RUN useradd --create-home --uid 10001 deadshot && mkdir -p /work/jobs /models && chown -R deadshot:deadshot /work /opt/deadshot /models
 USER deadshot
 ENV DEADSHOT_WORK_ROOT=/work/jobs
 EXPOSE 8080
