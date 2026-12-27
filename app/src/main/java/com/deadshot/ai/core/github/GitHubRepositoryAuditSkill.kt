@@ -39,7 +39,7 @@ class GitHubRepositoryAuditSkill(
         val target = parseGitHubRepositoryTarget(task.instruction)
         val audit = inspector.inspectPublicRepository(target.owner, target.repository)
         val cloneRequested = Regex(
-            """\\b(clone|download source|stage source|fetch source|checkout source)\\b""",
+            "(clone|download source|stage source|fetch source|checkout source)",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(task.instruction)
         val cloneResult = if (cloneRequested) {
