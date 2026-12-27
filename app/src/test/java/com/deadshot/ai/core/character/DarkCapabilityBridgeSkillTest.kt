@@ -60,7 +60,7 @@ class DarkCapabilityBridgeSkillTest {
         val result = skill.execute(
             BrainTask(
                 id = "dark-module-test",
-                instruction = "CAPABILITY: SECURITY_MODULE\\nMODULE_ID: android-security-hacking\\nINPUT: android:exported=\\"true\\"",
+                instruction = listOf("CAPABILITY: SECURITY_MODULE", "MODULE_ID: android-security-hacking", "INPUT: android:exported='true'").joinToString("\n"),
                 skillId = skill.id
             )
         ).getOrThrow()
