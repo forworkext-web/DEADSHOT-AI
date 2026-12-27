@@ -809,7 +809,7 @@ fun AssistantChatScreen(
                         ProviderMode.AUTO
                     }
                     busy = true
-                    AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
+                    AudioUiStateStore.thinking("Qwen 3 1.7B Master Brain is primary; Gemini is only a permitted fallback.")
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -875,7 +875,7 @@ fun AssistantChatScreen(
                                         )
                                     ).getOrThrow()
                                 } ?: throw IllegalStateException(
-                                    "No provider completed this message within 3 minutes. The request was stopped cleanly; retry or switch provider in Settings."
+                                    "No provider completed this message within 3 minutes. The request was stopped safely after the provider deadline. Check Qwen model readiness and Gemini connection, then retry."
                                 )
                             }
                             }
