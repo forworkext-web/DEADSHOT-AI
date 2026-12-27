@@ -92,25 +92,35 @@ fun DeadshotOrb(
     }
     val darkIdentity = characterMode == CharacterMode.DARK
     val profile = orbMotionProfile(state, darkMode = darkIdentity, reducedMotion = reducedMotion)
-    val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
-    val rotation by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = if (reducedMotion) 0f else 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(profile.rotationMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb-rotation"
-    )
-    val pulse by motion.animateFloat(
-        initialValue = profile.minimumScale,
-        targetValue = if (reducedMotion) 1f else profile.maximumScale,
-        animationSpec = infiniteRepeatable(
-            animation = tween(profile.pulseMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb-pulse"
-    )
+    val rotation: Float
+    val pulse: Float
+    if (reducedMotion) {
+        // Do not create an infinite transition at all in Battery Saver/reduced-motion mode.
+        rotation = 0f
+        pulse = 1f
+    } else {
+        val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
+        val animatedRotation by motion.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(profile.rotationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb-rotation"
+        )
+        val animatedPulse by motion.animateFloat(
+            initialValue = profile.minimumScale,
+            targetValue = profile.maximumScale,
+            animationSpec = infiniteRepeatable(
+                animation = tween(profile.pulseMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "orb-pulse"
+        )
+        rotation = animatedRotation
+        pulse = animatedPulse
+    }
 
     Canvas(
         modifier = modifier
