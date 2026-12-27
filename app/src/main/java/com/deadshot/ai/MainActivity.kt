@@ -304,6 +304,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(glyph, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(label, fontSize = 9.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
