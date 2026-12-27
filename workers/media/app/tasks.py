@@ -408,7 +408,9 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
     elif operation == "validate_subtitles":
         if source.suffix.lower() not in {".srt", ".ass", ".ssa", ".vtt", ".sub"}:
             raise ValueError("Unsupported subtitle file format.")
-        subs = pysubs2.load(str(source), errors="strict")
+        # pysubs2 raises FormatAutodetectionError for a zero-byte file
+        # before we can produce the intended invalid/empty-cue QA report.
+        subs = pysubs2.SSAFile() if source.stat().st_size == 0 else pysubs2.load(str(source), errors="strict")
         if len(subs) > 50_000:
             raise ValueError("Subtitle file exceeds the 50,000 cue safety limit.")
         errors, warnings = [], []
