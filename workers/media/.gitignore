@@ -3,3 +3,5 @@ models/
 jobs/
 __pycache__/
 *.pyc
+
+certs/
