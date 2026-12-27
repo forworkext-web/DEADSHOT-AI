@@ -95,7 +95,7 @@ object AudioSpeechOutput {
         engine = created
         created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) = Unit
-            override fun onDone(utteranceId: String) = Unit
+            override fun onDone(utteranceId: String) {\n                utteranceWaiters.remove(utteranceId)?.complete(Unit)\n            }
             @Deprecated("Deprecated by Android")
             override fun onError(utteranceId: String) {
                 utteranceWaiters.remove(utteranceId)?.completeExceptionally(
