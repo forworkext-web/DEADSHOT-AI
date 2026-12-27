@@ -155,8 +155,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
-            "deadshot-agent-" + taskId,
-            ExistingWorkPolicy.KEEP,
+            // One serial queue prevents concurrent Qwen loads/inference on the 6 GB target phone.
+            "deadshot-agent-task-queue",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
         return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
