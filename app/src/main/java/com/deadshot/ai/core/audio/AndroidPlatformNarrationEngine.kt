@@ -64,15 +64,56 @@ class AndroidPlatformNarrationEngine(context: Context) {
 
         val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
         if (selectedBundledEngine != null) {
-            return@withContext BundledTtsNarrationEngine(appContext).generate(
-                projectId = projectId,
-                textChunks = textChunks,
-                languageTag = locale.toLanguageTag(),
-                channelId = normalizedChannelId,
-                engineId = selectedBundledEngine,
-                speed = speechRate,
-                tinySwaraVoice = tinySwaraVoice
-            )
+            try {
+                return@withContext BundledTtsNarrationEngine(appContext).generate(
+                    projectId = projectId,
+                    textChunks = textChunks,
+                    languageTag = locale.toLanguageTag(),
+                    channelId = normalizedChannelId,
+                    engineId = selectedBundledEngine,
+                    speed = speechRate,
+                    tinySwaraVoice = tinySwaraVoice
+                )
+            } catch (primaryFailure: Exception) {
+                // AUTO mode must not turn a broken optional neural adapter into a silent failure.
+                // For Bengali, try the independent multilingual Mithi engine; if that also fails,
+                // continue to Android's installed offline voice. Explicit engine choices remain strict.
+                if (engineId != "auto") throw primaryFailure
+                val alternateEngine = when {
+                    selectedBundledEngine == BundledTtsNarrationEngine.ENGINE_TINY_SWARA &&
+                        locale.language in MithiTinyPhonemizer.SUPPORTED_LANGUAGES ->
+                        BundledTtsNarrationEngine.ENGINE_MITHI_TINY
+                    else -> null
+                }
+                if (alternateEngine != null) {
+                    try {
+                        return@withContext BundledTtsNarrationEngine(appContext).generate(
+                            projectId = projectId,
+                            textChunks = textChunks,
+                            languageTag = locale.toLanguageTag(),
+                            channelId = normalizedChannelId,
+                            engineId = alternateEngine,
+                            speed = speechRate,
+                            tinySwaraVoice = tinySwaraVoice
+                        )
+                    } catch (alternateFailure: Exception) {
+                        primaryFailure.addSuppressed(alternateFailure)
+                    }
+                }
+                // The platform path below selects an offline-only Android voice.
+                // Keep the bundled-engine failures attached for diagnostics if that also fails.
+                try {
+                    return@withContext generateWithAndroidOfflineVoice(
+                        projectId, normalizedScript, locale, normalizedChannelId, speechRate
+                    )
+                } catch (platformFailure: Exception) {
+                    primaryFailure.addSuppressed(platformFailure)
+                    throw IOException(
+                        "Offline speech failed in Tiny-Swara/Mithi Tiny and Android's offline voice fallback.",
+                        primaryFailure
+                    )
+                }
+            }
         }
 
         val tts = createEngine()
