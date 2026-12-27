@@ -4,13 +4,14 @@ on:
   push:
     # Main gets direct push builds. Feature branches are validated by their PR
     # event only, avoiding duplicate push + pull_request builds for one commit.
-    branches: [main]
+    branches: [main, feat/media-worker-execution-2026-12-27]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
       - 'migration/SOURCE_SNAPSHOT_MANIFEST.json'
       - 'migration/restore_snapshot.py'
       - 'app/**'
+      - 'workers/media/**'
       - 'source-overlay/**'
       - 'source-overlay.b64.*'
       - 'source-overlay.zip'
