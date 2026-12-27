@@ -150,6 +150,24 @@ class GeminiInteractionsResponseTest {
     }
 
     @Test
+    fun doesNotRetryFreeTierQuotaExhaustionResponse() = runBlocking {
+        var attempts = 0
+        try {
+            withGeminiTransientRetry(
+                maxRetries = 1,
+                retryDelayMillis = { _, _ -> 0L }
+            ) {
+                attempts += 1
+                throw GeminiHttpException(429, 60_000L, "RESOURCE_EXHAUSTED: daily quota exceeded")
+            }
+            fail("Expected quota exhaustion to be propagated without retry.")
+        } catch (error: GeminiHttpException) {
+            assertEquals(429, error.statusCode)
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test
     fun doesNotRetryPermanentUnauthorizedResponse() = runBlocking {
         var attempts = 0
 
