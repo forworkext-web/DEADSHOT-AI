@@ -20,7 +20,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /** Current official Gemini Interactions REST endpoint. */
-internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+internal const val GEMINI_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
 private const val GEMINI_MAX_TRANSIENT_RETRIES = 1
 private const val GEMINI_MAX_RETRY_DELAY_MS = 1_500L
 private val GEMINI_RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
