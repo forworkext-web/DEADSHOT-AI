@@ -514,9 +514,20 @@ fun AssistantChatScreen(
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
-                        val preparedMedia = withContext(Dispatchers.IO) {
-                            prepareVisualAttachment(context, attachmentsForPrompt)
+                        val mediaPreparation = runCatching {
+                            withContext(Dispatchers.IO) {
+                                prepareVisualAttachment(context, attachmentsForPrompt)
+                            }
                         }
+                        if (mediaPreparation.isFailure) {
+                            val message = "Could not prepare the selected image/video: " +
+                                (mediaPreparation.exceptionOrNull()?.message ?: "unsupported or unreadable media")
+                            lines += ChatLine(nextId++, false, message)
+                            busy = false
+                            AudioUiStateStore.error(message)
+                            return@launch
+                        }
+                        val preparedMedia = mediaPreparation.getOrNull()
                         val attachmentContext = withContext(Dispatchers.IO) {
                             buildAttachmentPromptContext(context, attachmentsForPrompt)
                         }
@@ -1993,8 +2004,14 @@ private fun isVisualAttachment(attachment: ChatAttachment): Boolean {
 }
 
 private fun prepareVisualAttachment(context: Context, attachments: List<ChatAttachment>): PreparedVisualAttachment? {
-    val visual = attachments.filter(::isVisualAttachment).take(4)
-    if (visual.isEmpty()) return null
+    val allVisual = attachments.filter(::isVisualAttachment)
+    if (allVisual.isEmpty()) return null
+    val video = allVisual.firstOrNull { attachment ->
+        val mime = attachment.mimeType.orEmpty().lowercase(Locale.ROOT)
+        val name = attachment.displayName.lowercase(Locale.ROOT)
+        mime.startsWith("video/") || listOf(".mp4", ".mov", ".m4v", ".webm", ".3gp").any(name::endsWith)
+    }
+    val visual = if (video != null) listOf(video) else allVisual.take(4)
     val frames = mutableListOf<Pair<Bitmap, String>>()
     try {
         visual.forEach { attachment ->
@@ -2054,7 +2071,8 @@ private fun prepareVisualAttachment(context: Context, attachments: List<ChatAtta
         return PreparedVisualAttachment(
             ModelImage("image/jpeg", bytes),
             "Visual contact sheet contains: " + frames.joinToString("; ") { it.second } +
-                ". Video understanding uses four sampled frames, not continuous frame-by-frame inspection."
+                (if (video != null) ". Video understanding uses four sampled frames, not continuous frame-by-frame inspection."
+                 else if (allVisual.size > 4) ". Only the first four selected images were sampled." else ".")
         )
     } finally {
         frames.forEach { runCatching { it.first.recycle() } }
