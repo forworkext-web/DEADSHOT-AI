@@ -51,7 +51,14 @@ except urllib.error.HTTPError as error:
 status, payload = call("GET", "/v1/tools")
 assert status == 200
 tools = json.loads(payload)
-assert "transcode" in tools["available"]
+required_tools = {
+    "inspect_media", "detect_scenes", "transcribe", "validate_timeline",
+    "render_blender", "transcode", "render_timeline", "denoise_audio",
+    "natron_render", "image_inspect", "image_convert", "vmaf_compare",
+    "ocr_image", "validate_subtitles"
+}
+missing_tools = required_tools - set(tools["available"])
+assert not missing_tools, "Worker image missing required capabilities: " + ", ".join(sorted(missing_tools))
 
 with tempfile.TemporaryDirectory(prefix="deadshot-worker-e2e-") as temp:
     root = Path(temp)
