@@ -604,7 +604,7 @@ fun AssistantChatScreen(
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
-                        lines += ChatLine(nextId++, true, prompt)
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
                             lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
@@ -655,7 +655,7 @@ fun AssistantChatScreen(
                             lines.map { line ->
                                 ConversationContextEntry(
                                     isUser = line.isUser,
-                                    text = line.text,
+                                    text = line.modelContextText ?: line.text,
                                     includeInModelContext = line.includeInModelContext
                                 )
                             },
@@ -664,7 +664,9 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
-                    lines += ChatLine(nextId++, true, prompt)
+                    if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
+                    pendingAttachmentContext = ""
+                    pendingAttachmentLabel = ""
                     val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
                     if (explicitCharacterTransition != null) {
                         val acknowledgement = explicitCharacterTransition.responseText
@@ -1767,7 +1769,7 @@ fun AssistantChatScreen(
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
                     // Keep the composer usable before a provider is configured.
                     // Sending without a provider returns a clear routing error in chat.
-                    enabled = !busy && historyRestored,
+                    enabled = historyRestored,
                     placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
                     maxLines = 4,
@@ -1814,7 +1816,7 @@ fun AssistantChatScreen(
                         enabled = historyRestored && draft.isNotBlank(),
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("↑", fontSize = 22.sp) }
+                    ) { Text("➤", fontSize = 22.sp) }
                 }
             }
         }
