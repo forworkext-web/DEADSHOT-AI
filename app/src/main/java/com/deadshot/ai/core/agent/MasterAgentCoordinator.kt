@@ -308,6 +308,15 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
         }
 
+        persistTask(taskId, mode, objective, "VERIFYING", startedAt, reports)
+        val expectedAgentIds = agents.map { it.id }.toSet()
+        val reportAgentIds = reports.map { it.optString("agent_id") }.toSet()
+        val missingAgents = expectedAgentIds - reportAgentIds
+        val invalidReports = reports.any { report ->
+            report.optString("agent_id") !in expectedAgentIds ||
+                report.optString("status") !in setOf("SUCCEEDED", "ANALYSIS_ONLY", "BLOCKED", "NEEDS_APPROVAL", "FAILED") ||
+                report.optString("output").isBlank()
+        }
         val succeeded = reports.count {
             it.optString("status") == "SUCCEEDED" &&
                 it.optString("execution") == "REGISTERED_SKILL_ADAPTER" &&
@@ -317,11 +326,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val blocked = reports.count { it.optString("status") == "BLOCKED" || it.optString("status") == "NEEDS_APPROVAL" }
         val analysisOnly = reports.count { it.optString("status") == "ANALYSIS_ONLY" }
         val finalStatus = when {
-            succeeded == reports.size -> "COMPLETED"
-            succeeded > 0 -> "PARTIAL"
-            analysisOnly > 0 -> "ANALYSIS_ONLY"
+            missingAgents.isNotEmpty() || invalidReports -> "BLOCKED"
+            succeeded == reports.size && reports.isNotEmpty() -> "COMPLETED"
+            succeeded > 0 || (analysisOnly > 0 && (failed > 0 || blocked > 0)) -> "PARTIAL"
             blocked > 0 -> "BLOCKED"
-            failed == reports.size -> "FAILED"
+            analysisOnly > 0 -> "ANALYSIS_ONLY"
+            failed == reports.size && reports.isNotEmpty() -> "FAILED"
             else -> "FAILED"
         }
         persistTask(taskId, mode, objective, finalStatus, startedAt, reports)
