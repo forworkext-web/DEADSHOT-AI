@@ -105,6 +105,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1946,8 +1947,16 @@ private fun buildAttachmentPromptContext(context: Context, attachments: List<Cha
             if (isText) {
                 val extracted = runCatching {
                     context.contentResolver.openInputStream(attachment.uri)?.use { input ->
-                        val bytes = input.readNBytes(MAX_ATTACHMENT_TEXT_BYTES + 1)
-                        String(bytes.take(MAX_ATTACHMENT_TEXT_BYTES).toByteArray(), Charsets.UTF_8)
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var total = 0
+                        while (total <= MAX_ATTACHMENT_TEXT_BYTES) {
+                            val count = input.read(buffer, 0, minOf(buffer.size, MAX_ATTACHMENT_TEXT_BYTES + 1 - total))
+                            if (count <= 0) break
+                            output.write(buffer, 0, count)
+                            total += count
+                        }
+                        String(output.toByteArray().take(MAX_ATTACHMENT_TEXT_BYTES).toByteArray(), Charsets.UTF_8)
                     } ?: ""
                 }.getOrDefault("")
                 if (extracted.isBlank()) appendLine("[Text extraction unavailable or file is empty.]")
@@ -1957,7 +1966,7 @@ private fun buildAttachmentPromptContext(context: Context, attachments: List<Cha
                     if (extracted.length >= MAX_ATTACHMENT_TEXT_BYTES) appendLine("[Attachment text truncated at the safe size limit.]")
                 }
             } else {
-                appendLine("[Binary attachment retained in the chat selection. The current text-only Master Brain cannot inspect image/video/audio bytes; no visual or audio analysis is claimed.]")
+                appendLine("[Binary attachment selected. The current text-only Master Brain cannot inspect image/video/audio bytes; no visual or audio analysis is claimed.]")
             }
         }
     }.take(MAX_ATTACHMENT_CONTEXT_CHARS)
