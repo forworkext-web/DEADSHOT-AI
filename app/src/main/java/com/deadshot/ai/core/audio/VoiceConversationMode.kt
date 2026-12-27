@@ -30,16 +30,22 @@ object VoiceConversationMode {
             .trim()
         val start = setOf(
             "voice mode start", "start voice mode", "voice mode on", "turn on voice mode",
+            "turn voice mode on", "enable voice mode", "begin voice mode",
+            "voice conversation on", "start voice conversation", "start continuous voice", "voice on",
             "ভয়েস মোড স্টার্ট", "ভয়েস মোড স্টার্ট", "ভয়েস মোড চালু",
             "ভয়েস মোড চালু", "ভয়েস মোড চালু করো", "ভয়েস মোড চালু করো",
-            "ভয়েস মোড শুরু করো", "ভয়েস মোড শুরু করো"
+            "ভয়েস মোড শুরু করো", "ভয়েস মোড শুরু করো", "ভয়েস চালু করো", "ভয়েস চালু করো",
+            "ভয়েস অন করো", "ভয়েস অন করো"
         ).contains(commandText)
         val stop = setOf(
             "voice mode off", "voice mode stop", "stop voice mode",
-            "turn voice mode off", "turn off voice mode",
+            "turn voice mode off", "turn off voice mode", "switch voice mode off",
+            "disable voice mode", "voice conversation off", "stop voice conversation",
+            "stop continuous voice", "voice off", "stop listening", "pause voice mode",
             "ভয়েস মোড অফ", "ভয়েস মোড অফ", "ভয়েস মোড বন্ধ",
             "ভয়েস মোড বন্ধ", "ভয়েস মোড বন্ধ করো", "ভয়েস মোড বন্ধ করো",
-            "ভয়েস মোড থামাও", "ভয়েস মোড থামাও"
+            "ভয়েস মোড থামাও", "ভয়েস মোড থামাও", "ভয়েস বন্ধ করো", "ভয়েস বন্ধ করো",
+            "ভয়েস অফ করো", "ভয়েস অফ করো", "শোনা বন্ধ করো"
         ).contains(commandText)
         return when {
             start && !stop -> Command.START
