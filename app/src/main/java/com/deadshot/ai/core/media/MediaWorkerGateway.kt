@@ -149,7 +149,7 @@ class MediaWorkerGateway(
             require(artifactName.matches(Regex("[A-Za-z0-9_.-]{1,160}"))) { "Invalid artifact name." }
             val path = "/v1/jobs/$taskId/artifacts/$artifactName"
             val timestamp = (System.currentTimeMillis() / 1000L).toString()
-            val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            val connection = openConnection(URL(baseUrl.trimEnd('/') + path))
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = connectTimeoutMs
@@ -171,7 +171,7 @@ class MediaWorkerGateway(
         runCatching {
             val path = "/v1/tools"
             val timestamp = (System.currentTimeMillis() / 1000L).toString()
-            val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            val connection = openConnection(URL(baseUrl.trimEnd('/') + path))
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = connectTimeoutMs
