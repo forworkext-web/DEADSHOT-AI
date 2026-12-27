@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.skills
 
 import android.content.Context
+import android.media.AudioManager
+import android.os.BatteryManager
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
@@ -25,8 +27,29 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
         require(task.skillId == id) { "Task skill ID does not match Android Device Operator." }
         val command = DeviceOwnerCommandParser.parse(task.instruction)
             ?: throw IllegalArgumentException(
-                "Unsupported device action. Use one exact bounded command: Deadshot back, Deadshot home, Deadshot open recents, Deadshot open notifications, Deadshot open quick settings, or Deadshot inspect screen."
+                "Unsupported device action. Supported exact commands include navigation, foreground screen inspection, scroll up/down, volume up/down and battery status."
             )
+        when (command) {
+            DeviceOwnerCommand.VOLUME_UP -> {
+                val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: throw IllegalStateException("Android audio service is unavailable.")
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                return Result.success("Media volume increased.")
+            }
+            DeviceOwnerCommand.VOLUME_DOWN -> {
+                val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: throw IllegalStateException("Android audio service is unavailable.")
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                return Result.success("Media volume decreased.")
+            }
+            DeviceOwnerCommand.BATTERY_STATUS -> {
+                val battery = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                    ?: throw IllegalStateException("Android battery service is unavailable.")
+                val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                return Result.success(if (level in 0..100) "Battery level: $level%." else "Battery level is unavailable.")
+            }
+            else -> Unit
+        }
         if (!DeadshotAccessibilityService.isInstalled(appContext)) {
             throw IllegalStateException("DEADSHOT Accessibility Service is not installed on this device.")
         }
@@ -46,19 +69,26 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
             DeviceOwnerCommand.HOME,
             DeviceOwnerCommand.RECENTS,
             DeviceOwnerCommand.NOTIFICATIONS,
-            DeviceOwnerCommand.QUICK_SETTINGS -> {
+            DeviceOwnerCommand.QUICK_SETTINGS,
+            DeviceOwnerCommand.SCROLL_UP,
+            DeviceOwnerCommand.SCROLL_DOWN -> {
                 val action = when (command) {
                     DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
                     DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
                     DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
                     DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
                     DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                    DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                    DeviceOwnerCommand.SCROLL_UP -> AccessibilityDiagnosticAction.SCROLL_BACKWARD
+                    DeviceOwnerCommand.SCROLL_DOWN -> AccessibilityDiagnosticAction.SCROLL_FORWARD
+                    DeviceOwnerCommand.VOLUME_UP,
+                    DeviceOwnerCommand.VOLUME_DOWN,
+                    DeviceOwnerCommand.BATTERY_STATUS,
+                    DeviceOwnerCommand.INSPECT_SCREEN -> error("This command is handled separately.")
                 }
                 check(DeadshotAccessibilityService.performDiagnosticAction(appContext, action)) {
                     "Android did not accept the requested navigation action."
                 }
-                "Android accepted the owner-requested ${command.name.replace('_', ' ').lowercase()} navigation action."
+                "Android accepted the owner-requested ${command.name.replace('_', ' ').lowercase()} action."
             }
         }
         Result.success(result)
