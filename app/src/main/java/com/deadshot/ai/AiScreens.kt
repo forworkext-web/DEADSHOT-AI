@@ -1258,15 +1258,8 @@ fun AssistantChatScreen(
                             AudioUiStateStore.thinkingFinished(
                                 listeningAgain = AudioCaptureController.isActive
                             )
-                            val queued = queuedPrompts.firstOrNull()
-                            if (queued != null) {
-                                queuedPrompts.removeAt(0)
-                                val queuedIndex = lines.indexOfFirst { it.id == queued.lineId }
-                                if (queuedIndex >= 0) {
-                                    lines[queuedIndex] = lines[queuedIndex].copy(includeInModelContext = true)
-                                }
-                                submitPrompt(queued.text, userMessageAlreadyAdded = true)
-                            }
+                            // FIFO drain is driven by LaunchedEffect below so early-return
+                            // commands (character, device and voice-mode actions) cannot strand the queue.
                         }
                     }
     }
@@ -1396,6 +1389,16 @@ fun AssistantChatScreen(
             submitPrompt(projectPrompt)
             onInitialPromptConsumed()
         }
+    }
+
+    LaunchedEffect(busy, queuedPrompts.size, historyRestored) {
+        if (busy || !historyRestored || queuedPrompts.isEmpty()) return@LaunchedEffect
+        val queued = queuedPrompts.removeAt(0)
+        val queuedIndex = lines.indexOfFirst { it.id == queued.lineId }
+        if (queuedIndex >= 0) {
+            lines[queuedIndex] = lines[queuedIndex].copy(includeInModelContext = true)
+        }
+        submitPrompt(queued.text, userMessageAlreadyAdded = true)
     }
 
     LaunchedEffect(lines.size, busy) {
