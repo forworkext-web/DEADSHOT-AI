@@ -24,29 +24,81 @@ async def authenticate_worker_api(request: Request, call_next):
 def health():
     return {"status": "ok", "service": "deadshot-media-worker"}
 
-@app.get("/v1/tools")
-def tools(request: Request):
-    # Capabilities can expose installed software and worker topology; require the same
-    # timestamped HMAC authentication as job submission and artifact access.
-    verify_headers(request)
-    binaries = {name: shutil.which(name) is not None for name in ["ffmpeg", "ffprobe", "blender", "whisper-cli", "tesseract", "NatronRenderer", "oiiotool", "mediainfo", "vmaf"]}
-    try:
-        filters = subprocess.run(["ffmpeg", "-filters"], capture_output=True, text=True, timeout=10, check=True).stdout
-        binaries["libvmaf_filter"] = "libvmaf" in filters
-    except Exception:
-        binaries["libvmaf_filter"] = False
+def _worker_capabilities():
+    binaries = {
+        name: shutil.which(name) is not None
+        for name in [
+            "ffmpeg", "ffprobe", "blender", "whisper-cli", "tesseract",
+            "NatronRenderer", "oiiotool", "mediainfo", "vmaf", "toucan-render"
+        ]
+    }
     try:
         import ctypes.util
         binaries["rnnoise_library"] = ctypes.util.find_library("rnnoise") is not None
     except Exception:
         binaries["rnnoise_library"] = False
-    return {"available": sorted(ALLOWED), "binaries": binaries, "core": ["ffmpeg", "opentimelineio", "blender"], "notes": {"audacity": "desktop-only", "subtitle_edit": "desktop-only", "crossref": "public scholarly metadata API; no account required", "openalex": "public scholarly metadata API; no account required", "research_library": "local encrypted project evidence ledger; no external account required"}}
+    binaries["whisper_tiny_model"] = Path("/models/ggml-tiny.bin").is_file()
+    try:
+        languages = subprocess.run(
+            ["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10, check=True
+        ).stdout.splitlines()
+        binaries["tesseract_languages"] = sorted(set(languages) & {"eng", "ben"})
+    except Exception:
+        binaries["tesseract_languages"] = []
+
+    requirements = {
+        "inspect_media": ["mediainfo"],
+        "detect_scenes": ["ffmpeg"],
+        "transcribe": ["whisper-cli", "whisper_tiny_model"],
+        "validate_timeline": [],
+        "render_blender": ["blender"],
+        "transcode": ["ffmpeg", "ffprobe"],
+        "render_timeline": ["toucan-render", "ffmpeg", "ffprobe"],
+        "denoise_audio": ["ffmpeg", "rnnoise_library"],
+        "natron_render": ["NatronRenderer"],
+        "image_inspect": ["oiiotool"],
+        "image_convert": ["oiiotool"],
+        "vmaf_compare": ["vmaf", "ffmpeg"],
+        "ocr_image": ["tesseract"],
+        "validate_subtitles": []
+    }
+    available = sorted(
+        operation for operation in ALLOWED
+        if all(
+            bool(binaries.get(requirement))
+            for requirement in requirements.get(operation, [])
+        )
+    )
+    return available, binaries
+
+
+@app.get("/v1/tools")
+def tools(request: Request):
+    # Capabilities can expose installed software and worker topology; require the same
+    # timestamped HMAC authentication as job submission and artifact access.
+    verify_headers(request)
+    available, binaries = _worker_capabilities()
+    return {
+        "available": available,
+        "binaries": binaries,
+        "core": ["ffmpeg", "opentimelineio", "toucan-render", "blender"],
+        "notes": {
+            "crossref": "public scholarly metadata API; no account required",
+            "europe_pmc": "public scholarly metadata API; no account required",
+            "openalex": "public scholarly metadata API; no account required",
+            "gdelt": "public general-web index; no account required",
+            "research_library": "local encrypted project evidence ledger; no external account required"
+        }
+    }
 
 @app.post("/v1/jobs")
 async def create_job(request: Request, operation: str = Form(...), options_json: str = Form("{}"), file: UploadFile = File(...)):
     verify_headers(request)
     if operation not in ALLOWED:
         raise HTTPException(status_code=400, detail="Operation is not allowlisted.")
+    available, _ = _worker_capabilities()
+    if operation not in available:
+        raise HTTPException(status_code=503, detail="Required worker tool is not installed or ready for this operation.")
     name = Path(file.filename or "upload.bin").name
     if name in {"", ".", ".."} or len(name) > 120:
         raise HTTPException(status_code=400, detail="Invalid upload filename.")
