@@ -2,7 +2,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 # The media worker is a self-hosted Linux service. Heavy render dependencies stay out of the Android APK.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg blender tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben mediainfo openimageio-tools \
+    ffmpeg blender tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben mediainfo openimageio-tools fonts-dejavu-core \
     git curl unzip xz-utils ca-certificates build-essential cmake pkg-config nasm \
     libopenblas-dev libsndfile1 autoconf automake libtool \
     xorg-dev libglu1-mesa-dev mesa-common-dev mesa-utils \
