@@ -121,8 +121,8 @@ class GeminiConfigurationStore(context: Context) {
      */
     fun allowPersonalData(): Boolean = hasApiKey()
 
-    /** Legacy compatibility only. Cloud availability is controlled by the saved API key. */
-    @Deprecated("A connected Gemini key enables ordinary conversation routing automatically.")
+    /** Legacy compatibility only; ordinary chat routing is controlled by the explicit Cloud Only preference. */
+    @Deprecated("Use the explicit Cloud Only chat preference; a saved key alone never changes AUTO routing.")
     fun setAllowPersonalData(allow: Boolean) {
         preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, allow).apply()
     }
