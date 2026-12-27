@@ -47,7 +47,7 @@ scene = bpy.context.scene
 scene.camera = camera
 bpy.ops.object.light_add(type='AREA', location=(4, -4, 5))
 bpy.context.object.data.energy = 1200
-engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+engines = {{item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}}
 for candidate in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES"):
     if candidate in engines:
         scene.render.engine = candidate
