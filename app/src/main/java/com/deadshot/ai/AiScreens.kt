@@ -388,16 +388,7 @@ fun AssistantChatScreen(
     var localBrainLoading by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
-    var showVoiceConsole by remember { mutableStateOf(false) }
     var showScreenShareControls by remember { mutableStateOf(false) }
-    var automaticCharacterSelection by remember(context) {
-        mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
-            .getBoolean("automatic_selection_enabled", true))
-    }
-    var floatingOrbEnabled by remember(context) {
-        mutableStateOf(context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-            .getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, true))
-    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -516,7 +507,6 @@ fun AssistantChatScreen(
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
-    val activeCharacterMode by CharacterModeController.mode.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     fun speakResponse(text: String) {
@@ -1653,79 +1643,6 @@ fun AssistantChatScreen(
         )
     }
 
-    if (showVoiceConsole) {
-        AlertDialog(
-            onDismissRequest = { showVoiceConsole = false },
-            title = { Text("◉  ◈") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                CharacterModeController.applyVoiceCommand(context, "switch to normal mode")
-                                showVoiceConsole = false
-                            }
-                        ) { Text(if (activeCharacterMode.name == "NORMAL") "◉✓" else "◉") }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                CharacterModeController.applyVoiceCommand(context, "switch to dark mode")
-                                showVoiceConsole = false
-                            }
-                        ) { Text(if (activeCharacterMode.name == "DARK") "◈✓" else "◈") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = automaticCharacterSelection,
-                            onCheckedChange = { enabled ->
-                                automaticCharacterSelection = enabled
-                                context.getSharedPreferences("deadshot_character_preferences", Context.MODE_PRIVATE)
-                                    .edit().putBoolean("automatic_selection_enabled", enabled).apply()
-                            }
-                        )
-                        Text("Auto", color = AiText, fontSize = 13.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = floatingOrbEnabled,
-                            onCheckedChange = { enabled ->
-                                floatingOrbEnabled = enabled
-                                context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-                                    .edit().putBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, enabled).commit()
-                                val floatingIntent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
-                                if (!enabled) {
-                                    context.stopService(floatingIntent)
-                                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
-                                    !android.provider.Settings.canDrawOverlays(context)
-                                ) {
-                                    val permissionIntent = Intent(
-                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        android.net.Uri.parse("package:${context.packageName}")
-                                    )
-                                    runCatching { context.startActivity(permissionIntent) }
-                                } else if (AudioCaptureController.isActive) {
-                                    runCatching {
-                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                            context.startForegroundService(floatingIntent)
-                                        } else context.startService(floatingIntent)
-                                    }.onFailure {
-                                        voiceStatus = "Floating icon could not start: ${it.message ?: "Android rejected the overlay service."}"
-                                    }
-                                }
-                            }
-                        )
-                        Text("Floating icon", color = AiText, fontSize = 13.sp)
-                    }
-                    TextButton(onClick = { showScreenShareControls = true }) { Text("▣") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showVoiceConsole = false }) { Text("✓") }
-            }
-        )
-    }
-
     if (showScreenShareControls) {
         AlertDialog(
             onDismissRequest = { showScreenShareControls = false },
@@ -1792,16 +1709,7 @@ fun AssistantChatScreen(
                         else -> "IDLE"
                     },
                     compact = true,
-                    onClick = {
-                        if (isSpeaking || AudioSpeechOutput.isBusy) {
-                            AudioSpeechOutput.cancelCurrent()
-                            AudioSpeechOutput.cancelCurrent()
-                            isSpeaking = false
-                            AudioUiStateStore.armed()
-                        } else {
-                            showVoiceConsole = true
-                        }
-                    }
+                    onClick = { /* animation feedback only; no navigation or action */ }
                 )
             }
             if (!historyRestored) {
@@ -2067,6 +1975,12 @@ fun AssistantChatScreen(
                     keyboardActions = KeyboardActions(onSend = { submitPrompt() })
                 )
                 OutlinedButton(
+                    onClick = { showScreenShareControls = true },
+                    enabled = historyRestored && !busy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("▣", fontSize = 18.sp) }
+                OutlinedButton(
                     onClick = {
                         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startVoiceInput()
@@ -2076,7 +1990,7 @@ fun AssistantChatScreen(
                     },
                     enabled = !busy && !isListening && !isSpeaking,
                     modifier = Modifier.height(52.dp)
-                ) { Text("🎙") }
+                ) { Text("TALK", fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                 if (busy) {
                     OutlinedButton(
                         onClick = {
