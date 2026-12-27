@@ -181,4 +181,27 @@ class CharacterAgentCouncilSkillTest {
         assertTrue(result.contains("tool_receipts: none"))
         assertTrue(result.contains("shared local Qwen3 model role-conditioned review"))
     }
+    @Test
+    fun securityModuleCapabilityIsDispatchedOnlyInDarkMode() = runBlocking {
+        var toolCalls = 0
+        val skill = CharacterAgentCouncilSkill(
+            generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
+            activeMode = { CharacterMode.DARK },
+            executeDarkCapability = { instruction ->
+                toolCalls++
+                assertTrue(instruction.contains("CAPABILITY: SECURITY_MODULE"))
+                "HOST_TOOL_RECEIPT\\nSKILL_ID: dark_capability_bridge\\nSTATUS: SUCCEEDED\\nRESULT: offline module analysis"
+            }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "dark-security-module-dispatch",
+                instruction = "CAPABILITY: SECURITY_MODULE\\nMODULE_ID: secure-code-review\\nINPUT: api_key='not-a-real-secret'",
+                skillId = skill.id
+            )
+        ).getOrThrow()
+        assertEquals(1, toolCalls)
+        assertTrue(result.contains("offline module analysis"))
+    }
+
 }
