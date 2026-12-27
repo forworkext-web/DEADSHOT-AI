@@ -603,7 +603,7 @@ fun AssistantChatScreen(
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn -> DataSensitivity.PERSONAL
+                        imageForTurn != null || screenShareActiveForTurn -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
                     val screenOcrForTurn = if (screenShareActiveForTurn) {
