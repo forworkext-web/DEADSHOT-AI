@@ -51,7 +51,18 @@ class MediaWorkerContractTests(unittest.TestCase):
                 duration=otio.opentime.RationalTime(24, 24)
             )
         ))
+        track.append(otio.schema.Gap(duration=otio.opentime.RationalTime(12, 24)))
         timeline.tracks.append(track)
+        audio_track = otio.schema.Track(kind=otio.schema.TrackKind.Audio)
+        audio_track.append(otio.schema.Clip(
+            name="music",
+            media_reference=otio.schema.ExternalReference(target_url="source.mp4"),
+            source_range=otio.opentime.TimeRange(
+                start_time=otio.opentime.RationalTime(0, 24),
+                duration=otio.opentime.RationalTime(24, 24)
+            )
+        ))
+        timeline.tracks.append(audio_track)
         timeline_file = job / "test.otio"
         otio.adapters.write_to_file(timeline, str(timeline_file))
         output = job / "output" / "render.mp4"
@@ -59,6 +70,8 @@ class MediaWorkerContractTests(unittest.TestCase):
         report = _render_otio(job, timeline_file, output, {"width": 320, "height": 180, "fps": 24})
         self.assertTrue(output.is_file())
         self.assertEqual(report["clips"], 1)
+        self.assertEqual(report["video_segments"], 2)
+        self.assertEqual(report["audio_tracks"], 1)
 
 if __name__ == "__main__":
     unittest.main()
