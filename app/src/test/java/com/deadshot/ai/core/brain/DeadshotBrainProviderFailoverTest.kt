@@ -19,7 +19,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun autoRetriesGeminiAfterQwenFailureWithoutChangingMasterBrainPriority() = runBlocking {
+    fun autoDoesNotRetryGeminiAfterQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -52,9 +52,8 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PERSONAL, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("Hello from fallback", result.getOrThrow().text)
-        assertEquals(listOf(local.id, cloud.id), attempted)
+        assertTrue(result.isFailure)
+        assertEquals(listOf(local.id), attempted)
     }
 
     @Test
@@ -93,7 +92,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun aHangingQwenIsCancelledAndEligibleGeminiFallbackCompletes() = runBlocking {
+    fun aHangingQwenIsCancelledWithoutImplicitCloudFallback() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -127,15 +126,14 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("Fallback reply", result.getOrThrow().text)
-        assertEquals(listOf(local.id, cloud.id), attempted)
+        assertTrue(result.isFailure)
+        assertEquals(listOf(local.id), attempted)
         assertTrue("The timed-out local provider must receive cancellation.", localCancelled)
     }
 
 
     @Test
-    fun providerInternalInferenceTimeoutIsRecoverableAndFallsBack() = runBlocking {
+    fun providerInternalInferenceTimeoutIsRecoverableWithoutCloudFallback() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -169,9 +167,8 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("Fallback reply", result.getOrThrow().text)
-        assertEquals(listOf(local.id, cloud.id), attempted)
+        assertTrue(result.isFailure)
+        assertEquals(listOf(local.id), attempted)
         assertTrue("The internally timed-out local provider must receive cancellation.", localCancelled)
     }
 
