@@ -419,13 +419,18 @@ fun AssistantChatScreen(
                     val attachmentsForPrompt = selectedAttachments.toList()
                     if ((typedPrompt.isBlank() && attachmentsForPrompt.isEmpty()) || busy) return
                     val prompt = typedPrompt.ifBlank { "Please inspect the attached files and explain what can be read from them." }
+                    val hasVideoMedia = attachmentsForPrompt.any { attachment ->
+                        val mime = attachment.mimeType.orEmpty().lowercase(Locale.ROOT)
+                        val name = attachment.displayName.lowercase(Locale.ROOT)
+                        mime.startsWith("video/") || listOf(".mp4", ".mov", ".m4v", ".webm", ".3gp").any(name::endsWith)
+                    }
                     val hasVisualMedia = attachmentsForPrompt.any { isVisualAttachment(it) }
-                    if (hasVisualMedia && !allowMediaCloudAnalysis) {
-                        lines += ChatLine(nextId++, false, "ছবি/ভিডিও বিশ্লেষণের জন্য আলাদা Vision Adapter ব্যবহার করতে হবে। Gemini-তে নির্বাচিত মিডিয়া পাঠানোর অনুমতি দাও; অনুমতি ছাড়া কোনো মিডিয়া আপলোড হবে না।")
+                    if (hasVisualMedia && !hasVideoMedia && !allowMediaCloudAnalysis) {
+                        lines += ChatLine(nextId++, false, "ছবি বিশ্লেষণের জন্য Gemini-তে পাঠানোর স্পষ্ট অনুমতি প্রয়োজন। ভিডিও হলে অতিরিক্ত মডেল ছাড়াই স্থানীয় কোড-ভিত্তিক বিশ্লেষণ করা যাবে।")
                         return
                     }
-                    if (hasVisualMedia && localOnlyPrompt) {
-                        lines += ChatLine(nextId++, false, "এই অনুরোধটি device-only হিসেবে চিহ্নিত। তাই ছবি/ভিডিও ক্লাউডে পাঠানো হয়নি।")
+                    if (hasVisualMedia && !hasVideoMedia && localOnlyPrompt) {
+                        lines += ChatLine(nextId++, false, "এই অনুরোধটি device-only হিসেবে চিহ্নিত। ছবি ক্লাউডে পাঠানো হয়নি; ভিডিওর স্থানীয় কাঠামো ও অডিও বিশ্লেষণ চালানো যাবে।")
                         return
                     }
                     draft = prompt
@@ -515,7 +520,9 @@ fun AssistantChatScreen(
                     scope.launch {
                         val mediaPreparation = runCatching {
                             withContext(Dispatchers.IO) {
-                                prepareVisualAttachment(context, attachmentsForPrompt)
+                                if (allowMediaCloudAnalysis && !localOnlyPrompt) {
+                                    prepareVisualAttachment(context, attachmentsForPrompt)
+                                } else null
                             }
                         }
                         if (mediaPreparation.isFailure) {
@@ -1421,7 +1428,7 @@ fun AssistantChatScreen(
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Qwen 3 1.7B remains text-only. The optional Vision Adapter samples selected images/video frames, sends them to Gemini only after explicit consent, then passes its text report to local Qwen for final reasoning.",
+                "If the offline Whisper Tiny pack is installed, MIC and video audio use local Bengali/English ASR. Video files are inspected locally using Android media decoding, bounded frame/scene statistics and the existing Whisper model (first 3 minutes of audio); no extra 360 MB model is added. Semantic image descriptions via Gemini are optional and require separate explicit consent. Qwen 3 1.7B remains text-only.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
