@@ -68,13 +68,49 @@ class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
     private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
 
+    override fun onStart() {
+        super.onStart()
+        runCatching { stopService(Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)) }
+    }
+
+    override fun onStop() {
+        val preferences = getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
+        val wakeEnabled = preferences.getBoolean("always_ready_voice_enabled", false)
+        val microphoneAllowed = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val captureActive = com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        val floatingEnabled = preferences.getBoolean(
+            com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, true
+        )
+        val overlayAllowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
+            Settings.canDrawOverlays(this)
+        if (!isChangingConfigurations && wakeEnabled && floatingEnabled && microphoneAllowed && captureActive && overlayAllowed) {
+            val intent = Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+            }
+        }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            // A fresh process always begins in local Wake Word standby. Continuous
+            // conversation is entered only after the owner says DEADSHOT or starts it.
+            getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
+                .edit().putBoolean("voice_conversation_enabled", false).apply()
+        }
         youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
         }
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
+        com.deadshot.ai.core.audio.AudioUiStateStore.configure(applicationContext)
         runtime = DeadshotRuntime(applicationContext)
         CharacterModeController.initialize(applicationContext)
         setContent {
@@ -144,6 +180,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -216,11 +253,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
         )
     }
-    // One unified AI surface: specialist capabilities execute behind the Master Brain.
-    // Only Chat and conversation History are user-facing destinations.
+    // The owner-facing shell exposes Studio, Chat, History and Settings;
+    // specialist skills remain inside the Master Brain.
     val navItems = listOf(
+        Triple("Studio", "studio", "✦"),
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤")
+        Triple("History", "history", "▤"),
+        Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
@@ -249,7 +288,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                                 restoreState = true
                             }
                         },
-                        modifier = Modifier.weight(1f).height(61.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
                         contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
                         shape = RoundedCornerShape(13.dp),
@@ -264,8 +303,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text(label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            Text(glyph, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(label, fontSize = 9.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
@@ -277,6 +316,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
+            composable("studio") {
+                DeadshotDashboardScreen(
+                    runtime = runtime,
+                    onOpenStudio = { nav.navigate("chat") },
+                    onOpenChat = { nav.navigate("chat") },
+                    onOpenSettings = { nav.navigate("security") }
+                )
+            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
@@ -285,11 +332,21 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { pendingChatPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialSessionId = pendingChatSessionId,
+                    onInitialSessionConsumed = { pendingChatSessionId = null }
                 )
             }
             composable("history") {
                 ConversationHistoryScreen(
+                    onNewChat = {
+                        pendingChatSessionId = com.deadshot.ai.core.audio.AudioUiStateStore.beginNewSession(context)
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onResumeSession = { sessionId ->
+                        pendingChatSessionId = sessionId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
                     onResumeProject = { projectId ->
                         pendingChatPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
                         nav.navigate("chat") { launchSingleTop = true }
@@ -336,6 +393,12 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val floatingPreferences = remember(context) {
+        context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var floatingOrbEnabled by remember(floatingPreferences) {
+        mutableStateOf(floatingPreferences.getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, true))
+    }
     val youtubeQueueScope = rememberCoroutineScope()
     val githubConnectionPreferences = remember(context) {
         context.getSharedPreferences("deadshot_github_app_connection", android.content.Context.MODE_PRIVATE)
@@ -571,6 +634,38 @@ private fun SecurityScreen(
             }
         }
 
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("FLOATING ORB", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (floatingOrbEnabled) "SHOW WHEN APP IS IN BACKGROUND" else "DISABLED",
+                        color = if (floatingOrbEnabled) Crimson else Muted,
+                        fontSize = 9.sp
+                    )
+                    Text("Turn off to remove the floating icon. You can also close it from its ongoing notification.", color = Muted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = floatingOrbEnabled,
+                    onCheckedChange = { enabled ->
+                        floatingOrbEnabled = enabled
+                        floatingPreferences.edit().putBoolean(
+                            com.deadshot.ai.core.audio.FloatingOrbService.KEY_ENABLED, enabled
+                        ).apply()
+                        if (!enabled) {
+                            context.stopService(Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java))
+                        }
+                    }
+                )
+            }
+        }
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
@@ -1296,7 +1391,8 @@ private fun SecurityScreen(
         ) { granted ->
             if (granted) {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
+                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                            .putBoolean("voice_conversation_enabled", false).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                     audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
@@ -1305,7 +1401,8 @@ private fun SecurityScreen(
                 }
             } else {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("always_ready_voice_enabled", false).apply()
+                    .edit().putBoolean("always_ready_voice_enabled", false)
+                                .putBoolean("voice_conversation_enabled", false).apply()
                 audioCaptureStatus = "Microphone permission was not granted."
             }
         }
@@ -1337,7 +1434,8 @@ private fun SecurityScreen(
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
                             ) {
                                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
+                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                                    .putBoolean("voice_conversation_enabled", false).apply()
                                 com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                             } else {
                                 audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -1351,7 +1449,8 @@ private fun SecurityScreen(
                         onClick = {
                             com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
                             context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                .edit().putBoolean("always_ready_voice_enabled", false).apply()
+                                .edit().putBoolean("always_ready_voice_enabled", false)
+                                    .putBoolean("voice_conversation_enabled", false).apply()
                             audioCaptureStatus = "Always-Ready voice disabled by owner."
                         },
                         enabled = audioCaptureEnabled,

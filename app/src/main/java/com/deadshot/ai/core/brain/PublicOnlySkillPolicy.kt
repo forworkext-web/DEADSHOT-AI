@@ -4,6 +4,7 @@ package com.deadshot.ai.core.brain
 object PublicOnlySkillPolicy {
     private val publicSourceSkills = setOf(
         "github_repository_intelligence",
+        "github_repository_clone",
         "research_verification"
     )
 
