@@ -303,7 +303,7 @@ fun DeadshotHomeScreen(
                         size.minDimension * 0.54f, c
                     )
                 }
-                DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
+                DeadshotOrb(state = orbState, onClick = { /* visual feedback only */ }, modifier = Modifier.size(orbSize))
             }
             Text(
                 audio.status.ifBlank { "Ready when you are." },
