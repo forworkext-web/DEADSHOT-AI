@@ -19,11 +19,9 @@ class CreatorNarrationEngineRouterTest {
         assertNull(CreatorNarrationEngineRouter.resolve("android-platform", "bn"))
     }
 
-    @Test fun retiredNeuralEnginesAreRejected() {
+    @Test fun legacyNeuralEnginePreferencesMigrateToAndroidSystemTts() {
         listOf("tiny-swara", "mithi-tiny").forEach { engine ->
-            assertThrows(IllegalArgumentException::class.java) {
-                CreatorNarrationEngineRouter.resolve(engine, "bn")
-            }
+            assertNull(CreatorNarrationEngineRouter.resolve(engine, "bn"))
         }
     }
 
