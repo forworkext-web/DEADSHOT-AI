@@ -295,22 +295,22 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 node.hintText?.toString().orEmpty(),
                 node.viewIdResourceName.orEmpty()
             ).joinToString(" ").lowercase()
-            return SENSITIVE_FIELD_TERMS.any(hints::contains)
+            return SENSITIVE_FIELD_TERMS.any { term -> hints.contains(term) }
         }
 
         private fun isSensitiveActionLabel(label: String): Boolean {
             val normalized = label.lowercase()
-            return SENSITIVE_ACTION_TERMS.any(normalized::contains)
+            return SENSITIVE_ACTION_TERMS.any { term -> normalized.contains(term) }
         }
 
         private fun isSensitiveFinancialScreen(screenText: String): Boolean {
             val normalized = screenText.lowercase()
-            return SENSITIVE_SCREEN_TERMS.any(normalized::contains)
+            return SENSITIVE_SCREEN_TERMS.any { term -> normalized.contains(term) }
         }
 
         private fun isSensitiveAppPackage(packageName: String): Boolean {
             val normalized = packageName.lowercase()
-            return SENSITIVE_APP_TERMS.any(normalized::contains)
+            return SENSITIVE_APP_TERMS.any { term -> normalized.contains(term) }
         }
 
         /** Scroll only the first visible, enabled scroll container in the foreground window. */
