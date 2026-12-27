@@ -77,7 +77,10 @@ class BundledTtsNarrationEngine(context: Context) {
 
         try {
             val generated = when (engineId) {
-                ENGINE_TINY_SWARA -> generateTinySwara(\n                    textChunks, outputDirectory, speed * emotion.speedMultiplier, tinySwaraVoice,\n                    emotion.pitchShift, emotion.pitchRange\n                )
+                ENGINE_TINY_SWARA -> generateTinySwara(
+                    textChunks, outputDirectory, speed * emotion.speedMultiplier, tinySwaraVoice,
+                    emotion.pitchShift, emotion.pitchRange
+                )
                 ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed * emotion.speedMultiplier)
                 else -> error("Unknown bundled TTS engine.")
             }
@@ -253,7 +256,8 @@ class BundledTtsNarrationEngine(context: Context) {
                 .put("pitch_range", emotion.pitchRange))
             .put("files", files)
             .put("note", "Generated fully offline on-device using the pinned bundled neural TTS graph pipeline.")
-            .toString(2) + "\n"
+            .toString(2) + "
+"
         val temporary = File.createTempFile(".narration-manifest-", ".part", manifest.parentFile)
         try {
             FileOutputStream(temporary).use { output ->
