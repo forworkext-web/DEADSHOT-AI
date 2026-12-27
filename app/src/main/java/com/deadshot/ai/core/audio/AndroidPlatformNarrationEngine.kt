@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,15 +65,43 @@ class AndroidPlatformNarrationEngine(context: Context) {
 
         val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
         if (selectedBundledEngine != null) {
-            return@withContext BundledTtsNarrationEngine(appContext).generate(
-                projectId = projectId,
-                textChunks = textChunks,
-                languageTag = locale.toLanguageTag(),
-                channelId = normalizedChannelId,
-                engineId = selectedBundledEngine,
-                speed = speechRate,
-                tinySwaraVoice = tinySwaraVoice
-            )
+            try {
+                return@withContext BundledTtsNarrationEngine(appContext).generate(
+                    projectId = projectId,
+                    textChunks = textChunks,
+                    languageTag = locale.toLanguageTag(),
+                    channelId = normalizedChannelId,
+                    engineId = selectedBundledEngine,
+                    speed = speechRate,
+                    tinySwaraVoice = tinySwaraVoice
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (bundledFailure: Exception) {
+                // A broken bundled ONNX runtime must not make every narration silent.
+                // Retry only with a voice explicitly installed offline in Android.
+                val fallbackChannel = normalizedChannelId.take(38) + "-platform"
+                try {
+                    return@withContext generate(
+                        projectId = projectId,
+                        script = normalizedScript,
+                        languageTag = locale.toLanguageTag(),
+                        channelId = fallbackChannel,
+                        engineId = "android-platform",
+                        speechRate = speechRate,
+                        tinySwaraVoice = tinySwaraVoice
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (fallbackFailure: Exception) {
+                    fallbackFailure.addSuppressed(bundledFailure)
+                    throw IllegalStateException(
+                        "Bundled $selectedBundledEngine failed, and no working installed offline Android voice could complete the fallback: " +
+                            (fallbackFailure.message ?: "offline TTS unavailable"),
+                        fallbackFailure
+                    )
+                }
+            }
         }
 
         val tts = createEngine()
