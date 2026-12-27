@@ -54,7 +54,14 @@ internal fun orbMotionProfile(state: String, darkMode: Boolean = false, reducedM
         else ->
             OrbMotionProfile(22_000, 2_100, 0.985f, 1.018f, 0.30f)
     }
-    if (reducedMotion) return base.copy(\n        rotationMillis = 60_000,\n        pulseMillis = 60_000,\n        minimumScale = 1f,\n        maximumScale = 1f,\n        glowAlpha = base.glowAlpha.coerceAtMost(0.34f)\n    )\n    return if (darkMode) base.copy(
+    if (reducedMotion) return base.copy(
+        rotationMillis = 60_000,
+        pulseMillis = 60_000,
+        minimumScale = 1f,
+        maximumScale = 1f,
+        glowAlpha = base.glowAlpha.coerceAtMost(0.34f)
+    )
+    return if (darkMode) base.copy(
         rotationMillis = (base.rotationMillis * 0.78f).toInt().coerceAtLeast(1_000),
         pulseMillis = (base.pulseMillis * 0.82f).toInt().coerceAtLeast(250),
         glowAlpha = (base.glowAlpha + 0.14f).coerceAtMost(0.95f)
