@@ -49,6 +49,7 @@ import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
+import com.deadshot.ai.core.media.AndroidKeystoreMediaWorkerConfig
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
@@ -79,6 +80,9 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryCloneService
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
+import com.deadshot.ai.core.skills.MediaWorkerSkill
+import com.deadshot.ai.core.skills.ZoteroLibrarySkill
+import com.deadshot.ai.core.research.AndroidKeystoreZoteroCredentialStore
 import com.deadshot.ai.core.skills.CodingEngineerWorkerSkill
 import com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore
 import com.deadshot.ai.core.photo.LocalPhotoProcessingEngine
@@ -155,6 +159,8 @@ class DeadshotRuntime(context: Context) {
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
     private val qwenSpecialistInferenceMutex = Mutex()
     private val scholarlyResearchRepository = OpenScholarlyResearchRepository()
+    val mediaWorkerConfiguration = AndroidKeystoreMediaWorkerConfig(context.applicationContext)
+    val zoteroCredentialStore = AndroidKeystoreZoteroCredentialStore(context.applicationContext)
 
     /** The 15 Meta-Intelligence engines are exposed through Qwen's host-allowlisted skill registry. */
     lateinit var superpowerHub: SuperpowerEngineHub
@@ -283,6 +289,8 @@ class DeadshotRuntime(context: Context) {
             )
         )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
+        skillRegistry.register(MediaWorkerSkill(mediaWorkerConfiguration, creatorProjectsRootDirectory))
+        skillRegistry.register(ZoteroLibrarySkill(zoteroCredentialStore))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
