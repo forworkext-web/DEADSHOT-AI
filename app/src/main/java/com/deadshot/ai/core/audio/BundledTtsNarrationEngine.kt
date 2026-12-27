@@ -103,7 +103,9 @@ class BundledTtsNarrationEngine(context: Context) {
         textChunks: List<String>,
         outputDirectory: File,
         speed: Float,
-        voice: TinySwaraVoice
+        voice: TinySwaraVoice,
+        pitchShift: Float,
+        pitchRange: Float
     ): List<CreatorNarrationChunk> {
         val runtime = TinySwaraOnnxRuntime.createBundled(appContext)
         try {
