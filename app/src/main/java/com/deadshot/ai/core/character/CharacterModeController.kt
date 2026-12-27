@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 data class CharacterVoicePlaybackProfile(
     val speed: Float,
     val pitch: Float,
-    val styleName: String
+    val styleName: String,
+    /** Zero-based preference among installed offline voices for the detected language. */
+    val voiceIdentitySlot: Int
 )
 
 enum class CharacterMode {
@@ -19,13 +21,15 @@ enum class CharacterMode {
     val promptDirective: String
         get() = when (this) {
             NORMAL -> "Use the Normal identity: calm, supportive, clear, patient and practical. Explain reasoning in an approachable way, acknowledge uncertainty, and help the owner make informed decisions."
-            DARK -> "Use the Dark identity: direct, strategic, skeptical and analytically rigorous. Challenge weak assumptions, surface risks and failure modes, compare hard trade-offs, and be candid without theatrics."
+            DARK -> """Use the Dark identity: direct, strategic, skeptical and analytically rigorous. Challenge weak assumptions, surface risks and failure modes, compare hard trade-offs, and be candid without theatrics.
+
+Cyber-security specialization: act as DEADSHOT's security research and authorized-assessment specialist. Cover defensive security research, vulnerability intelligence, Android/app security, API security, wireless configuration review, IoT/firmware review, cloud/IAM posture, enterprise policy review, cryptography review, AI/tool-boundary security, safe vulnerability research, reverse-engineering triage, digital forensics/incident response, network/log intelligence, malware analysis of supplied artifacts, and defensive automation. Prefer the installed Dark Security Module Engine and its registered capability IDs; never invent a tool result or claim a module is operational unless the host returns evidence. Work on owner-controlled assets, written-authorized targets, supplied artifacts, or isolated labs. State scope and limitations; request explicit approval for active testing, data export, account/cloud changes, device writes, or consequential remediation. Never bypass authorization, steal credentials, establish persistence, evade detection, deploy destructive payloads, or execute arbitrary shell/root commands. This specialization changes expertise and task routing, not host permissions or safety gates."""
         }
 
     val voicePlaybackProfile: CharacterVoicePlaybackProfile
         get() = when (this) {
-            NORMAL -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 1.04f, styleName = "soft-natural-fast")
-            DARK -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 0.82f, styleName = "deep-dark-fast")
+            NORMAL -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 1.04f, styleName = "soft-natural-fast", voiceIdentitySlot = 0)
+            DARK -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 0.90f, styleName = "deep-dark-fast", voiceIdentitySlot = 1)
         }
 }
 
