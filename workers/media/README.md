@@ -15,7 +15,7 @@ Start on a private Linux host
 
 Operations
 ----------
-- render_timeline: OTIO timeline with local media references, packaged as a ZIP containing exactly one .otio/.json file plus referenced media. Renders H.264/AAC up to 2560x1440. One video track plus up to four audio tracks are supported, including timeline gaps and audio mixing. Multi-video compositing and transitions must be pre-rendered in Blender/Natron.
+- render_timeline: full OTIO graph rendered by pinned Apache-2.0 Toucan, packaged as a ZIP containing one .otio/.json file plus referenced local media. Supports multiple video/audio tracks, nested stacks, image sequences, gaps, compositing, Toucan OpenFX generators/filters/transforms and transitions. Toucan produces the timeline intermediate; FFmpeg independently encodes and probes the final H.264/AAC MP4 within the 2K ceiling. The worker rejects remote media URLs, unsafe paths, excessive duration, clip count and image-sequence counts.
 - transcode: FFmpeg H.264/AAC, bounded to 2K.
 - denoise_audio: RNNoise stereo 48 kHz float PCM bridge, processing each channel in independent 480-sample frames.
 - natron_render: headless Natron 2.5.0 rendering, installed from its pinned upstream Linux release.
@@ -31,7 +31,7 @@ Operations
 
 Optional binaries
 -----------------
-OpenImageIO is a required Debian package; Natron and VMAF are installed from pinned upstream releases. CI verifies the headless Natron binary, OpenImageIO, VMAF and RNNoise smoke paths. No Android APK payload is added.
+Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac3112aafa09`; it builds the OTIO/OpenFX compositor and plugins from source. OpenImageIO tools are a required Debian package; Natron and VMAF are installed from pinned upstream releases. CI verifies the headless Natron binary, OpenImageIO, VMAF and RNNoise smoke paths. No Android APK payload is added.
 
 Zotero
 ------
