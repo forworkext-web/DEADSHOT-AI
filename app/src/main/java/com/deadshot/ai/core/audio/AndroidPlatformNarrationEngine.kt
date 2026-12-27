@@ -100,19 +100,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                         primaryFailure.addSuppressed(alternateFailure)
                     }
                 }
-                // The platform path below selects an offline-only Android voice.
-                // Keep the bundled-engine failures attached for diagnostics if that also fails.
-                try {
-                    return@withContext generateWithAndroidOfflineVoice(
-                        projectId, normalizedScript, locale, normalizedChannelId, speechRate
-                    )
-                } catch (platformFailure: Exception) {
-                    primaryFailure.addSuppressed(platformFailure)
-                    throw IOException(
-                        "Offline speech failed in Tiny-Swara/Mithi Tiny and Android's offline voice fallback.",
-                        primaryFailure
-                    )
-                }
+                // Fall through to the existing Android offline-only TextToSpeech path below.
+                // It is the final fallback when both bundled neural engines fail.
             }
         }
 
