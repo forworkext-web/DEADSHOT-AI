@@ -60,10 +60,45 @@ jobs:
         env:
           DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
         run: docker compose -f compose.yaml config --quiet
-      - name: Build media worker image
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Restore or bootstrap the pinned native media toolchain image
+        env:
+          TOOLCHAIN_IMAGE: ghcr.io/forworkext-web/deadshot-media-worker:toolchain-v1
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$TOOLCHAIN_IMAGE" >/dev/null 2>&1; then
+            echo "Using the previously verified, version-pinned native toolchain."
+            docker pull "$TOOLCHAIN_IMAGE"
+          else
+            echo "Bootstrapping the native toolchain once; it will be persisted in GHCR."
+            docker build --file Dockerfile.toolchain --tag "$TOOLCHAIN_IMAGE" .
+            docker run --rm --entrypoint sh "$TOOLCHAIN_IMAGE" -ec '
+              command -v ffmpeg
+              command -v blender
+              command -v whisper-cli
+              command -v tesseract
+              command -v mediainfo
+              command -v NatronRenderer
+              command -v oiiotool
+              command -v vmaf
+              tesseract --list-langs 2>&1 | grep -q eng
+              tesseract --list-langs 2>&1 | grep -q ben
+              ldconfig -p | grep -q librnnoise
+              timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true
+              if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi
+            '
+            docker push "$TOOLCHAIN_IMAGE"
+          fi
+
+      - name: Build media worker application image from the pinned toolchain
         env:
           IMAGE_TAG: ghcr.io/forworkext-web/deadshot-media-worker:sha-${{ github.sha }}
-        run: docker build --tag deadshot-media-worker:ci --tag "$IMAGE_TAG" .
+          TOOLCHAIN_IMAGE: ghcr.io/forworkext-web/deadshot-media-worker:toolchain-v1
+        run: docker build --build-arg TOOLCHAIN_IMAGE="$TOOLCHAIN_IMAGE" --tag deadshot-media-worker:ci --tag "$IMAGE_TAG" .
       - name: Smoke test required toolchain binaries
         run: |
           docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
