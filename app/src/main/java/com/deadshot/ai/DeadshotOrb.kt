@@ -6,6 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -35,7 +39,7 @@ internal data class OrbMotionProfile(
     val error: Boolean = false
 )
 
-internal fun orbMotionProfile(state: String, darkMode: Boolean = false): OrbMotionProfile {
+internal fun orbMotionProfile(state: String, darkMode: Boolean = false, reducedMotion: Boolean = false): OrbMotionProfile {
     val value = state.trim().uppercase()
     val base = when {
         value.contains("ERROR") ->
@@ -50,7 +54,7 @@ internal fun orbMotionProfile(state: String, darkMode: Boolean = false): OrbMoti
         else ->
             OrbMotionProfile(22_000, 2_100, 0.985f, 1.018f, 0.30f)
     }
-    return if (darkMode) base.copy(
+    if (reducedMotion) return base.copy(\n        rotationMillis = 60_000,\n        pulseMillis = 60_000,\n        minimumScale = 1f,\n        maximumScale = 1f,\n        glowAlpha = base.glowAlpha.coerceAtMost(0.34f)\n    )\n    return if (darkMode) base.copy(
         rotationMillis = (base.rotationMillis * 0.78f).toInt().coerceAtLeast(1_000),
         pulseMillis = (base.pulseMillis * 0.82f).toInt().coerceAtLeast(250),
         glowAlpha = (base.glowAlpha + 0.14f).coerceAtMost(0.95f)
@@ -75,7 +79,7 @@ fun DeadshotOrb(
     val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
     val rotation by motion.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (reducedMotion) 0f else 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(profile.rotationMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -84,7 +88,7 @@ fun DeadshotOrb(
     )
     val pulse by motion.animateFloat(
         initialValue = profile.minimumScale,
-        targetValue = profile.maximumScale,
+        targetValue = if (reducedMotion) 1f else profile.maximumScale,
         animationSpec = infiniteRepeatable(
             animation = tween(profile.pulseMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
