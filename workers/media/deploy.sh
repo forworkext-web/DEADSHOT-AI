@@ -3,7 +3,7 @@ set -eu
 umask 077
 cd "$(dirname "$0")"
 if [ ! -f .env ]; then
-  echo "Missing workers/media/.env. Copy .env.example and set a unique HMAC secret and this host's LAN IP." >&2
+  echo "Missing workers/media/.env. Copy .env.example and set this host's private LAN IP; the script generates the HMAC secret." >&2
   exit 2
 fi
 set -a
@@ -15,13 +15,14 @@ if [ "${#DEADSHOT_WORKER_SECRET}" -lt 32 ] || [ "$DEADSHOT_WORKER_SECRET" = "rep
   if grep -q '^DEADSHOT_WORKER_SECRET=' .env; then
     sed -i "s/^DEADSHOT_WORKER_SECRET=.*/DEADSHOT_WORKER_SECRET=$DEADSHOT_WORKER_SECRET/" .env
   else
-    printf '\\nDEADSHOT_WORKER_SECRET=%s\\n' "$DEADSHOT_WORKER_SECRET" >> .env
+    printf '\nDEADSHOT_WORKER_SECRET=%s\n' "$DEADSHOT_WORKER_SECRET" >> .env
   fi
   chmod 600 .env
 fi
+chmod 600 .env
 [ "$WORKER_DOMAIN" != "CHANGE_ME_TO_LAN_IP" ] || { echo "Set WORKER_DOMAIN to this Linux host's actual LAN IP or LAN hostname." >&2; exit 2; }
 mkdir -p certs
-if [ ! -s certs/worker.crt ] || [ ! -s certs/worker.key ]; then
+if [ ! -s certs/worker.crt ] || [ ! -s certs/worker.key ] || [ ! -f certs/worker-domain ] || [ "$(cat certs/worker-domain)" != "$WORKER_DOMAIN" ]; then
   case "$WORKER_DOMAIN" in
     *:*) SAN="IP:$WORKER_DOMAIN" ;;
     [0-9]*.[0-9]*.[0-9]*.[0-9]*) SAN="IP:$WORKER_DOMAIN" ;;
@@ -31,6 +32,7 @@ if [ ! -s certs/worker.crt ] || [ ! -s certs/worker.key ]; then
     -keyout certs/worker.key -out certs/worker.crt \
     -subj "/CN=$WORKER_DOMAIN" -addext "subjectAltName=$SAN"
   chmod 600 certs/worker.key
+  printf '%s\n' "$WORKER_DOMAIN" > certs/worker-domain
 fi
 docker compose --profile tls -f compose.yaml up -d --build
 printf 'Worker services started. Checking local TLS health endpoint…\n'
