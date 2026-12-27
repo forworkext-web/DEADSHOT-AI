@@ -16,7 +16,7 @@ class MediaWorkerSkill(
     override val displayName = "Media Processing Worker"
     override val description = "Submit owner-approved media to the isolated Toucan/OTIO, FFmpeg, Blender, Natron, RNNoise, OpenImageIO, VMAF, Tesseract and subtitle worker; poll jobs and retrieve artifacts."
     override val executionReadiness: String
-        get() = if (config.endpoint() != null && config.secret().size >= 32) "configured" else "awaiting secure worker enrollment"
+        get() = if (config.endpoint() != null && config.secret().size >= 32 && config.tlsPinSha256()?.length == 64) "configured" else "awaiting secure worker enrollment"
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() == "SUBMIT"
