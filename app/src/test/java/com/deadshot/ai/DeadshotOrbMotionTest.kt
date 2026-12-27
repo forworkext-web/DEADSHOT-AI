@@ -47,8 +47,8 @@ class DeadshotOrbMotionTest {
         val reduced = orbMotionProfile("SPEAKING", reducedMotion = true)
         assertEquals(60_000, reduced.rotationMillis)
         assertEquals(60_000, reduced.pulseMillis)
-        assertEquals(1f, reduced.minimumScale)
-        assertEquals(1f, reduced.maximumScale)
+        assertEquals(1f, reduced.minimumScale, 0f)
+        assertEquals(1f, reduced.maximumScale, 0f)
         assertTrue(reduced.glowAlpha <= 0.34f)
     }
 }
