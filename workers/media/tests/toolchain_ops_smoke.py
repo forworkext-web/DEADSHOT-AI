@@ -80,6 +80,24 @@ natron = run_media_job.run("account-free-toolchain-operations", "natron_render",
 natron_artifacts = [Path(item) for item in natron["artifacts"]]
 assert natron_artifacts and all(item.is_file() and item.stat().st_size > 0 for item in natron_artifacts), natron
 
-print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny, Blender and Natron headless rendering passed.")
+# Verify RNNoise restores the original sample count after its padded final 480-sample frame.
+partial_audio = job / "partial-frame-stereo.wav"
+subprocess.run([
+    "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+    "sine=frequency=440:sample_rate=48000:duration=0.213", "-ac", "2", str(partial_audio)
+], check=True)
+denoised = run_media_job.run("account-free-toolchain-operations", "denoise_audio", partial_audio.name, {})
+denoised_path = Path(denoised["artifacts"][0])
+duration = float(subprocess.check_output([
+    "ffprobe", "-v", "error", "-show_entries", "format=duration",
+    "-of", "csv=p=0", str(denoised_path)
+], text=True).strip())
+channels = subprocess.check_output([
+    "ffprobe", "-v", "error", "-select_streams", "a:0",
+    "-show_entries", "stream=channels", "-of", "csv=p=0", str(denoised_path)
+], text=True).strip()
+assert channels == "2" and abs(duration - 0.213) < 0.01, (channels, duration)
+
+print("OpenImageIO, Tesseract, Whisper Tiny, Blender, Natron and exact-duration RNNoise operations passed.")
 import shutil
 shutil.rmtree(test_root, ignore_errors=True)
