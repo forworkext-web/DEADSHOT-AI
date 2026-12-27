@@ -70,114 +70,143 @@ def _probe_has_audio(path: Path) -> bool:
     return bool(raw.strip())
 
 def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
+    """Render the complete supported OTIO image/audio graph through Toucan, then encode a 2K MP4."""
     timeline = otio.adapters.read_from_file(str(source))
     if not timeline.tracks:
         raise ValueError("OTIO timeline has no tracks.")
-    video_tracks = [track for track in timeline.tracks if track.kind == otio.schema.TrackKind.Video]
-    audio_tracks = [track for track in timeline.tracks if track.kind == otio.schema.TrackKind.Audio]
-    if len(video_tracks) != 1 or len(audio_tracks) > 4:
-        raise ValueError("The lean renderer supports one video track and up to four audio tracks.")
-    video_track = video_tracks[0]
-    if any(isinstance(item, otio.schema.Transition) for track in [video_track, *audio_tracks] for item in track):
-        raise ValueError("OTIO transitions must be baked/pre-rendered before this render pass.")
-    video_segments = [item for item in video_track if isinstance(item, (otio.schema.Clip, otio.schema.Gap))]
-    if not video_segments or len(video_segments) > MAX_TIMELINE_CLIPS:
-        raise ValueError("Video track must contain 1 to 500 clips/gaps.")
-    if any(not isinstance(item, (otio.schema.Clip, otio.schema.Gap)) for item in video_track):
-        raise ValueError("Unsupported item in OTIO video track.")
-    width = int(options.get("width", 2560))
-    height = int(options.get("height", 1440))
-    fps = float(options.get("fps", 30.0))
-    if width < 320 or width > 2560 or height < 180 or height > 1440 or width % 2 or height % 2 or not 1 <= fps <= 60:
-        raise ValueError("Render profile must use even dimensions within 320p-2K and 1-60fps.")
-    total_duration = sum(
-        otio.opentime.to_seconds(item.source_range.duration if isinstance(item, otio.schema.Clip) else item.duration())
-        for item in video_segments
-    )
-    if total_duration <= 0 or total_duration > 4 * 60 * 60:
-        raise ValueError("Timeline duration must be positive and not exceed four hours.")
-    inputs, filters, video_labels, base_audio_labels = [], [], [], []
-    clip_count = 0
-    for index, item in enumerate(video_segments):
-        if isinstance(item, otio.schema.Gap):
-            duration = otio.opentime.to_seconds(item.duration())
-            if duration <= 0:
-                raise ValueError("Timeline contains a non-positive gap.")
-            filters.append(f"color=c=black:s={width}x{height}:r={fps}:d={duration:.6f},format=yuv420p[v{index}]")
-            filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
-        else:
-            clip_count += 1
-            ref = getattr(item.media_reference, "target_url", "")
-            if not ref:
-                raise ValueError(f"Clip {index} has no local media reference.")
-            media = _safe_job_file(source.parent, ref)
-            source_in = otio.opentime.to_seconds(item.source_range.start_time)
-            duration = otio.opentime.to_seconds(item.source_range.duration)
-            if duration <= 0 or duration > 4 * 60 * 60:
-                raise ValueError(f"Clip {index} has invalid duration.")
-            input_index = len(inputs) // 2
-            inputs.extend(["-i", str(media)])
-            filters.append(f"[{input_index}:v:0]trim=start={source_in:.6f}:duration={duration:.6f},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{index}]")
-            if _probe_has_audio(media):
-                filters.append(f"[{input_index}:a:0]atrim=start={source_in:.6f}:duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
-            else:
-                filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
-        video_labels.append(f"[v{index}]")
-        base_audio_labels.append(f"[a{index}]")
-    video_concat_inputs = "".join(label for pair in zip(video_labels, base_audio_labels) for label in pair)
-    filters.append(video_concat_inputs + f"concat=n={len(video_segments)}:v=1:a=1[vout][aout]")
 
-    mixed_audio_inputs = ["[aout]"]
-    audio_clip_count = 0
-    for track_index, audio_track in enumerate(audio_tracks):
-        segments = [item for item in audio_track if isinstance(item, (otio.schema.Clip, otio.schema.Gap))]
-        if any(not isinstance(item, (otio.schema.Clip, otio.schema.Gap)) for item in audio_track):
-            raise ValueError("Unsupported item in OTIO audio track.")
-        if any(isinstance(item, otio.schema.Transition) for item in audio_track):
-            raise ValueError("OTIO audio transitions must be baked before rendering.")
-        if not segments:
-            continue
-        if len(segments) > MAX_TIMELINE_CLIPS:
-            raise ValueError("Audio track exceeds the 500 segment limit.")
-        labels = []
-        for segment_index, item in enumerate(segments):
-            label = f"at{track_index}_{segment_index}"
-            if isinstance(item, otio.schema.Gap):
-                duration = otio.opentime.to_seconds(item.duration())
-                if duration <= 0:
-                    raise ValueError("Audio track contains a non-positive gap.")
-                filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[{label}]")
-            else:
-                audio_clip_count += 1
-                ref = getattr(item.media_reference, "target_url", "")
-                if not ref:
-                    raise ValueError("Audio clip has no local media reference.")
-                media = _safe_job_file(source.parent, ref)
-                source_in = otio.opentime.to_seconds(item.source_range.start_time)
-                duration = otio.opentime.to_seconds(item.source_range.duration)
-                if duration <= 0 or duration > 4 * 60 * 60:
-                    raise ValueError("Audio clip has invalid duration.")
-                input_index = len(inputs) // 2
-                inputs.extend(["-i", str(media)])
-                if _probe_has_audio(media):
-                    filters.append(f"[{input_index}:a:0]atrim=start={source_in:.6f}:duration={duration:.6f},asetpts=PTS-STARTPTS[{label}]")
+    clip_count = 0
+    track_count = 0
+    transition_count = 0
+    effect_count = 0
+
+    def inspect_container(container):
+        nonlocal clip_count, track_count, transition_count, effect_count
+        if isinstance(container, (otio.schema.Track, otio.schema.Stack)):
+            track_count += 1
+            if track_count > 64:
+                raise ValueError("OTIO timeline exceeds the 64 nested track/stack limit.")
+            effect_count += len(getattr(container, "effects", []))
+            for child in container:
+                if isinstance(child, otio.schema.Transition):
+                    transition_count += 1
+                    continue
+                if isinstance(child, otio.schema.Clip):
+                    clip_count += 1
+                    if clip_count > MAX_TIMELINE_CLIPS:
+                        raise ValueError("OTIO timeline exceeds the 500 clip limit.")
+                    effect_count += len(getattr(child, "effects", []))
+                    reference = child.media_reference
+                    if isinstance(reference, otio.schema.ExternalReference):
+                        target_url = getattr(reference, "target_url", "")
+                        if not target_url:
+                            raise ValueError(f"OTIO clip '{child.name}' has no media URL.")
+                        _safe_job_file(source.parent, target_url)
+                    elif isinstance(reference, otio.schema.GeneratorReference):
+                        # Toucan's built-in OpenFX generators are rendered natively.
+                        pass
+                    else:
+                        raise ValueError(
+                            f"OTIO media reference type '{type(reference).__name__}' is not supported "
+                            "by the pinned Toucan worker build; import image sequences as generated clips."
+                        )
+                elif isinstance(child, (otio.schema.Track, otio.schema.Stack)):
+                    inspect_container(child)
+                elif isinstance(child, (otio.schema.Gap, otio.schema.Transition)):
+                    pass
                 else:
-                    filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[{label}]")
-            labels.append(f"[{label}]")
-        track_label = f"[audio_track_{track_index}]"
-        filters.append("".join(labels) + f"concat=n={len(labels)}:v=0:a=1{track_label}")
-        mixed_audio_inputs.append(track_label)
-    if len(mixed_audio_inputs) > 1:
-        filters.append("".join(mixed_audio_inputs) + f"amix=inputs={len(mixed_audio_inputs)}:duration=first:normalize=0[a_final]")
-        audio_output = "[a_final]"
+                    raise ValueError(f"Unsupported OTIO composable type: {type(child).__name__}.")
+
+    inspect_container(timeline.tracks)
+    if clip_count == 0:
+        raise ValueError("OTIO timeline contains no renderable clips or generators.")
+    duration_seconds = otio.opentime.to_seconds(timeline.duration())
+    if duration_seconds <= 0 or duration_seconds > 4 * 60 * 60:
+        raise ValueError("OTIO timeline duration must be positive and not exceed four hours.")
+
+    max_width = int(options.get("width", 2560))
+    max_height = int(options.get("height", 1440))
+    requested_fps = options.get("fps")
+    if max_width < 320 or max_width > 2560 or max_height < 180 or max_height > 1440:
+        raise ValueError("Final render profile must remain within the 320p-2K ceiling.")
+    if max_width % 2 or max_height % 2:
+        raise ValueError("Final render dimensions must be even.")
+    if requested_fps is not None and not 1 <= float(requested_fps) <= 60:
+        raise ValueError("Requested output frame rate must be between 1 and 60 fps.")
+
+    renderer = _tool("toucan-render")
+    size_report = _run([renderer, str(source), "-", "-print_size"], timeout=120)
+    import re
+    size_match = re.search(r"(?m)^\s*(\d{1,5})x(\d{1,5})\s*$", size_report)
+    if not size_match:
+        raise RuntimeError("Toucan could not determine the OTIO timeline render dimensions: " + size_report[-1000:])
+    source_width, source_height = int(size_match.group(1)), int(size_match.group(2))
+    if source_width < 16 or source_height < 16 or source_width > 16384 or source_height > 16384:
+        raise ValueError("OTIO source canvas dimensions are outside safe render limits.")
+
+    intermediate = target.with_name(target.stem + ".toucan.mov")
+    _run([
+        renderer, str(source), str(intermediate),
+        "-vcodec", "mjpeg",
+        "-acodec", "pcm_s16le",
+        "-arate", "48000",
+        "-achannels", "2"
+    ], timeout=7200)
+    if not intermediate.is_file() or intermediate.stat().st_size == 0:
+        raise RuntimeError("Toucan did not produce an intermediate movie.")
+
+    scale_filter = (
+        f"scale=w='min({max_width},iw)':h='min({max_height},ih)':"
+        "force_original_aspect_ratio=decrease:force_divisible_by=2"
+    )
+    command = ["ffmpeg", "-y", "-v", "error", "-i", str(intermediate)]
+    if _probe_has_audio(intermediate):
+        command += ["-map", "0:v:0", "-map", "0:a:0"]
     else:
-        audio_output = "[aout]"
-    command = ["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]", "-map", audio_output, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)]
+        command += [
+            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+            "-map", "0:v:0", "-map", "1:a:0", "-shortest"
+        ]
+    filters = [scale_filter]
+    if requested_fps is not None:
+        filters.append(f"fps={float(requested_fps):.6f}")
+    command += [
+        "-vf", ",".join(filters),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", str(target)
+    ]
     _run(command, timeout=7200)
+    intermediate.unlink(missing_ok=True)
     if not target.is_file() or target.stat().st_size == 0:
-        raise RuntimeError("FFmpeg OTIO materializer produced no output.")
-    return {"artifact": str(target), "clips": clip_count, "video_segments": len(video_segments), "audio_tracks": len(audio_tracks), "audio_clips": audio_clip_count, "width": width, "height": height, "fps": fps}
- 
+        raise RuntimeError("FFmpeg final H.264/AAC encoder produced no MP4.")
+    probe = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries",
+        "format=duration:stream=codec_type,codec_name,width,height",
+        "-of", "json", str(target)
+    ], text=True, timeout=60))
+    streams = probe.get("streams", [])
+    video = next((item for item in streams if item.get("codec_type") == "video"), None)
+    audio = next((item for item in streams if item.get("codec_type") == "audio"), None)
+    if not video or video.get("codec_name") != "h264" or not audio or audio.get("codec_name") != "aac":
+        target.unlink(missing_ok=True)
+        raise RuntimeError("Final MP4 failed independent H.264/AAC stream verification.")
+    return {
+        "artifact": str(target),
+        "renderer": "Toucan",
+        "clips": clip_count,
+        "tracks_and_stacks": track_count,
+        "transitions": transition_count,
+        "effects": effect_count,
+        "source_width": source_width,
+        "source_height": source_height,
+        "width": video.get("width"),
+        "height": video.get("height"),
+        "duration_seconds": float(probe.get("format", {}).get("duration", 0.0)),
+        "fps": float(requested_fps) if requested_fps is not None else None
+    }
+
+
 @celery_app.task(bind=True, name="deadshot.run_media_job")
 def run_media_job(self, job_id: str, operation: str, filename: str, options: dict | None = None):
     if operation not in ALLOWED:
