@@ -28,7 +28,7 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 | 10 | Photo editing | Local crop/resize/color and verified AI adapters for semantic/generative editing |
 | 11 | Video/animation | Timeline, native media render, animation, audio, preview, QA, rollback |
 | 12 | Documentary production | Cosmic Lens workflow, source verification, rights gate, single narrator, 2K cap |
-| 13 | Voice and vision | Wake word, ASR, Tiny-Swara/Mithi adapters, screen understanding, permission tests |
+| 13 | Voice and vision | Wake word, offline Whisper ASR, OpenUltron-style Android SpeechRecognizer fallback, Android system TTS, screen understanding, permission tests |
 | 14 | Social connectors | Per-platform OAuth/scopes, policy-aware media upload and owner approval |
 | 15 | Scheduler/automation | WorkManager queue, checkpoints, unique work, pause/resume, notifications |
 | 16 | Security/performance | Keystore, least privilege, resource/thermal checks, dependency/license review |
@@ -49,9 +49,9 @@ A phase is not Ready merely because a screen, catalog entry, prompt, or plan exi
 
 ## Status at this commit
 
-- **Integration branch:** `integration/pr16-pr17-consolidation`, proposed through draft PR #20. `main` remains unchanged.
+- **Integration branch:** `integration/deadshot-openultron-superpowers-2026-12-27`, proposed through draft PR #66. `main` remains unchanged.
 - **Implemented in source:** Qwen3-1.7B pinned local provider; cached Gemini probe; privacy-aware local-first routing; WorkManager checkpoint/resource policy; GitHub read-only audit; versioned/persisted Engine Registry; basic local Photo Studio; procedural timeline/MP4 preview/export; explicit Gemini personal-data consent control. These do not imply all features are production-ready.
 - **Existing partial foundations:** encrypted project/history store, skill registry, strict workflow-plan parser, workflow checkpoints, Android screen-capture/accessibility declarations, voice capture/ASR assets, creator timeline/preview/export code, YouTube OAuth/publish job store.
-- **Still not Ready:** exact latest integration-head CI; Qwen3 HOT 11S load/inference and sustained performance; full Chat UX; all existing production capability engines; autonomous sandboxed coding/build/repair; full repository-to-engine intake; advanced photo AI; full soundtrack/Shorts/thumbnail delivery; native Tiny-Swara/Mithi TTS; complete social connectors; device permissions/Doze/thermal acceptance; production signing and install-over-existing migration.
+- **Still not Ready:** exact latest integration-head CI; Qwen3 HOT 11S load/inference and sustained performance; full Chat UX; all existing production capability engines; autonomous sandboxed coding/build/repair; full repository-to-engine intake; advanced photo AI; full soundtrack/Shorts/thumbnail delivery; HOT 11S Bengali offline voice-data, native TTS latency and speech intelligibility acceptance; complete social connectors; device permissions/Doze/thermal acceptance; production signing and install-over-existing migration.
 - **CI note:** run #357 was started for the initial integration commit; later commits add further Security-screen/status copy and API-key-consent reset and need a fresh exact-head CI run.
 - **Release gate:** source presence, candidate registration and an older CI pass do not prove readiness. Keep the PR draft until the latest exact head passes CI, artifacts verify and required device/owner acceptance passes.
