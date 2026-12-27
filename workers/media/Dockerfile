@@ -72,6 +72,7 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
  && chmod 0755 /usr/local/bin/NatronRenderer && rm -f /tmp/natron.tar.xz
 
 COPY app ./app
+COPY tests ./tests
 RUN useradd --create-home --uid 10001 deadshot && mkdir -p /work/jobs /models && chown -R deadshot:deadshot /work /opt/deadshot
 USER deadshot
 ENV DEADSHOT_WORK_ROOT=/work/jobs
