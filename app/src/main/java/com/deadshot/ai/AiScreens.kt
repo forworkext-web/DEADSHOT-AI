@@ -1538,6 +1538,7 @@ fun AssistantChatScreen(
                 TextButton(onClick = {
                     showAsrFallbackConsent = false
                     pendingFallbackAutoSubmit = false
+                    autoSubmitNextVoiceResult = false
                     voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
                 }) { Text("CANCEL") }
             }
