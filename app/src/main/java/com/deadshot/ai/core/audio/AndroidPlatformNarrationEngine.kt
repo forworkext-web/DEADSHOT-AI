@@ -2,6 +2,8 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -134,10 +136,14 @@ class AndroidPlatformNarrationEngine(context: Context) {
         val initialized = CompletableDeferred<TextToSpeech>()
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(appContext) { status ->
-            if (status == TextToSpeech.SUCCESS) initialized.complete(engine)
-            else initialized.completeExceptionally(
-                IllegalStateException("Android's installed text-to-speech engine failed to initialize.")
-            )
+            // Post to main so the lateinit engine reference is assigned before
+            // the initialization callback completes the deferred.
+            Handler(Looper.getMainLooper()).post {
+                if (status == TextToSpeech.SUCCESS) initialized.complete(engine)
+                else initialized.completeExceptionally(
+                    IllegalStateException("Android's installed text-to-speech engine failed to initialize.")
+                )
+            }
         }
         try {
             withTimeout(INIT_TIMEOUT_MS) { initialized.await() }
