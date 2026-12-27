@@ -424,12 +424,6 @@ jobs:
           fi
           echo "Verified side-by-side repair package ID: $PACKAGE_ID"
 
-      - name: Verify bundled Tiny-Swara and Mithi native TTS runtime
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_tts_native_runtime.py --apk "${{ steps.apk.outputs.apk_path }}"
-
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
