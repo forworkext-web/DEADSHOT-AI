@@ -162,29 +162,38 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         rn.rnnoise_destroy.argtypes = [ctypes.c_void_p]
         rn.rnnoise_process_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)]
         rn.rnnoise_process_frame.restype = ctypes.c_float
-        state = rn.rnnoise_create(None)
-        if not state:
-            raise RuntimeError("RNNoise state allocation failed.")
+        states = [rn.rnnoise_create(None), rn.rnnoise_create(None)]
+        if not all(states):
+            for state in states:
+                if state:
+                    rn.rnnoise_destroy(state)
+            raise RuntimeError("RNNoise channel state allocation failed.")
         with tempfile.TemporaryDirectory(dir=str(output)) as temp:
             raw_in, raw_out = Path(temp) / "in.f32", Path(temp) / "out.f32"
-            _run(["ffmpeg", "-y", "-i", str(source), "-ac", "1", "-ar", "48000", "-f", "f32le", str(raw_in)], timeout=3600)
-            frame_bytes = 480 * 4
+            _run(["ffmpeg", "-y", "-i", str(source), "-ac", "2", "-ar", "48000", "-f", "f32le", str(raw_in)], timeout=3600)
+            frame_bytes = 480 * 2 * 4
             try:
                 with raw_in.open("rb") as inp, raw_out.open("wb") as out:
                     while chunk := inp.read(frame_bytes):
                         if len(chunk) < frame_bytes:
                             chunk += b"\\x00" * (frame_bytes - len(chunk))
-                        samples = (ctypes.c_float * 480).from_buffer_copy(chunk)
+                        interleaved = (ctypes.c_float * 960).from_buffer_copy(chunk)
+                        left_in, right_in = (ctypes.c_float * 480)(), (ctypes.c_float * 480)()
                         for sample_index in range(480):
-                            samples[sample_index] *= 32768.0
-                        cleaned = (ctypes.c_float * 480)()
-                        rn.rnnoise_process_frame(state, cleaned, samples)
+                            left_in[sample_index] = interleaved[sample_index * 2] * 32768.0
+                            right_in[sample_index] = interleaved[sample_index * 2 + 1] * 32768.0
+                        left_out, right_out = (ctypes.c_float * 480)(), (ctypes.c_float * 480)()
+                        rn.rnnoise_process_frame(states[0], left_out, left_in)
+                        rn.rnnoise_process_frame(states[1], right_out, right_in)
+                        cleaned = (ctypes.c_float * 960)()
                         for sample_index in range(480):
-                            cleaned[sample_index] /= 32768.0
+                            cleaned[sample_index * 2] = left_out[sample_index] / 32768.0
+                            cleaned[sample_index * 2 + 1] = right_out[sample_index] / 32768.0
                         out.write(bytes(cleaned))
             finally:
-                rn.rnnoise_destroy(state)
-            _run(["ffmpeg", "-y", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i", str(raw_out), "-c:a", "pcm_s16le", str(target)], timeout=3600)
+                for state in states:
+                    rn.rnnoise_destroy(state)
+            _run(["ffmpeg", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", str(raw_out), "-c:a", "pcm_s16le", str(target)], timeout=3600)
         result["artifacts"] = [str(target)]
     elif operation == "natron_render":
         if source.suffix.lower() not in {".ntp", ".xml"}:
