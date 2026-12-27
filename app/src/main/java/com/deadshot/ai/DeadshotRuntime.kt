@@ -23,6 +23,9 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
+import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
+import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
@@ -96,6 +99,12 @@ class DeadshotRuntime(context: Context) {
     val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
 
     init {
+        // Dark Board receives local-only defensive evidence adapters. These inspect
+        // owner-supplied text and never perform network scans or execute binaries.
+        skillRegistry.register(DefensiveThreatIntelligenceSkill())
+        skillRegistry.register(StaticSecurityReviewSkill())
+        skillRegistry.register(IncidentEvidenceTriageSkill())
+
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
             asr = offlineAsr,
