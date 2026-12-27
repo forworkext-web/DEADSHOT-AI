@@ -45,7 +45,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         channelId: String = "default",
         engineId: String = "auto",
         speechRate: Float = DEFAULT_SPEECH_RATE,
-        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF
+        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF,
+        emotion: NarrationEmotion = NarrationEmotion.CINEMATIC
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
@@ -73,7 +74,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                     channelId = normalizedChannelId,
                     engineId = selectedBundledEngine,
                     speed = speechRate,
-                    tinySwaraVoice = tinySwaraVoice
+                    tinySwaraVoice = tinySwaraVoice,
+                    emotion = emotion
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -89,7 +91,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
                         channelId = fallbackChannel,
                         engineId = "android-platform",
                         speechRate = speechRate,
-                        tinySwaraVoice = tinySwaraVoice
+                        tinySwaraVoice = tinySwaraVoice,
+                        emotion = emotion
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -109,8 +112,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
             val voice = selectOfflineVoice(tts, locale, normalizedChannelId)
             withContext(Dispatchers.Main.immediate) {
                 check(tts.setVoice(voice) == TextToSpeech.SUCCESS) { "The selected offline voice could not be activated." }
-                check(tts.setSpeechRate(speechRate) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
-                check(tts.setPitch(DEFAULT_PITCH) == TextToSpeech.SUCCESS) { "The narration pitch could not be applied." }
+                check(tts.setSpeechRate((speechRate * emotion.speedMultiplier).coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
+                check(tts.setPitch((DEFAULT_PITCH * emotion.pitchMultiplier).coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS) { "The narration pitch could not be applied." }
             }
 
             val runId = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -328,7 +331,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         voice: Voice,
         enginePackage: String?,
         chunks: List<CreatorNarrationChunk>,
-        channelId: String
+        channelId: String,
+        emotion: NarrationEmotion
     ) {
         val files = org.json.JSONArray()
         chunks.forEach { chunk ->
@@ -350,8 +354,14 @@ class AndroidPlatformNarrationEngine(context: Context) {
             .put("voice_lock_policy", "persist exact offline voice and engine per channel; block silent substitution")
             .put("language_tag", languageTag)
             .put("voice_name", voice.name)
-            .put("speech_rate", DEFAULT_SPEECH_RATE)
-            .put("pitch", DEFAULT_PITCH)
+            .put("speech_rate", DEFAULT_SPEECH_RATE * emotion.speedMultiplier)
+            .put("pitch", DEFAULT_PITCH * emotion.pitchMultiplier)
+            .put("emotion", emotion.name.lowercase(Locale.ROOT))
+            .put("prosody", org.json.JSONObject()
+                .put("speed_multiplier", emotion.speedMultiplier)
+                .put("pitch_multiplier", emotion.pitchMultiplier)
+                .put("pitch_shift", emotion.pitchShift)
+                .put("pitch_range", emotion.pitchRange))
             .put("voice_locale", voice.locale.toLanguageTag())
             .put("network_required", voice.isNetworkConnectionRequired)
             .put("engine_package", enginePackage ?: org.json.JSONObject.NULL)
