@@ -763,25 +763,47 @@ fun AssistantChatScreen(
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
-                        val deviceMessage = when {
-                            !connected ->
-                                "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
-                            directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
-                                DeadshotAccessibilityService.inspectVisibleScreenText(context)
-                                    ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
-                            else -> {
-                                val action = when (directDeviceCommand) {
-                                    DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
-                                    DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
-                                    DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
-                                    DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
-                                    DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                                    DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
-                                }
-                                if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
-                                    "Android accepted the owner-requested ${directDeviceCommand.name} navigation action."
-                                } else {
-                                    "Android did not accept the ${directDeviceCommand.name} action. Check Accessibility Service status and device restrictions."
+                        val deviceMessage = when (directDeviceCommand) {
+                            DeviceOwnerCommand.VOLUME_UP -> brain.executeSkillToolCall(
+                                skillId = "android_device_operator",
+                                instruction = "deadshot volume up",
+                                sensitivity = DataSensitivity.PERSONAL
+                            ).message
+                            DeviceOwnerCommand.VOLUME_DOWN -> brain.executeSkillToolCall(
+                                skillId = "android_device_operator",
+                                instruction = "deadshot volume down",
+                                sensitivity = DataSensitivity.PERSONAL
+                            ).message
+                            DeviceOwnerCommand.BATTERY_STATUS -> brain.executeSkillToolCall(
+                                skillId = "android_device_operator",
+                                instruction = "deadshot battery status",
+                                sensitivity = DataSensitivity.PERSONAL
+                            ).message
+                            else -> when {
+                                !connected ->
+                                    "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
+                                directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
+                                    DeadshotAccessibilityService.inspectVisibleScreenText(context)
+                                        ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
+                                else -> {
+                                    val action = when (directDeviceCommand) {
+                                        DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
+                                        DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
+                                        DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
+                                        DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
+                                        DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
+                                        DeviceOwnerCommand.SCROLL_UP -> AccessibilityDiagnosticAction.SCROLL_BACKWARD
+                                        DeviceOwnerCommand.SCROLL_DOWN -> AccessibilityDiagnosticAction.SCROLL_FORWARD
+                                        DeviceOwnerCommand.VOLUME_UP,
+                                        DeviceOwnerCommand.VOLUME_DOWN,
+                                        DeviceOwnerCommand.BATTERY_STATUS,
+                                        DeviceOwnerCommand.INSPECT_SCREEN -> error("This command is handled separately.")
+                                    }
+                                    if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
+                                        "Android accepted the owner-requested ${directDeviceCommand.name} action."
+                                    } else {
+                                        "Android did not accept the ${directDeviceCommand.name} action. Check Accessibility Service status and device restrictions."
+                                    }
                                 }
                             }
                         }
