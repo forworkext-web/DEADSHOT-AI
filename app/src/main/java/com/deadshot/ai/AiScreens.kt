@@ -1765,7 +1765,7 @@ fun AssistantChatScreen(
                     onClick = {
                         if (isSpeaking || AudioSpeechOutput.isBusy) {
                             AudioSpeechOutput.cancelCurrent()
-                            runCatching { tts.stop() }
+                            AudioSpeechOutput.cancelCurrent()
                             isSpeaking = false
                             AudioUiStateStore.armed()
                         } else {
