@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,10 @@ data class BrainCallableTool(
 class DeadshotBrain(
     val skillRegistry: SkillRegistry = SkillRegistry(),
     val modelRouter: ModelRouter = ModelRouter(),
-    val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
+    val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all(),
+    private val providerTimeoutMillis: (ModelProvider) -> Long = { provider ->
+        if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS
+    }
 ) {
     private val activeToolExecutionCount = AtomicInteger(0)
     private val activeProviderCalls = mutableMapOf<ModelProvider, Int>()
@@ -177,7 +181,7 @@ class DeadshotBrain(
         for (provider in candidates) {
             registerActiveProvider(provider)
             try {
-                val response = provider.generate(request).getOrThrow()
+                val response = invokeProvider(provider, request)
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
                 require(response.providerId == provider.id) {
                     "The model provider returned an unexpected provider identity."
@@ -234,7 +238,7 @@ class DeadshotBrain(
                             providerMode = ProviderMode.LOCAL_ONLY
                         )
                         toolResponse = try {
-                            provider.generate(continuation).getOrThrow().also { next ->
+                            invokeProvider(provider, continuation).also { next ->
                                 require(next.providerId == provider.id) {
                                     "The local Master Brain returned an unexpected provider identity after tool execution."
                                 }
@@ -256,8 +260,7 @@ class DeadshotBrain(
                         // call is never executed for one user request.
                         if (Qwen3OutputAdapter.parseSkillToolCall(toolResponse.text) != null) {
                             toolResponse = try {
-                                provider.generate(
-                                    ModelRequest(
+                                invokeProvider(provider, ModelRequest(
                                         prompt = buildToolContinuationPrompt(
                                             originalRequest = request.prompt,
                                             completedTools = completedTools,
@@ -266,7 +269,7 @@ class DeadshotBrain(
                                         sensitivity = request.sensitivity,
                                         providerMode = ProviderMode.LOCAL_ONLY
                                     )
-                                ).getOrThrow()
+                                )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
@@ -303,6 +306,25 @@ class DeadshotBrain(
             "All eligible AI providers failed. ${failures.joinToString(" | ")}",
             lastFailure
         ))
+    }
+
+    /**
+     * Bounds each provider independently so a stalled local runtime cannot consume
+     * the whole chat deadline and prevent an eligible fallback from being attempted.
+     * External coroutine cancellation is still propagated by withTimeoutOrNull.
+     */
+    private suspend fun invokeProvider(provider: ModelProvider, request: ModelRequest): ModelResponse {
+        val timeoutMs = runCatching { providerTimeoutMillis(provider) }
+            .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
+            .coerceAtLeast(1L)
+        val result = withTimeoutOrNull(timeoutMs) { provider.generate(request) }
+        if (result == null) {
+            runCatching { provider.cancelCurrentGeneration() }
+            throw IllegalStateException(
+                "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
+            )
+        }
+        return result.getOrThrow()
     }
 
     private fun extractOwnerRequest(prompt: String): String {
@@ -359,9 +381,10 @@ class DeadshotBrain(
         try {
             suspend fun invoke(provider: ModelProvider, taskPrompt: String, mode: ProviderMode): Result<ModelResponse> =
                 try {
-                    val response = provider.generate(
+                    val response = invokeProvider(
+                        provider,
                         request.copy(prompt = taskPrompt, providerMode = mode)
-                    ).getOrThrow()
+                    )
                     require(response.providerId == provider.id) {
                         "${provider.id} returned an unexpected provider identity."
                     }
@@ -499,6 +522,8 @@ class DeadshotBrain(
 
     private companion object {
         const val LOCAL_MASTER_BRAIN_PROVIDER_ID = "local-qwen3-1.7b"
+        const val LOCAL_PROVIDER_TIMEOUT_MS = 110_000L
+        const val CLOUD_PROVIDER_TIMEOUT_MS = 75_000L
         const val MAX_TOOL_CALLS_PER_TURN = 3
         const val MAX_TOOL_RESULT_CHARS = 3_200
         const val MAX_ORIGINAL_REQUEST_CHARS = 8_000
