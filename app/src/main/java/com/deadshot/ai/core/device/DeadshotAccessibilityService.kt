@@ -5,9 +5,13 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
+import android.os.Bundle
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Owner-enabled bridge for supported, no-root Android accessibility actions.
@@ -86,6 +90,212 @@ class DeadshotAccessibilityService : AccessibilityService() {
                     runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
                 }
             }
+        }
+
+        /**
+         * Performs one exact-label click only after the host's per-action approval.
+         * A changed foreground accessibility snapshot is required before success is reported.
+         */
+        suspend fun performOwnerApprovedTap(context: Context, exactLabel: String): String =
+            withContext(Dispatchers.Main.immediate) {
+                require(exactLabel.isNotBlank() && exactLabel.length <= MAX_NODE_TEXT_CHARS) {
+                    "The requested tap label is empty or too long."
+                }
+                check(isConnected(context)) { "DEADSHOT Accessibility is not connected." }
+                check(!isSensitiveActionLabel(exactLabel)) {
+                    "This control is protected. DEADSHOT will not automate payment, account-security or destructive actions."
+                }
+                val service = activeService ?: error("DEADSHOT Accessibility service is unavailable.")
+                val before = inspectVisibleScreenText(context).orEmpty()
+                val root = service.rootInActiveWindow ?: error("The current foreground window exposes no accessibility tree.")
+                val packageName = root.packageName?.toString().orEmpty()
+                try {
+                    check(packageName.isNotBlank()) { "The foreground app identity is unavailable; the tap was blocked." }
+                    check(!isSensitiveAppPackage(packageName)) {
+                        "UI automation is disabled inside financial, wallet and payment apps."
+                    }
+                    val matches = mutableListOf<AccessibilityNodeInfo>()
+                    try {
+                        collectExactLabelMatches(root, exactLabel, matches, intArrayOf(0))
+                    } finally {
+                        runCatching { root.recycle() }
+                    }
+                    if (matches.size != 1) {
+                        matches.forEach { runCatching { it.recycle() } }
+                        error(if (matches.isEmpty()) {
+                            "No unique visible control matched '$exactLabel'. Nothing was tapped."
+                        } else {
+                            "More than one visible control matched '$exactLabel'. Nothing was tapped."
+                        })
+                    }
+                    val target = matches.single()
+                    val targetPackage = target.packageName?.toString().orEmpty()
+                    val clicked = try {
+                        check(!target.isPassword) { "Password and protected fields cannot be tapped by this skill." }
+                        check(!isSensitiveAppPackage(targetPackage)) { "UI automation is disabled in this app." }
+                        clickTargetOrClickableAncestor(target)
+                    } finally {
+                        runCatching { target.recycle() }
+                    }
+                    check(clicked) { "Android did not accept the exact-label tap." }
+                    delay(ACTION_VERIFY_DELAY_MS)
+                    val after = inspectVisibleScreenText(context).orEmpty()
+                    check(after.isNotBlank() && after != before) {
+                        "Android accepted the tap, but no foreground screen change could be verified. No follow-up action was run."
+                    }
+                    "Verified: tapped the unique visible control '$exactLabel'; foreground screen content changed."
+                } catch (error: Throwable) {
+                    runCatching { root.recycle() }
+                    throw error
+                }
+            }
+
+        /**
+         * Types only into one already-focused, empty, non-sensitive editable field.
+         * It never presses Enter, Send or any submit button.
+         */
+        suspend fun performOwnerApprovedTextEntry(context: Context, text: String): String =
+            withContext(Dispatchers.Main.immediate) {
+                require(text.isNotBlank() && text.length <= MAX_TEXT_ENTRY_CHARS) {
+                    "Text is empty or exceeds the 500-character limit."
+                }
+                check(isConnected(context)) { "DEADSHOT Accessibility is not connected." }
+                val service = activeService ?: error("DEADSHOT Accessibility service is unavailable.")
+                val root = service.rootInActiveWindow ?: error("The current foreground window exposes no accessibility tree.")
+                val packageName = root.packageName?.toString().orEmpty()
+                val matches = mutableListOf<AccessibilityNodeInfo>()
+                try {
+                    check(packageName.isNotBlank()) { "The foreground app identity is unavailable; text entry was blocked." }
+                    check(!isSensitiveAppPackage(packageName)) {
+                        "Text entry is disabled inside financial, wallet and payment apps."
+                    }
+                    collectFocusedEditableNodes(root, matches, intArrayOf(0))
+                } finally {
+                    runCatching { root.recycle() }
+                }
+                if (matches.size != 1) {
+                    matches.forEach { runCatching { it.recycle() } }
+                    error(if (matches.isEmpty()) {
+                        "No already-focused editable field was found. Focus a normal text field first; nothing was typed."
+                    } else {
+                        "More than one focused editable field was found. Nothing was typed."
+                    })
+                }
+                val field = matches.single()
+                try {
+                    check(field.isVisibleToUser && field.isEnabled && field.isEditable && field.isFocused) {
+                        "The target field is not a visible, enabled, focused text field."
+                    }
+                    check(!field.isPassword && !isSensitiveField(field)) {
+                        "Password, PIN, OTP, verification, card and security fields are blocked."
+                    }
+                    check(field.text.isNullOrBlank()) {
+                        "The focused field already contains text. DEADSHOT will not overwrite it."
+                    }
+                    val arguments = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                    }
+                    check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) {
+                        "Android rejected the text-entry action."
+                    }
+                } finally {
+                    runCatching { field.recycle() }
+                }
+                delay(ACTION_VERIFY_DELAY_MS)
+                val after = inspectVisibleScreenText(context).orEmpty()
+                check(after.contains(text)) {
+                    "Android accepted text entry, but the field did not expose the entered text for verification. It was not submitted."
+                }
+                "Verified: entered the requested text into the focused field. It was not submitted."
+            }
+
+        private fun collectExactLabelMatches(
+            node: AccessibilityNodeInfo,
+            exactLabel: String,
+            matches: MutableList<AccessibilityNodeInfo>,
+            count: IntArray
+        ) {
+            if (count[0] >= MAX_SCREEN_NODES || matches.size >= 2) return
+            count[0] += 1
+            if (node.isVisibleToUser && node.isEnabled && !node.isPassword) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                val description = node.contentDescription?.toString()?.trim().orEmpty()
+                if (text.equals(exactLabel, ignoreCase = true) ||
+                    description.equals(exactLabel, ignoreCase = true)
+                ) {
+                    matches += AccessibilityNodeInfo.obtain(node)
+                }
+            }
+            for (index in 0 until node.childCount) {
+                if (count[0] >= MAX_SCREEN_NODES || matches.size >= 2) break
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                try {
+                    collectExactLabelMatches(child, exactLabel, matches, count)
+                } finally {
+                    runCatching { child.recycle() }
+                }
+            }
+        }
+
+        private fun clickTargetOrClickableAncestor(target: AccessibilityNodeInfo): Boolean {
+            var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(target)
+            repeat(MAX_CLICK_ANCESTORS) {
+                val node = current ?: return false
+                if (node.isVisibleToUser && node.isEnabled && node.isClickable) {
+                    val accepted = runCatching { node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                        .getOrDefault(false)
+                    runCatching { node.recycle() }
+                    return accepted
+                }
+                val parent = runCatching { node.parent }.getOrNull()
+                runCatching { node.recycle() }
+                current = parent
+            }
+            current?.let { runCatching { it.recycle() } }
+            return false
+        }
+
+        private fun collectFocusedEditableNodes(
+            node: AccessibilityNodeInfo,
+            matches: MutableList<AccessibilityNodeInfo>,
+            count: IntArray
+        ) {
+            if (count[0] >= MAX_SCREEN_NODES || matches.size >= 2) return
+            count[0] += 1
+            if (node.isVisibleToUser && node.isEnabled && node.isEditable && node.isFocused &&
+                !node.isPassword && !isSensitiveField(node)
+            ) {
+                matches += AccessibilityNodeInfo.obtain(node)
+            }
+            for (index in 0 until node.childCount) {
+                if (count[0] >= MAX_SCREEN_NODES || matches.size >= 2) break
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                try {
+                    collectFocusedEditableNodes(child, matches, count)
+                } finally {
+                    runCatching { child.recycle() }
+                }
+            }
+        }
+
+        private fun isSensitiveField(node: AccessibilityNodeInfo): Boolean {
+            val hints = listOf(
+                node.text?.toString().orEmpty(),
+                node.contentDescription?.toString().orEmpty(),
+                node.hintText?.toString().orEmpty(),
+                node.viewIdResourceName.orEmpty()
+            ).joinToString(" ").lowercase()
+            return SENSITIVE_FIELD_TERMS.any(hints::contains)
+        }
+
+        private fun isSensitiveActionLabel(label: String): Boolean {
+            val normalized = label.lowercase()
+            return SENSITIVE_ACTION_TERMS.any(normalized::contains)
+        }
+
+        private fun isSensitiveAppPackage(packageName: String): Boolean {
+            val normalized = packageName.lowercase()
+            return SENSITIVE_APP_TERMS.any(normalized::contains)
         }
 
         /** Scroll only the first visible, enabled scroll container in the foreground window. */
@@ -174,6 +384,22 @@ class DeadshotAccessibilityService : AccessibilityService() {
             }
         }
 
+        private const val ACTION_VERIFY_DELAY_MS = 350L
+        private const val MAX_CLICK_ANCESTORS = 5
+        private const val MAX_TEXT_ENTRY_CHARS = 500
+        private val SENSITIVE_FIELD_TERMS = listOf(
+            "password", "passcode", "pin", "otp", "one time code", "verification code",
+            "security code", "card number", "cvv", "cvc", "account number"
+        )
+        private val SENSITIVE_ACTION_TERMS = listOf(
+            "payment", "pay now", "purchase", "buy now", "transfer", "withdraw",
+            "delete", "remove account", "factory reset", "confirm payment", "confirm purchase",
+            "password", "passcode", "otp", "pin", "security code"
+        )
+        private val SENSITIVE_APP_TERMS = listOf(
+            "bank", "wallet", "payment", "finance", "bkash", "nagad", "rocket", "upay",
+            "paytm", "upi", "com.android.vending", "walletnfcrel"
+        )
         private const val MAX_SCREEN_NODES = 180
         private const val MAX_NODE_TEXT_CHARS = 700
         private const val MAX_SCREEN_TEXT_CHARS = 6_000
