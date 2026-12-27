@@ -42,5 +42,13 @@ class DeadshotOrbMotionTest {
         assertEquals(orbMotionProfile("SPEAKING"), orbMotionProfile("speaking"))
         assertEquals(orbMotionProfile("ERROR"), orbMotionProfile("runtime error"))
     }
+    @Test
+    fun reducedMotionDisablesContinuousOrbMovementAndLimitsGlow() {
+        val reduced = orbMotionProfile("SPEAKING", reducedMotion = true)
+        assertEquals(60_000, reduced.rotationMillis)
+        assertEquals(60_000, reduced.pulseMillis)
+        assertEquals(1f, reduced.minimumScale)
+        assertEquals(1f, reduced.maximumScale)
+        assertTrue(reduced.glowAlpha <= 0.34f)
+    }
 }
-
