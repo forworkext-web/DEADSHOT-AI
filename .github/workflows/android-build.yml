@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/master-agent-boardroom-voice']
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -344,8 +344,14 @@ jobs:
             echo "Multiple debug APKs found; selecting the first sorted result: ${APKS[0]}"
           fi
           APK_ABS_PATH="$(realpath "${APKS[0]}")"
+          APK_DIR="$(dirname "$APK_ABS_PATH")"
+          APK_NAMED_PATH="$APK_DIR/DEADSHOT-AI.apk"
+          if [ "$APK_ABS_PATH" != "$APK_NAMED_PATH" ]; then
+            mv -f "$APK_ABS_PATH" "$APK_NAMED_PATH"
+          fi
+          APK_ABS_PATH="$APK_NAMED_PATH"
           echo "apk_path=$APK_ABS_PATH" >> "$GITHUB_OUTPUT"
-          echo "Found debug APK: $APK_ABS_PATH"
+          echo "Found DEADSHOT AI APK: $APK_ABS_PATH"
 
       - name: Verify lean APK payload and embedded asset hashes
         shell: bash
@@ -356,7 +362,7 @@ jobs:
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug-apk
+          name: DEADSHOT-AI
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14
