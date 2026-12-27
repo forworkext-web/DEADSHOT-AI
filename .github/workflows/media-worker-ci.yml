@@ -31,7 +31,7 @@ permissions:
 
 concurrency:
   group: deadshot-media-worker-final-acceptance
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   worker-contract:
