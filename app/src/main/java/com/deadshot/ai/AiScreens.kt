@@ -1833,6 +1833,19 @@ fun AssistantChatScreen(
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
                                 if (line.isUser) {
                                     Text(line.text, color = AiText, fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 22.sp, softWrap = true)
+                                    if (line.id == lines.lastOrNull { it.isUser }?.id && line.persistedText == null) {
+                                        TextButton(
+                                            onClick = {
+                                                draft = line.modelContextText ?: line.text
+                                                streamingResponse = ""
+                                                while (lines.isNotEmpty() && lines.last().id >= line.id) {
+                                                    lines.removeAt(lines.lastIndex)
+                                                }
+                                                voiceStatus = "Message loaded into the composer for editing."
+                                            },
+                                            enabled = !busy
+                                        ) { Text("EDIT") }
+                                    }
                                 } else {
                                     DeadshotMarkdownMessage(line.text, Modifier.fillMaxWidth())
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
