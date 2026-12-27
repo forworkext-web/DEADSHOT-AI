@@ -1,0 +1,142 @@
+# DEADSHOT AI — Capability Readiness Audit
+
+Active candidate: integration/pr16-pr17-consolidation  
+Review target: Draft PR #28 (`work/deadshot-unified-final-2026-12-24`) into main  
+Release state: Not production-ready; target-device acceptance and several core engines remain incomplete.
+
+A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
+
+## 2026-12-25 — Master execution reconciliation
+
+The current integration candidate keeps the ordinary product interface limited to Chat, Chat History and the AI Orb. Creator, research, coding, media, voice and phone capabilities are backend tools invoked through the single Qwen3-1.7B Master Brain. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or separate production dashboard is part of primary navigation.
+
+The source tree currently has 15 values in `SuperpowerId` (the older Meta-Intelligence adapter family) and 23 profiles in `ProfessionalSkillCatalog`. These are two different registries and must not be counted as the approved 42-Superpower inventory. The 15 Meta-Intelligence IDs are currently routed through `SuperpowerSkillAdapter`; that generic adapter registration does not prove every engine is independently implemented or production-ready.
+
+The retrieved approved 42-Superpower blueprint explicitly identifies entries 28–42:
+
+| No. | Approved name |
+|---:|---|
+| 28 | GitHub Repository Intelligence |
+| 29 | Autonomous Engine Forge |
+| 30 | Autonomous Coding Engineer |
+| 31 | Safe Code Execution Engine |
+| 32 | Multimodal File Intelligence |
+| 33 | Intelligent Photo Studio |
+| 34 | Image Restoration Guardian |
+| 35 | Motion & Animation Director |
+| 36 | Real-time Editing Copilot |
+| 37 | Social Media Command Center |
+| 38 | Community Intelligence |
+| 39 | Real-time Voice Intelligence |
+| 40 | Screen & UI Operator |
+| 41 | Universal Event Scheduler |
+| 42 | Intelligent Data Analyst |
+
+### Readiness of recovered approved entries 28–42
+
+| No. | Approved Superpower | Repository evidence | Current classification |
+|---:|---|---|---|
+| 28 | GitHub Repository Intelligence | Read-only GitHub metadata/tree inspection and compatibility signals; no arbitrary source execution. | PARTIALLY_IMPLEMENTED |
+| 29 | Autonomous Engine Forge | OSV dependency audit and registry foundations exist; the full secure build/install/attestation/rollback pipeline is not active in this candidate. | PARTIALLY_IMPLEMENTED |
+| 30 | Autonomous Coding Engineer | Keystore-backed GitHub App dispatch and bounded run monitoring are integrated; Qwen-driven patch generation and autonomous repair-to-PR are not integrated. | PARTIALLY_IMPLEMENTED |
+| 31 | Safe Code Execution Engine | Local patch worker enforces path allowlists, symlink/traversal checks, resource limits, offline Gradle and mandatory network namespace isolation. It is not a general-purpose arbitrary-code runner and is not yet integrated end-to-end with Qwen. | PARTIALLY_IMPLEMENTED |
+| 32 | Multimodal File Intelligence | No general-purpose file-intelligence tool for PDFs/Office and mixed file collections is registered. Screen OCR is a separate capability. | MISSING |
+| 33 | Intelligent Photo Studio | Local crop/resize/color operations and bounded image processing exist; semantic selection, generative fill and layer editing are absent. | PARTIALLY_IMPLEMENTED |
+| 34 | Image Restoration Guardian | A pinned EDSR x4 super-resolution path exists; a broader restoration/quality guardian with denoise, deblur and validated recovery is absent. | PARTIALLY_IMPLEMENTED |
+| 35 | Motion & Animation Director | Editable timelines and procedural Canvas motion render review previews; advanced 3D, motion capture and autonomous animation are absent. | PARTIALLY_IMPLEMENTED |
+| 36 | Real-time Editing Copilot | No real-time editing copilot adapter is registered. | MISSING |
+| 37 | Social Media Command Center | YouTube Data/Analytics API foundations exist; other social platforms and cross-platform command orchestration are absent. | PARTIALLY_IMPLEMENTED |
+| 38 | Community Intelligence | Bounded YouTube comment reading and approval-based replies exist; cross-platform community intelligence is absent. | PARTIALLY_IMPLEMENTED |
+| 39 | Real-time Voice Intelligence | Wake-word, ASR and Android platform TTS foundations exist; Tiny-Swara/Mithi native inference and full voice-loop acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
+| 40 | Screen & UI Operator | Android Accessibility, MediaProjection, local OCR and consent-gated single-frame analysis exist; full UI operation and target-device acceptance remain incomplete. | PARTIALLY_IMPLEMENTED |
+| 41 | Universal Event Scheduler | WorkManager jobs/checkpoints exist for selected workflows; a general event-trigger/scheduling engine is not registered. | PARTIALLY_IMPLEMENTED |
+| 42 | Intelligent Data Analyst | Deterministic local bounded CSV descriptive analysis is implemented and unit-tested; broader analytics and device acceptance are not established. | IMPLEMENTED (BOUNDED SCOPE) |
+
+The exact original names/order for entries 1–27 are not present in the repository's recovered blueprint or current conversation evidence. Do not invent replacements, infer them from the 15 Meta-Intelligence IDs, or substitute the 21 earlier U/A feature codes. Continue auditing and implementing all independently evidenced existing engines; keep the 1–27 mapping explicitly unresolved until the original approved source is recovered.
+
+## Master Brain, tools and workflow
+
+Implemented foundations:
+- Qwen3-1.7B Q4_K_M is the only active local model. A host policy rejects any second local model or a non-Qwen local provider; optional Gemini remains cloud-only.
+- Qwen's callable tool inventory comes from the live SkillRegistry. The host rejects missing/disabled tools, oversized inputs and privacy violations, and enforces action-risk approval.
+- The workflow orchestrator validates known specialist IDs, dependencies, cycles, step order, bounded inputs and checkpoints. It executes registered skills sequentially and blocks absent adapters.
+- The Qwen tool-call loop is bounded and returns tool results to the same local model.
+
+Still incomplete:
+- Several registered specialists remain model-assisted text/planning adapters, not production engines.
+- Workflow authoring, durable cross-process execution, resume UI, cancellation/retry UX and comprehensive health reporting are incomplete.
+- Qwen model loading, inference quality, RAM, thermal and battery behavior have not been accepted on the physical HOT 11S.
+
+## Autonomous Coding Engineer and Safe Code Execution
+
+Available: read-only GitHub repository/tree inspection, compatibility and metadata signals, and an Engine Registry candidate/version model.
+
+Missing: an isolated worker that can inspect an entire repository, propose a patch, run untrusted builds/tests in a disposable sandbox, analyze failures, repair and verify the final patch. The Android runtime does not provide unrestricted shell or repository code execution. This capability is not production-ready.
+
+## Engine Forge
+
+Available: immutable candidate metadata/version records, integrity hashes, ABI/dependency/permission/license gates, runtime-health gates and rollback-oriented registry state.
+
+Missing: safe repository/source intake, complete dependency and vulnerability scanning, sandboxed build, reproducible artifact attestation, installation, live health check and automatic rollback as one validated pipeline. Do not automatically execute arbitrary repository code.
+
+## Photo Studio
+
+Implemented: local crop/rotate, brightness, contrast, saturation, bounded resize, hashed output and scoped Gallery export.
+
+Missing: semantic selection, object removal, generative fill, background segmentation, layers, denoise, deblur and super-resolution restoration. The current image engine is conventional image processing, not generative restoration.
+
+## Animation and Video
+
+Implemented: editable timeline materialization, procedural Canvas motion, imported trusted assets with SHA-256 provenance, bounded still-image decode, scaled video frame retrieval, H.264/AAC review rendering and independent media checks.
+
+Boundaries: rendering is an owner-review preview, not an autonomous generative-video system. Advanced character/3D animation, motion capture, fully data-driven map/chart rendering and final production render optimization are incomplete. Structured chart/map clips must not be presented as real data graphics until their data exists.
+
+## Live Screen Sharing and Multimodal Vision
+
+Implemented on the integration branch: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
+
+The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved `deadshot://live-screen` reference, checks the active share and exact per-session cloud-consent flag, then sends one current frame to the optional Gemini Interactions provider using a stateless `store=false` request. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
+
+Still requires exact-head CI, Gemini personal-data setting, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
+
+## Voice Intelligence
+
+Implemented: offline wake-word/ASR asset installation paths and Android platform TextToSpeech WAV generation.
+
+Not implemented: native Tiny-Swara Bengali inference or native Mithi Tiny inference. Bundled weights and hash verification are not an inference adapter. Their model frontends, token/phoneme processing, native runtime compatibility and HOT 11S playback acceptance remain outstanding.
+
+## Creator Studio
+
+Implemented foundations: Crossref/Europe PMC metadata intake into a pending evidence ledger; script/story planning; one locked narrator identity per channel; Android platform TTS; stereo narration-only PCM mix; editable timeline; procedural animation; H.264/AAC review preview; procedural 1280x720 thumbnails with manifests; project history; media QA and delivery-packaging foundations.
+
+Three-Short batch: sequentially creates three separately identified Cosmic Lens review workflows, each with a vertical timeline, narration master, owner-review MP4, metadata draft and procedural thumbnail set. The batch does not itself create the final approved delivery package or publish the Shorts.
+
+Missing: general-web source triangulation and independent claim verification, fully licensed music/ambience/SFX acquisition, cinematic multitrack mix and loudness mastering, full final documentary + Shorts package orchestration, complete asset-rights evidence and final owner-approved export. Current research metadata is pending evidence, not verified truth.
+
+## Social Intelligence
+
+Implemented foundations: Google OAuth session, YouTube Data API v3 and Analytics API v2 adapter, capability/scope checks, encrypted publishing job state and exact-payload owner-approval records for write actions. Qwen can request a bounded read-only report from the authenticated owner's channel after the required read scopes are granted.
+
+Missing: owner OAuth client configuration and real-account acceptance, complete channel/community dashboard, resumable upload recovery across app/process death, fully tested publishing and moderation flows, competitor-channel analytics access and connectors for other social platforms. The Qwen analyst reports only the connected owner's channel; it does not invent competitor analytics and cannot publish, edit metadata or reply to comments.
+
+## Cross-cutting release blockers
+
+- Physical Infinix HOT 11S / Android 11 acceptance: Qwen load and inference, wake word/ASR/TTS, memory and thermal behavior, permissions, Accessibility, media codecs, Gallery import/export, rendering, process death and WorkManager recovery.
+- Stable release signing identity and install-over-existing upgrade validation.
+- End-to-end artifact provenance: source claims, media rights, exact preview/export hashes, packaging integrity and owner approval.
+- The debug APK CI build is not a signed release and does not substitute for the device test.
+
+## Evidence-oriented source map
+
+- Live screen sharing: core/device/LiveScreenShareService.kt, core/device/LocalScreenOcrEngine.kt, core/superpowers/LiveScreenShareGeminiAnalyzer.kt, core/superpowers/SuperpowerSkillAdapter.kt, core/providers/GeminiInteractionsProvider.kt.
+
+- Runtime composition and Qwen tool wiring: app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt, core/brain/DeadshotBrain.kt, core/skills/SkillRegistry.kt.
+- Action safety: core/domain/ActionRisk.kt, core/brain/PublicOnlySkillPolicy.kt.
+- Engine registry: core/engines/EngineRegistry.kt.
+- Photo processing: core/photo/LocalPhotoProcessingEngine.kt.
+- Media timeline/frame/render path: core/media/CreatorTimelineProjectStore.kt, CreatorAndroidAssetFrameProvider.kt, CreatorTimelineMaterializerSkill.kt, CreatorVideoEditorSkill.kt.
+- Voice: core/audio/BundledTtsAssets.kt, AndroidPlatformNarrationEngine.kt, OfflineAsrRuntime.kt.
+- Creator workflow: CreatorShortsBatchSkill.kt, CreatorSoundDesignerSkill.kt, CreatorThumbnailSkill.kt, CreatorQualityControllerSkill.kt.
+- YouTube: CreatorYouTubeApiClient.kt, CreatorYouTubeChannelManager.kt, YouTubeAnalyticsReadGateway.kt, YouTubeChannelAnalystSkill.kt.
+
+Final status: meaningful engines are integrated and testable, but the complete requested scope is not finished. PR #28 remains draft. The first inspected Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch now passes a resolved directory File and preserves the generated-assets task dependency. Exact-head CI must rerun and pass before this candidate can be called build-validated. Keep PR #28 in draft until remaining blockers have actual implementation, exact-head CI and required device/owner acceptance.

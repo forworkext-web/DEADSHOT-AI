@@ -179,7 +179,8 @@ fun DeadshotHomeScreen(
     onTalk: () -> Unit,
     onSettings: () -> Unit,
     onProviderSettings: () -> Unit,
-    onModelSettings: () -> Unit
+    onModelSettings: () -> Unit,
+    onOpenStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val audio by AudioUiStateStore.state.collectAsState()
@@ -187,9 +188,11 @@ fun DeadshotHomeScreen(
     var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
     LaunchedEffect(runtime) {
+        // Tool inventory and provider readiness change infrequently. Avoid a
+        // one-second recomposition/poll loop on the 6 GB target device.
         while (true) {
             health = runtime.brain.health()
-            delay(1_000L)
+            delay(5_000L)
         }
     }
 
@@ -220,9 +223,10 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
-        health.localModelReady -> "Qwen 3.5-2B · READY"
-        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
-        else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
+        runtime.localModel.isModelLoaded -> "QWEN3 · LOADED"
+        runtime.localModel.isQwen3Installed -> "QWEN3 · INSTALLED"
+        runtime.localModel.selectedModel != null -> "QWEN3 · VERIFY MODEL"
+        else -> "QWEN3 · DOWNLOAD REQUIRED"
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {
@@ -328,7 +332,6 @@ fun DeadshotHomeScreen(
                     Text("〰", color = HomeViolet, fontSize = 25.sp)
                 }
             }
-            Spacer(Modifier.height(3.dp))
         }
     }
 }

@@ -35,7 +35,7 @@ class CreatorAndroidAssetFrameProvider(
                     cachedVideoFrame
                 } else {
                     clearCachedFrame()
-                    BitmapFactory.decodeFile(file.absolutePath)?.also {
+                    decodeBoundedImage(file).also {
                         cachedVideoId = asset.id
                         cachedFrameIndex = -1L
                         cachedVideoFrame = it
@@ -68,10 +68,32 @@ class CreatorAndroidAssetFrameProvider(
         cachedVideoFrame?.takeUnless { it.isRecycled }?.recycle()
         cachedVideoFrame = null
         cachedFrameIndex = null
-        val timeUs = (timelineFrame.toDouble() * 1_000_000.0 / frameRate).toLong()
-        return activeRetriever?.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.also {
+        val requestedTimeUs = timelineFrame.toDouble() * 1_000_000.0 / frameRate
+        require(requestedTimeUs.isFinite() && requestedTimeUs <= Long.MAX_VALUE.toDouble()) {
+            "Requested video frame timestamp exceeds the supported range."
+        }
+        val timeUs = requestedTimeUs.toLong()
+        return activeRetriever?.getScaledFrameAtTime(
+            timeUs,
+            MediaMetadataRetriever.OPTION_CLOSEST,
+            MAX_SOURCE_DIMENSION,
+            MAX_SOURCE_DIMENSION
+        )?.also {
             cachedFrameIndex = timelineFrame
             cachedVideoFrame = it
+        }
+    }
+
+    private fun decodeBoundedImage(file: File): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Imported image is corrupt or has invalid dimensions." }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = CreatorFrameMath.bitmapInSampleSize(bounds.outWidth, bounds.outHeight, MAX_SOURCE_DIMENSION)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return requireNotNull(BitmapFactory.decodeFile(file.absolutePath, options)) {
+            "Imported image could not be decoded."
         }
     }
 
@@ -87,5 +109,9 @@ class CreatorAndroidAssetFrameProvider(
     @Synchronized
     override fun close() {
         clearCachedFrame()
+    }
+
+    private companion object {
+        const val MAX_SOURCE_DIMENSION = 1_920
     }
 }

@@ -1,38 +1,25 @@
-# Creator Media Engine — implementation status
+# Creator Media Engine Status
 
-Reviewed: 2026-12-20
+Candidate: integration/pr16-pr17-consolidation · PR #20 (Draft)  
+Status: media workflow is integrated for owner-review output, not a fully automated production studio.
 
-This status describes the implementation present in the Creator Media Engine feature branch. It does not imply that the latest branch has passed CI or that hardware behavior has been verified on the target handset.
+## Working source adapters
+- Project-scoped trusted asset library stores provenance metadata and SHA-256 hashes; timeline materialization rechecks identity before use.
+- Timeline projects are editable and stored in app-private protected storage.
+- Image files are decoded with bounded sampling; video frames use scaled frame retrieval. Preview source frames are capped to a 1920-pixel maximum edge to reduce bitmap memory pressure.
+- Procedural Canvas motion and text/graphic treatments can be rendered into H.264/AAC review previews.
+- Android platform TTS produces offline narration WAV files. The sound adapter mixes narration into a stereo PCM WAV master with measured peak levels and a hash.
+- Thumbnail generation writes actual procedural 1280x720 PNG images and a SHA-256 manifest.
+- Media QA reopens the generated file and checks the encoded output; final export remains gated by independent evidence/rights and owner approval.
+- Three-Short batch runs one Short at a time and reports actual preview/thumbnail step outcomes rather than counting a plan as a finished video.
 
-## Implemented
+## Explicit limits
+- The review video renderer is not a generative footage model and does not claim live-action stock footage is automatically created.
+- Chart and map treatments remain placeholders until structured source data is provided.
+- Original procedural underscore, ambience and transition accents are generated locally without sampled recordings. Every stem is SHA-256/provenance indexed; a separate explicit owner command approves the exact stem hashes, and independent QA blocks final export until that review is recorded. These assets are not substitutes for a human sound designer or licensed cinematic libraries. Imported external stems still require owner rights evidence; LUFS/true-peak mastering and target-device listening acceptance remain incomplete.
+- Thumbnail graphics are procedural, not generated photographs. The YouTube analyst can now compare a bounded public topic-search sample (titles, channels, dates and available public engagement counts) alongside the owner's private channel analytics; it cannot access private competitor analytics or claim a complete market census. CTR prediction still requires controlled experiments.
+- Three-Short batch creates review assets and metadata; it is not yet orchestrated through the final approved package/export/publishing pipeline.
+- Final owner-approved documentary delivery and full asset-rights verification remain incomplete.
 
-- `CreatorTimelineProjectCodec`: bounded version-1 timeline JSON encode/decode.
-- `CreatorTimelineProjectStore`: encrypted current timeline and version snapshots, with atomic writes and fail-closed recovery.
-- `CreatorTimelineMaterializerSkill`: compiles approved storyboard and motion notes plus SHA-256-verified narration WAV manifests into sentence/phrase-level editable timelines. It requires one generated motion scene per narration unit and does not invent media assets or research claim IDs.
-- `CreatorTimelineCanvasRenderer`: deterministic Canvas rendering for animated graphics, scientific-orbit illustrations, kinetic typography and split-screen comparisons. Still footage requires an owner-backed decoded asset provider; chart/map treatments remain explicit data-required placeholders.
-- `CreatorMp4PreviewPipeline` and `CreatorMp4ExportPipeline`: real AVC/AAC MP4 pipelines, proxy preview, preview/timeline hash binding, explicit owner approval, storage preflight, cancellation, media-probe QC and atomic output commit.
-- `CreatorTimelinePreviewScreen`: persisted project preview, playback/review, approval and final export surface. Preview approval is tied to the rendered preview and timeline hashes.
-- `CreatorPcmWavReader` and `CreatorPcmAudioMixer`: streaming PCM WAV decode, sample-rate conversion, mono/stereo mapping, gain, offsets, fades and narration-aware music ducking.
-- `CreatorSoundDesignerSkill`: real local 48 kHz stereo narration-master WAV generation from the verified narration manifest. It does not claim a complete soundtrack when no licensed music, ambience or SFX stems are supplied.
-- `CreatorResearchEvidenceLedger` and `CreatorResearchEvidenceScreen`: durable per-project claim/source records with an owner-facing review screen. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
-- `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
-- Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
-- Added a PCM mixer cancellation regression test on 2026-12-20: cancellation during chunked WAV mixing must not publish a partial destination and must remove temporary `.part` output. The test is committed but has not been executed because GitHub Actions minutes are exhausted.
-
-## Remaining integration work
-
-1. **Asset-library hardening and QA:** the private asset registry, SHA-256/provenance checks, owner-recorded licence status, still-image decoding and on-demand video-frame provider are implemented and wired into preview/export. Validate large-file imports, corrupt media, decoder lifecycle, seek accuracy and sustained performance on the target phone.
-2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
-3. **Research mapping QA:** the owner can inspect and review source-backed claims, then map verified claim IDs to narration beats and their associated visual clips in the preview screen. Add focused mapping regression tests and validate the workflow with real project evidence.
-4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer mixes verified narration WAV chunks, peak-normalizes the resulting stereo 48 kHz PCM WAV to a configurable dBFS ceiling, then measures peak/RMS/clipped samples and records a SHA-256 digest. This is a narration stem, not LUFS mastering or a complete soundtrack.
-5. **Device acceptance:** verify codec availability, sustained 1080p/2K rendering, playback, thermal/battery behavior, cancellation and storage recovery on the Infinix HOT 11S / Android 11. CI compilation alone cannot establish this.
-6. **Release validation:** run the complete test/build workflow against the latest feature-branch commit and resolve every failure before treating the feature as ready.
-
-## Honest limitations
-
-- Scene timing is proportionally estimated within verified narration chunks; word-level forced alignment is not claimed.
-- Procedural animation is real rendered motion, but it is not generative video footage. External footage/images need the trusted asset provider.
-- Chart/map treatments remain placeholders until structured verified data is attached.
-- Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented. Peak mastering is sample-peak normalization only; integrated LUFS measurement and true-peak oversampling are not yet available.
-- The YouTube Data API adapter, Google Identity Android OAuth connection control, runtime channel-manager binding and encrypted publishing-job journal are implemented in the feature branch. The interactive channel dashboard, WorkManager orchestration, resumable upload-session recovery and real-account/device acceptance remain incomplete; see `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
-- No claim is made that the latest PR has passed CI or that the target-device APK has been accepted.
+## Release acceptance
+CI proves the exact checked commit compiles, passes JVM tests and assembles a debug APK. It does not prove HOT 11S playback, audio quality, thermal stability, memory, codec behavior, OAuth, signing or final publishing acceptance. Check the latest exact-head Actions run linked from PR #20.

@@ -77,17 +77,18 @@ fun CreatorResearchEvidenceScreen(onBack: () -> Unit) {
 
     LaunchedEffect(projectsRoot) { refresh() }
 
-    fun review(item: CreatorEvidenceReviewItem, status: CreatorClaimReviewStatus) {
+    fun review(item: CreatorEvidenceReviewItem, status: CreatorClaimReviewStatus, supportsClaim: Boolean) {
         scope.launch {
             loading = true
             message = ""
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     CreatorResearchEvidenceLedger(item.projectDirectory).review(
-                        claimId = item.evidence.claimId,
+                        evidenceRecordId = item.evidence.evidenceRecordId,
                         status = status,
                         reviewer = "local-owner-review",
-                        reviewedAtEpochMillis = System.currentTimeMillis()
+                        reviewedAtEpochMillis = System.currentTimeMillis(),
+                        supportsClaim = supportsClaim
                     )
                 }
             }
@@ -132,6 +133,9 @@ fun CreatorResearchEvidenceScreen(onBack: () -> Unit) {
             Text("${items.size} evidence record(s)", color = Color(0xFF929CAB), fontSize = 10.sp)
             items.forEach { item ->
                 val evidence = item.evidence
+                var supportsClaim by remember(item.projectId, evidence.evidenceRecordId, evidence.supportsClaim) {
+                    mutableStateOf(evidence.supportsClaim)
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF141A24))
@@ -144,24 +148,42 @@ fun CreatorResearchEvidenceScreen(onBack: () -> Unit) {
                         Text(evidence.claimText, color = Color(0xFFE8EDF5), fontSize = 13.sp)
                         Text("SOURCE · ${evidence.sourceTitle}", color = Color(0xFFC7D0DE), fontSize = 10.sp)
                         Text(evidence.sourceUrl, color = Color(0xFF8CB8F0), fontSize = 9.sp)
-                        Text("SUPPORTING EXCERPT", color = Color(0xFF929CAB), fontSize = 9.sp)
+                        Text("SOURCE EXCERPT", color = Color(0xFF929CAB), fontSize = 9.sp)
                         Text(evidence.supportingExcerpt, color = Color(0xFFCBD3DF), fontSize = 11.sp)
+                        Text(
+                            "EVIDENCE DIRECTION · ${if (supportsClaim) "SUPPORTS CLAIM" else "CONTRADICTS CLAIM"}",
+                            color = if (supportsClaim) Color(0xFF75D49B) else Color(0xFFFF8999),
+                            fontSize = 10.sp
+                        )
                         Text("STATUS · ${evidence.status.name}", color = Color(0xFFFFC66D), fontSize = 10.sp)
                         if (evidence.status == CreatorClaimReviewStatus.PENDING ||
                             evidence.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES
                         ) {
+                            Text("REVIEW SOURCE DIRECTION", color = Color(0xFF929CAB), fontSize = 9.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (supportsClaim) {
+                                    Button(onClick = { supportsClaim = true }, modifier = Modifier.weight(1f)) { Text("SUPPORTS CLAIM") }
+                                } else {
+                                    OutlinedButton(onClick = { supportsClaim = true }, modifier = Modifier.weight(1f)) { Text("SUPPORTS CLAIM") }
+                                }
+                                if (!supportsClaim) {
+                                    Button(onClick = { supportsClaim = false }, modifier = Modifier.weight(1f)) { Text("CONTRADICTS CLAIM") }
+                                } else {
+                                    OutlinedButton(onClick = { supportsClaim = false }, modifier = Modifier.weight(1f)) { Text("CONTRADICTS CLAIM") }
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
-                                    onClick = { review(item, CreatorClaimReviewStatus.VERIFIED) },
+                                    onClick = { review(item, CreatorClaimReviewStatus.VERIFIED, supportsClaim) },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("VERIFY") }
                                 OutlinedButton(
-                                    onClick = { review(item, CreatorClaimReviewStatus.REJECTED) },
+                                    onClick = { review(item, CreatorClaimReviewStatus.REJECTED, supportsClaim) },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("REJECT") }
                             }
                             OutlinedButton(
-                                onClick = { review(item, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) },
+                                onClick = { review(item, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES, supportsClaim) },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("NEED MORE SOURCES") }
                         } else {

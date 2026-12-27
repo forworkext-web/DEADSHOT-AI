@@ -3,8 +3,10 @@ package com.deadshot.ai.core.audio
 /**
  * Pinned model provenance for owner-triggered audio model installation.
  *
+ * CI bundles the configured Wake Word, Whisper and Silero assets into the APK.
+ * The installer retains a verified-download fallback for builds without those assets.
  * Do not change URLs or hashes without updating AUDIO_MODEL_PACKS_AND_VERIFICATION.md
- * and reviewing the upstream license/model card. These assets are never bundled in the APK.
+ * and reviewing the upstream license/model card.
  */
 data class VerifiedAudioAsset(
     val fileName: String,

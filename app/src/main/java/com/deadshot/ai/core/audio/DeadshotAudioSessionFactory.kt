@@ -287,10 +287,53 @@ class DeadshotAudioSessionFactory(
         lateinit var coordinator: AudioIntelligenceCoordinator
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
+            // Character changes are explicit local voice intents, handled before normal chat routing.
+            // This never reloads Qwen, resets the wake listener, or discards active conversation context.
+            val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
+            val characterTransition = if (voiceModeCommand == null) {
+                com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
+                    ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
+            } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
+            val debateControl = if (characterTransition == null) {
+                com.deadshot.ai.core.character.DualCharacterDebateSessionController
+                    .handleVoiceCommand(transcription.text)
+            } else null
+            val debateTopic = if (characterTransition == null && debateControl == null) {
+                com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
+            } else null
+            val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
+                DeviceOwnerCommandParser.parseAfterWake(transcription.text)
+            } else null
+            val responseText = when (voiceModeCommand) {
+                VoiceConversationMode.Command.START ->
+                    "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
+                VoiceConversationMode.Command.STOP ->
+                    "Voice conversation mode is off. DEADSHOT wake-word standby remains active."
+                null -> characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
+                // Detach the long-running debate from the wake-word callback. Returning immediately
+                // re-arms the shared microphone so Pause/Resume/Stop commands remain reachable.
+                scope.launch {
+                    try {
+                        val result = brain.executeSkillToolCall(
+                            skillId = "dual_character_debate",
+                            instruction = debateTopic,
+                            sensitivity = DataSensitivity.PERSONAL
+                        )
+                        AudioUiStateStore.response(interactionId, result.message)
+                        AudioSpeechOutput.speak(context, result.message)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        val message = "Debate failed: ${error.message ?: "unknown local error"}"
+                        AudioUiStateStore.error(message)
+                        AudioSpeechOutput.speak(context, message)
+                    }
+                }
+                "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।"
+            } else if (deviceCommand != null) {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
@@ -328,7 +371,10 @@ class DeadshotAudioSessionFactory(
                     )
                 ).getOrThrow().text
             }
+            }
             AudioUiStateStore.response(interactionId, responseText)
+            // Keep voice replies audible even while the owner is on Home, Studio or Security.
+            AudioSpeechOutput.speak(context, responseText)
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
@@ -362,7 +408,13 @@ class DeadshotAudioSessionFactory(
             wakeWordProcessor = wakeProcessor,
             commandVadProcessor = commandTranscriber,
             environmentProcessor = environmentProcessor,
-            onWakeWord = { AudioUiStateStore.listening() },
+            onWakeWord = {
+                // The wake phrase starts a hands-free conversation. Voice Mode Off
+                // is the explicit command that returns the router to Wake Word standby.
+                VoiceConversationMode.apply(context, VoiceConversationMode.Command.START)
+                AudioUiStateStore.listening()
+            },
+            continuousConversationEnabled = { VoiceConversationMode.isContinuousEnabled(context) },
         )
         coordinator.attach()
         coordinator.setEnvironmentMonitoring(environmentProcessor != null)

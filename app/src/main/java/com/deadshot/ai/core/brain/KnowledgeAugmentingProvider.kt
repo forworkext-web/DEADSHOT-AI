@@ -16,6 +16,7 @@ class KnowledgeAugmentingProvider(
     override val supportsImages: Boolean get() = delegate.supportsImages
     override val isLocal: Boolean get() = delegate.isLocal
     override val isReady: Boolean get() = delegate.isReady
+    override fun cancelCurrentGeneration() = delegate.cancelCurrentGeneration()
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         val context = try {

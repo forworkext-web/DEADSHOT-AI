@@ -29,15 +29,15 @@ class AudioIntelligenceCoordinatorTest {
             assertEquals(baseline + 1, AudioFrameBus.processorCount())
 
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
-            assertEquals(1, wakeFrames.get())
+            awaitCount(wakeFrames, 1)
             assertEquals(0, commandFrames.get())
             assertEquals(0, environmentFrames.get())
 
             coordinator.onWakeWordDetected("deadshot")
             assertEquals(1, wakeCallbacks.get())
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
+            awaitCount(commandFrames, 1)
             assertEquals(1, wakeFrames.get())
-            assertEquals(1, commandFrames.get())
             assertEquals(0, environmentFrames.get())
 
             // A second wake callback during command capture must not restart the UI session.
@@ -46,21 +46,30 @@ class AudioIntelligenceCoordinatorTest {
 
             coordinator.setEnvironmentMonitoring(true)
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
+            awaitCount(commandFrames, 2)
+            awaitCount(environmentFrames, 1)
             assertEquals(1, wakeFrames.get())
-            assertEquals(2, commandFrames.get())
-            assertEquals(1, environmentFrames.get())
 
             coordinator.finishCommand()
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
-            assertEquals(2, wakeFrames.get())
+            awaitCount(wakeFrames, 2)
+            awaitCount(environmentFrames, 2)
             assertEquals(2, commandFrames.get())
-            assertEquals(2, environmentFrames.get())
         } finally {
             coordinator.close()
         }
 
         assertEquals(baseline, AudioFrameBus.processorCount())
         AudioFrameBus.publish(FloatArray(1_600), 16_000)
+        Thread.sleep(30)
         assertEquals(2, wakeFrames.get())
+    }
+
+    private fun awaitCount(counter: AtomicInteger, expected: Int) {
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (counter.get() < expected && System.nanoTime() < deadline) {
+            Thread.sleep(5)
+        }
+        assertEquals(expected, counter.get())
     }
 }

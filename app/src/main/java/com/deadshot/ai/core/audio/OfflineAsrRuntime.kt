@@ -1,7 +1,11 @@
 package com.deadshot.ai.core.audio
 
-import android.content.Context
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -271,34 +275,49 @@ class OfflineAsrRuntime(context: Context) {
     }
 
     /** Records one utterance, ending after a silence tail or 15 seconds. */
+    // The function checks RECORD_AUDIO immediately before touching AudioRecord and handles revocation.
+    @SuppressLint("MissingPermission")
     suspend fun recordAndTranscribe(onStatus: (String) -> Unit = {}): OfflineTranscription =
         modelAccessMutex.withLock { withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
             ensureVerifiedAssets()
             requireMemoryHeadroom()
             val sampleRate = SAMPLE_RATE
+            if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                throw SecurityException(
+                    "Microphone permission is required for offline speech recognition. " +
+                        "Allow microphone access in Android app permissions, then retry."
+                )
+            }
             val minBuffer = AudioRecord.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             require(minBuffer > 0) { "Android could not allocate the microphone input buffer." }
             val buffer = ShortArray(FRAME_SAMPLES)
             val audio = ArrayList<Float>(sampleRate * MAX_RECORD_SECONDS)
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuffer * 2, buffer.size * 2)
-            )
-            require(recorder.state == AudioRecord.STATE_INITIALIZED) {
-                recorder.release()
-                "Android microphone could not be initialized."
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuffer * 2, buffer.size * 2)
+                )
+            } catch (denied: SecurityException) {
+                throw SecurityException("Android denied access to the microphone. Check RECORD_AUDIO permission.", denied)
             }
 
+            var recorderStarted = false
             var speechStarted = false
             var trailingSilenceSamples = 0
             try {
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    throw IOException("Android microphone could not be initialized.")
+                }
                 recorder.startRecording()
+                recorderStarted = true
                 onStatus("Listening offline… speak now.")
                 while (audio.size < sampleRate * MAX_RECORD_SECONDS) {
                     currentCoroutineContext().ensureActive()
@@ -322,8 +341,14 @@ class OfflineAsrRuntime(context: Context) {
                         break
                     }
                 }
+            } catch (denied: SecurityException) {
+                throw SecurityException(
+                    "Microphone permission was denied or revoked while recording. " +
+                        "Allow microphone access and retry.",
+                    denied
+                )
             } finally {
-                runCatching { recorder.stop() }
+                if (recorderStarted) runCatching { recorder.stop() }
                 recorder.release()
             }
 

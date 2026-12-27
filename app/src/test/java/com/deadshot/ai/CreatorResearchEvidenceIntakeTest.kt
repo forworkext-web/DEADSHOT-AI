@@ -90,17 +90,45 @@ class CreatorResearchEvidenceIntakeTest {
     }
 
     @Test
-    fun repeatedIntakeDoesNotResetAnOwnerVerifiedRecord() {
+    fun repeatedIntakeDoesNotResetOwnerVerifiedMultiSourceEvidence() {
         val root = Files.createTempDirectory("deadshot-evidence-").toFile()
         try {
             val ledger = CreatorResearchEvidenceLedger(root)
             val intake = CreatorResearchEvidenceIntake(ledger)
-            val first = intake.savePending(report(), payload()).records.single()
-            ledger.review(first.claimId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L)
-            val repeated = intake.savePending(report(), payload()).records.single()
-            assertEquals(CreatorClaimReviewStatus.VERIFIED, repeated.status)
-            assertEquals("owner", repeated.reviewedBy)
-            assertEquals(setOf(first.claimId), ledger.verifiedClaimIds())
+            val secondExcerpt = "Venus surface pressure is far above Earth's normal atmospheric pressure."
+            val multiSourceReport = report().copy(
+                sources = report().sources + PublicResearchSource(
+                    provider = "Europe PMC",
+                    title = "Venus atmospheric measurements",
+                    authors = "Second Author",
+                    publication = "Planetary Research",
+                    year = "2023",
+                    doi = "",
+                    url = "https://europepmc.example.net/record/venus",
+                    abstractText = secondExcerpt
+                ),
+                providersSucceeded = listOf("Crossref", "Europe PMC")
+            )
+            val multiSourcePayload = JSONObject().put(
+                "claims",
+                JSONArray().put(
+                    JSONObject().put("claimText", "Venus has a dense carbon-dioxide atmosphere.").put(
+                        "sources",
+                        JSONArray()
+                            .put(JSONObject().put("sourceIndex", 1).put("direction", "SUPPORTS").put("supportingExcerpt", EXCERPT))
+                            .put(JSONObject().put("sourceIndex", 2).put("direction", "SUPPORTS").put("supportingExcerpt", secondExcerpt))
+                    )
+                )
+            )
+            val first = intake.savePending(multiSourceReport, multiSourcePayload).records
+            assertEquals(2, first.size)
+            first.forEach { record ->
+                ledger.review(record.evidenceRecordId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_800_000_000_000L)
+            }
+            val repeated = intake.savePending(multiSourceReport, multiSourcePayload).records
+            assertEquals(2, repeated.size)
+            assertTrue(repeated.all { it.status == CreatorClaimReviewStatus.VERIFIED && it.reviewedBy == "owner" })
+            assertEquals(setOf(first.first().claimId), ledger.verifiedClaimIds())
         } finally {
             root.deleteRecursively()
         }

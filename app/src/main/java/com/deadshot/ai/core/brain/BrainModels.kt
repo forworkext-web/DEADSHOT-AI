@@ -17,7 +17,9 @@ data class BrainTask(
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    /** Total attempts permitted only by a registered SafeRetryDeadshotSkill; defaults to one. */
+    val safeRetryLimit: Int = 1
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
@@ -76,4 +78,7 @@ interface ModelProvider {
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
+
+    /** Requests cancellation of the provider's active generation, if supported. */
+    fun cancelCurrentGeneration() {}
 }

@@ -6,10 +6,17 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,9 +39,9 @@ internal data class OrbMotionProfile(
     val error: Boolean = false
 )
 
-internal fun orbMotionProfile(state: String): OrbMotionProfile {
+internal fun orbMotionProfile(state: String, darkMode: Boolean = false, reducedMotion: Boolean = false): OrbMotionProfile {
     val value = state.trim().uppercase()
-    return when {
+    val base = when {
         value.contains("ERROR") ->
             OrbMotionProfile(24_000, 1_350, 0.985f, 1.008f, 0.14f, true)
         value.contains("SPEAK") ->
@@ -47,6 +54,18 @@ internal fun orbMotionProfile(state: String): OrbMotionProfile {
         else ->
             OrbMotionProfile(22_000, 2_100, 0.985f, 1.018f, 0.30f)
     }
+    if (reducedMotion) return base.copy(
+        rotationMillis = 60_000,
+        pulseMillis = 60_000,
+        minimumScale = 1f,
+        maximumScale = 1f,
+        glowAlpha = base.glowAlpha.coerceAtMost(0.34f)
+    )
+    return if (darkMode) base.copy(
+        rotationMillis = (base.rotationMillis * 0.78f).toInt().coerceAtLeast(1_000),
+        pulseMillis = (base.pulseMillis * 0.82f).toInt().coerceAtLeast(250),
+        glowAlpha = (base.glowAlpha + 0.14f).coerceAtMost(0.95f)
+    ) else base
 }
 
 /**
@@ -61,26 +80,47 @@ fun DeadshotOrb(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val profile = orbMotionProfile(state)
-    val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
-    val rotation by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(profile.rotationMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb-rotation"
-    )
-    val pulse by motion.animateFloat(
-        initialValue = profile.minimumScale,
-        targetValue = profile.maximumScale,
-        animationSpec = infiniteRepeatable(
-            animation = tween(profile.pulseMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb-pulse"
-    )
+    val characterMode by CharacterModeController.mode.collectAsState()
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        val batterySaver = powerManager?.isPowerSaveMode == true
+        val animatorScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        batterySaver || animatorScale == 0f
+    }
+    val darkIdentity = characterMode == CharacterMode.DARK
+    val profile = orbMotionProfile(state, darkMode = darkIdentity, reducedMotion = reducedMotion)
+    val rotation: Float
+    val pulse: Float
+    if (reducedMotion) {
+        // Do not create an infinite transition at all in Battery Saver/reduced-motion mode.
+        rotation = 0f
+        pulse = 1f
+    } else {
+        val motion = rememberInfiniteTransition(label = "deadshot-spiral-orb")
+        val animatedRotation by motion.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(profile.rotationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb-rotation"
+        )
+        val animatedPulse by motion.animateFloat(
+            initialValue = profile.minimumScale,
+            targetValue = profile.maximumScale,
+            animationSpec = infiniteRepeatable(
+                animation = tween(profile.pulseMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "orb-pulse"
+        )
+        rotation = animatedRotation
+        pulse = animatedPulse
+    }
 
     Canvas(
         modifier = modifier
@@ -91,11 +131,11 @@ fun DeadshotOrb(
         val center = Offset(size.width / 2f, size.height / 2f)
         val unit = size.minDimension
         val scale = pulse
-        val cyan = Color(0xFF39C8FF)
-        val blue = Color(0xFF2369F5)
-        val violet = Color(0xFFAC5CFF)
-        val silver = Color(0xFFEAF4FF)
-        val dark = Color(0xFF07142D)
+        val cyan = if (darkIdentity) Color(0xFFC38AFF) else Color(0xFF39C8FF)
+        val blue = if (darkIdentity) Color(0xFF5B32A8) else Color(0xFF2369F5)
+        val violet = if (darkIdentity) Color(0xFFFF477E) else Color(0xFFAC5CFF)
+        val silver = if (darkIdentity) Color(0xFFE6D6FF) else Color(0xFFEAF4FF)
+        val dark = if (darkIdentity) Color(0xFF10091C) else Color(0xFF07142D)
         val glow = if (profile.error) Color(0xFFFF5B70) else cyan
 
         drawCircle(

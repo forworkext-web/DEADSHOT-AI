@@ -26,16 +26,113 @@ class CreatorResearchEvidenceLedgerTest {
             assertEquals(CreatorClaimReviewStatus.PENDING, pending.status)
             assertFalse(ledger.verifiedClaimIds().contains("claim_venus_001"))
 
-            val reviewed = ledger.review(
+            val second = ledger.savePending(
                 claimId = "claim_venus_001",
+                claimText = "Venus has a dense carbon-dioxide atmosphere.",
+                sourceTitle = "Independent Venus Reference",
+                sourceUrl = "https://science.example.net/venus",
+                excerpt = "An independent source confirms the atmosphere is carbon dioxide."
+            )
+            val reviewed = ledger.review(
+                evidenceRecordId = pending.evidenceRecordId,
                 status = CreatorClaimReviewStatus.VERIFIED,
                 reviewer = "owner",
                 reviewedAtEpochMillis = 1_800_000_000_000L
             )
+            assertFalse(ledger.verifiedClaimIds().contains("claim_venus_001"))
+            ledger.review(
+                evidenceRecordId = second.evidenceRecordId,
+                status = CreatorClaimReviewStatus.VERIFIED,
+                reviewer = "owner",
+                reviewedAtEpochMillis = 1_800_000_000_001L
+            )
 
             assertEquals("owner", reviewed.reviewedBy)
             assertTrue(ledger.verifiedClaimIds().contains("claim_venus_001"))
-            assertEquals(reviewed, ledger.load("claim_venus_001"))
+            assertEquals(reviewed, ledger.load(pending.evidenceRecordId))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sameSourceCanRetainBothSupportingAndContradictingEvidence() {
+        val root = Files.createTempDirectory("deadshot-evidence-polarity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val supporting = ledger.savePending(
+                "claim_polarity",
+                "A disputed factual claim.",
+                "Same source",
+                "https://source.example.org/report",
+                "The exact excerpt is retained unchanged.",
+                supportsClaim = true
+            )
+            val contradicting = ledger.savePending(
+                "claim_polarity",
+                "A disputed factual claim.",
+                "Same source",
+                "https://source.example.org/report",
+                "The exact excerpt is retained unchanged.",
+                supportsClaim = false
+            )
+            assertTrue(supporting.evidenceRecordId != contradicting.evidenceRecordId)
+            assertEquals(2, ledger.listRecords().size)
+            assertTrue(ledger.load(supporting.evidenceRecordId).supportsClaim)
+            assertFalse(ledger.load(contradicting.evidenceRecordId).supportsClaim)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun changedClaimTextDoesNotOverwriteAnExistingEvidenceRecord() {
+        val root = Files.createTempDirectory("deadshot-evidence-identity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val first = ledger.savePending(
+                "claim_identity",
+                "The first factual wording.",
+                "Same source",
+                "https://example.org/report",
+                "The exact source excerpt."
+            )
+            val failure = runCatching {
+                ledger.savePending(
+                    "claim_identity",
+                    "A materially changed factual wording.",
+                    "Same source",
+                    "https://example.org/report",
+                    "The exact source excerpt."
+                )
+            }.exceptionOrNull()
+            assertTrue("A claim ID must not be rebound to different factual text.", failure is IllegalArgumentException)
+            assertEquals(1, ledger.listRecords().size)
+            assertEquals("The first factual wording.", ledger.load(first.evidenceRecordId).claimText)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun malformedEvidencePolarityFailsClosed() {
+        val root = Files.createTempDirectory("deadshot-evidence-malformed-polarity").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val record = ledger.savePending(
+                "claim_bad_polarity",
+                "A factual claim.",
+                "Source",
+                "https://example.org/report",
+                "An exact source excerpt with enough text."
+            )
+            val file = File(root, "research-evidence/${record.evidenceRecordId}.properties")
+            file.writeText(
+                file.readText(Charsets.ISO_8859_1).replace("supportsClaim=true", "supportsClaim=unknown"),
+                Charsets.ISO_8859_1
+            )
+            assertTrue(runCatching { ledger.listRecords() }.isFailure)
+            assertTrue(runCatching { ledger.verifiedClaimIds() }.isFailure)
         } finally {
             root.deleteRecursively()
         }
@@ -46,16 +143,16 @@ class CreatorResearchEvidenceLedgerTest {
         val root = Files.createTempDirectory("deadshot-evidence").toFile()
         try {
             val ledger = CreatorResearchEvidenceLedger(root)
-            ledger.savePending(
+            val pending = ledger.savePending(
                 "claim_rejected",
                 "Unsubstantiated claim",
                 "Weak source",
                 "https://example.org/weak",
                 "A source excerpt that does not support the claim."
             )
-            ledger.review("claim_rejected", CreatorClaimReviewStatus.REJECTED, "owner", 1_800_000_000_000L)
+            ledger.review(pending.evidenceRecordId, CreatorClaimReviewStatus.REJECTED, "owner", 1_800_000_000_000L)
 
-            assertEquals(CreatorClaimReviewStatus.REJECTED, ledger.load("claim_rejected").status)
+            assertEquals(CreatorClaimReviewStatus.REJECTED, ledger.load(pending.evidenceRecordId).status)
             assertFalse(ledger.verifiedClaimIds().contains("claim_rejected"))
         } finally {
             root.deleteRecursively()
@@ -102,7 +199,7 @@ class CreatorResearchEvidenceLedgerTest {
                 "The atmosphere is composed primarily of carbon dioxide."
             )
             val reviewed = ledger.review(
-                first.claimId,
+                first.evidenceRecordId,
                 CreatorClaimReviewStatus.VERIFIED,
                 "owner",
                 1_800_000_000_000L
@@ -115,7 +212,7 @@ class CreatorResearchEvidenceLedgerTest {
                 "The atmosphere is composed primarily of carbon dioxide."
             )
             assertEquals(reviewed, repeated)
-            assertEquals(CreatorClaimReviewStatus.VERIFIED, ledger.load("claim_idempotent").status)
+            assertEquals(CreatorClaimReviewStatus.VERIFIED, ledger.load(first.evidenceRecordId).status)
         } finally {
             root.deleteRecursively()
         }
@@ -126,22 +223,22 @@ class CreatorResearchEvidenceLedgerTest {
         val root = Files.createTempDirectory("deadshot-evidence").toFile()
         try {
             val ledger = CreatorResearchEvidenceLedger(root)
-            ledger.savePending(
+            val original = ledger.savePending(
                 "claim_corrupt",
                 "Original claim",
                 "Source",
                 "https://example.org/source",
                 "A sufficiently long source excerpt for this claim."
             )
-            val file = File(root, "research-evidence/claim_corrupt.properties")
+            val file = File(root, "research-evidence/${original.evidenceRecordId}.properties")
             file.writeText("corrupt-record", Charsets.UTF_8)
             assertTrue(runCatching {
                 ledger.savePending(
                     "claim_corrupt",
-                    "Replacement claim",
-                    "Other source",
-                    "https://example.org/other",
-                    "A different sufficiently long source excerpt."
+                    "Original claim",
+                    "Source",
+                    "https://example.org/source",
+                    "A sufficiently long source excerpt for this claim."
                 )
             }.isFailure)
             assertEquals("corrupt-record", file.readText(Charsets.UTF_8))
