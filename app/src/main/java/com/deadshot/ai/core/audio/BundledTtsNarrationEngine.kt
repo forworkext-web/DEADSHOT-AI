@@ -256,8 +256,7 @@ class BundledTtsNarrationEngine(context: Context) {
                 .put("pitch_range", emotion.pitchRange))
             .put("files", files)
             .put("note", "Generated fully offline on-device using the pinned bundled neural TTS graph pipeline.")
-            .toString(2) + "
-"
+            .toString(2) + "\n"
         val temporary = File.createTempFile(".narration-manifest-", ".part", manifest.parentFile)
         try {
             FileOutputStream(temporary).use { output ->
