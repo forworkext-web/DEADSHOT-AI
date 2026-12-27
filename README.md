@@ -7,7 +7,9 @@ DEADSHOT AI is one Android-first AI assistant with one local Master Brain. All s
 The ordinary user-facing experience keeps three primary destinations:
 - **Chat** — the single assistant surface and entry point for every capability.
 - **Chat History** — resume, inspect and manage conversations and saved workflows.
-- **AI Orb** — visual feedback only. Tapping it triggers animation and never opens a screen, menu or panel; the separate Talk control starts voice input.
+- **Settings** — model/provider, voice, character-mode, privacy and device controls.
+
+The AI Orb is visual feedback only. Tapping it triggers animation and never opens a screen, menu or panel; the separate Talk control starts voice input.
 
 Specialist agents, skills and documentary-production workflows remain backend implementation details invoked through Chat or voice. There is no Content Studio screen or separate production destination.
 ## Architecture
