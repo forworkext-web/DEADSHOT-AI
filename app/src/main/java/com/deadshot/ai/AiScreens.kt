@@ -1996,7 +1996,9 @@ fun ConversationHistoryScreen(
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
-    val conversationStore = remember(context) { ConversationSessionStore(context.applicationContext) }
+    val conversationStore = remember(context) {
+        AudioUiStateStore.conversationStore(context.applicationContext)
+    }
     val sessions = remember { mutableStateListOf<ConversationSession>() }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
