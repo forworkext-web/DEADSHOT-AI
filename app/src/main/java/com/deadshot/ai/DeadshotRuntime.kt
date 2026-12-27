@@ -757,7 +757,10 @@ class DeadshotRuntime(context: Context) {
                     throw cancelled
                 } catch (error: Exception) {
                     lastFailure = error
-                    if (findGeminiHttpStatus(error) in setOf(401, 403, 429)) break
+                    // Free-tier quotas are model-specific. A 429 on one
+                    // allowlisted Flash model must not prevent probing the next
+                    // Free Tier candidate; authentication/eligibility failures do.
+                    if (findGeminiHttpStatus(error) in setOf(401, 403)) break
                 }
             }
 
