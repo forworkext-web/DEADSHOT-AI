@@ -11,7 +11,6 @@ Start on a private Linux host
 4. Run `sh deploy.sh` from `workers/media` (the GitHub file API stores text files without the executable bit). The script starts Redis/API/worker plus the optional Caddy TLS ingress and verifies HTTPS health.
 5. Check /health through the TLS reverse proxy. `/v1/tools` is HMAC-authenticated and must be called from the Android Settings connection test, not from an unauthenticated browser.
 6. In DEADSHOT Settings → Media Worker Connection, save the HTTPS endpoint and the same per-install HMAC secret. The app encrypts the secret with Android Keystore and performs an authenticated capability probe. Never share one fleet-wide key across production installs.
-6. Mount Whisper GGML models at /models only when transcription is required. Model weights are not downloaded or bundled automatically.
 
 Operations
 ----------
@@ -24,7 +23,7 @@ Operations
 - ocr_image: Tesseract OCR (English and Bengali language packs included).
 - validate_subtitles: SRT/ASS/SSA/VTT parsing, cue timing/overlap and length checks.
 - detect_scenes: PySceneDetect.
-- transcribe: whisper.cpp; requires a separately mounted model.
+- transcribe: whisper.cpp with a bundled multilingual Whisper Tiny model (77.7 MB, MIT licence, pinned upstream revision and SHA-256 verified); optional custom models can be mounted at `/models/custom` without an external account.
 - inspect_media: MediaInfo.
 - validate_timeline: OpenTimelineIO parse/structure check.
 - render_blender: headless Blender frame render.
