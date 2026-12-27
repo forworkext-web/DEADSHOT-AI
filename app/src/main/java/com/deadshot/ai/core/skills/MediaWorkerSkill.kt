@@ -67,7 +67,7 @@ class MediaWorkerSkill(
                     "Output file must remain inside the private creator workspace."
                 }
                 val downloaded = gateway().downloadArtifact(id, artifact, destination).getOrThrow()
-                "MEDIA_ARTIFACT_DOWNLOADED\\nFILE: " + downloaded.relativeTo(projectsRoot.canonicalFile).path + "\\nBYTES: " + downloaded.length()
+                "MEDIA_ARTIFACT_DOWNLOADED\nFILE: " + downloaded.relativeTo(projectsRoot.canonicalFile).path + "\nBYTES: " + downloaded.length()
             }
             "STATUS" -> {
                 val id = TASK_ID.find(task.instruction)?.groupValues?.get(1)
