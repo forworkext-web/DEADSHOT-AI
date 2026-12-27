@@ -2668,6 +2668,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var hasVerifiedGemini by remember { mutableStateOf(runtime.configuration.verifiedModelId() != null) }
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -2678,8 +2679,16 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
             try {
                 val result = runCatchingCancellable { runtime.testGeminiConnection() }
                 status = result.fold(
-                    onSuccess = { "GEMINI CONNECTION VERIFIED · " + it.take(180) },
-                    onFailure = { "GEMINI CONNECTION FAILED · " + (it.message ?: "Unknown API or network error") }
+                    onSuccess = {
+                        hasVerifiedGemini = true
+                        "GEMINI CONNECTION VERIFIED · " + it.take(180)
+                    },
+                    onFailure = {
+                        hasVerifiedGemini = false
+                        cloudOnlyForChat = false
+                        providerPreferences.edit().putBoolean("cloud_only_for_chat", false).apply()
+                        "GEMINI CONNECTION FAILED · " + (it.message ?: "Unknown API or network error")
+                    }
                 )
             } finally {
                 testing = false
@@ -2721,7 +2730,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = cloudOnlyForChat,
-                        enabled = hasKey,
+                        enabled = hasKey && hasVerifiedGemini,
                         onCheckedChange = { enabled ->
                             cloudOnlyForChat = enabled
                             providerPreferences.edit().putBoolean("cloud_only_for_chat", enabled).apply()
@@ -2730,8 +2739,11 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text("USE GEMINI FOR CHAT · CLOUD ONLY", color = AiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (cloudOnlyForChat) "Enabled: eligible chat requests are sent to Gemini; Qwen is not used for this turn."
-                            else "Disabled: AUTO uses only the local Qwen Master Brain.",
+                            when {
+                                cloudOnlyForChat -> "Enabled: eligible chat requests are sent to Gemini; Qwen is not used for this turn."
+                                hasKey && !hasVerifiedGemini -> "Verify the Gemini connection before enabling Cloud Only."
+                                else -> "Disabled: AUTO uses only the local Qwen Master Brain."
+                            },
                             color = AiMuted,
                             fontSize = 10.sp
                         )
@@ -2745,12 +2757,18 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         saved.fold(
                             onSuccess = {
                                 hasKey = runtime.configuration.hasApiKey()
+                                hasVerifiedGemini = runtime.configuration.verifiedModelId() != null
+                                if (!hasVerifiedGemini) {
+                                    cloudOnlyForChat = false
+                                    providerPreferences.edit().putBoolean("cloud_only_for_chat", false).apply()
+                                }
                                 apiKey = ""
                                 status = "API key encrypted on this device. Testing live Gemini access…"
                                 runGeminiConnectionTest()
                             },
                             onFailure = {
                                 hasKey = runtime.configuration.hasApiKey()
+                                hasVerifiedGemini = runtime.configuration.verifiedModelId() != null
                                 status = it.message ?: "Could not save Gemini settings."
                             }
                         )
@@ -2766,6 +2784,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         status = runCatching {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
+                            hasVerifiedGemini = false
                             apiKey = ""
                             cloudOnlyForChat = false
                             providerPreferences.edit().putBoolean("cloud_only_for_chat", false).apply()
