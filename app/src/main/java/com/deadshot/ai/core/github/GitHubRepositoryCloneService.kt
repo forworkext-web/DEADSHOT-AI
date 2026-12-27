@@ -105,7 +105,7 @@ class GitHubRepositoryCloneService(
         return sha.lowercase()
     }
 
-    private fun downloadArchive(owner: String, repository: String, sha: String, destination: File) {
+    private suspend fun downloadArchive(owner: String, repository: String, sha: String, destination: File) {
         val connection = (URL("https://codeload.github.com/$owner/$repository/zip/$sha")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
