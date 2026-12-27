@@ -11,7 +11,7 @@ ROOT = Path(os.environ.get("DEADSHOT_WORK_ROOT", "/work/jobs")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 celery_app = Celery("deadshot_media", broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"), backend=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1"))
 celery_app.conf.update(task_serializer="json", result_serializer="json", accept_content=["json"], task_track_started=True, task_time_limit=3600, worker_prefetch_multiplier=1)
-ALLOWED = {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender"}
+ALLOWED = {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode"}
 MAX_INPUT_BYTES = 2 * 1024 * 1024 * 1024
 
 def _job_dir(job_id: str) -> Path:
@@ -39,7 +39,13 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
     output = job / "output"
     output.mkdir(exist_ok=True)
     result = {"job_id": job_id, "operation": operation, "status": "succeeded", "artifacts": []}
-    if operation == "inspect_media":
+    if operation == "transcode":
+        target = output / "render_2k.mp4"
+        _run(["ffmpeg", "-y", "-i", str(source), "-vf", "scale=w='min(2560,iw)':h='min(1440,ih)':force_original_aspect_ratio=decrease", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)], timeout=3600)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError("FFmpeg did not produce a valid MP4 output.")
+        result["artifacts"] = [str(target)]
+    elif operation == "inspect_media":
         result["report"] = _run(["mediainfo", "--Output=JSON", str(source)], timeout=60)
     elif operation == "detect_scenes":
         threshold = float(options.get("threshold", 27.0))
