@@ -192,9 +192,13 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         id = "$taskId-${agent.id.lowercase(Locale.ROOT)}",
                         instruction = instruction,
                         skillId = skillId,
-                        actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+                        actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
                         requiresApproval = false,
-                        sensitivity = DataSensitivity.PERSONAL
+                        sensitivity = when {
+                            mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
+                            skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
+                            else -> DataSensitivity.PERSONAL
+                        }
                     )
                 )
                 val isModelOnlyAdapter = selectedSkill is ModelAssistedSpecialistSkill
@@ -236,11 +240,15 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 it.optString("output").isNotBlank()
         }
         val failed = reports.count { it.optString("status") == "FAILED" }
+        val blocked = reports.count { it.optString("status") == "BLOCKED" || it.optString("status") == "NEEDS_APPROVAL" }
+        val analysisOnly = reports.count { it.optString("status") == "ANALYSIS_ONLY" }
         val finalStatus = when {
             succeeded == reports.size -> "COMPLETED"
             succeeded > 0 -> "PARTIAL"
+            analysisOnly > 0 -> "ANALYSIS_ONLY"
+            blocked > 0 -> "BLOCKED"
             failed == reports.size -> "FAILED"
-            else -> "ANALYSIS_ONLY"
+            else -> "FAILED"
         }
         persistTask(taskId, mode, objective, finalStatus, startedAt, reports)
         return buildString {
@@ -259,6 +267,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     }
 
     /** Dark Board gets a narrowly scoped, local-only adapter for each defensive role. */
+    private fun containsPrivateResearchMarkers(objective: String): Boolean {
+        val text = objective.lowercase(Locale.ROOT)
+        val privateMarkers = listOf(
+            "private", "personal", "confidential", "patient", "medical", "health",
+            "customer", "client", "account", "password", "bank", "email", "phone",
+            "address", "ব্যক্তিগত", "গোপন", "রোগী", "চিকিৎসা", "অ্যাকাউন্ট"
+        )
+        return privateMarkers.any(text::contains)
+    }
+
     private fun chooseDarkBoardSkill(agent: Agent): String? {
         val skillId = when (agent.id) {
             "D1" -> "defensive_threat_intelligence"
