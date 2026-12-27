@@ -83,7 +83,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
         ref = getattr(clip.media_reference, "target_url", "")
         if not ref:
             raise ValueError(f"Clip {index} has no local media reference.")
-        media = _safe_job_file(job, ref)
+        media = _safe_job_file(source.parent, ref)
         source_in = otio.opentime.to_seconds(clip.source_range.start_time)
         duration = otio.opentime.to_seconds(clip.source_range.duration)
         if duration <= 0 or duration > 4 * 60 * 60:
