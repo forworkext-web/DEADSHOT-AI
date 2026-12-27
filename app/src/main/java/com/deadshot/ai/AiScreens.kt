@@ -577,15 +577,30 @@ fun AssistantChatScreen(
      * background production briefs. A queued workflow starts automatically
      * so the owner does not need a second Send tap after choosing the topic.
      */
-    fun submitPrompt(promptOverride: String? = null) {
-                    // Prevent the asynchronous encrypted-history restore from clearing a
-                    // just-submitted message while the initial conversation is being loaded.
+    fun submitPrompt(promptOverride: String? = null, userMessageAlreadyAdded: Boolean = false) {
                     if (!historyRestored) {
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
-                    val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank() || busy) return
+                    val typedPrompt = (promptOverride ?: draft).trim()
+                    val attachmentContext = pendingAttachmentContext
+                    val attachmentLabel = pendingAttachmentLabel
+                    if (typedPrompt.isBlank() && attachmentContext.isBlank()) return
+                    val basePrompt = typedPrompt.ifBlank { "Please analyze the attached content." }
+                    val prompt = if (attachmentContext.isNotBlank()) {
+                        basePrompt + "\n\n[Attached ${attachmentLabel.ifBlank { "content" }} — extracted locally]\n" + attachmentContext
+                    } else basePrompt
+                    val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
+                    if (busy) {
+                        val queuedId = nextId++
+                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
+                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        draft = ""
+                        voiceStatus = "Message queued and will be processed in order."
+                        return
+                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
