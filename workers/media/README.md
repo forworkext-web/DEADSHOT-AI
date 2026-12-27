@@ -14,7 +14,7 @@ Start on a private Linux host
 
 Operations
 ----------
-- render_timeline: full OTIO graph rendered by pinned Apache-2.0 Toucan, packaged as a ZIP containing one .otio/.json file plus referenced local media. Supports multiple video/audio tracks, nested stacks, image sequences, gaps, compositing, Toucan OpenFX generators/filters/transforms and transitions. Toucan produces the timeline intermediate; FFmpeg independently encodes and probes the final H.264/AAC MP4 within the 2K ceiling. The worker rejects remote media URLs, unsafe paths, excessive duration, clip count and image-sequence counts.
+- render_timeline: full OTIO graph rendered by pinned Apache-2.0 Toucan, packaged as a ZIP containing one .otio/.json file plus referenced local media. Supports multiple video/audio tracks, nested stacks, image sequences, gaps, compositing, Toucan's bundled OpenFX generators/filters/transforms and transitions; arbitrary proprietary third-party OFX plugins are not included. Toucan produces the timeline intermediate; FFmpeg independently encodes and probes the final H.264/AAC MP4 within the 2K ceiling. The worker rejects remote media URLs, unsafe paths, excessive duration, clip count and image-sequence counts.
 - transcode: FFmpeg H.264/AAC, bounded to 2K.
 - denoise_audio: RNNoise stereo 48 kHz float PCM bridge, processing each channel in independent 480-sample frames.
 - natron_render: headless Natron 2.5.0 rendering, installed from its pinned upstream Linux release.
@@ -28,7 +28,7 @@ Operations
 - validate_timeline: OpenTimelineIO parse/structure check.
 - render_blender: headless Blender frame render.
 
-Optional binaries
+Worker toolchain
 -----------------
 Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac3112aafa09`; it builds the OTIO/OpenFX compositor and plugins from source. OpenImageIO tools are a required Debian package; Natron and VMAF are installed from pinned upstream releases. The Docker image build executes real OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny transcription, Blender frame rendering and a Natron 2.5 headless project. Final CI also runs full Toucan OTIO, RNNoise duration, VMAF and API-to-artifact E2E checks. No Android APK payload is added.
 
@@ -38,4 +38,4 @@ The API and worker are not internet-public by default. Keep the worker on a trus
 
 Deployment and acceptance
 -------------------------
-Repository code and Docker Compose deployment configuration are committed. A real deployment still requires the owner to provide a Linux x86_64 host on the same trusted LAN and a unique HMAC secret. The deployment script creates a self-signed certificate and the Android app pins its fingerprint; no public DNS, domain or vendor account is needed. Those external resources cannot be created from a repository-only change and must not be fabricated. CI container tests do not replace live host or physical-device acceptance.
+Repository code and Docker Compose deployment configuration are committed. A real deployment still requires the owner to provide a Linux x86_64 host on the same trusted LAN and a unique HMAC secret. The deployment script creates a self-signed certificate and the Android app pins its fingerprint; no public DNS, domain or vendor account is needed. The host hardware and LAN reachability cannot be created from a repository-only change and must not be fabricated. CI container tests do not replace live host or physical-device acceptance.
