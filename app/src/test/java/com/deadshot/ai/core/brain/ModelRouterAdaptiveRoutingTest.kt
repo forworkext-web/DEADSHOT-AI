@@ -21,7 +21,7 @@ class ModelRouterAdaptiveRoutingTest {
     private val cloud = FakeProvider("google-gemini-interactions", isLocal = false)
 
     @Test
-    fun autoPrefersTheProviderWithLowerMeasuredLatency() {
+    fun autoKeepsQwenPrimaryEvenWhenGeminiHasLowerMeasuredLatency() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true },
@@ -29,7 +29,7 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(cloud, local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PERSONAL))
         )
     }
@@ -63,15 +63,34 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun unmeasuredAutoRoutingTriesVerifiedCloudBeforeLocalFallback() {
+    fun unmeasuredAutoRoutingTriesLocalMasterBeforeGeminiFallback() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
         )
 
         assertEquals(
-            listOf(cloud, local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("short chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
 }
+
+
+    @Test
+    fun autoUsesGeminiOnlyWhenQwenIsNotReady() {
+        val unavailableLocal = FakeProvider(
+            "local-qwen3-1.7b",
+            isLocal = true,
+            isReady = false
+        )
+        val router = ModelRouter(
+            providers = listOf(unavailableLocal, cloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(cloud),
+            router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PUBLIC))
+        )
+    }
