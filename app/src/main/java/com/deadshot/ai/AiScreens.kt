@@ -13,8 +13,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -514,26 +512,11 @@ fun AssistantChatScreen(
     var showAsrFallbackConsent by remember { mutableStateOf(false) }
     var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
     var asrFallbackFailure by remember { mutableStateOf("") }
-    var ttsReady by remember { mutableStateOf(false) }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val activeCharacterMode by CharacterModeController.mode.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-
-    val tts = remember(context) {
-        lateinit var engine: TextToSpeech
-        engine = TextToSpeech(context) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engine.setLanguage(Locale.getDefault())
-                mainHandler.post {
-                    ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                        languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-                }
-            }
-        }
-        engine
-    }
 
     fun speakResponse(text: String) {
         val utteranceId = "deadshot-neural-" + UUID.randomUUID().toString()
@@ -782,7 +765,7 @@ fun AssistantChatScreen(
                             "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
                         } else {
                             AudioSpeechOutput.cancelCurrent()
-                            runCatching { tts.stop() }
+                            AudioSpeechOutput.cancelCurrent()
                             isSpeaking = false
                             if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                             else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
@@ -1407,56 +1390,13 @@ fun AssistantChatScreen(
         }
     }
 
-    DisposableEffect(tts) {
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String) {
-                mainHandler.post {
-                    if (activeUtteranceId != utteranceId) return@post
-                    isSpeaking = true
-                    AudioUiStateStore.speaking()
-                }
-            }
-            override fun onDone(utteranceId: String) {
-                mainHandler.post {
-                    if (activeUtteranceId != utteranceId) return@post
-                    activeUtteranceId = null
-                    isSpeaking = false
-                    if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                    else AudioUiStateStore.idle("Speech playback finished.")
-                    voiceStatus = "Speech playback finished."
-                }
-            }
-            override fun onStop(utteranceId: String, interrupted: Boolean) {
-                mainHandler.post {
-                    if (activeUtteranceId != utteranceId) return@post
-                    activeUtteranceId = null
-                    isSpeaking = false
-                    if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                    else AudioUiStateStore.idle(
-                        if (interrupted) "Speech playback interrupted." else "Speech playback stopped."
-                    )
-                }
-            }
-            override fun onError(utteranceId: String) {
-                mainHandler.post {
-                    if (activeUtteranceId != utteranceId) return@post
-                    activeUtteranceId = null
-                    isSpeaking = false
-                    AudioUiStateStore.error("Text-to-speech could not finish.")
-                    voiceStatus = "Text-to-speech could not finish."
-                }
-            }
-        })
+    DisposableEffect(Unit) {
         onDispose {
             stopRecognition()
-            val neuralSpeechWasActive = activeUtteranceId?.let { it.startsWith("deadshot-neural-") || it.startsWith("bundled-neural-") } == true
             activeUtteranceId = null
-            if (neuralSpeechWasActive) AudioSpeechOutput.cancelCurrent()
-            runCatching { tts.stop() }
-            runCatching { tts.shutdown() }
+            AudioSpeechOutput.cancelCurrent()
         }
     }
-
 
     LaunchedEffect(Unit) {
         AudioUiStateStore.events.collect {
