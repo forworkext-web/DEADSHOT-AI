@@ -31,6 +31,16 @@ class CharacterModeControllerTest {
     }
 
     @Test
+    fun recognizesNaturalBanglaAndMixedLanguageCharacterCommands() {
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("DEADSHOT ডার্ক ক্যারেক্টারে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("ডার্কে যাও"))
+        assertEquals(CharacterMode.DARK, CharacterModeController.resolveVoiceCommand("switch to dark character"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("স্বাভাবিক চরিত্রে ফিরে এসো"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("নরমাল চরিত্রে যাও"))
+        assertEquals(CharacterMode.NORMAL, CharacterModeController.resolveVoiceCommand("go back to normal"))
+    }
+
+    @Test
     fun ordinaryConversationAndAmbiguousCommandsDoNotSwitch() {
         assertNull(CharacterModeController.resolveVoiceCommand("আজ ডার্ক মোড সম্পর্কে বলো"))
         assertNull(CharacterModeController.resolveVoiceCommand("ডার্ক মোড নাকি নরমাল মোড?"))
