@@ -78,10 +78,10 @@ class BundledTtsNarrationEngine(context: Context) {
         try {
             val generated = when (engineId) {
                 ENGINE_TINY_SWARA -> generateTinySwara(
-                    textChunks, outputDirectory, (speed * emotion.speedMultiplier).coerceIn(0.5f, 2.0f), tinySwaraVoice,
+                    textChunks, outputDirectory, ((speed * emotion.speedMultiplier).coerceIn(0.5f, 2.0f)).coerceIn(0.5f, 2.0f), tinySwaraVoice,
                     emotion.pitchShift, emotion.pitchRange
                 )
-                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, speed * emotion.speedMultiplier)
+                ENGINE_MITHI_TINY -> generateMithiTiny(textChunks, locale.language, outputDirectory, (speed * emotion.speedMultiplier).coerceIn(0.5f, 2.0f))
                 else -> error("Unknown bundled TTS engine.")
             }
             val manifest = File(outputDirectory, "narration-manifest.json")
