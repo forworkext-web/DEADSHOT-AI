@@ -18,7 +18,7 @@ def health():
 
 @app.get("/v1/tools")
 def tools():
-    binaries = {name: shutil.which(name) is not None for name in ["ffmpeg", "ffprobe", "blender", "whisper-cli", "tesseract", "NatronRenderer", "oiiotool", "mediainfo"]}
+    binaries = {name: shutil.which(name) is not None for name in ["ffmpeg", "ffprobe", "blender", "whisper-cli", "tesseract", "NatronRenderer", "oiiotool", "mediainfo", "vmaf"]}
     try:
         filters = subprocess.run(["ffmpeg", "-filters"], capture_output=True, text=True, timeout=10, check=True).stdout
         binaries["libvmaf_filter"] = "libvmaf" in filters
