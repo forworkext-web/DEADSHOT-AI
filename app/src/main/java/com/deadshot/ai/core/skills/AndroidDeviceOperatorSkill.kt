@@ -23,7 +23,8 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
     override val displayName: String = "Android Device Operator"
     override val actionKind: ActionKind = ActionKind.NAVIGATE_UI
 
-    override suspend fun execute(task: BrainTask): Result<String> = try {
+    override suspend fun execute(task: BrainTask): Result<String> {
+        return try {
         require(task.skillId == id) { "Task skill ID does not match Android Device Operator." }
         val command = DeviceOwnerCommandParser.parse(task.instruction)
             ?: throw IllegalArgumentException(
@@ -99,5 +100,6 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
     }
 }
