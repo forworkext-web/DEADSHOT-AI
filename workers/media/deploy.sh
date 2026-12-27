@@ -8,7 +8,7 @@ fi
 set -a
 . ./.env
 set +a
-[ "${#DEADSHOT_WORKER_SECRET}" -ge 32 ] || { echo "DEADSHOT_WORKER_SECRET must contain at least 32 characters." >&2; exit 2; }
+[ "${#DEADSHOT_WORKER_SECRET}" -ge 32 ] && [ "$DEADSHOT_WORKER_SECRET" != "replace-with-a-unique-random-64-character-hex-secret" ] || { echo "Set a unique random DEADSHOT_WORKER_SECRET of at least 32 characters." >&2; exit 2; }
 [ "$WORKER_DOMAIN" != "worker.example.com" ] || { echo "Set WORKER_DOMAIN to a DNS name pointing at this host." >&2; exit 2; }
 [ "$ACME_EMAIL" != "admin@example.com" ] || { echo "Set ACME_EMAIL to the operator email for TLS issuance." >&2; exit 2; }
 docker compose --profile tls -f compose.yaml up -d --build
