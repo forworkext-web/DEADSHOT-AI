@@ -703,6 +703,9 @@ fun AssistantChatScreen(
                         val acknowledgement = if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
                             "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
                         } else {
+                            // A Voice Mode Off command must also suppress a response
+                            // that was already waiting to be spoken by the busy turn.
+                            speakNextResponse = false
                             AudioSpeechOutput.cancelCurrent()
                             runCatching { tts.stop() }
                             isSpeaking = false
