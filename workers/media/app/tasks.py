@@ -134,7 +134,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
         for segment_index, item in enumerate(segments):
             label = f"at{track_index}_{segment_index}"
             if isinstance(item, otio.schema.Gap):
-                duration = otio.opentime.to_seconds(item.duration)
+                duration = otio.opentime.to_seconds(item.duration())
                 if duration <= 0:
                     raise ValueError("Audio track contains a non-positive gap.")
                 filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[{label}]")
