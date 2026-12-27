@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
@@ -197,18 +199,37 @@ class DeadshotRuntime(context: Context) {
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
             allowPersonalData = configuration::allowPersonalData,
-            modelId = configuration::modelId
+            modelId = configuration::modelId,
+            onInferenceMeasured = { elapsedMillis ->
+                providerPerformanceStore.recordFirstSuccessfulMeasurement(
+                    providerId = "google-gemini-interactions",
+                    modelFingerprint = configuration.verifiedModelId() ?: configuration.modelId(),
+                    measuredLatencyMillis = elapsedMillis
+                )
+            }
         ),
         localKnowledge
     )
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders()) { providerId ->
+        modelRouter = ModelRouter(
+            initialProviders(),
+            networkAvailable = {
+                val manager = context.applicationContext
+                    .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                val network = manager?.activeNetwork
+                val capabilities = manager?.getNetworkCapabilities(network)
+                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }
+        ) { providerId ->
             when (providerId) {
                 qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
                     ?: providerPerformanceStore.latencyMillis(qwenLocalProvider.id, Qwen3ModelSpec.SHA256)
-                "google-gemini-interactions" -> configuration.lastModelProbeLatencyMillis()
+                "google-gemini-interactions" -> providerPerformanceStore.latencyMillis(
+                    providerId,
+                    configuration.verifiedModelId() ?: configuration.modelId()
+                ) ?: configuration.lastModelProbeLatencyMillis()
                 else -> null
             }
         },
