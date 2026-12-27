@@ -65,7 +65,7 @@ Implemented foundations:
 Still incomplete:
 - Several registered specialists remain model-assisted text/planning adapters, not production engines.
 - Workflow authoring, durable cross-process execution, resume UI, cancellation/retry UX and comprehensive health reporting are incomplete.
-- Qwen model loading, inference quality, RAM, thermal and battery behavior have not been accepted on the physical HOT 11S.
+- Chat source now streams Qwen token flow and Gemini Interactions SSE text deltas; the latest text message can be edited, the last answer regenerated, and active requests stopped. Markdown and adaptive composer behavior are implemented in source.\n- Qwen model loading, inference quality, RAM, thermal and battery behavior have not been accepted on the physical HOT 11S.
 
 ## Autonomous Coding Engineer and Safe Code Execution
 
