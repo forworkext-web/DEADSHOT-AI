@@ -1,9 +1,8 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Adaptive routing across the local Qwen brain and the verified Gemini provider.
- * AUTO selects the fastest recently measured eligible provider; when no measurements
- * exist, the verified cloud provider is tried first and local Qwen remains the fallback.
+ * Local-first routing across the Qwen Master Brain and optional Gemini provider.
+ * AUTO is always device-local; cloud work is available only when explicitly requested.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -31,8 +30,9 @@ class ModelRouter(
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // AUTO is adaptive: either brain may handle ordinary conversation.
-                    ProviderMode.AUTO -> true
+                    // Ordinary conversation and unspecified requests stay on Qwen.
+                    // Gemini is supplementary and must be explicitly selected.
+                    ProviderMode.AUTO -> provider.isLocal
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
@@ -42,16 +42,13 @@ class ModelRouter(
         }
         if (eligible.size < 2) return eligible
 
-        // Use real, cached inference/probe measurements only; never send a benchmark
-        // request for every user message. Unmeasured providers follow measured ones.
-        // If neither brain has a measurement, prefer the already-verified cloud route;
-        // its bounded timeout/failure path falls back to local Qwen.
+        // Only explicit cloud-only work can reach this ordering branch. Keep measured
+        // ordering for multiple eligible providers without changing AUTO's local-only rule.
         val measurements = eligible.map { provider ->
             provider to runCatching { latencyMillis(provider.id) }.getOrNull()?.takeIf { it > 0L }
         }
         return measurements.sortedWith(
             compareBy<Pair<ModelProvider, Long?>> { it.second ?: Long.MAX_VALUE }
-                .thenBy { (provider, latency) -> if (latency == null && provider.isLocal) 1 else 0 }
         ).map { it.first }
     }
 
@@ -79,8 +76,8 @@ class ModelRouter(
                         "Local Qwen3 is not loaded. Install and load Qwen3-1.7B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3-1.7B to process this message locally."
-                    request.providerMode == ProviderMode.AUTO && snapshot.any { !it.isLocal && it.isReady } ->
-                        "No eligible provider is ready for this request. Check the Gemini connection or install/load local Qwen3-1.7B."
+                    request.providerMode == ProviderMode.AUTO ->
+                        "Automatic chat uses the local Qwen3-1.7B Master Brain only. Load Qwen locally, or explicitly choose the optional Gemini provider for supplementary cloud work."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->
