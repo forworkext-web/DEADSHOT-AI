@@ -108,7 +108,8 @@ internal suspend fun <T> withGeminiTransientRetry(
 class GeminiInteractionsProvider(
     private val apiKey: () -> String?,
     private val allowPersonalData: () -> Boolean,
-    private val modelId: () -> String
+    private val modelId: () -> String,
+    private val onInferenceMeasured: (latencyMillis: Long) -> Unit = {}
 ) : ModelProvider {
     override val id: String = "google-gemini-interactions"
     override val supportsPersonalData: Boolean
@@ -134,8 +135,12 @@ class GeminiInteractionsProvider(
             require(request.prompt.isNotBlank()) { "Prompt cannot be blank." }
             require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
+            val startedAt = System.nanoTime()
             withGeminiTransientRetry {
                 executeRequest(secret, model, request)
+            }.also {
+                val elapsedMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
+                runCatching { onInferenceMeasured(elapsedMillis) }
             }
         }
         result.exceptionOrNull()?.let { error ->
