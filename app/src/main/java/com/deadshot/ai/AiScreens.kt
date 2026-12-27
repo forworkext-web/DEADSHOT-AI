@@ -676,16 +676,6 @@ fun AssistantChatScreen(
                         return
                     }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
-                    if (busy) {
-                        val queuedId = nextId++
-                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
-                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
-                        pendingAttachmentContext = ""
-                        pendingAttachmentLabel = ""
-                        draft = ""
-                        voiceStatus = "Message queued and will be processed in order."
-                        return
-                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
@@ -718,6 +708,16 @@ fun AssistantChatScreen(
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
                             AudioSpeechOutput.speak(context, acknowledgement)
                         }
+                        return
+                    }
+                    if (busy) {
+                        val queuedId = nextId++
+                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
+                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        draft = ""
+                        voiceStatus = "Message queued and will be processed in order."
                         return
                     }
                     draft = prompt
