@@ -26,7 +26,7 @@ private val REPO_PAIR = Regex(
 )
 private val OWNER_REPO = Regex("^[A-Za-z0-9_.-]{1,100}$")
 
-/** Read-only GitHub audit skill. It never executes or integrates repository code. */
+/** Audits public GitHub repositories and optionally stages a license-approved immutable source snapshot. */
 class GitHubRepositoryAuditSkill(
     private val inspector: GitHubRepositoryInspector,
     private val cloneService: GitHubRepositoryCloneService? = null
