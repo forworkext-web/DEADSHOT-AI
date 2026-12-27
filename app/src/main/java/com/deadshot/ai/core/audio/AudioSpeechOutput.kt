@@ -144,7 +144,7 @@ object AudioSpeechOutput {
             check(languageStatus >= TextToSpeech.LANG_AVAILABLE) {
                 "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
             }
-            val selected = selectVoice(tts, locale)
+            val selected = selectVoice(tts, locale, mode)
                 ?: throw IllegalStateException("No matching offline Android TTS voice is installed for ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings.")
             check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
                 "The selected Android voice could not be activated."
@@ -163,16 +163,22 @@ object AudioSpeechOutput {
     }
 
     /** Prefer the best installed offline voice, matching OpenUltron's phone voice policy. */
-    private fun selectVoice(tts: TextToSpeech, locale: Locale): Voice? {
+    private fun selectVoice(tts: TextToSpeech, locale: Locale, mode: CharacterMode): Voice? {
         val candidates = tts.voices.orEmpty().filter { voice ->
             voice.locale.language.equals(locale.language, ignoreCase = true) &&
                 !voice.isNetworkConnectionRequired
         }
-        return candidates.sortedWith(
+        val ranked = candidates.sortedWith(
             compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
-        ).firstOrNull()
+                .thenBy { it.name }
+        )
+        // Normal prefers the best installed offline voice. Dark prefers a second,
+        // distinct offline voice for the same language when the device provides one.
+        // If only one voice is installed, retain compatibility and apply Dark's
+        // separate pitch/style profile rather than making speech unavailable.
+        return ranked.getOrNull(mode.voicePlaybackProfile.voiceIdentitySlot) ?: ranked.firstOrNull()
     }
 
     fun cancelCurrent() {
