@@ -416,7 +416,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             "paytm", "upi", "com.android.vending", "walletnfcrel"
         )
         private val SENSITIVE_SCREEN_TERMS = listOf(
-            "password", "passcode", "otp", "verification code", "security code", "card number",
+            "password", "passcode", "pin", "otp", "one time code", "verification code", "security code", "card number",
             "cvv", "cvc", "bank", "wallet", "payment", "pay", "pay now", "transfer", "withdraw",
             "bkash", "nagad", "rocket", "upi"
         )
