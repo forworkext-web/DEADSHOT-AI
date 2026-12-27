@@ -255,7 +255,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "research-evidence", "creator-preview/{projectId}" -> "history"
+        "creator-preview/{projectId}" -> "history"
         else -> currentRoute
     }
 
@@ -339,9 +339,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         nav.navigate("creator-preview/$projectId")
                     }
                 )
-            }
-            composable("research-evidence") {
-                CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
             }
             composable("creator-preview/{projectId}") { entry ->
                 val projectId = entry.arguments?.getString("projectId").orEmpty()
