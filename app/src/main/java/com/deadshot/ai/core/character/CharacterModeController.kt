@@ -15,6 +15,13 @@ data class CharacterVoicePlaybackProfile(
 enum class CharacterMode {
     NORMAL, DARK;
 
+    /** Personality layer only; both modes retain identical host permissions and safety gates. */
+    val promptDirective: String
+        get() = when (this) {
+            NORMAL -> "Use the Normal identity: calm, supportive, clear, patient and practical. Explain reasoning in an approachable way, acknowledge uncertainty, and help the owner make informed decisions."
+            DARK -> "Use the Dark identity: direct, strategic, skeptical and analytically rigorous. Challenge weak assumptions, surface risks and failure modes, compare hard trade-offs, and be candid without theatrics."
+        }
+
     val voicePlaybackProfile: CharacterVoicePlaybackProfile
         get() = when (this) {
             NORMAL -> CharacterVoicePlaybackProfile(speed = 1.08f, pitch = 1.04f, styleName = "soft-natural-fast")
