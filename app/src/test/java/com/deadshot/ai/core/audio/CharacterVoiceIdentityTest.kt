@@ -15,5 +15,8 @@ class CharacterVoiceIdentityTest {
         assertEquals("deep-dark-fast", dark.styleName)
         assertNotEquals(normal.pitch, dark.pitch)
         assertEquals(normal.speed, dark.speed)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
+        assertNotEquals(normal.voiceIdentitySlot, dark.voiceIdentitySlot)
     }
 }
