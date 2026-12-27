@@ -38,8 +38,6 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
-import com.deadshot.ai.core.workflow.TopicIdea
-import com.deadshot.ai.core.workflow.TopicIdeaParser
 import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
 import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
 import kotlinx.coroutines.Dispatchers
@@ -54,15 +52,6 @@ private val Crimson = Color(0xFF347CFF)
 private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
-
-private val COSMIC_LENS_CHANNEL_MEMORY = """
-    The Cosmic Lens is an educational science documentary channel for global English-speaking general viewers and students.
-    Content pillars: space, astronomy, planetary science, Earth science, physics, scientific history and evidence-led mysteries.
-    Default language: English (en-US). Tone: balanced, curious, cinematic, authoritative but accessible, with a strong question-led hook and clear narrative payoff.
-    Visual identity: hybrid cinematic visuals, meaningful scene-specific motion, diagrams and animations, advanced kinetic typography; every meaningful narration unit must map to a relevant visual; never use a static-image slideshow.
-    Video cap: 2560x1440 (2K QHD), never 4K. Originality, source transparency, factual accuracy and monetization-safe educational presentation are mandatory; never invent trends, citations or metrics and never copy competitor designs.
-    Fixed narrator character: The Cosmic Lens Narrator. Use one consistent primary voice identity across all chapters and projects, with warm, calm, confident, articulate, intelligent documentary delivery and measured pacing. A second voice is rare and allowed only for a justified expert quote, dialogue or dramatic contrast.
-""".trimIndent()
 
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
