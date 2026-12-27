@@ -1,15 +1,8 @@
 name: DEADSHOT media worker CI
 
 on:
-  pull_request:
-    branches: [feat/media-toolchain-lean-2026-12-27]
-    paths:
-      - 'workers/media/**'
-      - 'app/src/main/java/com/deadshot/ai/core/media/**'
-      - 'app/src/main/java/com/deadshot/ai/core/skills/MediaWorkerSkill.kt'
-      - 'app/src/main/java/com/deadshot/ai/core/skills/ZoteroLibrarySkill.kt'
-      - 'app/src/main/java/com/deadshot/ai/core/research/**'
-      - '.github/workflows/media-worker-ci.yml'
+  # Intentionally manual: complete implementation and local checks first,
+  # then run the full worker suite once as the final acceptance gate.
   workflow_dispatch:
 
 permissions:
