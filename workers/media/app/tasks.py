@@ -76,8 +76,11 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
     width = int(options.get("width", 2560))
     height = int(options.get("height", 1440))
     fps = float(options.get("fps", 30.0))
-    if width < 320 or width > 2560 or height < 180 or height > 1440 or not 1 <= fps <= 60:
-        raise ValueError("Render profile is outside the supported 320p-2K / 1-60fps range.")
+    if width < 320 or width > 2560 or height < 180 or height > 1440 or width % 2 or height % 2 or not 1 <= fps <= 60:
+        raise ValueError("Render profile must use even dimensions within 320p-2K and 1-60fps.")
+    total_duration = sum(otio.opentime.to_seconds(clip.source_range.duration) for clip in clips)
+    if total_duration > 4 * 60 * 60:
+        raise ValueError("Timeline duration exceeds the four-hour render limit.")
     inputs, filters, video_labels, audio_labels = [], [], [], []
     for index, clip in enumerate(clips):
         ref = getattr(clip.media_reference, "target_url", "")
