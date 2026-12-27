@@ -163,7 +163,7 @@ class DeadshotAudioCaptureService : Service() {
                     }
                 }
             } finally {
-                sessionAttachStarted.set(false)
+                sessionAttachStarted.set(intelligenceSession != null)
             }
         }
     }
