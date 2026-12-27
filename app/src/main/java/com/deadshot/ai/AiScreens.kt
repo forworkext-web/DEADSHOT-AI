@@ -2032,9 +2032,14 @@ private fun prepareVisualAttachment(context: Context, attachments: List<ChatAtta
         val canvas = Canvas(sheet)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         frames.take(4).forEachIndexed { index, item ->
-            val left = (index % 2) * 256
-            val top = (index / 2) * 256
-            canvas.drawBitmap(item.first, null, Rect(left, top, left + 256, top + 256), paint)
+            val destination = if (frames.size == 1) {
+                Rect(0, 0, 512, 512)
+            } else {
+                val left = (index % 2) * 256
+                val top = (index / 2) * 256
+                Rect(left, top, left + 256, top + 256)
+            }
+            canvas.drawBitmap(item.first, null, destination, paint)
         }
         val output = ByteArrayOutputStream()
         var quality = 88
