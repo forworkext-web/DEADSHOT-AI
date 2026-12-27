@@ -305,11 +305,20 @@ class DeadshotBrain(
         ))
     }
 
+    private fun extractOwnerRequest(prompt: String): String {
+        val marker = "OWNER REQUEST:"
+        if (!prompt.contains(marker)) return prompt.trim()
+        return prompt.substringAfter(marker)
+            .substringBefore("\nYou are DEADSHOT")
+            .trim()
+            .ifBlank { prompt.trim() }
+    }
+
     private fun shouldUseDualBrain(prompt: String): Boolean {
-        val text = prompt.trim()
+        val text = extractOwnerRequest(prompt)
         if (text.length < 220) return false
         val directAction = Regex(
-            """(?i)\b(upload|publish|delete|remove|install|execute|run command|send email|send message|schedule|cancel|purchase|pay|merge|commit|deploy|change settings|control phone)\b|আপলোড|প্রকাশ করো|মুছে ফেল|ইনস্টল করো|কমান্ড চালাও|ইমেইল পাঠাও|শিডিউল করো|বাতিল করো|পেমেন্ট করো|মার্জ করো|ডিপ্লয় করো"""
+            """(?i)\b(upload|publish|delete|remove|install|execute|implement|fix|repair|build|create file|modify code|run command|send email|send message|schedule|cancel|purchase|pay|merge|commit|deploy|change settings|control phone)\b|আপলোড|প্রকাশ করো|মুছে ফেল|ইনস্টল করো|কমান্ড চালাও|ইমেইল পাঠাও|শিডিউল করো|বাতিল করো|পেমেন্ট করো|মার্জ করো|ডিপ্লয় করো|সম্পন্ন করো|ঠিক করো|ফিক্স করো|ইমপ্লিমেন্ট"""
         ).containsMatchIn(text)
         if (directAction) return false
         val complexIntent = Regex(
@@ -342,19 +351,20 @@ class DeadshotBrain(
                     Result.failure(error)
                 }
 
+            val ownerRequest = extractOwnerRequest(request.prompt)
             val cloudPrompt = buildString {
                 appendLine("DEADSHOT DUAL-BRAIN TASK · CLOUD RESEARCH SPECIALIST")
                 appendLine("Work only on research, evidence, external context, alternative explanations and analytical risks in the owner request.")
                 appendLine("Separate verified facts from assumptions. Never invent sources, browsing, measurements or actions. Do not produce host tool calls or claim device actions were executed.")
                 appendLine("OWNER REQUEST:")
-                appendLine(request.prompt.take(MAX_ORIGINAL_REQUEST_CHARS))
+                appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
             }
             val localPrompt = buildString {
                 appendLine("DEADSHOT DUAL-BRAIN TASK · LOCAL FEASIBILITY AND STRUCTURE SPECIALIST")
                 appendLine("Work only on practical planning, logical structure, implementation constraints, dependencies, quality checks and concrete next steps for the owner request.")
                 appendLine("Use available local context. Do not produce host tool calls, execute actions or claim files/devices were changed.")
                 appendLine("OWNER REQUEST:")
-                appendLine(request.prompt.take(MAX_ORIGINAL_REQUEST_CHARS))
+                appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
             }
             val tasks = listOf(
                 async { invoke(localBrain, localPrompt, ProviderMode.LOCAL_ONLY) },
