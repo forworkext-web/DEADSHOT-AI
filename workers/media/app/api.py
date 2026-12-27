@@ -62,13 +62,14 @@ def _worker_capabilities():
         "ocr_image": ["tesseract"],
         "validate_subtitles": []
     }
-    available = sorted(
-        operation for operation in ALLOWED
-        if all(
-            bool(binaries.get(requirement))
-            for requirement in requirements.get(operation, [])
-        )
-    )
+    ready = []
+    for operation in ALLOWED:
+        if not all(bool(binaries.get(requirement)) for requirement in requirements.get(operation, [])):
+            continue
+        if operation == "ocr_image" and not {"eng", "ben"}.issubset(set(binaries["tesseract_languages"])):
+            continue
+        ready.append(operation)
+    available = sorted(ready)
     return available, binaries
 
 
