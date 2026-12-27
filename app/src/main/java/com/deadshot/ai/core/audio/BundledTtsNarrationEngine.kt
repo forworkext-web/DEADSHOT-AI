@@ -21,23 +21,10 @@ internal object CreatorNarrationEngineRouter {
         val lang = language.trim().lowercase(Locale.ROOT)
         require(lang.isNotBlank()) { "Narration language is missing." }
         return when (requested) {
-            "auto" -> when {
-                lang == "bn" -> BundledTtsNarrationEngine.ENGINE_TINY_SWARA
-                lang in MithiTinyPhonemizer.SUPPORTED_LANGUAGES ->
-                    BundledTtsNarrationEngine.ENGINE_MITHI_TINY
-                else -> null
-            }
-            BundledTtsNarrationEngine.ENGINE_TINY_SWARA -> {
-                require(lang == "bn") { "Tiny-Swara is the Bengali-only narration engine." }
-                BundledTtsNarrationEngine.ENGINE_TINY_SWARA
-            }
-            BundledTtsNarrationEngine.ENGINE_MITHI_TINY -> {
-                require(lang in MithiTinyPhonemizer.SUPPORTED_LANGUAGES) {
-                    "Mithi Tiny does not support the requested narration language."
-                }
-                BundledTtsNarrationEngine.ENGINE_MITHI_TINY
-            }
-            "android-platform" -> null
+            "auto", "android-platform" -> null
+            "tiny-swara", "mithi-tiny" -> throw IllegalArgumentException(
+                "This bundled TTS engine has been retired. DEADSHOT now uses Android's native TextToSpeech engine."
+            )
             else -> throw IllegalArgumentException("Unknown narration engine: " + engineId)
         }
     }
