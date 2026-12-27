@@ -13,6 +13,42 @@ class MediaWorkerContractTests(unittest.TestCase):
     def test_allowlist_is_bounded(self):
         self.assertEqual(ALLOWED, {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode", "render_timeline", "denoise_audio", "natron_render", "image_inspect", "image_convert", "vmaf_compare", "ocr_image", "validate_subtitles"})
 
+    def test_worker_capability_signature_is_verified(self):
+        import hashlib
+        import hmac
+        import time
+        from starlette.requests import Request
+        from app.security import verify_headers
+        secret = "test-secret-0123456789abcdef0123456789abcdef"
+        os.environ["DEADSHOT_WORKER_SECRET"] = secret
+        timestamp = str(int(time.time()))
+        path = "/v1/tools"
+        message = f"{timestamp}.GET.{path}.0".encode()
+        signature = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+        request = Request({
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "GET", "scheme": "https", "path": path, "raw_path": path.encode(),
+            "query_string": b"", "root_path": "", "headers": [
+                (b"x-deadshot-timestamp", timestamp.encode()),
+                (b"x-deadshot-signature", signature.encode())
+            ], "client": ("127.0.0.1", 12345), "server": ("worker", 443)
+        })
+        verify_headers(request)
+
+    def test_worker_capability_signature_rejects_unsigned_request(self):
+        from fastapi import HTTPException
+        from starlette.requests import Request
+        from app.security import verify_headers
+        os.environ["DEADSHOT_WORKER_SECRET"] = "test-secret-0123456789abcdef0123456789abcdef"
+        request = Request({
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "GET", "scheme": "https", "path": "/v1/tools", "raw_path": b"/v1/tools",
+            "query_string": b"", "root_path": "", "headers": [],
+            "client": ("127.0.0.1", 12345), "server": ("worker", 443)
+        })
+        with self.assertRaises(HTTPException):
+            verify_headers(request)
+
     def test_job_path_is_confined(self):
         job = _job_dir("test-job-123")
         self.assertEqual(job.parent, ROOT)
