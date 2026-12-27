@@ -96,8 +96,8 @@ class MediaWorkerContractTests(unittest.TestCase):
         job = _job_dir("subtitle-valid-test")
         source = job / "valid.srt"
         source.write_text(
-            "1\\n00:00:00,000 --> 00:00:01,000\\nFirst line\\n\\n"
-            "2\\n00:00:01,100 --> 00:00:02,000\\nSecond line\\n",
+            "1\n00:00:00,000 --> 00:00:01,000\nFirst line\n\n"
+            "2\n00:00:01,100 --> 00:00:02,000\nSecond line\n",
             encoding="utf-8"
         )
         result = run_media_job.run("subtitle-valid-test", "validate_subtitles", "valid.srt", {"media_duration_ms": 2500})
@@ -111,8 +111,8 @@ class MediaWorkerContractTests(unittest.TestCase):
         job = _job_dir("subtitle-invalid-test")
         source = job / "invalid.srt"
         source.write_text(
-            "1\\n00:00:00,000 --> 00:00:02,000\\nFirst line\\n\\n"
-            "2\\n00:00:01,000 --> 00:00:03,000\\n\\n",
+            "1\n00:00:00,000 --> 00:00:02,000\nFirst line\n\n"
+            "2\n00:00:01,000 --> 00:00:03,000\n\n",
             encoding="utf-8"
         )
         result = run_media_job.run("subtitle-invalid-test", "validate_subtitles", "invalid.srt", {})
