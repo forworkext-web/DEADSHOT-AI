@@ -47,4 +47,27 @@ class DarkCapabilityBridgeSkillTest {
         )
         assertTrue(result.isFailure)
     }
+    @Test
+    fun securityModuleRunsOfflineAnalyzerWithoutDelegatingExternalTools() = runBlocking {
+        var delegated = false
+        val skill = DarkCapabilityBridgeSkill(
+            activeMode = { CharacterMode.DARK },
+            delegate = { _, _ ->
+                delegated = true
+                error("offline module must not delegate")
+            }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "dark-module-test",
+                instruction = "CAPABILITY: SECURITY_MODULE\\nMODULE_ID: android-security-hacking\\nINPUT: android:exported=\\"true\\"",
+                skillId = skill.id
+            )
+        ).getOrThrow()
+
+        assertTrue(result.contains("ANDROID-001"))
+        assertTrue(result.contains("LIMITATIONS:"))
+        assertEquals(false, delegated)
+    }
+
 }
