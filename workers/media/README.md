@@ -14,9 +14,9 @@ Start on a private Linux host
 
 Operations
 ----------
-- render_timeline: OTIO timeline with local media references, packaged as a ZIP containing exactly one .otio/.json file plus referenced media. Renders H.264/AAC up to 2560x1440. One video track is supported; transitions and multi-layer composites must be pre-rendered in Blender/Natron.
+- render_timeline: OTIO timeline with local media references, packaged as a ZIP containing exactly one .otio/.json file plus referenced media. Renders H.264/AAC up to 2560x1440. One video track plus up to four audio tracks are supported, including timeline gaps and audio mixing. Multi-video compositing and transitions must be pre-rendered in Blender/Natron.
 - transcode: FFmpeg H.264/AAC, bounded to 2K.
-- denoise_audio: RNNoise 48 kHz mono float PCM bridge, streaming in 480-sample frames.
+- denoise_audio: RNNoise stereo 48 kHz float PCM bridge, processing each channel in independent 480-sample frames.
 - natron_render: headless Natron project rendering when Natron is available in the host image.
 - image_inspect / image_convert: OpenImageIO tools when available.
 - vmaf_compare: FFmpeg libvmaf filter when that build provides it.
