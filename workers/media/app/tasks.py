@@ -96,7 +96,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
         else:
             filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
         audio_labels.append(f"[a{index}]")
-    filters.append("".join(video_labels + audio_labels) + f"concat=n={len(clips)}:v=1:a=1[vout][aout]")
+    filters.append("".join(label for pair in zip(video_labels, audio_labels) for label in pair) + f"concat=n={len(clips)}:v=1:a=1[vout][aout]")
     command = ["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)]
     _run(command, timeout=7200)
     if not target.is_file() or target.stat().st_size == 0:
@@ -149,8 +149,12 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
                         if len(chunk) < frame_bytes:
                             chunk += b"\\x00" * (frame_bytes - len(chunk))
                         samples = (ctypes.c_float * 480).from_buffer_copy(chunk)
+                        for sample_index in range(480):
+                            samples[sample_index] *= 32768.0
                         cleaned = (ctypes.c_float * 480)()
                         rn.rnnoise_process_frame(state, cleaned, samples)
+                        for sample_index in range(480):
+                            cleaned[sample_index] /= 32768.0
                         out.write(bytes(cleaned))
             finally:
                 rn.rnnoise_destroy(state)
