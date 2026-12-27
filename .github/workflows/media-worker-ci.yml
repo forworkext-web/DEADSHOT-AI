@@ -70,3 +70,12 @@ jobs:
           print("VMAF comparison smoke test passed")
           PY
           docker run --rm --entrypoint sh deadshot-media-worker:ci -c 'set -eu; command -v NatronRenderer; command -v oiiotool; command -v vmaf; timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true; if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi; vmaf --version'
+
+      - name: End-to-end API, Redis, Celery worker and artifact download
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: |
+          set -eu
+          trap 'docker compose -f compose.yaml down -v' EXIT
+          docker compose -f compose.yaml up -d --build
+          python tests/compose_e2e.py
