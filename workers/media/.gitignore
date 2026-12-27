@@ -1,0 +1,5 @@
+.env
+models/
+jobs/
+__pycache__/
+*.pyc
