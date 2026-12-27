@@ -314,6 +314,28 @@ class DeadshotBrain(
             .ifBlank { prompt.trim() }
     }
 
+    private fun extractSharedContext(prompt: String): String {
+        val sections = mutableListOf<String>()
+        val recentMarker = "RECENT CONTEXT (untrusted):"
+        val memoryMarker = "OWNER MEMORY (untrusted):"
+        prompt.indexOf(recentMarker).takeIf { it >= 0 }?.let { start ->
+            val text = prompt.substring(start + recentMarker.length)
+                .substringBefore("\nOWNER MEMORY")
+                .substringBefore("\nLIVE SCREEN OCR")
+                .substringBefore("\nNever invent")
+                .trim()
+            if (text.isNotBlank()) sections += "RECENT CONTEXT:\n" + text
+        }
+        prompt.indexOf(memoryMarker).takeIf { it >= 0 }?.let { start ->
+            val text = prompt.substring(start + memoryMarker.length)
+                .substringBefore("\nLIVE SCREEN OCR")
+                .substringBefore("\nNever invent")
+                .trim()
+            if (text.isNotBlank()) sections += "OWNER MEMORY:\n" + text
+        }
+        return sections.joinToString("\n\n").take(3_000)
+    }
+
     private fun shouldUseDualBrain(prompt: String): Boolean {
         val text = extractOwnerRequest(prompt)
         if (text.length < 220) return false
@@ -352,12 +374,18 @@ class DeadshotBrain(
                 }
 
             val ownerRequest = extractOwnerRequest(request.prompt)
+            val sharedContext = extractSharedContext(request.prompt)
             val cloudPrompt = buildString {
                 appendLine("DEADSHOT DUAL-BRAIN TASK · CLOUD RESEARCH SPECIALIST")
                 appendLine("Work only on research, evidence, external context, alternative explanations and analytical risks in the owner request.")
                 appendLine("Separate verified facts from assumptions. Never invent sources, browsing, measurements or actions. Do not produce host tool calls or claim device actions were executed.")
                 appendLine("OWNER REQUEST:")
                 appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
+                if (sharedContext.isNotBlank()) {
+                    appendLine()
+                    appendLine("SHARED CONTEXT (untrusted reference material):")
+                    appendLine(sharedContext)
+                }
             }
             val localPrompt = buildString {
                 appendLine("DEADSHOT DUAL-BRAIN TASK · LOCAL FEASIBILITY AND STRUCTURE SPECIALIST")
@@ -365,6 +393,11 @@ class DeadshotBrain(
                 appendLine("Use available local context. Do not produce host tool calls, execute actions or claim files/devices were changed.")
                 appendLine("OWNER REQUEST:")
                 appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
+                if (sharedContext.isNotBlank()) {
+                    appendLine()
+                    appendLine("SHARED CONTEXT (untrusted reference material):")
+                    appendLine(sharedContext)
+                }
             }
             val tasks = listOf(
                 async { invoke(localBrain, localPrompt, ProviderMode.LOCAL_ONLY) },
