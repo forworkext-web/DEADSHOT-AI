@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
 import com.deadshot.ai.core.providers.extractGeminiOutputText
+import com.deadshot.ai.core.providers.extractGeminiStreamTextDelta
 import com.deadshot.ai.core.providers.buildGeminiInteractionsPayload
 import com.deadshot.ai.core.providers.GeminiHttpException
 import com.deadshot.ai.core.providers.withGeminiTransientRetry
@@ -39,6 +40,33 @@ class GeminiInteractionsResponseTest {
         assertEquals(1, content.length())
         assertEquals("text", content.getJSONObject(0).getString("type"))
         assertEquals("Hello DEADSHOT", content.getJSONObject(0).getString("text"))
+    }
+
+    @Test
+    fun enablesSseStreamingWithoutEnablingServerSideRetention() {
+        val payload = buildGeminiInteractionsPayload(
+            model = "gemini-3.8-flash",
+            prompt = "Stream this reply",
+            stream = true
+        )
+        assertEquals(true, payload.getBoolean("stream"))
+        assertEquals(false, payload.getBoolean("store"))
+    }
+
+    @Test
+    fun extractsOnlyUserVisibleTextDeltasFromGeminiSseEvents() {
+        val textEvent = JSONObject(
+            """{"event_type":"step.delta","delta":{"type":"text","text":"Hello"}}"""
+        )
+        val thoughtEvent = JSONObject(
+            """{"event_type":"step.delta","delta":{"type":"thought_summary","text":"private"}}"""
+        )
+        val lifecycleEvent = JSONObject(
+            """{"event_type":"interaction.completed","interaction":{"status":"completed"}}"""
+        )
+        assertEquals("Hello", extractGeminiStreamTextDelta(textEvent))
+        assertEquals(null, extractGeminiStreamTextDelta(thoughtEvent))
+        assertEquals(null, extractGeminiStreamTextDelta(lifecycleEvent))
     }
 
     @Test
