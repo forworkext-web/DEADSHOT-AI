@@ -79,9 +79,15 @@ class MainActivity : ComponentActivity() {
         val microphoneAllowed = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         val captureActive = com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        val floatingIconEnabled = preferences.getBoolean(
+            com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED,
+            true
+        )
         val overlayAllowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(this)
-        if (!isChangingConfigurations && wakeEnabled && microphoneAllowed && captureActive && overlayAllowed) {
+        if (!isChangingConfigurations && wakeEnabled && microphoneAllowed && captureActive &&
+            floatingIconEnabled && overlayAllowed
+        ) {
             val intent = Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -253,8 +259,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // One unified AI surface: specialist capabilities execute behind the Master Brain.
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
+        Triple("Studio", "history", "✦"),
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -299,7 +305,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(glyph, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(glyph, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text(label.uppercase(), fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
