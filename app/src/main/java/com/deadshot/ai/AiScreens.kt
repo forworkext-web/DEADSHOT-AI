@@ -426,6 +426,9 @@ fun AssistantChatScreen(
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
     var speakNextResponse by remember { mutableStateOf(false) }
     var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
+    var showAsrFallbackConsent by remember { mutableStateOf(false) }
+    var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
+    var asrFallbackFailure by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
@@ -495,12 +498,27 @@ fun AssistantChatScreen(
         voiceStatus = if (offlineAsr.isInstalled) "Starting offline Bengali/English recognition…"
             else "Installing bundled Whisper Tiny for offline voice input…"
         offlineRecordingJob = scope.launch {
+            val masterBrainWasLoaded = qwen3Runtime.isQwen3Loaded
+            var voiceTurnWillAutoSubmit = false
             try {
-                if (!offlineAsr.isInstalled) offlineAsr.installBundledModel()
-                voiceStatus = "Listening with local Whisper Tiny…"
-                val result = offlineAsr.recordAndTranscribe { message ->
-                    mainHandler.post { voiceStatus = message }
+                // Do not keep the 1.7B LLM resident beside Whisper Tiny on a 6 GB
+                // phone. The model remains installed and Qwen will lazy-load on the
+                // next chat request; this frees native RAM for local ASR.
+                if (masterBrainWasLoaded) {
+                    voiceStatus = "Freeing RAM for offline Whisper Tiny…"
+                    withContext(Dispatchers.IO) { qwen3Runtime.unloadModel() }
                 }
+                if (!offlineAsr.isInstalled) {
+                    val installed = withTimeoutOrNull(90_000L) { offlineAsr.installBundledModel() }
+                        ?: throw IllegalStateException("Bundled Whisper Tiny installation timed out.")
+                    check(installed) { "Bundled Whisper Tiny could not be installed." }
+                }
+                voiceStatus = "Listening with local Whisper Tiny…"
+                val result = withTimeoutOrNull(90_000L) {
+                    offlineAsr.recordAndTranscribe { message ->
+                        mainHandler.post { voiceStatus = message }
+                    }
+                } ?: throw IllegalStateException("Whisper Tiny did not finish within 90 seconds. Check free RAM and microphone input.")
                 if (result.text.isNotBlank()) {
                     val characterTransition = CharacterModeController.applyVoiceCommand(context, result.text)
                     val debateControl = if (characterTransition == null) {
@@ -541,6 +559,7 @@ fun AssistantChatScreen(
                     voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     if (autoSubmitNextVoiceResult) {
                         autoSubmitNextVoiceResult = false
+                        voiceTurnWillAutoSubmit = true
                         speakNextResponse = true
                         submitRecognizedVoiceDraft = true
                     }
@@ -552,11 +571,21 @@ fun AssistantChatScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                voiceStatus = "Offline Whisper failed: ${error.message ?: "unknown error"}"
-                AudioUiStateStore.error("Offline speech recognition failed.")
+                asrFallbackFailure = error.message ?: "unknown offline Whisper error"
+                pendingFallbackAutoSubmit = autoSubmitNextVoiceResult
+                showAsrFallbackConsent = true
+                voiceStatus = "Whisper Tiny failed. An optional Android speech fallback is available with owner consent."
+                AudioUiStateStore.error("Offline Whisper failed. Waiting for fallback consent.")
             } finally {
                 isListening = false
                 offlineRecordingJob = null
+                if (masterBrainWasLoaded && !voiceTurnWillAutoSubmit) {
+                    runCatchingCancellable {
+                        withContext(Dispatchers.IO) { qwen3Runtime.loadSelectedModel() }
+                    }.onFailure { restoreError ->
+                        voiceStatus = "Whisper finished, but Qwen3 could not be restored yet: ${restoreError.message ?: "model reload failed"}"
+                    }
+                }
                 if (restoreAlwaysReadyAfterManual) {
                     restoreAlwaysReadyAfterManual = false
                     val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
@@ -571,6 +600,45 @@ fun AssistantChatScreen(
         }
     }
 
+
+    fun startAndroidSpeechFallback() {
+        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+        if (AudioCaptureController.isActive) {
+            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
+            AudioCaptureController.stop(context)
+        }
+        isListening = true
+        voiceStatus = "Trying Android speech service with offline preference…"
+        AudioUiStateStore.listening()
+        scope.launch {
+            try {
+                val recognized = recognizeWithAndroidSpeechFallback(context)
+                draft = recognized
+                voiceStatus = "Android speech service transcribed the message. Review it before sending."
+                AudioUiStateStore.idle("Android speech fallback transcript ready.")
+                if (pendingFallbackAutoSubmit) {
+                    pendingFallbackAutoSubmit = false
+                    speakNextResponse = true
+                    submitRecognizedVoiceDraft = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                pendingFallbackAutoSubmit = false
+                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
+                AudioUiStateStore.error("Android speech fallback failed.")
+            } finally {
+                isListening = false
+                if (restoreAlwaysReadyAfterManual) {
+                    restoreAlwaysReadyAfterManual = false
+                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) runCatching { AudioCaptureController.start(context) }
+                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
+                }
+            }
+        }
+    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -1446,6 +1514,34 @@ fun AssistantChatScreen(
             memoryItems.addAll(entries)
             memoryBusy = false
         }
+    }
+
+    if (showAsrFallbackConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                showAsrFallbackConsent = false
+                pendingFallbackAutoSubmit = false
+            },
+            title = { Text("Try Android speech fallback?") },
+            text = {
+                Text(
+                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service will be asked to prefer offline recognition, but Android 11 cannot guarantee that its provider will stay on-device. It may require network access. Continue only if you approve sending audio to the Android speech service."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAsrFallbackConsent = false
+                    startAndroidSpeechFallback()
+                }) { Text("CONTINUE") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAsrFallbackConsent = false
+                    pendingFallbackAutoSubmit = false
+                    voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
+                }) { Text("CANCEL") }
+            }
+        )
     }
 
     if (confirmDeleteAll) {
