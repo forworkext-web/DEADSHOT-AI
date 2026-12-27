@@ -8,6 +8,9 @@ import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -317,7 +320,19 @@ class DeadshotBrain(
         val timeoutMs = runCatching { providerTimeoutMillis(provider) }
             .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
             .coerceAtLeast(1L)
-        val result = withTimeoutOrNull(timeoutMs) { provider.generate(request) }
+        val result = try {
+            withTimeoutOrNull(timeoutMs) { provider.generate(request) }
+        } catch (timeout: TimeoutCancellationException) {
+            // Qwen3Runtime also owns an inference timeout. Treat that provider-local
+            // timeout as a recoverable provider failure, but never swallow cancellation
+            // of the user's outer chat job.
+            currentCoroutineContext().ensureActive()
+            runCatching { provider.cancelCurrentGeneration() }
+            throw IllegalStateException(
+                "${provider.id} hit its own inference timeout; trying the next eligible provider.",
+                timeout
+            )
+        }
         if (result == null) {
             runCatching { provider.cancelCurrentGeneration() }
             throw IllegalStateException(
