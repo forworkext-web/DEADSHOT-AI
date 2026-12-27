@@ -74,6 +74,17 @@ class MediaWorkerContractTests(unittest.TestCase):
         self.assertEqual(frame, b"\x01\x02" + bytes(6))
         self.assertEqual(len(frame), 8)
 
+    def test_rnnoise_partial_frame_is_trimmed_to_original_sample_count(self):
+        from app.tasks import _trim_pcm_frame
+        processed = bytes(range(16))
+        self.assertEqual(_trim_pcm_frame(processed, 6), processed[:6])
+        self.assertEqual(len(_trim_pcm_frame(processed, 6)), 6)
+
+    def test_rnnoise_trim_rejects_invalid_original_length(self):
+        from app.tasks import _trim_pcm_frame
+        with self.assertRaises(ValueError):
+            _trim_pcm_frame(bytes(8), 9)
+
     def test_rnnoise_pcm_frame_rejects_oversized_input(self):
         from app.tasks import _pad_pcm_frame
         with self.assertRaises(ValueError):
