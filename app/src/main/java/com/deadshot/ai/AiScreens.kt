@@ -158,67 +158,142 @@ private data class ChatLine(
 private data class QueuedChatPrompt(val text: String, val lineId: Int)
 
 
-private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String {
-    require(SpeechRecognizer.isRecognitionAvailable(context)) {
-        "Android does not expose a speech recognition service on this device."
-    }
-    return withContext(Dispatchers.Main.immediate) {
-        withTimeout(60_000L) {
-            suspendCancellableCoroutine { continuation ->
-                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-                val cleaned = AtomicBoolean(false)
-                fun cleanup() {
-                    if (cleaned.compareAndSet(false, true)) runCatching { recognizer.destroy() }
-                }
-                recognizer.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = Unit
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(rmsdB: Float) = Unit
-                    override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = Unit
-                    override fun onPartialResults(partialResults: Bundle?) = Unit
-                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+/**
+ * Reuses one Android recognizer across foreground Talk turns, as OpenUltron does.
+ * A disconnected recognition service is recreated with bounded backoff instead
+ * of failing immediately. This path is only entered after the owner accepts the
+ * Android 11 network-processing disclosure.
+ */
+private object AndroidSpeechFallbackRecognizer {
+    private var recognizer: SpeechRecognizer? = null
+    private var pending: kotlinx.coroutines.CancellableContinuation<String>? = null
+    private var disconnects = 0
 
-                    override fun onResults(results: Bundle?) {
-                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()?.trim().orEmpty()
-                        cleanup()
-                        if (continuation.isActive && text.isNotBlank()) continuation.resume(text)
-                        else if (continuation.isActive) continuation.resumeWithException(
-                            IllegalStateException("Android speech service returned no recognized words.")
-                        )
+    suspend fun recognize(context: Context, languageTag: String): String {
+        require(SpeechRecognizer.isRecognitionAvailable(context)) {
+            "Android does not expose a speech recognition service on this device."
+        }
+        return withContext(Dispatchers.Main.immediate) {
+            withTimeout(60_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    begin(context.applicationContext, languageTag, continuation)
+                    continuation.invokeOnCancellation {
+                        Handler(Looper.getMainLooper()).post {
+                            if (pending === continuation) {
+                                pending = null
+                                runCatching { recognizer?.cancel() }
+                            }
+                        }
                     }
-
-                    override fun onError(error: Int) {
-                        cleanup()
-                        if (continuation.isActive) continuation.resumeWithException(
-                            IllegalStateException("Android speech service failed (error $error). An offline language pack may be missing.")
-                        )
-                    }
-                })
-                continuation.invokeOnCancellation {
-                    Handler(Looper.getMainLooper()).post {
-                        runCatching { recognizer.cancel() }
-                        cleanup()
-                    }
-                }
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                }
-                try {
-                    recognizer.startListening(intent)
-                } catch (error: Exception) {
-                    cleanup()
-                    if (continuation.isActive) continuation.resumeWithException(error)
                 }
             }
         }
     }
+
+    private fun begin(
+        context: Context,
+        languageTag: String,
+        continuation: kotlinx.coroutines.CancellableContinuation<String>
+    ) {
+        if (!continuation.isActive) return
+        val active = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
+            recognizer = it
+        }
+        pending = continuation
+        active.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+            override fun onResults(results: Bundle?) {
+                if (pending !== continuation || recognizer !== active) return
+                pending = null
+                disconnects = 0
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+                if (continuation.isActive) {
+                    if (text.isNotBlank()) continuation.resume(text)
+                    else continuation.resumeWithException(
+                        IllegalStateException("Android speech service returned no recognized words.")
+                    )
+                }
+            }
+
+            override fun onError(error: Int) {
+                if (pending !== continuation || recognizer !== active) return
+                when (error) {
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
+                        active.destroy()
+                        recognizer = null
+                        if (++disconnects <= MAX_RECONNECTS) {
+                            Handler(Looper.getMainLooper()).postDelayed(
+                                { begin(context, languageTag, continuation) },
+                                RECONNECT_DELAY_MS * disconnects
+                            )
+                        } else {
+                            disconnects = 0
+                            fail(continuation, "Android speech service repeatedly disconnected.")
+                        }
+                    }
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    SpeechRecognizer.ERROR_CLIENT,
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                        fail(continuation, "Android speech service did not capture a complete sentence (error $error).")
+                    }
+                    else -> fail(continuation, "Android speech service failed (error $error).")
+                }
+            }
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putStringArrayListExtra(
+                "android.speech.extra.BIASING_STRINGS",
+                arrayListOf("DEADSHOT", "Normal mode", "Dark mode", "stop", "cancel")
+            )
+        }
+        try {
+            active.startListening(intent)
+        } catch (error: Exception) {
+            fail(continuation, error.message ?: "Android speech service could not start.")
+        }
+    }
+
+    private fun fail(
+        continuation: kotlinx.coroutines.CancellableContinuation<String>,
+        message: String
+    ) {
+        if (pending !== continuation) return
+        pending = null
+        disconnects = 0
+        if (continuation.isActive) continuation.resumeWithException(IllegalStateException(message))
+    }
+
+    fun shutdown() {
+        pending?.cancel()
+        pending = null
+        disconnects = 0
+        recognizer?.let { runCatching { it.cancel(); it.destroy() } }
+        recognizer = null
+    }
+
+    private const val MAX_RECONNECTS = 3
+    private const val RECONNECT_DELAY_MS = 1_000L
 }
+
+private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String =
+    AndroidSpeechFallbackRecognizer.recognize(
+        context,
+        Locale.getDefault().toLanguageTag().takeIf { it.isNotBlank() && it != "und" } ?: "en-US"
+    )
 
 private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 6_000
 private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
