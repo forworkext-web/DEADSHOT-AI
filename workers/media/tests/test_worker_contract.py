@@ -90,6 +90,37 @@ class MediaWorkerContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _pad_pcm_frame(bytes(9), 8)
 
+    def test_subtitle_validation_emits_a_valid_report_artifact(self):
+        import json
+        from app.tasks import run_media_job
+        job = _job_dir("subtitle-valid-test")
+        source = job / "valid.srt"
+        source.write_text(
+            "1\\n00:00:00,000 --> 00:00:01,000\\nFirst line\\n\\n"
+            "2\\n00:00:01,100 --> 00:00:02,000\\nSecond line\\n",
+            encoding="utf-8"
+        )
+        result = run_media_job.run("subtitle-valid-test", "validate_subtitles", "valid.srt", {"media_duration_ms": 2500})
+        report = json.loads(Path(result["artifacts"][0]).read_text(encoding="utf-8"))
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["cue_count"], 2)
+
+    def test_subtitle_validation_flags_overlaps_and_empty_cues(self):
+        import json
+        from app.tasks import run_media_job
+        job = _job_dir("subtitle-invalid-test")
+        source = job / "invalid.srt"
+        source.write_text(
+            "1\\n00:00:00,000 --> 00:00:02,000\\nFirst line\\n\\n"
+            "2\\n00:00:01,000 --> 00:00:03,000\\n\\n",
+            encoding="utf-8"
+        )
+        result = run_media_job.run("subtitle-invalid-test", "validate_subtitles", "invalid.srt", {})
+        report = json.loads(Path(result["artifacts"][0]).read_text(encoding="utf-8"))
+        self.assertFalse(report["valid"])
+        self.assertTrue(any("overlaps" in error for error in report["errors"]))
+        self.assertTrue(any("empty subtitle text" in error for error in report["errors"]))
+
     def test_otio_timeline_renders_a_real_mp4(self):
         import shutil
         import subprocess
