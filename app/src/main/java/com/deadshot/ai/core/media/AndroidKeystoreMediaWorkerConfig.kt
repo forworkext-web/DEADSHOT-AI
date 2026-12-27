@@ -16,7 +16,7 @@ class AndroidKeystoreMediaWorkerConfig(context: Context) : MediaWorkerSecretProv
 
     @Synchronized fun configure(endpoint: String, secret: ByteArray, tlsPinSha256: String? = null) {
         val uri = java.net.URI(endpoint)
-        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) {
+        require(uri.scheme == "https" && uri.host != null && (uri.path.isNullOrEmpty() || uri.path == "/") && uri.userInfo == null && uri.query == null && uri.fragment == null) {
             "Media worker endpoint must be a clean HTTPS URL."
         }
         require(secret.size >= 32) { "Worker HMAC key must be at least 256 bits." }
