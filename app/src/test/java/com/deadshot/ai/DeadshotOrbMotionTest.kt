@@ -43,3 +43,4 @@ class DeadshotOrbMotionTest {
         assertEquals(orbMotionProfile("ERROR"), orbMotionProfile("runtime error"))
     }
 }
+
