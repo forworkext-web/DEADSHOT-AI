@@ -181,7 +181,8 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
         raise RuntimeError("Toucan did not produce an intermediate movie.")
 
     scale_filter = (
-        f"scale=w='min({max_width},iw)':h='min({max_height},ih)':"
+        f"scale=w='if(gte(iw,ih),min({max_width},iw),min({max_height},iw))':"
+        f"h='if(gte(iw,ih),min({max_height},ih),min({max_width},ih))':"
         "force_original_aspect_ratio=decrease:force_divisible_by=2"
     )
     command = ["ffmpeg", "-y", "-v", "error", "-i", str(intermediate)]
@@ -398,17 +399,48 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
     elif operation == "validate_subtitles":
         if source.suffix.lower() not in {".srt", ".ass", ".ssa", ".vtt", ".sub"}:
             raise ValueError("Unsupported subtitle file format.")
-        subs = pysubs2.load(str(source))
-        errors, previous_end = [], -1
-        for index, line in enumerate(subs):
+        subs = pysubs2.load(str(source), errors="strict")
+        if len(subs) > 50_000:
+            raise ValueError("Subtitle file exceeds the 50,000 cue safety limit.")
+        errors, warnings = [], []
+        previous_start, previous_end = -1, -1
+        media_duration_ms = options.get("media_duration_ms")
+        if media_duration_ms is not None:
+            media_duration_ms = int(media_duration_ms)
+            if media_duration_ms <= 0 or media_duration_ms > 4 * 60 * 60 * 1000:
+                raise ValueError("media_duration_ms must be within the four-hour media limit.")
+        for index, line in enumerate(subs, start=1):
+            cue_text = line.text or ""
             if line.start < 0 or line.end <= line.start:
-                errors.append(f"cue {index}: invalid time range")
-            if line.start < previous_end:
+                errors.append(f"cue {index}: invalid or negative time range")
+            if line.start < previous_start:
+                errors.append(f"cue {index}: cues are not in chronological order")
+            elif line.start < previous_end:
                 errors.append(f"cue {index}: overlaps preceding cue")
-            if len(line.text) > 1000:
+            if media_duration_ms is not None and line.end > media_duration_ms:
+                errors.append(f"cue {index}: ends after the supplied media duration")
+            if not cue_text.strip():
+                errors.append(f"cue {index}: empty subtitle text")
+            if len(cue_text) > 1000:
                 errors.append(f"cue {index}: text exceeds 1000 characters")
+            if any(ord(char) < 32 and char not in "\\r\\n\\t" for char in cue_text):
+                errors.append(f"cue {index}: contains unsupported control characters")
+            if "\\ufffd" in cue_text:
+                warnings.append(f"cue {index}: contains Unicode replacement characters; check source encoding")
+            previous_start = line.start
             previous_end = max(previous_end, line.end)
-        result["validation"] = {"valid": not errors, "cue_count": len(subs), "errors": errors[:100]}
+        report = {
+            "valid": not errors,
+            "format": source.suffix.lower().lstrip("."),
+            "cue_count": len(subs),
+            "media_duration_ms": media_duration_ms,
+            "errors": errors[:500],
+            "warnings": warnings[:500]
+        }
+        report_path = output / "subtitle-validation.json"
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        result["validation"] = report
+        result["artifacts"] = [str(report_path)]
     elif operation == "transcode":
         target = output / "render_2k.mp4"
         _run(["ffmpeg", "-y", "-i", str(source), "-vf", "scale=w='min(2560,iw)':h='min(1440,ih)':force_original_aspect_ratio=decrease", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)], timeout=3600)
