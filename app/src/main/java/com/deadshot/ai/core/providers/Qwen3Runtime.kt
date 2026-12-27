@@ -6,6 +6,7 @@ import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.isModelLoaded
+import com.deadshot.ai.core.audio.AudioFrameBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -198,7 +199,10 @@ val model = selectedModel ?: throw IllegalStateException(
             if (engine.state.value.isModelLoaded) engine.cleanUp()
             val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-            val required = LocalModelMemoryBudget.requiredRamBytes(model.length())
+            val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+                modelBytes = model.length(),
+                concurrentAudioWorkers = AudioFrameBus.processorCount().coerceIn(0, 4)
+            )
             require(memory.availMem >= required) {
                 "Qwen3 needs about ${required / MIB} MB free RAM; Android reports ${memory.availMem / MIB} MB. Close background apps and refresh RAM."
             }
