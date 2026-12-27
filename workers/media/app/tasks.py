@@ -102,13 +102,38 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
                         if not target_url:
                             raise ValueError(f"OTIO clip '{child.name}' has no media URL.")
                         _safe_job_file(source.parent, target_url)
+                    elif isinstance(reference, otio.schema.ImageSequenceReference):
+                        first_frame, last_frame = reference.frame_range_for_time_range(child.source_range)
+                        frame_step = max(1, int(reference.frame_step))
+                        frame_count = ((last_frame - first_frame) // frame_step) + 1
+                        if frame_count > 200_000:
+                            raise ValueError("OTIO image sequence exceeds the 200,000-frame safety limit.")
+                        missing_policy = int(getattr(reference.missing_frame_policy, "value", reference.missing_frame_policy))
+                        for frame_number in range(first_frame, last_frame + 1, frame_step):
+                            image_number = (frame_number - int(reference.start_frame)) // frame_step
+                            frame_url = reference.target_url_for_image_number(image_number)
+                            parsed = urlparse(frame_url)
+                            if parsed.scheme not in ("", "file"):
+                                raise ValueError("OTIO image sequences must use local file references.")
+                            raw_path = unquote(parsed.path if parsed.scheme == "file" else frame_url)
+                            candidate = Path(raw_path)
+                            if not candidate.is_absolute():
+                                candidate = source.parent / candidate
+                            resolved = candidate.resolve()
+                            if source.parent.resolve() not in resolved.parents:
+                                raise ValueError("OTIO image sequence path escapes the uploaded project package.")
+                            if resolved.exists():
+                                if not resolved.is_file() or resolved.stat().st_size > MAX_INPUT_BYTES:
+                                    raise ValueError("OTIO image sequence frame is invalid or too large.")
+                            elif missing_policy == 0:
+                                raise ValueError(f"Required OTIO image sequence frame is missing: {candidate.name}")
                     elif isinstance(reference, otio.schema.GeneratorReference):
                         # Toucan's built-in OpenFX generators are rendered natively.
                         pass
                     else:
                         raise ValueError(
                             f"OTIO media reference type '{type(reference).__name__}' is not supported "
-                            "by the pinned Toucan worker build; import image sequences as generated clips."
+                            "by the pinned Toucan worker build."
                         )
                 elif isinstance(child, (otio.schema.Track, otio.schema.Stack)):
                     inspect_container(child)
