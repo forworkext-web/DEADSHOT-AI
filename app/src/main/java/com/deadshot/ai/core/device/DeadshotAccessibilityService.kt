@@ -70,9 +70,9 @@ class DeadshotAccessibilityService : AccessibilityService() {
             val service = activeService ?: return false
             return when (action) {
                 AccessibilityDiagnosticAction.SCROLL_FORWARD ->
-                    runCatching { service.scrollActiveWindow(true) }.getOrDefault(false)
+                    runCatching { scrollActiveWindow(service, true) }.getOrDefault(false)
                 AccessibilityDiagnosticAction.SCROLL_BACKWARD ->
-                    runCatching { service.scrollActiveWindow(false) }.getOrDefault(false)
+                    runCatching { scrollActiveWindow(service, false) }.getOrDefault(false)
                 else -> {
                     val globalAction = when (action) {
                         AccessibilityDiagnosticAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
@@ -89,8 +89,8 @@ class DeadshotAccessibilityService : AccessibilityService() {
         }
 
         /** Scroll only the first visible, enabled scroll container in the foreground window. */
-        private fun scrollActiveWindow(forward: Boolean): Boolean {
-            val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        private fun scrollActiveWindow(service: DeadshotAccessibilityService, forward: Boolean): Boolean {
+            val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
             return try {
                 performScrollOnFirstContainer(root, forward)
             } finally {
