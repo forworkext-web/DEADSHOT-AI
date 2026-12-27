@@ -612,8 +612,8 @@ private fun SecurityScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("SECURITY", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Privacy, permissions and device controls", color = Muted, fontSize = 10.sp)
+                Text("SETTINGS", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("Models, voice, privacy and device controls", color = Muted, fontSize = 10.sp)
             }
         }
 
