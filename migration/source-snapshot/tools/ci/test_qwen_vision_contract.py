@@ -30,6 +30,15 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn('require(mimeType == "image/jpeg")', models)
         self.assertIn("const val MAX_BYTES: Int = 2 * 1024 * 1024", models)
 
+    def test_vision_adapter_requires_consent_and_returns_to_local_qwen(self):
+        chat = self.read("app/src/main/java/com/deadshot/ai/AiScreens.kt")
+        provider = self.read("app/src/main/java/com/deadshot/ai/core/providers/GeminiInteractionsProvider.kt")
+        self.assertIn("allowMediaCloudAnalysis", chat)
+        self.assertIn("ProviderMode.CLOUD_ONLY", chat)
+        self.assertIn("ProviderMode.LOCAL_ONLY", chat)
+        self.assertIn("supportsImages: Boolean = true", provider)
+        self.assertIn('"type", "image"', provider)
+
     def test_auto_image_routing_stays_local_and_confidential_never_cloud(self):
         router = self.read("app/src/main/java/com/deadshot/ai/core/brain/ModelRouter.kt")
         self.assertIn("ProviderMode.LOCAL_ONLY", router)
@@ -60,18 +69,15 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertNotIn("downloadQwen35VisionProjector()", card)
         self.assertNotIn("projectorRefreshToken", card)
 
-    def test_apk_bundles_only_qwen_vision_projector_not_text_master_brain(self):
+    def test_apk_keeps_qwen_text_master_out_of_bundle_and_uses_consent_gated_adapter(self):
         gradle = self.read("app/build.gradle.kts")
         verifier = (ROOT / "tools/ci/verify_apk.py").read_text(encoding="utf-8")
-        runtime = self.read("app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt")
-        bundler = (ROOT / "tools/ci/bundle_qwen_vision_projector.py").read_text(encoding="utf-8")
+        bundler = (ROOT / "tools/ci/bundle_model_assets.py").read_text(encoding="utf-8")
         self.assertIn('abiFilters += listOf("arm64-v8a")', gradle)
-        self.assertIn('BUNDLED_GGUF_ALLOWLIST', verifier)
-        self.assertIn('assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf', verifier)
-        self.assertIn('appContext.assets.open(QWEN_VISION_PROJECTOR_ASSET)', runtime)
-        self.assertNotIn('QWEN_VISION_PROJECTOR_URL', runtime)
-        self.assertNotIn('downloadQwen35VisionProjector', runtime)
-        self.assertIn('master brain', bundler.lower())
+        self.assertIn('BUNDLED_GGUF_ALLOWLIST: set[str] = set()', verifier)
+        self.assertNotIn('mmproj-Qwen3.5', verifier)
+        self.assertIn('"qwen3_1_7b"', bundler)
+        self.assertIn('"master_brain_text_only"', bundler)
         self.assertIn('"lib/arm64-v8a/libai-chat.so"', verifier)
 
 

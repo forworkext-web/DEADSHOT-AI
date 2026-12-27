@@ -26,6 +26,7 @@ class GeminiInteractionsProvider(
     override val id: String = "google-gemini-interactions"
     override val supportsPersonalData: Boolean
         get() = allowPersonalData()
+    override val supportsImages: Boolean = true
 
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
@@ -57,9 +58,19 @@ class GeminiInteractionsProvider(
             }
 
             try {
+                val input = if (request.image == null) {
+                    request.prompt
+                } else {
+                    JSONArray()
+                        .put(JSONObject().put("type", "text").put("text", request.prompt))
+                        .put(JSONObject()
+                            .put("type", "image")
+                            .put("mime_type", request.image.mimeType)
+                            .put("data", android.util.Base64.encodeToString(request.image.bytes, android.util.Base64.NO_WRAP)))
+                }
                 val payload = JSONObject()
                     .put("model", model)
-                    .put("input", request.prompt)
+                    .put("input", input)
                     .put("store", false)
                 connection.outputStream.use { stream ->
                     stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))

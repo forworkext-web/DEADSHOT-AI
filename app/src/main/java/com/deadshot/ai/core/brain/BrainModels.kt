@@ -22,11 +22,11 @@ data class BrainTaskResult(
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
 
-/** One owner-approved, bounded image attached to a single in-memory request. */
+/** Owner-approved, bounded JPEG visual evidence. Video is sampled into a JPEG contact sheet on-device. */
 data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     init {
-        require(mimeType == "image/jpeg") { "Only compressed JPEG images are supported." }
-        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "Image payload exceeds the mobile safety limit." }
+        require(mimeType == "image/jpeg") { "Visual payloads must be normalized to compressed JPEG." }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "Visual payload exceeds the mobile safety limit." }
     }
     companion object { const val MAX_BYTES: Int = 2 * 1024 * 1024 }
 }
