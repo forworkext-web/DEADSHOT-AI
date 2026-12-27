@@ -50,6 +50,7 @@ class MediaWorkerGatewayIntegrationTest {
         val server = HttpsServer.create(InetSocketAddress("localhost", 0), 0)
         server.httpsConfigurator = HttpsConfigurator(ssl)
         server.createContext("/v1/tools") { exchange ->
+            exchange.responseHeaders.add("Connection", "close")
             val body = """{"available":["transcode"],"binaries":{"ffmpeg":true}}""".toByteArray()
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
