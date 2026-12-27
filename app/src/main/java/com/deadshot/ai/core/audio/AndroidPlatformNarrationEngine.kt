@@ -45,7 +45,6 @@ class AndroidPlatformNarrationEngine(context: Context) {
         channelId: String = "default",
         engineId: String = "auto",
         speechRate: Float = DEFAULT_SPEECH_RATE,
-        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF,
         emotion: NarrationEmotion = NarrationEmotion.CINEMATIC
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
@@ -64,47 +63,10 @@ class AndroidPlatformNarrationEngine(context: Context) {
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
 
-        val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
-        if (selectedBundledEngine != null) {
-            try {
-                return@withContext BundledTtsNarrationEngine(appContext).generate(
-                    projectId = projectId,
-                    textChunks = textChunks,
-                    languageTag = locale.toLanguageTag(),
-                    channelId = normalizedChannelId,
-                    engineId = selectedBundledEngine,
-                    speed = speechRate,
-                    tinySwaraVoice = tinySwaraVoice,
-                    emotion = emotion
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (bundledFailure: Exception) {
-                // Recover from a broken Tiny-Swara or Mithi ONNX path with an
-                // already-installed offline Android voice only.
-                val fallbackChannel = normalizedChannelId.take(38) + "-platform"
-                try {
-                    return@withContext generate(
-                        projectId = projectId,
-                        script = normalizedScript,
-                        languageTag = locale.toLanguageTag(),
-                        channelId = fallbackChannel,
-                        engineId = "android-platform",
-                        speechRate = speechRate,
-                        tinySwaraVoice = tinySwaraVoice,
-                        emotion = emotion
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (fallbackFailure: Exception) {
-                    fallbackFailure.addSuppressed(bundledFailure)
-                    throw IllegalStateException(
-                        "Bundled $selectedBundledEngine failed, and the installed offline Android TTS fallback also failed: " +
-                            (fallbackFailure.message ?: "offline TTS unavailable"),
-                        fallbackFailure
-                    )
-                }
-            }
+        // OpenUltron Android voice path: use the phone's installed Android TTS
+        // engine directly. No Tiny-Swara/Mithi model, ONNX inference or download.
+        require(engineId == "auto" || engineId == "android-platform") {
+            "Only Android platform TextToSpeech is supported on this phone."
         }
 
         val tts = createEngine()
