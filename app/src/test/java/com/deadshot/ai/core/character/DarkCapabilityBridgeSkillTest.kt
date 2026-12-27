@@ -70,4 +70,27 @@ class DarkCapabilityBridgeSkillTest {
         assertEquals(false, delegated)
     }
 
+
+    @Test
+    fun batchSecurityModuleRunsAllNineteenAnalyzersOffline() = runBlocking {
+        val skill = DarkCapabilityBridgeSkill(
+            activeMode = { CharacterMode.DARK },
+            delegate = { _, _ -> error("Batch static analysis must not call a delegate or network.") }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "security-module-batch",
+                skillId = skill.id,
+                instruction = listOf(
+                    "CAPABILITY: SECURITY_MODULE_BATCH",
+                    "INPUT: security=none",
+                    "secure_boot=false"
+                ).joinToString("\n")
+            )
+        ).getOrThrow()
+        assertTrue(result.contains("MODULES_RUN: 19"))
+        assertTrue(result.contains("hardware-firmware-security"))
+        assertTrue(result.contains("BATCH_LIMITATIONS:"))
+    }
+
 }
