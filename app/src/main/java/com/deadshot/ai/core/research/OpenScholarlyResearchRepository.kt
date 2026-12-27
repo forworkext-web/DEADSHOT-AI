@@ -78,25 +78,32 @@ class OpenScholarlyResearchRepository(
             val generalWeb = async(Dispatchers.IO) {
                 captureProvider { parseGdelt(getJson(gdeltUrl(normalized))) }
             }
+            val openAlex = async(Dispatchers.IO) {
+                captureProvider { parseOpenAlex(getJson(openAlexUrl(normalized))) }
+            }
             val crossrefResult = crossref.await()
             val europePmcResult = europePmc.await()
             val generalWebResult = generalWeb.await()
+            val openAlexResult = openAlex.await()
             val success = buildList {
                 if (crossrefResult.isSuccess) add("Crossref")
                 if (europePmcResult.isSuccess) add("Europe PMC")
                 if (generalWebResult.isSuccess) add("GDELT general-web index")
+                if (openAlexResult.isSuccess) add("OpenAlex")
             }
             val warnings = buildList {
                 crossrefResult.exceptionOrNull()?.let { add("Crossref: ${safeError(it)}") }
                 europePmcResult.exceptionOrNull()?.let { add("Europe PMC: ${safeError(it)}") }
                 generalWebResult.exceptionOrNull()?.let { add("GDELT: ${safeError(it)}") }
+                openAlexResult.exceptionOrNull()?.let { add("OpenAlex: ${safeError(it)}") }
             }
             if (success.isEmpty()) {
                 throw IOException("All open scholarly source providers failed. ${warnings.joinToString(" ")}")
             }
             val combined = crossrefResult.getOrDefault(emptyList()) +
                 europePmcResult.getOrDefault(emptyList()) +
-                generalWebResult.getOrDefault(emptyList())
+                generalWebResult.getOrDefault(emptyList()) +
+                openAlexResult.getOrDefault(emptyList())
             val deduplicated = combined
                 .distinctBy {
                     it.doi.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)
@@ -123,6 +130,10 @@ class OpenScholarlyResearchRepository(
     fun gdeltUrl(query: String): String =
         GDELT_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
             "&mode=ArtList&format=json&maxrecords=$GENERAL_WEB_RESULTS&sort=HybridRel"
+
+    fun openAlexUrl(query: String): String =
+        OPENALEX_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
+            "&per-page=$RESULTS_PER_PROVIDER"
 
     private suspend fun <T> captureProvider(block: () -> T): Result<T> = try {
         Result.success(block())
@@ -174,6 +185,46 @@ class OpenScholarlyResearchRepository(
                 )
             }
         }
+    }
+
+    private fun parseOpenAlex(root: JSONObject): List<PublicResearchSource> {
+        val items = root.optJSONArray("results") ?: JSONArray()
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val title = cleanText(item.optString("title"), 500)
+                if (title.isBlank()) continue
+                val doiUrl = item.optString("doi").trim()
+                val doi = doiUrl.removePrefix("https://doi.org/").removePrefix("http://doi.org/")
+                if (doi.isNotBlank() && !DOI_PATTERN.matches(doi)) continue
+                val authorships = item.optJSONArray("authorships")
+                val authors = buildList {
+                    for (authorIndex in 0 until (authorships?.length() ?: 0)) {
+                        val author = authorships?.optJSONObject(authorIndex)
+                            ?.optJSONObject("author") ?: continue
+                        author.optString("display_name").takeIf(String::isNotBlank)?.let(::add)
+                    }
+                }.take(8).joinToString(", ")
+                val venue = item.optJSONObject("primary_location")
+                    ?.optJSONObject("source")?.optString("display_name").orEmpty()
+                val id = item.optString("id").takeIf { it.startsWith("https://openalex.org/") }.orEmpty()
+                val url = when {
+                    doi.isNotBlank() -> "https://doi.org/$doi"
+                    id.isNotBlank() -> id
+                    else -> ""
+                }
+                add(PublicResearchSource(
+                    provider = "OpenAlex",
+                    title = title,
+                    authors = cleanText(authors, 500),
+                    publication = cleanText(venue, 220),
+                    year = item.optInt("publication_year", 0).takeIf { it in 1000..9999 }?.toString().orEmpty(),
+                    doi = doi,
+                    url = url,
+                    abstractText = ""
+                ))
+            }
+        }.take(RESULTS_PER_PROVIDER)
     }
 
     /**
@@ -265,6 +316,8 @@ class OpenScholarlyResearchRepository(
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query="
         private const val GDELT_ENDPOINT =
             "https://api.gdeltproject.org/api/v2/doc/doc?query="
+        private const val OPENALEX_ENDPOINT =
+            "https://api.openalex.org/works?search="
         private const val GENERAL_WEB_RESULTS = 8
         private const val RESULTS_PER_PROVIDER = 6
         private const val MAX_TOTAL_RESULTS = 10
