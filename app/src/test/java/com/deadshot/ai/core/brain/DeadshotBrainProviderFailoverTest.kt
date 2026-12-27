@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,4 +90,46 @@ class DeadshotBrainProviderFailoverTest {
         assertTrue(result.isFailure)
         assertEquals(listOf(local.id), attempted)
     }
+
+    @Test
+    fun aHangingQwenIsCancelledAndEligibleGeminiFallbackCompletes() = runBlocking {
+        val attempted = mutableListOf<String>()
+        var localCancelled = false
+        val local = object : ModelProvider {
+            override val id = "local-qwen3-1.7b"
+            override val isLocal = true
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                delay(5_000L)
+                return Result.success(ModelResponse("late local result", id))
+            }
+            override fun cancelCurrentGeneration() { localCancelled = true }
+        }
+        val cloud = object : ModelProvider {
+            override val id = "google-gemini-interactions"
+            override val isLocal = false
+            override val supportsPersonalData = false
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.success(ModelResponse("Fallback reply", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud), networkAvailable = { true }),
+            providerTimeoutMillis = { provider -> if (provider.isLocal) 30L else 1_000L }
+        )
+
+        val result = brain.generateTextOnly(
+            ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("Fallback reply", result.getOrThrow().text)
+        assertEquals(listOf(local.id, cloud.id), attempted)
+        assertTrue("The timed-out local provider must receive cancellation.", localCancelled)
+    }
+
 }
