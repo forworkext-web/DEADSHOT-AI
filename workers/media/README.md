@@ -6,8 +6,8 @@ Android APK size is kept lean: no FFmpeg, Blender, OpenCV, Whisper model weights
 Start on a private Linux host
 -----------------------------
 1. Install Docker Engine + Compose plugin, OpenSSL and curl on a Linux x86_64 host connected to the same trusted LAN/Wi-Fi as the Android phone.
-2. Generate a unique random HMAC secret of at least 32 bytes. Copy `.env.example` to `.env`; set `DEADSHOT_WORKER_SECRET` and `WORKER_DOMAIN` to the host's private LAN IP (for example `192.168.1.10`). Never commit `.env`.
-3. Run `sh deploy.sh` from `workers/media`. It generates a local self-signed TLS certificate, starts Redis/API/worker/Caddy, verifies the HTTPS health endpoint and prints the certificate's SHA-256 fingerprint. No public DNS, domain purchase, ACME registration or vendor account is required.
+2. Copy `.env.example` to `.env`; set `WORKER_DOMAIN` to the host's private LAN IP (for example `192.168.1.10`). The deployment script generates a unique random HMAC secret automatically. Never commit `.env`.
+3. Run `sh deploy.sh` from `workers/media`. It generates and saves a unique HMAC secret plus a local self-signed TLS certificate, starts Redis/API/worker/Caddy, verifies the HTTPS health endpoint and prints the secret and certificate's SHA-256 fingerprint. No public DNS, domain purchase, ACME registration or vendor account is required.
 4. Open DEADSHOT Settings → Media Worker Connection. Enter `https://<LAN-IP>`, the printed TLS SHA-256 fingerprint and the same HMAC secret. The app pins the exact certificate and encrypts the HMAC secret with Android Keystore.
 5. Keep the phone and worker host on the same trusted LAN. If the host IP or certificate changes, update the endpoint/fingerprint and test the connection again.
 6. `/v1/tools` is HMAC-authenticated; use the in-app Settings connection test rather than an unauthenticated browser.
