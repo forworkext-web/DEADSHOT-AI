@@ -3,7 +3,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-os.environ.setdefault("DEADSHOT_WORK_ROOT", tempfile.mkdtemp(prefix="deadshot-toolchain-smoke-"))
+test_root = tempfile.mkdtemp(prefix="deadshot-toolchain-smoke-")
+os.environ["DEADSHOT_WORK_ROOT"] = test_root
 os.environ.setdefault("CELERY_BROKER_URL", "memory://")
 os.environ.setdefault("CELERY_RESULT_BACKEND", "cache+memory://")
 
@@ -81,4 +82,4 @@ assert natron_artifacts and all(item.is_file() and item.stat().st_size > 0 for i
 
 print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny, Blender and Natron headless rendering passed.")
 import shutil
-shutil.rmtree(Path(os.environ["DEADSHOT_WORK_ROOT"]), ignore_errors=True)
+shutil.rmtree(test_root, ignore_errors=True)
