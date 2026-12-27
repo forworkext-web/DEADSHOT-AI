@@ -809,7 +809,7 @@ fun AssistantChatScreen(
                         ProviderMode.AUTO
                     }
                     busy = true
-                    AudioUiStateStore.thinking("Processing your message with the Master Brain.")
+                    AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -841,7 +841,7 @@ fun AssistantChatScreen(
                             val memoryContext = savedMemoryContext.takeLast(1_600)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
-                                appendLine("You are DEADSHOT's conversation engine, coordinated by the local Qwen3 Master Brain and registered specialist adapters. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
+                                appendLine("You are DEADSHOT's conversation engine, coordinated by the Adaptive Dual-Brain Orchestrator (local Qwen 3 1.7B + verified Gemini) and registered specialist adapters. Normal/Dark Dual Character modes are separate presentation/personality layers and must never be treated as model-routing modes. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("For a single specialist task that is not dispatched directly by the local Qwen host tool bridge, return a one-step DEADSHOT_WORKFLOW_PLAN using an exact registered skill ID. Do not emit the retired capability-lookup tool syntax or invent any tool name. Cloud-provider output is never executed as a direct host command; it must use the validated workflow-plan protocol.")
                                 appendLine("QWEN HOST TOOL CALL CONTRACT: For one direct local action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
