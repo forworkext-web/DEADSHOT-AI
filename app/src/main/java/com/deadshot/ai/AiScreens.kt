@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
@@ -71,6 +73,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -129,6 +132,46 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
+
+/** Decodes, downsizes and JPEG-compresses one user-selected image for the 2 MiB model boundary. */
+private fun loadBoundedModelImage(context: Context, uri: android.net.Uri): ModelImage {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: throw IOException("Android could not open the selected image.")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file is not a decodable image." }
+    require(bounds.outWidth <= 12_000 && bounds.outHeight <= 12_000) { "Image dimensions exceed the 12,000-pixel safety limit." }
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1_280) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+    var bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: throw IOException("Image decode failed.")
+    try {
+        while (true) {
+            val output = ByteArrayOutputStream()
+            var quality = 84
+            do {
+                output.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                quality -= 8
+            } while (output.size() > ModelImage.MAX_BYTES && quality >= 48)
+            if (output.size() <= ModelImage.MAX_BYTES) {
+                return ModelImage("image/jpeg", output.toByteArray())
+            }
+            val nextWidth = (bitmap.width * 0.8f).toInt().coerceAtLeast(1)
+            val nextHeight = (bitmap.height * 0.8f).toInt().coerceAtLeast(1)
+            require(nextWidth < bitmap.width || nextHeight < bitmap.height) {
+                "Image could not be compressed below the 2 MiB limit."
+            }
+            val smaller = Bitmap.createScaledBitmap(bitmap, nextWidth, nextHeight, true)
+            if (smaller !== bitmap) bitmap.recycle()
+            bitmap = smaller
+        }
+    } finally {
+        bitmap.recycle()
+    }
+}
+
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
 private val AiText = Color(0xFFF1F3F6)
@@ -159,6 +202,9 @@ fun AssistantChatScreen(
     val context = LocalContext.current
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var attachmentStatus by remember { mutableStateOf("") }
+    var attachedImage by remember { mutableStateOf<ModelImage?>(null) }
+    var imageConsentDialog by remember { mutableStateOf(false) }
+    var imageCloudConsentGranted by remember { mutableStateOf(false) }
     val textAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             workflowScope.launch {
@@ -195,8 +241,29 @@ fun AssistantChatScreen(
         }
     }
     val imageAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        attachmentStatus = if (uri == null) "" else
-            "Image selected, but image-to-model attachment processing is not yet connected. No image data was sent."
+        if (uri == null) {
+            attachedImage = null
+            imageCloudConsentGranted = false
+            attachmentStatus = ""
+        } else {
+            workflowScope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { loadBoundedModelImage(context, uri) }
+                }
+                result.fold(
+                    onSuccess = { selectedImage ->
+                        attachedImage = selectedImage
+                        imageCloudConsentGranted = false
+                        imageConsentDialog = true
+                        attachmentStatus = "Image ready · " + (selectedImage.bytes.size / 1024) + " KiB · waiting for your approval."
+                    },
+                    onFailure = { error ->
+                        attachedImage = null
+                        attachmentStatus = "Image attachment failed: " + (error.message ?: "unsupported image")
+                    }
+                )
+            }
+        }
     }
     val toolExecutionActive by brain.toolExecutionActive.collectAsState()
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
@@ -318,6 +385,35 @@ fun AssistantChatScreen(
         engine
     }
 
+    if (imageConsentDialog && attachedImage != null) {
+        AlertDialog(
+            onDismissRequest = {
+                imageConsentDialog = false
+                attachedImage = null
+                imageCloudConsentGranted = false
+                attachmentStatus = "Image attachment cancelled."
+            },
+            title = { Text("Send image to Gemini for analysis?") },
+            text = {
+                Text("Qwen3 Master Brain is text-only. To understand this image, DEADSHOT must send the compressed image to your connected Gemini provider. The image is not sent until you approve. Your existing personal-data permission still applies.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    imageCloudConsentGranted = true
+                    imageConsentDialog = false
+                    attachmentStatus = "Image attached · Gemini processing approved for this request."
+                }) { Text("APPROVE IMAGE PROCESSING") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    imageConsentDialog = false
+                    attachedImage = null
+                    imageCloudConsentGranted = false
+                    attachmentStatus = "Image attachment cancelled."
+                }) { Text("CANCEL") }
+            }
+        )
+    }
     fun speakResponse(text: String) {
         val utteranceId = "deadshot-neural-" + UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
@@ -455,8 +551,15 @@ fun AssistantChatScreen(
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
-                    val prompt = (promptOverride ?: draft).trim()
+                    val imageForTurn = attachedImage
+                    val prompt = (promptOverride ?: draft).trim().ifBlank {
+                        if (imageForTurn != null) "Describe this image and explain its important details." else ""
+                    }
                     if (prompt.isBlank() || busy) return
+                    if (imageForTurn != null && !imageCloudConsentGranted) {
+                        attachmentStatus = "Approve image processing before sending."
+                        return
+                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
@@ -520,6 +623,8 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
+                    attachedImage = null
+                    imageCloudConsentGranted = false
                     lines += ChatLine(nextId++, true, prompt)
                     val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
                     if (explicitCharacterTransition != null) {
@@ -572,10 +677,10 @@ fun AssistantChatScreen(
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = if (screenShareActiveForTurn) {
-                        ProviderMode.LOCAL_ONLY
-                    } else {
-                        ProviderMode.AUTO
+                    val requestProviderMode = when {
+                        imageForTurn != null -> ProviderMode.CLOUD_ONLY
+                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
+                        else -> ProviderMode.AUTO
                     }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
@@ -639,6 +744,7 @@ fun AssistantChatScreen(
                                         ModelRequest(
                                             prompt = contextualPrompt,
                                             sensitivity = requestSensitivity,
+                                            image = imageForTurn,
                                             providerMode = requestProviderMode
                                         )
                                     ).getOrThrow()
