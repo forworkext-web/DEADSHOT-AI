@@ -43,6 +43,7 @@ import com.deadshot.ai.core.skills.WorkManagerEventScheduleGateway
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailSkill
 import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
+import com.deadshot.ai.core.skills.OwnerApprovedUiInteractionSkill
 import com.deadshot.ai.core.skills.CreatorQualityControllerSkill
 import com.deadshot.ai.core.skills.LocalThumbnailDesignEngine
 import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
@@ -396,6 +397,7 @@ class DeadshotRuntime(context: Context) {
         val projectArchivistHistory = creatorProjectHistoryStore
         skillRegistry.register(ProjectMemoryArchivistSkill(projectArchivistHistory, creatorProjectsRootDirectory))
         skillRegistry.register(AndroidDeviceOperatorSkill(context.applicationContext))
+        skillRegistry.register(OwnerApprovedUiInteractionSkill(context.applicationContext))
         val qualityControllerSkill = CreatorQualityControllerSkill(
             projectsRootDirectory = creatorProjectsRootDirectory,
             previewArtifacts = previewArtifactStore,
