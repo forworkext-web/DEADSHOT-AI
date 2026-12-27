@@ -9,7 +9,7 @@ The ordinary user-facing experience keeps three primary destinations:
 - **Chat History** — resume, inspect and manage conversations and saved workflows.
 - **AI Orb** — visual feedback only. Tapping it triggers animation and never opens a screen, menu or panel; the separate Talk control starts voice input.
 
-Specialist agents, skills and workflow orchestration remain backend implementation details. Content Studio is the owner-facing production entry point, not a second AI brain or separate model.
+Specialist agents, skills and documentary-production workflows remain backend implementation details invoked through Chat or voice. There is no Content Studio screen or separate production destination.
 ## Architecture
 
 - **Only local Master Brain:** Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. No retired model or alternate local fallback is permitted.
