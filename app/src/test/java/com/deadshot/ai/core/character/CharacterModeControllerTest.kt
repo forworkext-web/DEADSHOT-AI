@@ -54,6 +54,10 @@ class CharacterModeControllerTest {
         assertTrue(normal.contains("supportive"))
         assertTrue(dark.contains("skeptical"))
         assertTrue(dark.contains("failure modes"))
+        assertTrue(dark.contains("Cyber-security specialization"))
+        assertTrue(dark.contains("Dark Security Module Engine"))
+        assertTrue(dark.contains("written-authorized targets"))
+        assertTrue(dark.contains("Never bypass authorization"))
         assertTrue(normal != dark)
     }
 
@@ -66,6 +70,8 @@ class CharacterModeControllerTest {
         assertTrue(dark.pitch < normal.pitch)
         assertEquals("soft-natural-fast", normal.styleName)
         assertEquals("deep-dark-fast", dark.styleName)
+        assertEquals(0, normal.voiceIdentitySlot)
+        assertEquals(1, dark.voiceIdentitySlot)
     }
 
     @Test
