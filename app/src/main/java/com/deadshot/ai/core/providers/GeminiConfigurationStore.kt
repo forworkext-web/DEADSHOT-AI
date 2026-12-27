@@ -113,12 +113,17 @@ class GeminiConfigurationStore(context: Context) {
         return preferences.getLong(KEY_MODEL_PROBE_LATENCY_MS, 0L).takeIf { it > 0L }
     }
 
-    fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
+    /**
+     * A connected Gemini key enables normal conversation context without a second
+     * per-category opt-in. Credential-like requests are still classified CONFIDENTIAL
+     * and are kept on-device by ModelRouter and GeminiInteractionsProvider.
+     */
+    fun allowPersonalData(): Boolean = hasApiKey()
 
+    /** Legacy compatibility only. Cloud availability is controlled by the saved API key. */
+    @Deprecated("A connected Gemini key enables ordinary conversation routing automatically.")
     fun setAllowPersonalData(allow: Boolean) {
-        check(preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, allow).commit()) {
-            "Could not save the Gemini privacy setting."
-        }
+        preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, allow).apply()
     }
 
     companion object {
