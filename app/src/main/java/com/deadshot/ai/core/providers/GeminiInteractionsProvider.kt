@@ -32,7 +32,8 @@ private val GEMINI_RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
 internal fun buildGeminiInteractionsPayload(
     model: String,
     prompt: String,
-    image: ModelImage? = null
+    image: ModelImage? = null,
+    stream: Boolean = false
 ): JSONObject {
     require(model.isNotBlank()) { "Gemini model ID cannot be blank." }
     require(prompt.isNotBlank()) { "Prompt cannot be blank." }
@@ -53,6 +54,7 @@ internal fun buildGeminiInteractionsPayload(
         .put("model", model)
         .put("input", JSONArray().put(userInput))
         .put("store", false)
+        .apply { if (stream) put("stream", true) }
 }
 
 /** A retryable HTTP failure carries only the bounded server retry hint. */
@@ -71,6 +73,7 @@ internal suspend fun <T> withGeminiTransientRetry(
     retryDelayMillis: (attempt: Int, serverHintMillis: Long?) -> Long = { attempt, serverHint ->
         (serverHint ?: (450L + attempt * 450L)).coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
     },
+    onRetry: (() -> Unit)? = null,
     request: suspend () -> T
 ): T {
     require(maxRetries >= 0) { "Retry count cannot be negative." }
@@ -92,6 +95,7 @@ internal suspend fun <T> withGeminiTransientRetry(
                 }
                 throw error
             }
+            onRetry?.invoke()
             val waitMillis = retryDelayMillis(retryIndex, error.retryAfterMillis)
                 .coerceIn(0L, GEMINI_MAX_RETRY_DELAY_MS)
             delay(waitMillis)
@@ -120,6 +124,12 @@ class GeminiInteractionsProvider(
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
 
+    @Volatile private var activeConnection: HttpURLConnection? = null
+
+    override fun cancelCurrentGeneration() {
+        activeConnection?.disconnect()
+    }
+
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         val result = runCatching {
             require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
@@ -136,8 +146,11 @@ class GeminiInteractionsProvider(
             require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
             val startedAt = System.nanoTime()
-            withGeminiTransientRetry {
-                executeRequest(secret, model, request)
+            withGeminiTransientRetry(
+                onRetry = { request.onStreamReset?.invoke() }
+            ) {
+                if (request.onToken != null) executeStreamingRequest(secret, model, request)
+                else executeRequest(secret, model, request)
             }.also {
                 val elapsedMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
                 runCatching { onInferenceMeasured(elapsedMillis) }
@@ -147,6 +160,74 @@ class GeminiInteractionsProvider(
             if (error is CancellationException) throw error
         }
         result
+    }
+
+    /** REST Server-Sent Events path for Gemini Interactions API. */
+    private fun executeStreamingRequest(secret: String, model: String, request: ModelRequest): ModelResponse {
+        val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            doOutput = true
+            useCaches = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("x-goog-api-key", secret)
+        }
+        activeConnection = connection
+        try {
+            val payload = buildGeminiInteractionsPayload(model, request.prompt, request.image, stream = true)
+            connection.outputStream.use { stream ->
+                stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
+                stream.flush()
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val body = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val message = runCatching {
+                    JSONObject(body).optJSONObject("error")?.optString("message")
+                }.getOrNull().orEmpty()
+                val detail = if (message.isNotBlank()) {
+                    "Gemini API error (HTTP $status): ${message.take(500)}"
+                } else {
+                    "Gemini streaming request failed with HTTP $status. Check model access, quota and network."
+                }
+                throw GeminiHttpException(status, parseRetryAfterMillis(connection.getHeaderField("Retry-After")), detail)
+            }
+
+            val output = StringBuilder()
+            connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val data = line.substringAfter("data:").trim()
+                    if (data.isBlank() || data == "[DONE]") continue
+                    val event = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                    val eventType = event.optString("event_type", event.optString("type"))
+                    if (eventType == "step.delta") {
+                        val delta = event.optJSONObject("delta")
+                        if (delta?.optString("type") == "text") {
+                            val textDelta = delta.optString("text")
+                            if (textDelta.isNotEmpty()) {
+                                output.append(textDelta)
+                                request.onToken?.invoke(textDelta)
+                            }
+                        }
+                    } else if (eventType == "interaction.failed" || eventType == "error") {
+                        val errorText = event.optJSONObject("error")?.optString("message")
+                            ?: event.optString("message")
+                        throw IOException(errorText.ifBlank { "Gemini interaction failed during streaming." })
+                    }
+                }
+            }
+            val answer = output.toString().trim()
+            require(answer.isNotBlank()) { "Gemini streaming response contained no text deltas." }
+            return ModelResponse(answer, id)
+        } finally {
+            if (activeConnection === connection) activeConnection = null
+            connection.disconnect()
+        }
     }
 
     private fun executeRequest(secret: String, model: String, request: ModelRequest): ModelResponse {
@@ -161,6 +242,7 @@ class GeminiInteractionsProvider(
             setRequestProperty("x-goog-api-key", secret)
         }
 
+        activeConnection = connection
         try {
             val payload = buildGeminiInteractionsPayload(model, request.prompt, request.image)
             connection.outputStream.use { stream ->
@@ -188,6 +270,7 @@ class GeminiInteractionsProvider(
             require(answer.isNotBlank()) { "Gemini returned no text output." }
             return ModelResponse(answer, id)
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
         }
     }
