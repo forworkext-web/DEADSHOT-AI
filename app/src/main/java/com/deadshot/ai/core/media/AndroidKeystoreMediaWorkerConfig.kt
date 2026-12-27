@@ -21,8 +21,8 @@ class AndroidKeystoreMediaWorkerConfig(context: Context) : MediaWorkerSecretProv
         }
         require(secret.size >= 32) { "Worker HMAC key must be at least 256 bits." }
         val pin = tlsPinSha256.orEmpty().replace(":", "").lowercase()
-        require(pin.isEmpty() || pin.matches(Regex("[a-f0-9]{64}"))) {
-            "TLS certificate SHA-256 fingerprint must contain exactly 64 hexadecimal characters."
+        require(pin.matches(Regex("[a-f0-9]{64}"))) {
+            "A TLS certificate SHA-256 fingerprint from the self-hosted worker is required."
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
