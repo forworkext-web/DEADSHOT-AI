@@ -259,8 +259,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // One unified AI surface: specialist capabilities execute behind the Master Brain.
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
+        Triple("Studio", "history", "✦"),
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -305,7 +305,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(glyph, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(glyph, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text(label.uppercase(), fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
