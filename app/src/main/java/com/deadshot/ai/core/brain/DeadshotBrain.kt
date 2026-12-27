@@ -155,7 +155,18 @@ class DeadshotBrain(
         request: ModelRequest,
         allowToolCalls: Boolean
     ): Result<ModelResponse> {
-        val candidates = modelRouter.candidates(request)
+        // Qwen3-1.7B is text-only. An attached image is therefore an
+        // online-only capability in AUTO; route it to the verified Gemini
+        // provider only when sensitivity policy, network and key readiness allow.
+        // Screen-share frames use an explicit LOCAL_ONLY path and are not affected.
+        val imageRequiresCloud = request.providerMode == ProviderMode.AUTO &&
+            request.image != null &&
+            request.sensitivity != DataSensitivity.CONFIDENTIAL
+        val candidates = if (imageRequiresCloud) {
+            modelRouter.candidates(request.copy(providerMode = ProviderMode.CLOUD_ONLY))
+        } else {
+            modelRouter.candidates(request)
+        }
 
         // AUTO remains local-first for ordinary chat and private work. For a
         // deliberately complex research/planning request, resolve the two
@@ -181,7 +192,9 @@ class DeadshotBrain(
         }
 
         if (candidates.isEmpty()) {
-            val unavailable = modelRouter.route(request) as? ModelRouteResult.Unavailable
+            val unavailable = modelRouter.route(
+                if (imageRequiresCloud) request.copy(providerMode = ProviderMode.CLOUD_ONLY) else request
+            ) as? ModelRouteResult.Unavailable
             return Result.failure(IllegalStateException(
                 unavailable?.reason ?: "No provider is permitted to process this request."
             ))
