@@ -25,7 +25,23 @@ services:
     volumes: ["media_jobs:/work/jobs", "${WHISPER_MODELS_DIR:-./models}:/models:ro"]
     depends_on: [redis]
     restart: unless-stopped
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["tls"]
+    environment:
+      WORKER_DOMAIN: ${WORKER_DOMAIN:-worker.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    restart: unless-stopped
+
 volumes:
   redis_data:
   media_jobs:
   whisper_models:
+  caddy_data:
+  caddy_config:
