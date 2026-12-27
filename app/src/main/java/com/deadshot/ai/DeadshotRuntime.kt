@@ -50,8 +50,6 @@ import com.deadshot.ai.core.skills.ProjectMemoryArchivistSkill
 import com.deadshot.ai.core.skills.IntelligentDataAnalystSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalystSkill
 import com.deadshot.ai.core.media.AndroidKeystoreMediaWorkerConfig
-import com.deadshot.ai.core.research.AndroidKeystoreZoteroCredentialStore
-import com.deadshot.ai.core.skills.ZoteroLibrarySkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
@@ -160,7 +158,6 @@ class DeadshotRuntime(context: Context) {
     private val qwenSpecialistInferenceMutex = Mutex()
     private val scholarlyResearchRepository = OpenScholarlyResearchRepository()
     val mediaWorkerConfiguration = AndroidKeystoreMediaWorkerConfig(context.applicationContext)
-    val zoteroCredentialStore = AndroidKeystoreZoteroCredentialStore(context.applicationContext)
 
     /** The 15 Meta-Intelligence engines are exposed through Qwen's host-allowlisted skill registry. */
     lateinit var superpowerHub: SuperpowerEngineHub
@@ -290,7 +287,6 @@ class DeadshotRuntime(context: Context) {
         )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
         skillRegistry.register(MediaWorkerSkill(mediaWorkerConfiguration, creatorProjectsRootDirectory))
-        skillRegistry.register(ZoteroLibrarySkill(zoteroCredentialStore))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
@@ -699,18 +695,6 @@ class DeadshotRuntime(context: Context) {
         // YouTube API confirms the visibility patch; only then mark the durable job published.
         youtubeChannelManager.changeVideoVisibility(videoId, visibility, actionApproval)
         return youtubePublishJobStore.markPublished(jobId)
-    }
-
-    /** Optional Zotero account setup; the library connector remains dormant until configured. */
-    fun configureZotero(userId: String, apiKey: String) {
-        zoteroCredentialStore.configure(userId.trim(), apiKey.trim())
-    }
-
-    suspend fun testZoteroConnection(): String =
-        zoteroCredentialStore.testConnection().getOrThrow()
-
-    fun clearZoteroConnection() {
-        zoteroCredentialStore.clear()
     }
 
     /** Key-only setup: model discovery and a live probe happen in testGeminiConnection(). */
