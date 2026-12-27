@@ -1217,10 +1217,11 @@ fun AssistantChatScreen(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f),
-                    enabled = connected && !busy,
+                    // Board and individual-agent commands must remain usable before any model provider connects.
+                    enabled = !busy,
                     placeholder = { Text("Message DEADSHOT…") },
-                    minLines = 2,
-                    maxLines = 5,
+                    minLines = 1,
+                    maxLines = 6,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
