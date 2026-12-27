@@ -726,7 +726,7 @@ private fun SecurityScreen(
                 Text("No vendor account or domain registration is needed. Run the worker on your own Linux host/LAN; deploy.sh creates a self-signed TLS certificate and prints its SHA-256 fingerprint. Pin it here. The HMAC secret is encrypted with Android Keystore.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 OutlinedTextField(value = mediaWorkerEndpoint, onValueChange = { mediaWorkerEndpoint = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("Media worker HTTPS endpoint") }, singleLine = true)
                 OutlinedTextField(value = mediaWorkerSecret, onValueChange = { mediaWorkerSecret = it.take(256) }, modifier = Modifier.fillMaxWidth(), label = { Text("Worker HMAC secret · enter to rotate") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                OutlinedTextField(value = mediaWorkerPin, onValueChange = { mediaWorkerPin = it.filter { ch -> ch.isLetterOrDigit() || ch == ':' }.take(95) }, modifier = Modifier.fillMaxWidth(), label = { Text("Optional TLS certificate SHA-256 pin (local self-signed worker)") }, singleLine = true)
+                OutlinedTextField(value = mediaWorkerPin, onValueChange = { mediaWorkerPin = it.filter { ch -> ch.isLetterOrDigit() || ch == ':' }.take(95) }, modifier = Modifier.fillMaxWidth(), label = { Text("TLS certificate SHA-256 fingerprint (required; copy from deploy.sh)") }, singleLine = true)
                 Text(mediaWorkerStatus, color = if (mediaWorkerStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -746,7 +746,7 @@ private fun SecurityScreen(
                                 mediaWorkerStatus = "WORKER TEST FAILED · " + (error.message ?: "unknown error")
                             } finally { mediaWorkerBusy = false }
                         }
-                    }, enabled = !mediaWorkerBusy && mediaWorkerEndpoint.startsWith("https://") && mediaWorkerSecret.length >= 32 && (mediaWorkerPin.isBlank() || mediaWorkerPin.replace(":", "").matches(Regex("[A-Fa-f0-9]{64}"))), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                    }, enabled = !mediaWorkerBusy && mediaWorkerEndpoint.startsWith("https://") && mediaWorkerSecret.length >= 32 && mediaWorkerPin.replace(":", "").matches(Regex("[A-Fa-f0-9]{64}")), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
                         Text(if (mediaWorkerBusy) "TESTING…" else "SAVE & TEST WORKER")
                     }
                     OutlinedButton(onClick = { runtime.mediaWorkerConfiguration.clear(); mediaWorkerEndpoint = ""; mediaWorkerSecret = ""; mediaWorkerPin = ""; mediaWorkerStatus = "CLEARED" }, enabled = !mediaWorkerBusy) { Text("CLEAR") }
