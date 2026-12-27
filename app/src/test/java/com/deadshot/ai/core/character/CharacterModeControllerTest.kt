@@ -69,7 +69,6 @@ class CharacterModeControllerTest {
         assertTrue(dark.pitch < normal.pitch)
         assertEquals("warm-natural", normal.styleName)
         assertEquals("deep-tactical", dark.styleName)
-        assertEquals("warm-natural", normal.styleName)
         assertEquals(0, normal.voiceIdentitySlot)
         assertEquals(1, dark.voiceIdentitySlot)
     }
