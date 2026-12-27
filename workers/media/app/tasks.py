@@ -108,9 +108,10 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
                         if frame_step <= 0:
                             raise ValueError("OTIO image sequence frame_step must be positive.")
                         frame_count = ((last_frame - first_frame) // frame_step) + 1
-                        if frame_count > 200_000:
-                            raise ValueError("OTIO image sequence exceeds the 200,000-frame safety limit.")
-                        missing_policy = int(getattr(reference.missing_frame_policy, "value", reference.missing_frame_policy))
+                        if frame_count <= 0 or frame_count > 200_000:
+                            raise ValueError("OTIO image sequence must contain 1-200,000 frames.")
+                        missing_policy = str(reference.missing_frame_policy).lower()
+                        missing_frames_are_errors = missing_policy.endswith("error") or missing_policy == "0"
                         for frame_number in range(first_frame, last_frame + 1, frame_step):
                             image_number = (frame_number - int(reference.start_frame)) // frame_step
                             frame_url = reference.target_url_for_image_number(image_number)
@@ -127,7 +128,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
                             if resolved.exists():
                                 if not resolved.is_file() or resolved.stat().st_size > MAX_INPUT_BYTES:
                                     raise ValueError("OTIO image sequence frame is invalid or too large.")
-                            elif missing_policy == 0:
+                            elif missing_frames_are_errors:
                                 raise ValueError(f"Required OTIO image sequence frame is missing: {candidate.name}")
                     elif isinstance(reference, otio.schema.GeneratorReference):
                         # Toucan's built-in OpenFX generators are rendered natively.
