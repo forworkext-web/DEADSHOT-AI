@@ -407,7 +407,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             "security code", "card", "card number", "cvv", "cvc", "account number", "recovery code"
         )
         private val SENSITIVE_ACTION_TERMS = listOf(
-            "payment", "pay now", "purchase", "buy now", "transfer", "withdraw",
+            "payment", "pay", "pay now", "purchase", "buy now", "transfer", "withdraw",
             "delete", "remove", "uninstall", "reset", "revoke", "sign out", "log out", "factory reset", "confirm payment", "confirm purchase",
             "password", "passcode", "otp", "pin", "security code"
         )
@@ -417,7 +417,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
         )
         private val SENSITIVE_SCREEN_TERMS = listOf(
             "password", "passcode", "otp", "verification code", "security code", "card number",
-            "cvv", "cvc", "bank", "wallet", "payment", "pay now", "transfer", "withdraw",
+            "cvv", "cvc", "bank", "wallet", "payment", "pay", "pay now", "transfer", "withdraw",
             "bkash", "nagad", "rocket", "upi"
         )
         private const val MAX_SCREEN_NODES = 180
