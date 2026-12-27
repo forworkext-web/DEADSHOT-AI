@@ -112,3 +112,19 @@ As of this commit, none of the owner-confirmed implementation checkboxes above i
 
 ## Execution rule
 Implement and test code in small coherent batches on this branch. Update this record only when evidence exists. Do not mark all five phases complete until the final CI build and the device acceptance gate have passed.
+
+
+## Implementation batch — 2026-12-27 (PR #61; validation pending)
+
+The following concrete code changes are committed on this branch:
+- `AudioFrameBus.kt`: per-consumer serial workers with bounded queues, isolated PCM frame copies, drop-oldest overload behavior, and dropped/failed frame counters. Capture no longer waits for a slow ASR/VAD/wake-word processor.
+- `Qwen3Runtime.kt` + `LocalModelMemoryBudget.kt`: model admission now reserves foreground UI RAM and scales additional reserve by the active audio processor count. Added pure admission tests.
+- `DeadshotOrb.kt`: battery-saver and Android animator-scale checks select a static reduced-motion profile. Added profile regression coverage.
+- `NarrationEmotion.kt`, `AndroidPlatformNarrationEngine.kt`, `BundledTtsNarrationEngine.kt`, `CreatorVoiceoverSkill.kt`: added cinematic/warm/curious/suspenseful/inspiring/somber/urgent/calm delivery profiles; Tiny-Swara receives speed and pitch controls, Android offline TTS receives speed and pitch, and Mithi Tiny receives bounded emotional pacing. The selected emotion/prosody is written to the narration manifest; narrator identity lock remains unchanged.
+- Added/updated unit tests for audio fan-out, RAM admission, Orb reduced motion and emotion profiles.
+
+Validation boundary:
+- These changes are source-committed; no Android Gradle test/build result is claimed yet.
+- Draft PR: https://github.com/forworkext-web/DEADSHOT-AI/pull/61
+- CI run: https://github.com/forworkext-web/DEADSHOT-AI/actions/runs/52067354464 (queued at time of this note).
+- No physical Infinix HOT 11S run has been performed. The above items must not be marked accepted until CI and device evidence are available.
