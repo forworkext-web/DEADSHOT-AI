@@ -34,8 +34,8 @@ class MediaWorkerContractTests(unittest.TestCase):
 
     def test_rnnoise_pcm_frame_padding_uses_real_zero_bytes(self):
         from app.tasks import _pad_pcm_frame
-        frame = _pad_pcm_frame(b"\\x01\\x02", 8)
-        self.assertEqual(frame, b"\\x01\\x02" + bytes(6))
+        frame = _pad_pcm_frame(b"\x01\x02", 8)
+        self.assertEqual(frame, b"\x01\x02" + bytes(6))
         self.assertEqual(len(frame), 8)
 
     def test_rnnoise_pcm_frame_rejects_oversized_input(self):
