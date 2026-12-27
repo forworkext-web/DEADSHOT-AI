@@ -1,29 +1,45 @@
-DEADSHOT media worker
-======================
+DEADSHOT isolated media worker
+==============================
 
-This is an isolated backend service. It is not part of the Android APK and adds no Android Maven/native dependencies. The first deployment uses FFmpeg + OpenTimelineIO + Blender with Celery/Redis. Android keeps MediaCodec/MediaMuxer, Sherpa-ONNX, Tesseract4Android and WorkManager.
+Android APK size is kept lean: no FFmpeg, Blender, OpenCV, Whisper model weights, Natron, or Python runtime is bundled in the APK. Heavy work runs in this separate container. Android sends only project files/packages over the authenticated HTTPS gateway.
 
-Start
------
-1. Set DEADSHOT_WORKER_SECRET to a random secret of at least 32 characters.
-2. Run docker compose up --build -d.
-3. Check GET /health and GET /v1/tools.
-4. Mount a local Whisper GGML model directory at /models before using transcription. Model files are not included in this repository or image.
+Start on a private Linux host
+-----------------------------
+1. Generate a unique random secret of at least 32 bytes. Never put it in the APK or commit it.
+2. Set DEADSHOT_WORKER_SECRET in the host environment.
+3. Run: docker compose -f workers/media/compose.yaml up --build -d
+4. Check /health and /v1/tools through a TLS reverse proxy.
+5. Enroll the same per-install key and HTTPS endpoint into AndroidKeystoreMediaWorkerConfig; never share a single fleet-wide key in a production rollout.
+6. Mount Whisper GGML models at /models only when transcription is required. Model weights are not downloaded or bundled automatically.
 
-POST /v1/jobs and GET /v1/jobs/{task_id} require HMAC-SHA256 headers. Sign the UTF-8 string timestamp.method.path.content-length, separated by periods, using the worker secret; send the hex digest as X-Deadshot-Signature and Unix seconds as X-Deadshot-Timestamp. TLS is mandatory outside localhost. The signature binds the method, path and body length; TLS protects the body contents in transit.
-
-Only allowlisted operations run. Uploads are capped at 2 GiB, jobs use isolated directories, subprocesses use argument arrays (never a shell), and input paths cannot escape the job directory.
-
-Current operations
-------------------
-- transcode: FFmpeg H.264/AAC MP4 output, capped to 2560x1440 while preserving aspect ratio.\n- inspect_media: MediaInfo JSON probe.
+Operations
+----------
+- render_timeline: OTIO timeline with local media references, packaged as a ZIP containing exactly one .otio/.json file plus referenced media. Renders H.264/AAC up to 2560x1440. One video track is supported; transitions and multi-layer composites must be pre-rendered in Blender/Natron.
+- transcode: FFmpeg H.264/AAC, bounded to 2K.
+- denoise_audio: RNNoise 48 kHz mono float PCM bridge, streaming in 480-sample frames.
+- natron_render: headless Natron project rendering when Natron is available in the host image.
+- image_inspect / image_convert: OpenImageIO tools when available.
+- vmaf_compare: FFmpeg libvmaf filter when that build provides it.
+- ocr_image: Tesseract OCR (English and Bengali language packs included).
+- validate_subtitles: SRT/ASS/SSA/VTT parsing, cue timing/overlap and length checks.
 - detect_scenes: PySceneDetect.
-- transcribe: whisper.cpp; requires a separately supplied model mounted under /models.
-- validate_timeline: OpenTimelineIO parse and structural summary.
-- render_blender: render a selected frame from an uploaded .blend file.
+- transcribe: whisper.cpp; requires a separately mounted model.
+- inspect_media: MediaInfo.
+- validate_timeline: OpenTimelineIO parse/structure check.
+- render_blender: headless Blender frame render.
 
-FFmpeg and Blender are available in the worker image. The current worker does not yet materialize arbitrary OTIO timelines into final documentary videos: media-reference packaging, transition mapping, audio mixing, licensed-asset checks, final 2K rendering and VMAF acceptance remain required integration work. RNNoise is compiled as a native library but has no PCM bridge in this iteration. Natron, OpenImageIO and VMAF are optional and not installed in the lean image. Audacity and Subtitle Edit remain desktop authoring tools; the Android app does not bundle either.
+Optional binaries
+-----------------
+Natron, OpenImageIO and libvmaf are installed only when packages are available in the selected Debian base repository. Their operations fail closed with a clear missing-tool error if unavailable. CI reports package/tool availability; it does not silently substitute a different renderer.
 
-Security and deployment
------------------------
-Expose the API only behind TLS and a trusted reverse proxy. Use a unique high-entropy secret, rotate it, restrict inbound network access, and mount a persistent private volume. Do not expose Redis publicly. Use a separate worker host for untrusted uploads; add malware scanning, quotas, retention policy and per-user authorization before public deployment. Do not embed a shared secret in the APK as the final production auth design; provision per-device credentials through secure enrollment.
+Zotero
+------
+The Android Zotero connector is separate from the media worker. Its API key is stored encrypted with Android Keystore. Search is read-only; creating a Zotero note requires the host owner-approval gate.
+
+Security
+--------
+The API and worker are not internet-public by default. Put API behind TLS, restrict source IPs, do not expose Redis, use unique per-device credentials, enforce retention/quotas and malware scanning, and rotate keys. HMAC signs timestamp, method, path and content length; TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
+
+Deployment and acceptance
+-------------------------
+Repository code and Docker Compose deployment configuration are committed, but a real deployment requires a user-controlled Linux host, DNS/TLS endpoint and secret provisioning. These are not present in the GitHub repository and must not be fabricated. A successful container build and live end-to-end acceptance must be recorded by CI/host before marking deployment complete.
