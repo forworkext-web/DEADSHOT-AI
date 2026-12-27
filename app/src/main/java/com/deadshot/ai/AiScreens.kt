@@ -428,8 +428,6 @@ fun AssistantChatScreen(
                         return
                     }
                     draft = prompt
-                    selectedAttachments = emptyList()
-                    if (hasVisualMedia) allowMediaCloudAnalysis = false
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     val sensitivity = when {
@@ -524,6 +522,7 @@ fun AssistantChatScreen(
                                 (mediaPreparation.exceptionOrNull()?.message ?: "unsupported or unreadable media")
                             lines += ChatLine(nextId++, false, message)
                             busy = false
+                            draft = prompt
                             AudioUiStateStore.error(message)
                             return@launch
                         }
@@ -531,6 +530,8 @@ fun AssistantChatScreen(
                         val attachmentContext = withContext(Dispatchers.IO) {
                             buildAttachmentPromptContext(context, attachmentsForPrompt)
                         }
+                        selectedAttachments = emptyList()
+                        if (hasVisualMedia) allowMediaCloudAnalysis = false
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
@@ -880,6 +881,9 @@ fun AssistantChatScreen(
                             },
                             onFailure = { error ->
                                 lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                selectedAttachments = attachmentsForPrompt
+                                draft = prompt
+                                allowMediaCloudAnalysis = false
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
