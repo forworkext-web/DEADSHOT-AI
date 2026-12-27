@@ -701,8 +701,8 @@ class DeadshotRuntime(context: Context) {
     fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        // Adding an API key enables public-data tasks only. Personal content stays
-        // local until the owner explicitly opts in through the privacy setting.
+        // Connecting this owner-supplied key enables the eligible personal-context
+        // routing disclosed in Settings. Credential-like/confidential requests remain local.
         geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }
