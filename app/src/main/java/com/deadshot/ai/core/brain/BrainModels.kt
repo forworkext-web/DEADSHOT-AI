@@ -40,7 +40,10 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Optional token callbacks used only for foreground chat streaming. */
+    val onToken: ((String) -> Unit)? = null,
+    val onStreamReset: (() -> Unit)? = null
 )
 
 data class PendingSkillApproval(
