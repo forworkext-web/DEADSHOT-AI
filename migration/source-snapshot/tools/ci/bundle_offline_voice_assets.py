@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
 
@@ -41,6 +44,20 @@ SILERO_SIZE = 643_854
 SILERO_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 MAX_BUNDLE_BYTES = 140 * 1024 * 1024
 USER_AGENT = "DEADSHOT-AI-Android-Voice-Bundler/1.0"
+MAX_DOWNLOAD_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = (5, 10)
+TRANSIENT_HTTP_STATUS = {408, 425, 429, 500, 502, 503, 504}
+
+
+def _is_transient_download_error(error: Exception) -> bool:
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in TRANSIENT_HTTP_STATUS
+    return isinstance(error, (
+        urllib.error.URLError,
+        TimeoutError,
+        ConnectionError,
+        http.client.HTTPException,
+    ))
 
 
 def sha256_file(path: Path) -> str:
@@ -53,30 +70,50 @@ def sha256_file(path: Path) -> str:
 
 def download_pinned(url: str, target: Path, size: int, sha256: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
-    digest = hashlib.sha256()
-    total = 0
-    try:
-        with urllib.request.urlopen(request, timeout=90) as response, target.open("wb") as output:
-            content_length = response.headers.get("Content-Length")
-            if content_length and int(content_length) != size:
-                raise RuntimeError(f"Unexpected Content-Length for {target.name}: {content_length}")
-            while True:
-                block = response.read(128 * 1024)
-                if not block:
-                    break
-                total += len(block)
-                if total > size:
-                    raise RuntimeError(f"{target.name} exceeded its pinned byte size.")
-                digest.update(block)
-                output.write(block)
-            output.flush()
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
-    if total != size or digest.hexdigest().lower() != sha256.lower():
-        target.unlink(missing_ok=True)
-        raise RuntimeError(f"Integrity verification failed for {target.name}: size={total}, sha256={digest.hexdigest()}")
+    for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"},
+        )
+        digest = hashlib.sha256()
+        total = 0
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response, target.open("wb") as output:
+                content_length = response.headers.get("Content-Length")
+                if content_length and int(content_length) != size:
+                    raise RuntimeError(f"Unexpected Content-Length for {target.name}: {content_length}")
+                while True:
+                    block = response.read(128 * 1024)
+                    if not block:
+                        break
+                    total += len(block)
+                    if total > size:
+                        raise RuntimeError(f"{target.name} exceeded its pinned byte size.")
+                    digest.update(block)
+                    output.write(block)
+                output.flush()
+        except Exception as error:
+            target.unlink(missing_ok=True)
+            if attempt < MAX_DOWNLOAD_ATTEMPTS and _is_transient_download_error(error):
+                delay = RETRY_BACKOFF_SECONDS[attempt - 1]
+                print(
+                    f"Transient download error for {target.name} "
+                    f"(attempt {attempt}/{MAX_DOWNLOAD_ATTEMPTS}): {error}. "
+                    f"Retrying in {delay}s.",
+                    flush=True,
+                )
+                time.sleep(delay)
+                continue
+            raise
+
+        actual_sha256 = digest.hexdigest()
+        if total != size or actual_sha256.lower() != sha256.lower():
+            target.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Integrity verification failed for {target.name}: "
+                f"size={total}, sha256={actual_sha256}"
+            )
+        return
 
 
 def extract_kws(archive_path: Path, destination: Path) -> list[dict]:

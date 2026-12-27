@@ -133,12 +133,7 @@ class BundledTtsAssets(context: Context) {
             if (!sha256(temporary).equals(expectedSha, ignoreCase = true)) {
                 throw IOException("TTS asset SHA-256 did not match the APK manifest.")
             }
-            if (destination.exists() && !destination.delete()) {
-                throw IOException("Could not replace the previous TTS asset.")
-            }
-            if (!temporary.renameTo(destination)) {
-                throw IOException("Could not atomically install the verified TTS asset.")
-            }
+            TtsAssetAtomicInstaller.replace(temporary, destination)
             destination
         } finally {
             if (temporary.exists()) temporary.delete()

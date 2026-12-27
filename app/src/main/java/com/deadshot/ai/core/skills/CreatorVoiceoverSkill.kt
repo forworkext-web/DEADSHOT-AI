@@ -6,8 +6,9 @@ import com.deadshot.ai.core.brain.BrainTask
 import kotlinx.coroutines.CancellationException
 
 /**
- * A real media-producing specialist. Unlike the text adapters, it writes verified WAV
- * narration files using the installed offline Android platform TTS voice.
+ * A real media-producing specialist. It writes verified WAV narration files through
+ * the bundled offline neural TTS router (Tiny-Swara for Bengali, Mithi Tiny for
+ * supported multilingual narration); Android platform TTS is only an explicit fallback.
  */
 class CreatorVoiceoverSkill(
     private val profile: ProfessionalSkillProfile,

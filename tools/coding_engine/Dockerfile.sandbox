@@ -1,0 +1,14 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN set -eux; \
+    for attempt in 1 2 3 4 5; do \
+      if apt-get update; then break; fi; \
+      if [ "$attempt" -eq 5 ]; then exit 1; fi; \
+      sleep "$((attempt * 3))"; \
+    done; \
+    apt-get install -y --no-install-recommends \
+      bash ca-certificates file git libncurses6 libstdc++6 python3 unzip zip; \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace

@@ -26,6 +26,15 @@ class DeadshotOrbMotionTest {
     }
 
     @Test
+    fun darkCharacterUsesFasterMoreExpressiveOrbMotionWithoutChangingRuntimeStates() {
+        val normal = orbMotionProfile("THINKING")
+        val dark = orbMotionProfile("THINKING", darkMode = true)
+        assertTrue(dark.rotationMillis < normal.rotationMillis)
+        assertTrue(dark.pulseMillis < normal.pulseMillis)
+        assertTrue(dark.glowAlpha > normal.glowAlpha)
+    }
+
+    @Test
     fun stateMatchingIsCaseInsensitiveAndSupportsAliases() {
         assertEquals(orbMotionProfile("LISTENING"), orbMotionProfile("listening"))
         assertEquals(orbMotionProfile("THINKING"), orbMotionProfile("Generating"))

@@ -78,6 +78,18 @@ data class CreatorYouTubeVideoSummary(
     val commentCount: Long?
 )
 
+/** Public, topic-discovered videos used for read-only competitor/market research. */
+data class CreatorYouTubePublicVideoSummary(
+    val videoId: String,
+    val channelId: String,
+    val channelTitle: String,
+    val title: String,
+    val publishedAt: String?,
+    val viewCount: Long?,
+    val likeCount: Long?,
+    val commentCount: Long?
+)
+
 data class CreatorYouTubeChannelActionApproval(
     val action: CreatorYouTubeActionKind,
     val resourceId: String,
@@ -130,6 +142,8 @@ interface CreatorYouTubeChannelManager {
     suspend fun uploadThumbnail(videoId: String, file: java.io.File, approval: CreatorYouTubeChannelActionApproval)
     suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot
     suspend fun listVideos(pageToken: String? = null, pageSize: Int = 25): CreatorYouTubePage<CreatorYouTubeVideoSummary>
+    suspend fun searchPublicVideos(query: String, pageSize: Int = 10): CreatorYouTubePage<CreatorYouTubePublicVideoSummary> =
+        CreatorYouTubePage(emptyList(), null, 0)
     suspend fun listComments(videoId: String, pageToken: String? = null, pageSize: Int = 100): CreatorYouTubePage<CreatorYouTubeComment>
     suspend fun replyToComment(commentId: String, text: String, approval: CreatorYouTubeChannelActionApproval): String
     suspend fun deleteComment(commentId: String, approval: CreatorYouTubeChannelActionApproval)

@@ -10,7 +10,7 @@ class OpenScholarlyResearchRepositoryTest {
     @Test
     fun searchesBothPublicProvidersAndReturnsCitedMetadata() {
         val urls = mutableListOf<String>()
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             urls += url
             when {
                 url.startsWith("https://api.crossref.org/") -> JSONObject(
@@ -19,13 +19,14 @@ class OpenScholarlyResearchRepositoryTest {
                 url.startsWith("https://www.ebi.ac.uk/europepmc/") -> JSONObject(
                     """{"resultList":{"result":[{"title":"Venus atmospheric chemistry study","doi":"10.1000/venus.2","authorString":"B. Jones","journalTitle":"Space Research","pubYear":"2023","abstractText":"Sulfur chemistry and atmospheric circulation."}]}}"""
                 )
+                url.startsWith("https://api.gdeltproject.org/") -> JSONObject("""{"articles":[]}""")
                 else -> throw AssertionError("Unexpected research host: $url")
             }
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("Venus atmosphere") }
 
-        assertEquals(2, report.providersSucceeded.size)
+        assertEquals(3, report.providersSucceeded.size)
         assertEquals(2, report.sources.size)
         assertTrue(report.sources.any { it.doi == "10.1000/venus.1" && it.url == "https://doi.org/10.1000/venus.1" })
         assertTrue(report.sources.any { it.provider == "Europe PMC" && it.year == "2023" })
@@ -35,13 +36,13 @@ class OpenScholarlyResearchRepositoryTest {
 
     @Test
     fun deduplicatesMatchingDoiAcrossProviders() {
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"DOI":"10.1000/shared","title":["Shared record"],"published":{"date-parts":[[2022]]}}]}}""")
             } else {
                 JSONObject("""{"resultList":{"result":[{"title":"Shared record","doi":"10.1000/shared","pubYear":"2022"}]}}""")
             }
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("shared record") }
 
@@ -50,11 +51,11 @@ class OpenScholarlyResearchRepositoryTest {
 
     @Test
     fun oneProviderFailureStillReturnsPartialResultsAndWarning() {
-        val repository = OpenScholarlyResearchRepository { url ->
+        val repository = OpenScholarlyResearchRepository(getJson = { url ->
             if (url.startsWith("https://api.crossref.org/")) {
                 JSONObject("""{"message":{"items":[{"title":["A source without DOI"]}]}}""")
             } else throw IllegalStateException("service unavailable")
-        }
+        }, getArticleText = { _, _ -> "" })
 
         val report = kotlinx.coroutines.runBlocking { repository.search("science topic") }
 
@@ -66,7 +67,7 @@ class OpenScholarlyResearchRepositoryTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsTooShortSearchQueries() {
         kotlinx.coroutines.runBlocking {
-            OpenScholarlyResearchRepository { JSONObject() }.search("ab")
+            OpenScholarlyResearchRepository(getJson = { _ -> JSONObject() }, getArticleText = { _, _ -> "" }).search("ab")
         }
     }
 }
