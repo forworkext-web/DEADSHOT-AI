@@ -159,7 +159,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     appendLine("SHARED SKILL REGISTRY: You may use any installed adapter, not only your role specialties. Available now: $capabilities")
                     appendLine("ROLE SPECIALTIES ARE PREFERENCES, NOT ACCESS RESTRICTIONS: ${agent.skillIds.joinToString()}")
                 } else {
-                    appendLine("DARK BOARD TOOL SCOPE: This build has no dedicated cyber-intelligence, penetration-testing or forensic execution adapters. You may provide local-only defensive analysis, but must not claim scans, binary analysis, malware analysis or vulnerability tests were executed.")
+                    appendLine("DARK BOARD TOOL SCOPE: Use the installed local defensive evidence adapters only on owner-supplied text. D1 extracts CVE/network indicators, D2 performs heuristic source/configuration review, and D3 triages supplied incident logs. No live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
                 }
                 appendLine("OWNER'S OBJECTIVE: $objective")
                 appendLine("YOUR ASSIGNMENT: identify your distinct part of the objective, complete your part, state assumptions and blockers, and hand off useful findings to the next agent.")
@@ -181,9 +181,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             val alreadyAssignedSkills = reports.mapNotNull { report ->
                 report.optString("skill_id").takeIf { it.isNotBlank() && it != "null" }
             }.toSet()
-            val skillId = if (mode == BoardMode.NORMAL) {
-                chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
-            } else null
+            val skillId = when (mode) {
+                BoardMode.NORMAL -> chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
+                BoardMode.DARK -> chooseDarkBoardSkill(agent)
+            }
             val report = if (skillId != null) {
                 val selectedSkill = brain.skillRegistry.find(skillId)
                 val result = brain.taskOrchestrator.execute(
@@ -255,6 +256,17 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             appendLine()
             append("Task record saved locally. The meeting may be ended independently; this execution is not cancelled by the meeting-end command.")
         }.take(MAX_FINAL_RESPONSE_CHARS)
+    }
+
+    /** Dark Board gets a narrowly scoped, local-only adapter for each defensive role. */
+    private fun chooseDarkBoardSkill(agent: Agent): String? {
+        val skillId = when (agent.id) {
+            "D1" -> "defensive_threat_intelligence"
+            "D2" -> "defensive_static_security_review"
+            "D3" -> "defensive_incident_evidence_triage"
+            else -> null
+        }
+        return skillId?.takeIf { brain.skillRegistry.find(it) != null }
     }
 
     /**
