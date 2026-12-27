@@ -58,7 +58,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local Qwen vision is not ready. Install the combined Qwen Master Brain + Vision bundle in Security."
+                        "Qwen 3 1.7B is text-only. The Android screen-capture path currently provides a local preview and accessible screen-text inspection, not image understanding."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen is not loaded. Install and load Qwen 3 1.7B in Security."
