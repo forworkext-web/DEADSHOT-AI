@@ -61,11 +61,11 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                         "Local Qwen vision is not ready. Install the combined Qwen Master Brain + Vision bundle in Security."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local Qwen is not loaded. Install and load Qwen3.5-2B in Security."
+                        "Local Qwen is not loaded. Install and load Qwen 3 1.7B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
+                        "Confidential requests are device-only. Load Qwen 3 1.7B to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load Qwen 3 1.7B or configure optional Gemini cloud support."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }
