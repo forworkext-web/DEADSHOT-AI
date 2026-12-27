@@ -17,9 +17,9 @@ Operations
 - render_timeline: OTIO timeline with local media references, packaged as a ZIP containing exactly one .otio/.json file plus referenced media. Renders H.264/AAC up to 2560x1440. One video track plus up to four audio tracks are supported, including timeline gaps and audio mixing. Multi-video compositing and transitions must be pre-rendered in Blender/Natron.
 - transcode: FFmpeg H.264/AAC, bounded to 2K.
 - denoise_audio: RNNoise stereo 48 kHz float PCM bridge, processing each channel in independent 480-sample frames.
-- natron_render: headless Natron project rendering when Natron is available in the host image.
+- natron_render: headless Natron 2.5.0 rendering, installed from its pinned upstream Linux release.
 - image_inspect / image_convert: OpenImageIO tools when available.
-- vmaf_compare: FFmpeg libvmaf filter when that build provides it.
+- vmaf_compare: standalone VMAF 3.2.1 CLI, installed from a SHA-256-verified upstream release; submit a ZIP with reference.* and distorted.*.
 - ocr_image: Tesseract OCR (English and Bengali language packs included).
 - validate_subtitles: SRT/ASS/SSA/VTT parsing, cue timing/overlap and length checks.
 - detect_scenes: PySceneDetect.
@@ -30,7 +30,7 @@ Operations
 
 Optional binaries
 -----------------
-Natron, OpenImageIO and libvmaf are installed only when packages are available in the selected Debian base repository. Their operations fail closed with a clear missing-tool error if unavailable. CI reports package/tool availability; it does not silently substitute a different renderer.
+OpenImageIO is installed from Debian when available; Natron and VMAF are installed from pinned upstream releases. CI verifies the headless Natron binary, OpenImageIO, VMAF and RNNoise smoke paths. No Android APK payload is added.
 
 Zotero
 ------
