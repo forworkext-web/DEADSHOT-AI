@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,9 +30,8 @@ data class CreatorNarrationResult(
 )
 
 /**
- * Generates app-private narration audio through the bundled offline neural engines
- * when supported, otherwise through an installed offline Android TTS voice.
- * Network-required voices are never silently selected and narrator changes are blocked.
+ * Generates app-private narration audio with Android's installed system TextToSpeech.
+ * No bundled neural TTS model or network-required voice is loaded or selected.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -45,7 +43,6 @@ class AndroidPlatformNarrationEngine(context: Context) {
         channelId: String = "default",
         engineId: String = "auto",
         speechRate: Float = DEFAULT_SPEECH_RATE,
-        tinySwaraVoice: TinySwaraVoice = TinySwaraVoice.BF,
         emotion: NarrationEmotion = NarrationEmotion.CINEMATIC
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
@@ -64,48 +61,9 @@ class AndroidPlatformNarrationEngine(context: Context) {
         val textChunks = CreatorNarrationText.chunk(normalizedScript, MAX_CHUNK_CHARS)
         require(textChunks.isNotEmpty()) { "Narration script did not produce any audio chunks." }
 
-        val selectedBundledEngine = CreatorNarrationEngineRouter.resolve(engineId, locale.language)
-        if (selectedBundledEngine != null) {
-            try {
-                return@withContext BundledTtsNarrationEngine(appContext).generate(
-                    projectId = projectId,
-                    textChunks = textChunks,
-                    languageTag = locale.toLanguageTag(),
-                    channelId = normalizedChannelId,
-                    engineId = selectedBundledEngine,
-                    speed = speechRate,
-                    tinySwaraVoice = tinySwaraVoice,
-                    emotion = emotion
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (bundledFailure: Exception) {
-                // Recover from a broken Tiny-Swara or Mithi ONNX path with an
-                // already-installed offline Android voice only.
-                val fallbackChannel = normalizedChannelId.take(38) + "-platform"
-                try {
-                    return@withContext generate(
-                        projectId = projectId,
-                        script = normalizedScript,
-                        languageTag = locale.toLanguageTag(),
-                        channelId = fallbackChannel,
-                        engineId = "android-platform",
-                        speechRate = speechRate,
-                        tinySwaraVoice = tinySwaraVoice,
-                        emotion = emotion
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (fallbackFailure: Exception) {
-                    fallbackFailure.addSuppressed(bundledFailure)
-                    throw IllegalStateException(
-                        "Bundled $selectedBundledEngine failed, and the installed offline Android TTS fallback also failed: " +
-                            (fallbackFailure.message ?: "offline TTS unavailable"),
-                        fallbackFailure
-                    )
-                }
-            }
-        }
+        // Resolve the saved engine identifier only to reject retired model choices.
+        // All new narration is synthesized by Android system TextToSpeech.
+        CreatorNarrationEngineRouter.resolve(engineId, locale.language)
 
         val tts = createEngine()
         try {
