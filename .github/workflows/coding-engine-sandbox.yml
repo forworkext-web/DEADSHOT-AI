@@ -164,30 +164,26 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
+      - name: Verify retired Tiny-Swara and Mithi Tiny TTS bundles stay out of the active app
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-
-      - name: Validate all pinned Mithi Tiny Safetensors headers
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_safetensors.py \
-            --assets-dir "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts/mithi-tiny"
-
-      - name: Validate Mithi Tiny quantized depth and prosody tensors
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_depth.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
-
-      - name: Validate Misaki English POS tagger weights and metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/verify_mithi_pos_tagger.py --assets "${{ steps.prepare.outputs.project_root }}/app/src/main/assets/tts"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("${{ steps.prepare.outputs.project_root }}")
+          retired = [
+              "tools/ci/bundle_tts_assets.py",
+              "tools/ci/verify_mithi_safetensors.py",
+              "tools/ci/verify_mithi_depth.py",
+              "tools/ci/verify_mithi_pos_tagger.py",
+              "app/src/main/assets/tts/tiny-swara",
+              "app/src/main/assets/tts/mithi-tiny",
+          ]
+          present = [item for item in retired if (root / item).exists()]
+          if present:
+              raise SystemExit("Retired TTS components reappeared in the active tree: " + ", ".join(present))
+          print("Verified: retired Tiny-Swara/Mithi Tiny models and installers are absent.")
+          PY
 
       - name: Bundle and verify the pinned Apache-2.0 EDSR x4 photo restoration model
         shell: bash
