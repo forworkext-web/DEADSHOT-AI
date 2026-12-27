@@ -20,7 +20,7 @@ class HmacMediaWorkerRequestSigner(private val secretProvider: MediaWorkerSecret
         val message = "$timestamp.${method.uppercase()}.$path.$contentLength"
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(secret, "HmacSHA256"))
-        return mac.doFinal(message.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        return mac.doFinal(message.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
 
@@ -84,6 +84,6 @@ class MediaWorkerGateway(
 
     companion object {
         private const val MAX_UPLOAD_BYTES = 2L * 1024L * 1024L * 1024L
-        private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender")
+        private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode")
     }
 }
