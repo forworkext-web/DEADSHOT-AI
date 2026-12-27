@@ -1,0 +1,44 @@
+name: DEADSHOT media worker CI
+
+on:
+  pull_request:
+    branches: [feat/media-toolchain-lean-2026-12-27]
+    paths:
+      - 'workers/media/**'
+      - 'app/src/main/java/com/deadshot/ai/core/media/**'
+      - 'app/src/main/java/com/deadshot/ai/core/skills/MediaWorkerSkill.kt'
+      - 'app/src/main/java/com/deadshot/ai/core/skills/ZoteroLibrarySkill.kt'
+      - 'app/src/main/java/com/deadshot/ai/core/research/**'
+      - '.github/workflows/media-worker-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: workers/media/requirements.txt
+      - name: Install system probes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg mediainfo tesseract-ocr
+      - name: Install worker dependencies
+        run: pip install -r requirements.txt
+      - name: Python syntax check
+        run: python -m compileall -q app tests
+      - name: Worker contract tests
+        run: python -m unittest discover -s tests -v
+      - name: Docker Compose configuration
+        run: DEADSHOT_WORKER_SECRET=0123456789abcdef0123456789abcdef docker compose -f compose.yaml config --quiet
+      - name: Build media worker image
+        run: docker build --tag deadshot-media-worker:ci .
