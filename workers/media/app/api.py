@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -17,7 +18,18 @@ def health():
 
 @app.get("/v1/tools")
 def tools():
-    return {"available": sorted(ALLOWED), "core": ["ffmpeg", "opentimelineio", "blender"], "notes": {"audacity": "desktop-only", "subtitle_edit": "desktop-only", "crossref": "API connector", "openalex": "API connector", "zotero": "external connector"}}
+    binaries = {name: shutil.which(name) is not None for name in ["ffmpeg", "ffprobe", "blender", "whisper-cli", "tesseract", "NatronRenderer", "oiiotool", "mediainfo"]}
+    try:
+        filters = subprocess.run(["ffmpeg", "-filters"], capture_output=True, text=True, timeout=10, check=True).stdout
+        binaries["libvmaf_filter"] = "libvmaf" in filters
+    except Exception:
+        binaries["libvmaf_filter"] = False
+    try:
+        import ctypes.util
+        binaries["rnnoise_library"] = ctypes.util.find_library("rnnoise") is not None
+    except Exception:
+        binaries["rnnoise_library"] = False
+    return {"available": sorted(ALLOWED), "binaries": binaries, "core": ["ffmpeg", "opentimelineio", "blender"], "notes": {"audacity": "desktop-only", "subtitle_edit": "desktop-only", "crossref": "Android research provider", "openalex": "Android research provider", "zotero": "Android encrypted API connector"}}
 
 @app.post("/v1/jobs")
 async def create_job(request: Request, operation: str = Form(...), options_json: str = Form("{}"), file: UploadFile = File(...)):
