@@ -259,13 +259,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // One unified AI surface: specialist capabilities execute behind the Master Brain.
     // Only Chat and conversation History are user-facing destinations.
     val navItems = listOf(
-        Triple("Studio", "history", "✦"),
+        Triple("Studio", "studio", "✦"),
         Triple("Chat", "chat", "◉"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
+        "history", "research-evidence" -> "studio"
         else -> currentRoute
     }
 
@@ -318,6 +319,20 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
+            composable("studio") {
+                CreatorStudioHomeScreen(
+                    onStartDocumentary = { topic, format ->
+                        pendingChatPrompt = if (topic.isBlank()) {
+                            "I want to create a professional $format. Help me choose and verify a suitable topic first. Do not start production until I select the topic."
+                        } else {
+                            "START AUTONOMOUS CONTENT WORKFLOW\nContent format: $format\nOwner-selected topic: $topic"
+                        }
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onOpenHistory = { nav.navigate("history") },
+                    onOpenResearchEvidence = { nav.navigate("research-evidence") }
+                )
+            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
@@ -428,7 +443,6 @@ private fun SecurityScreen(
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
-    var allowGeminiPersonalData by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
     if (pendingCodingDispatchSha != null) {
         val approvedSha = pendingCodingDispatchSha!!
@@ -625,36 +639,27 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Gemini online credentials and data-routing preferences.",
+            "Connect Gemini for adaptive online/offline routing and automatic performance-based provider selection.",
             onProviderSettings
         )
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF267F9B))
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("GEMINI PERSONAL-DATA CONSENT", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (allowGeminiPersonalData) "OWNER OPT-IN ENABLED" else "LOCAL-ONLY · NOT SHARED",
-                            color = if (allowGeminiPersonalData) Color(0xFFFFC36B) else Color(0xFF75D49B),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Switch(
-                        checked = allowGeminiPersonalData,
-                        onCheckedChange = { enabled ->
-                            runtime.configuration.setAllowPersonalData(enabled)
-                            allowGeminiPersonalData = enabled
-                            runtime.refreshProviders()
-                        }
-                    )
-                }
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("ADAPTIVE DUAL-BRAIN ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Off by default. Turn this on only when you explicitly allow ordinary personal chat context to be sent to Google Gemini. Confidential requests remain local-only. Public tasks may use Gemini after its connection test.",
+                    if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED)
+                        "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
+                    else
+                        "LOCAL QWEN FALLBACK · GEMINI CONNECTION REQUIRED",
+                    color = if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED) Color(0xFF75D49B) else Color(0xFFFFC36D),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "With internet, DEADSHOT selects the faster eligible brain for short messages and runs independent research/planning work in parallel. Without internet, cloud routing is disabled and Qwen 3 1.7B handles requests locally. Credential-like requests remain local.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -1516,6 +1521,81 @@ private fun DeviceInfoRow(label: String, value: String) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = Muted, fontSize = 10.sp)
             Text(value, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+
+@Composable
+private fun CreatorStudioHomeScreen(
+    onStartDocumentary: (topic: String, format: String) -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenResearchEvidence: () -> Unit
+) {
+    var topic by remember { mutableStateOf("") }
+    var format by remember { mutableStateOf("YouTube Documentary") }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF050B17))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DeadshotOrb(compact = true)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("DEADSHOT STUDIO", color = Color(0xFFE8F2FF), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                Text("Research · Production · Delivery", color = Color(0xFF8FA5C4), fontSize = 11.sp)
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1B31)),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E6686))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("NEW PRODUCTION", color = Color(0xFF67D9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Start with a topic. DEADSHOT will scout, plan and coordinate the available production engines.", color = Color(0xFFE8F2FF), fontSize = 14.sp, lineHeight = 20.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = topic,
+                    onValueChange = { topic = it.take(300) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Documentary topic (optional)") },
+                    placeholder = { Text("e.g. How the universe began") },
+                    minLines = 2,
+                    maxLines = 3
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf("YouTube Documentary", "Shorts Batch").forEach { option ->
+                        androidx.compose.material3.FilterChip(
+                            selected = format == option,
+                            onClick = { format = option },
+                            label = { Text(option, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                Button(
+                    onClick = { onStartDocumentary(topic.trim(), format) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA6), contentColor = Color.White)
+                ) { Text(if (topic.isBlank()) "SCOUT A TOPIC" else "PLAN THIS PRODUCTION") }
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1425)),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF263B5B))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("DUAL-BRAIN PRODUCTION SUPPORT", color = Color(0xFFB8C9E2), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Gemini researches and analyses while local Qwen supports planning and feasibility. Registered media, audio and publishing adapters remain separately validated.", color = Color(0xFF8FA5C4), fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        }
+        OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
+            Text("PROJECT & CONVERSATION HISTORY")
+        }
+        OutlinedButton(onClick = onOpenResearchEvidence, modifier = Modifier.fillMaxWidth()) {
+            Text("RESEARCH EVIDENCE LEDGER")
         }
     }
 }
