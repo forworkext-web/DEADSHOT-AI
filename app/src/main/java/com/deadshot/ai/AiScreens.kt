@@ -866,7 +866,7 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                withTimeoutOrNull(180_000L) {
+                                withTimeoutOrNull(210_000L) {
                                     brain.generate(
                                         ModelRequest(
                                             prompt = contextualPrompt,
@@ -875,7 +875,7 @@ fun AssistantChatScreen(
                                         )
                                     ).getOrThrow()
                                 } ?: throw IllegalStateException(
-                                    "No provider completed this message within 3 minutes. The request was stopped cleanly; retry or switch provider in Settings."
+                                    "The overall provider window expired after 210 seconds. The request was stopped cleanly; check Provider diagnostics, then retry or switch provider in Settings."
                                 )
                             }
                             }
