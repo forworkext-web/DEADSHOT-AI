@@ -578,7 +578,6 @@ private fun SecurityScreen(
             accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
             accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
             accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
-            allowGeminiPersonalData = runtime.configuration.allowPersonalData()
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
