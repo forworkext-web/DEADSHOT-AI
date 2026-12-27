@@ -36,6 +36,23 @@ class AndroidKeystoreZoteroCredentialStore(context: Context) : ZoteroCredentialP
         user to key
     }
 
+    suspend fun testConnection(): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val (userId, apiKey) = credentials() ?: throw IllegalStateException("Save Zotero credentials first.")
+            val connection = java.net.URL("https://api.zotero.org/users/$userId/items/top?limit=1&format=json")
+                .openConnection() as java.net.HttpURLConnection
+            try {
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("Zotero-API-Key", apiKey)
+                connection.setRequestProperty("Zotero-API-Version", "3")
+                val code = connection.responseCode
+                check(code in 200..299) { "Zotero connection failed (HTTP $code)." }
+                "CONNECTED · Zotero API accepted the encrypted credentials (HTTP $code)."
+            } finally { connection.disconnect() }
+        }
+    }
+
     @Synchronized fun clear() {
         prefs.edit().clear().commit()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
