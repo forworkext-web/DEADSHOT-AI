@@ -14,7 +14,7 @@ class MediaWorkerSkill(
 ) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill {
     override val id = "media_worker"
     override val displayName = "Media Processing Worker"
-    override val description = "Submit approved project media to the isolated FFmpeg/OTIO/Blender worker and poll its job state."
+    override val description = "Submit owner-approved media to the isolated Toucan/OTIO, FFmpeg, Blender, Natron, RNNoise, OpenImageIO, VMAF, Tesseract and subtitle worker; poll jobs and retrieve artifacts."
     override val executionReadiness: String
         get() = if (config.endpoint() != null && config.secret().size >= 32) "configured" else "awaiting secure worker enrollment"
 
