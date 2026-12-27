@@ -37,7 +37,7 @@ jobs:
   validate-and-build:
     name: Validate, test and build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -333,11 +333,32 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
+      - name: Deploy ephemeral real media worker for Android gateway acceptance
+        shell: bash
+        working-directory: workers/media
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: |
+          set -euo pipefail
+          docker compose -f compose.yaml up -d --build
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
+              echo "Real Docker media worker is healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f compose.yaml logs --no-color
+          echo "::error::Real Docker media worker did not become healthy."
+          exit 1
+
       - name: Run unit tests and assemble debug APK
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
         env:
           TMPDIR: ${{ runner.temp }}/deadshot-ai-tmp
+          DEADSHOT_WORKER_E2E_URL: http://localhost:8080
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
         run: |
           set -euo pipefail
           # Source ZIPs may contain wrapper properties but omit the wrapper scripts/JAR.
@@ -360,6 +381,14 @@ jobs:
           fi
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebugAndroidTest assembleDebug
+
+      - name: Stop ephemeral media worker
+        if: always()
+        shell: bash
+        working-directory: workers/media
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: docker compose -f compose.yaml down -v
 
       - name: Locate generated debug APK
         id: apk
