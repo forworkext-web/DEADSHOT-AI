@@ -686,12 +686,17 @@ fun AssistantChatScreen(
                             return
                         }
                         com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
-                        if (hasMicPermission) {
+                        val keepWakeWordStandby =
+                            com.deadshot.ai.core.audio.VoiceConversationMode.isAlwaysReadyEnabled(context)
+                        if (hasMicPermission && keepWakeWordStandby) {
                             if (!AudioCaptureController.isActive) {
                                 runCatching { AudioCaptureController.start(context) }
                                     .onFailure { voiceStatus = "Wake Word service could not start: ${it.message ?: "Android rejected the microphone service."}" }
                             }
-                        } else {
+                        } else if (!keepWakeWordStandby && AudioCaptureController.isActive) {
+                            AudioCaptureController.stop(context)
+                        }
+                        if (!hasMicPermission && voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
                             voiceStatus = "Microphone permission is required. Enable it in Android Settings to use voice."
                         }
                         val acknowledgement = if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
@@ -700,9 +705,13 @@ fun AssistantChatScreen(
                             AudioSpeechOutput.cancelCurrent()
                             runCatching { tts.stop() }
                             isSpeaking = false
-                            if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                            else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
-                            "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
+                            if (keepWakeWordStandby && hasMicPermission && AudioCaptureController.isActive) {
+                                AudioUiStateStore.armed()
+                                "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
+                            } else {
+                                AudioUiStateStore.idle("Voice Mode is off. Microphone listening is off.")
+                                "Voice conversation mode is off. Microphone listening is off."
+                            }
                         }
                         lines += ChatLine(nextId++, false, acknowledgement)
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
