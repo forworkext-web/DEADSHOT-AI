@@ -17,7 +17,7 @@ There is no user-facing Content Studio destination or screen. Research, channel 
 - **Supplementary online provider:** Gemini is optional and user-keyed. AUTO tries Qwen3-1.7B first; it may fall back to Gemini only for PUBLIC requests by default, or PERSONAL requests when the existing explicit personal-data consent is enabled. CONFIDENTIAL requests never go to cloud. CLOUD_ONLY remains an explicit route for supplementary tasks. Gemini never becomes the default assistant brain.
 - **Tool execution:** the Android host owns the allowlisted SkillRegistry. The model can request only registered tools. The host validates tool ID, readiness, input bounds, privacy, action risk and approval before execution.
 - **Private data:** conversations, project state and media remain in app-private storage; secrets use Android Keystore-backed storage. Public-source connectors do not receive personal content without explicit consent.
-- **Voice input:** Bundled offline Whisper Tiny is primary. If it fails, Android SpeechRecognizer is offered only behind an explicit consent dialog warning that Android 11 may process audio online. Wake-word listening remains a separate owner-enabled foreground service.
+- **Voice input:** Bundled offline Whisper Tiny is primary. If it fails, Android SpeechRecognizer is offered only behind an explicit consent dialog warning that Android 11 may process audio online. Wake-word listening remains a separate owner-enabled foreground service. **Voice output and narration:** Android system TextToSpeech, using installed offline voices only; no bundled Tiny-Swara or Mithi Tiny TTS models.
 - **Phone pilot:** Owner-requested foreground screen reading, Back/Home/Recents/Notifications/Quick Settings, bounded scroll up/down, media volume up/down and battery status are routed through the existing Android device skill. Arbitrary tap, text entry, message sending, purchase and deletion remain blocked pending a dedicated approval UI and action-verification gate.
 - **Background work:** WorkManager checkpoints long jobs. Android/OEM scheduling, force-stop, Doze and low-memory behavior remain best-effort and require device validation.
 - **Target:** Android 11+, arm64-v8a, no root; physical acceptance target is Infinix HOT 11S class hardware.
@@ -29,17 +29,13 @@ There is no user-facing Content Studio destination or screen. Research, channel 
 - Read-only GitHub repository inspection, Gradle dependency inventory and security-audit foundations.
 - Scholarly metadata intake from Crossref/Europe PMC into a pending-evidence ledger; this is not general-web claim verification.
 - Creator timeline materialization, procedural motion, trusted imported-asset references, bounded image/video decoding, H.264/AAC owner-review previews and independent MP4 QA foundations.
-- Android platform TTS narration, narration-only PCM mixing, procedural thumbnail PNG output and project-history foundations.
+- Android platform TTS narration and conversational speech output, narration-only PCM mixing, procedural thumbnail PNG output and project-history foundations. Neural TTS model adapters and their eSpeak native phonemizer have been removed from the active Android build.
 - Sequential three-Short review workflows for Cosmic Lens, including vertical timelines, narration masters, review previews and metadata/thumbnail foundations.
 - YouTube OAuth/Data API/Analytics API foundations with owner-approval gates; live account acceptance is still required.
 - Coding Engineer isolated-worker and bounded repair-loop foundations; in-app Qwen-to-worker dispatch and end-to-end live acceptance remain separate gates.
-- Tiny-Swara six-input ONNX adapter and asset-integrity pipeline. The exact Bengali phonemizer/frontend and end-to-end intelligible audio acceptance remain incomplete.
-- Mithi Tiny Safetensors asset classification and upstream pipeline analysis. Native Android inference is not implemented; browser-demo ONNX graphs are not treated as the native runtime.
 
 ## Known release blockers
 
-- Tiny-Swara's exact Bengali frontend (normalization, G2P/IPA inventory, lexicon, stress and token mapping) and real model-generated Bengali speech.
-- Mithi Tiny's complete native Safetensors execution pipeline and real Bengali audio acceptance.
 - Full 42-Superpower source-of-truth reconciliation and executable integration audit. Do not count text-only specialist profiles as production engines.
 - General-web claim-level verification, licensed music/ambience/SFX sourcing, multitrack mastering and rights-complete export.
 - Fully autonomous documentary rendering and final delivery acceptance: one documentary, exactly three Shorts, validated thumbnails and metadata/references.
