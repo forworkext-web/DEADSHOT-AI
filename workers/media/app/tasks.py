@@ -106,7 +106,7 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
             duration = otio.opentime.to_seconds(item.source_range.duration)
             if duration <= 0 or duration > 4 * 60 * 60:
                 raise ValueError(f"Clip {index} has invalid duration.")
-            input_index = len(inputs)
+            input_index = len(inputs) // 2
             inputs.extend(["-i", str(media)])
             filters.append(f"[{input_index}:v:0]trim=start={source_in:.6f}:duration={duration:.6f},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{index}]")
             if _probe_has_audio(media):
