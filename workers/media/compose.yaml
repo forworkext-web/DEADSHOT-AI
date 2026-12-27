@@ -5,7 +5,7 @@ services:
     volumes: ["redis_data:/data"]
     restart: unless-stopped
   api:
-    build: .
+    image: ${DEADSHOT_MEDIA_IMAGE:-deadshot-media-worker:local}
     environment:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
@@ -16,7 +16,7 @@ services:
     depends_on: [redis]
     restart: unless-stopped
   worker:
-    build: .
+    image: ${DEADSHOT_MEDIA_IMAGE:-deadshot-media-worker:local}
     command: ["celery", "-A", "app.tasks:celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
     environment:
       CELERY_BROKER_URL: redis://redis:6379/0
