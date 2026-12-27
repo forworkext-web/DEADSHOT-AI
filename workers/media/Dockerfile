@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg blender tesseract-ocr mediainfo git ca-certificates build-essential cmake pkg-config libopenblas-dev libsndfile1 autoconf automake libtool && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg blender tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben mediainfo git ca-certificates build-essential cmake pkg-config libopenblas-dev libsndfile1 autoconf automake libtool && for pkg in natron openimageio-tools libvmaf-dev; do if apt-cache show "$pkg" >/dev/null 2>&1; then apt-get install -y --no-install-recommends "$pkg" || true; fi; done && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/deadshot
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
