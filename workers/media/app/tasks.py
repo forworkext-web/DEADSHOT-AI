@@ -45,6 +45,12 @@ def _pad_pcm_frame(chunk: bytes, frame_bytes: int) -> bytes:
     return chunk.ljust(frame_bytes, b"\x00")
 
 
+def _trim_pcm_frame(processed: bytes, original_size: int) -> bytes:
+    if original_size < 0 or original_size > len(processed):
+        raise ValueError("Invalid original PCM frame length.")
+    return processed[:original_size]
+
+
 def _tool(name: str) -> str:
     found = shutil.which(name)
     if not found:
