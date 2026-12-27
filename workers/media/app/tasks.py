@@ -33,8 +33,12 @@ def _job_dir(job_id: str) -> Path:
     return path
 
 def _run(args: list[str], timeout: int = 3600) -> str:
-    completed = subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout, shell=False)
-    return (completed.stdout + "\\n" + completed.stderr)[-12000:]
+    try:
+        completed = subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout, shell=False)
+        return (completed.stdout + "\\n" + completed.stderr)[-12000:]
+    except subprocess.CalledProcessError as error:
+        details = (error.stdout or "") + "\\n" + (error.stderr or "")
+        raise RuntimeError(f"Media tool exited with code {error.returncode}: {details[-8000:]}") from error
 
 def _tool(name: str) -> str:
     found = shutil.which(name)
