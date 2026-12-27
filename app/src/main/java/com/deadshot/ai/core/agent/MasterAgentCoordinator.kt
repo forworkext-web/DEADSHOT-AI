@@ -201,7 +201,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     .put("agent_name", agent.name)
                     .put("skill_id", JSONObject.NULL)
                     .put("execution", if (mode == BoardMode.DARK) "LOCAL_ONLY_ROLE_ANALYSIS_NO_CYBER_TOOL" else "MASTER_BRAIN_ROLE_ANALYSIS_NO_SKILL")
-                    .put("status", if (result.isSuccess) "SUCCEEDED" else "FAILED")
+                    .put("status", if (result.isSuccess) "ANALYSIS_ONLY" else "FAILED")
                     .put("output", result.getOrNull()?.text?.take(MAX_REPORT_CHARS)
                         ?: "Agent analysis failed: ${result.exceptionOrNull()?.message ?: "Master Brain unavailable"}")
             }
@@ -209,11 +209,17 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
         }
 
-        val succeeded = reports.count { it.optString("status") == "SUCCEEDED" }
+        val succeeded = reports.count {
+            it.optString("status") == "SUCCEEDED" &&
+                it.optString("execution") == "REGISTERED_SKILL_ADAPTER" &&
+                it.optString("output").isNotBlank()
+        }
+        val failed = reports.count { it.optString("status") == "FAILED" }
         val finalStatus = when {
             succeeded == reports.size -> "COMPLETED"
             succeeded > 0 -> "PARTIAL"
-            else -> "FAILED"
+            failed == reports.size -> "FAILED"
+            else -> "ANALYSIS_ONLY"
         }
         persistTask(taskId, mode, objective, finalStatus, startedAt, reports)
         return buildString {
@@ -231,26 +237,34 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         }.take(MAX_FINAL_RESPONSE_CHARS)
     }
 
+    /**
+     * Capability-based shared registry: every Normal Board agent may use any
+     * installed adapter. Role identity never limits tool access.
+     */
     private fun chooseRegisteredSkill(agent: Agent, objective: String): String? {
+        val available = brain.skillRegistry.all()
+        if (available.isEmpty()) return null
         val text = objective.lowercase(Locale.ROOT)
-        val preferred = when (agent.id) {
-            "N1" -> if (listOf("research", "source", "fact", "verify", "evidence", "তথ্য", "গবেষণা", "যাচাই").any { text.contains(it) }) {
-                listOf("research_verification", "documentary_quality_controller", "documentary_story_architect")
-            } else listOf("workflow_orchestrator", "documentary_story_architect", "project_memory_archivist")
-            "N2" -> if (listOf("video", "edit", "render", "timeline", "ভিডিও", "এডিট").any { text.contains(it) }) {
-                listOf("professional_video_editor", "creator_timeline_materializer")
-            } else if (listOf("audio", "voice", "sound", "music", "অডিও", "ভয়েস", "সাউন্ড").any { text.contains(it) }) {
-                listOf("sound_designer", "voice_director")
-            } else listOf("cinematic_storyboard_director", "documentary_scriptwriter", "motion_graphics_typography")
-            "N3" -> if (listOf("youtube", "channel", "analytics", "publish", "ইউটিউব", "চ্যানেল", "প্রকাশ").any { text.contains(it) }) {
-                listOf("youtube_channel_analyst", "thumbnail_metadata_strategist")
-            } else if (listOf("copyright", "license", "licence", "rights", "কপিরাইট").any { text.contains(it) }) {
-                listOf("copyright_licensing_auditor")
-            } else listOf("thumbnail_metadata_strategist", "youtube_channel_analyst")
-            else -> emptyList()
-        }
-        return (preferred + agent.skillIds).distinct()
-            .firstOrNull { it in agent.skillIds && brain.skillRegistry.find(it) != null }
+        val groups = listOf(
+            listOf("research", "source", "fact", "verify", "evidence", "তথ্য", "গবেষণা", "যাচাই") to listOf("research", "evidence", "scholarly", "knowledge"),
+            listOf("video", "edit", "render", "timeline", "ভিডিও", "এডিট") to listOf("video", "timeline", "editor", "render"),
+            listOf("audio", "voice", "sound", "music", "অডিও", "ভয়েস", "সাউন্ড") to listOf("sound", "voice", "audio", "narration"),
+            listOf("script", "story", "documentary", "চিত্রনাট্য", "ডকুমেন্টারি") to listOf("script", "story", "documentary"),
+            listOf("youtube", "channel", "analytics", "publish", "ইউটিউব", "চ্যানেল") to listOf("youtube", "channel", "thumbnail", "publish", "metadata"),
+            listOf("thumbnail", "copyright", "license", "licence", "rights", "কপিরাইট") to listOf("thumbnail", "copyright", "licensing", "rights"),
+            listOf("memory", "history", "project", "workflow", "প্রজেক্ট") to listOf("memory", "workflow", "project", "orchestrat")
+        )
+        val terms = groups.filter { pair -> pair.first.any { text.contains(it) } }.flatMap { it.second }
+        val ranked = available.map { skill ->
+            val label = (skill.id + " " + skill.displayName).lowercase(Locale.ROOT)
+            val score = terms.sumOf { term -> if (label.contains(term)) 3 else 0 } +
+                (if (agent.id == "N2" && listOf("video", "timeline", "sound", "voice").any { label.contains(it) }) 1 else 0) +
+                (if (agent.id == "N1" && listOf("research", "evidence", "knowledge").any { label.contains(it) }) 1 else 0) +
+                (if (agent.id == "N3" && listOf("youtube", "thumbnail", "publish").any { label.contains(it) }) 1 else 0)
+            skill to score
+        }.sortedWith(compareByDescending<Pair<com.deadshot.ai.core.skills.DeadshotSkill, Int>> { it.second }.thenBy { it.first.id })
+        return ranked.firstOrNull()?.takeIf { it.second > 0 }?.first?.id
+            ?: available.firstOrNull { it.id == "local_knowledge_lookup" }?.id
     }
 
     private fun persistTask(
