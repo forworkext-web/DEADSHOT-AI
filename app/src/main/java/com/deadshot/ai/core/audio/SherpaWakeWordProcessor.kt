@@ -13,7 +13,7 @@ import java.util.ArrayDeque
 /**
  * Sherpa-ONNX streaming keyword spotter adapter.
  * Inference runs on a dedicated single worker so native decoding never blocks
- * the microphone capture thread. At most one frame is queued/in flight.
+ * the microphone capture thread. Ordered frames are queued with a bounded backlog.
  */
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
