@@ -391,6 +391,11 @@ fun AssistantChatScreen(
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
     var showScreenShareControls by remember { mutableStateOf(false) }
+    // Cloud chat is opt-in per owner selection; default remains local Qwen.
+    var cloudChatSelected by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
+            .getBoolean("online_chat_selected", false))
+    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -878,10 +883,10 @@ fun AssistantChatScreen(
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = if (screenShareActiveForTurn) {
-                        ProviderMode.LOCAL_ONLY
-                    } else {
-                        ProviderMode.AUTO
+                    val requestProviderMode = when {
+                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
+                        cloudChatSelected -> ProviderMode.CLOUD_ONLY
+                        else -> ProviderMode.AUTO
                     }
                     busy = true
                     streamingResponse = ""
@@ -1961,6 +1966,27 @@ fun AssistantChatScreen(
                         modifier = Modifier.weight(1f),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 1.dp)
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = {
+                        cloudChatSelected = !cloudChatSelected
+                        context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
+                            .edit().putBoolean("online_chat_selected", cloudChatSelected).apply()
+                    },
+                    enabled = cloudChatSelected || brain.modelRouter.hasReadyOnlineProvider()
+                ) {
+                    Text(
+                        if (cloudChatSelected) "ONLINE · GEMINI (NO CLOUD FAILOVER)" else "LOCAL · QWEN MASTER BRAIN",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (cloudChatSelected) Color(0xFF8ED6B1) else AiMuted
+                    )
                 }
             }
             if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
