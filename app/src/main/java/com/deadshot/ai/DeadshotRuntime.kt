@@ -220,7 +220,8 @@ class DeadshotRuntime(context: Context) {
                     .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 val network = manager?.activeNetwork
                 val capabilities = manager?.getNetworkCapabilities(network)
-                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             }
         ) { providerId ->
             when (providerId) {
