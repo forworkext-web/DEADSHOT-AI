@@ -246,7 +246,8 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
             try:
                 with raw_in.open("rb") as inp, raw_out.open("wb") as out:
                     while chunk := inp.read(frame_bytes):
-                        if len(chunk) < frame_bytes:
+                        original_size = len(chunk)
+                        if original_size < frame_bytes:
                             chunk = _pad_pcm_frame(chunk, frame_bytes)
                         interleaved = (ctypes.c_float * 960).from_buffer_copy(chunk)
                         left_in, right_in = (ctypes.c_float * 480)(), (ctypes.c_float * 480)()
@@ -260,7 +261,7 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
                         for sample_index in range(480):
                             cleaned[sample_index * 2] = left_out[sample_index] / 32768.0
                             cleaned[sample_index * 2 + 1] = right_out[sample_index] / 32768.0
-                        out.write(bytes(cleaned))
+                        out.write(_trim_pcm_frame(bytes(cleaned), original_size))
             finally:
                 for state in states:
                     rn.rnnoise_destroy(state)
