@@ -1972,17 +1972,16 @@ fun AssistantChatScreen(
                             voiceStatus = "Stopping current request. Queued messages will continue in order."
                             lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
                         },
-                        modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        modifier = Modifier.height(52.dp).widthIn(min = 42.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) { Text("■", fontSize = 18.sp) }
-                } else {
-                    Button(
-                        onClick = { submitPrompt() },
-                        enabled = historyRestored && draft.isNotBlank(),
-                        modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("➤", fontSize = 22.sp) }
                 }
+                Button(
+                    onClick = { submitPrompt() },
+                    enabled = historyRestored && (draft.isNotBlank() || pendingAttachmentContext.isNotBlank()) && !attachmentBusy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 52.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) { Text("➤", fontSize = 22.sp) }
             }
         }
     }
