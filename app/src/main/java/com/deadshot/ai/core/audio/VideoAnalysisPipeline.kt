@@ -6,11 +6,11 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Lightweight, model-free video inspection plus reuse of the already bundled Whisper Tiny.
@@ -40,14 +40,22 @@ object VideoAnalysisPipeline {
                 "Local video-audio transcription skipped: the existing Whisper Tiny pack is not installed. No model was downloaded."
             )
         }
-        val transcript = runCatching { transcribeAudio(context, uri, asr) }
+        val transcript = try {
+            transcribeAudio(context, uri, asr)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return@withContext Result(
+                structure,
+                "",
+                "Local audio transcription unavailable: ${error.message ?: "decoder error"}"
+            )
+        }
         Result(
             structure,
-            transcript.getOrDefault(""),
-            transcript.fold(
-                onSuccess = { if (it.isBlank()) "No intelligible speech was detected in the sampled audio." else "Audio transcribed locally with the existing Whisper Tiny model." },
-                onFailure = { "Local audio transcription unavailable: ${it.message ?: "decoder error"}" }
-            )
+            transcript,
+            if (transcript.isBlank()) "No intelligible speech was detected in the sampled audio."
+            else "Audio transcribed locally with the existing Whisper Tiny model."
         )
     }
 
@@ -115,9 +123,11 @@ object VideoAnalysisPipeline {
                 var outputEos = false
                 var sourceFrame = 0L
                 var nextTargetFrame = 0L
-                val target = ArrayList<Float>(TARGET_RATE * MAX_AUDIO_SECONDS)
+                // Primitive storage avoids boxing millions of Float values on a 6 GB phone.
+                val target = FloatArray(TARGET_RATE * MAX_AUDIO_SECONDS)
+                var targetCount = 0
                 val info = MediaCodec.BufferInfo()
-                while (!outputEos && target.size < TARGET_RATE * MAX_AUDIO_SECONDS) {
+                while (!outputEos && targetCount < target.size) {
                     if (!inputEos) {
                         val inputIndex = codec.dequeueInputBuffer(10_000)
                         if (inputIndex >= 0) {
@@ -158,11 +168,11 @@ object VideoAnalysisPipeline {
                                     }
                                     mono /= channels.coerceAtLeast(1)
                                     if (sourceFrame >= nextTargetFrame * sampleRate / TARGET_RATE) {
-                                        target.add(mono.toFloat())
+                                        target[targetCount++] = mono.toFloat()
                                         nextTargetFrame++
                                     }
                                     sourceFrame++
-                                    if (target.size >= TARGET_RATE * MAX_AUDIO_SECONDS) break
+                                    if (targetCount >= target.size) break
                                 }
                             }
                             outputEos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -171,14 +181,14 @@ object VideoAnalysisPipeline {
                     }
                 }
 
-                if (target.isEmpty()) return@withContext ""
+                if (targetCount == 0) return@withContext ""
                 val result = StringBuilder()
                 val chunkSize = TARGET_RATE * ASR_CHUNK_SECONDS
                 var offset = 0
-                while (offset < target.size) {
-                    val end = minOf(offset + chunkSize, target.size)
+                while (offset < targetCount) {
+                    val end = minOf(offset + chunkSize, targetCount)
                     if (end - offset >= TARGET_RATE / 2) {
-                        val chunk = FloatArray(end - offset) { target[offset + it] }
+                        val chunk = target.copyOfRange(offset, end)
                         val decoded = asr.transcribeSamples(chunk)
                         if (decoded.text.isNotBlank()) {
                             if (result.isNotEmpty()) result.append('\n')
