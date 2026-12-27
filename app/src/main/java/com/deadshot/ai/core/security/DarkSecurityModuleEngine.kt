@@ -165,6 +165,38 @@ object DarkSecurityModuleEngine {
         )
     }
 
+    /**
+     * Runs every registered defensive rule pack against one supplied artifact.
+     * This is triage, not a security certification.
+     */
+    fun analyzeAll(input: String): List<Analysis> {
+        require(input.isNotBlank()) { "Provide a non-empty text artifact to analyze." }
+        require(input.length <= MAX_INPUT_CHARS) { "Input exceeds the 64 KiB mobile analysis limit." }
+        return modules.map { module -> analyze(module.id, input) }
+    }
+
+    fun renderBatch(analyses: List<Analysis>): String {
+        require(analyses.isNotEmpty()) { "Batch analysis requires at least one module result." }
+        require(analyses.size <= modules.size) { "Batch exceeds the registered module count." }
+        val unique = analyses.distinctBy { it.moduleId }
+        require(unique.size == analyses.size && unique.all { it.moduleId in supportedModuleIds() }) {
+            "Batch contains duplicate or unsupported module results."
+        }
+        val findingCount = analyses.sumOf { it.findings.size }
+        return buildString {
+            appendLine("DEADSHOT DARK SECURITY BATCH TRIAGE")
+            appendLine("MODULES_RUN: ${analyses.size}")
+            appendLine("MODULES_WITH_FINDINGS: ${analyses.count { it.findings.isNotEmpty() }}")
+            appendLine("TOTAL_FINDINGS: $findingCount")
+            analyses.forEach { analysis ->
+                appendLine()
+                append(render(analysis))
+            }
+            appendLine()
+            append("BATCH_LIMITATIONS: Offline static text triage only. Findings require human validation; no-match is not proof of security. No target was contacted or modified.")
+        }
+    }
+
     fun render(analysis: Analysis): String = buildString {
         appendLine("DEADSHOT DARK SECURITY MODULE: ${analysis.moduleId}")
         appendLine("STATUS: ${analysis.status}")
