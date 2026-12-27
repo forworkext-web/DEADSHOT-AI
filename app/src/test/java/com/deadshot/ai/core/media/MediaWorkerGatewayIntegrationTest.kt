@@ -2,16 +2,81 @@ package com.deadshot.ai.core.media
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import com.sun.net.httpserver.HttpsServer
+import com.sun.net.httpserver.HttpsConfigurator
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.net.InetSocketAddress
+import java.io.FileInputStream
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 class MediaWorkerGatewayIntegrationTest {
+    @Test
+    fun pinnedSelfSignedTlsWorkerConnectsWithoutPublicCertificateAuthority() = runBlocking {
+        val directory = Files.createTempDirectory("deadshot-worker-tls-test").toFile()
+        val storeFile = File(directory, "worker.p12")
+        val password = "changeit"
+        val keytool = File(System.getProperty("java.home"), "bin/keytool").absolutePath
+        val keytoolProcess = ProcessBuilder(
+            keytool, "-genkeypair", "-alias", "worker", "-keyalg", "RSA", "-keysize", "2048",
+            "-validity", "3650", "-storetype", "PKCS12", "-keystore", storeFile.absolutePath,
+            "-storepass", password, "-keypass", password, "-dname", "CN=localhost",
+            "-ext", "SAN=dns:localhost"
+        ).redirectErrorStream(true).start()
+        val keytoolOutput = keytoolProcess.inputStream.bufferedReader().use { it.readText() }
+        assertEquals("Could not generate test certificate: $keytoolOutput", 0, keytoolProcess.waitFor())
+
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            FileInputStream(storeFile).use { load(it, password.toCharArray()) }
+        }
+        val certificate = keyStore.getCertificate("worker") as X509Certificate
+        val pin = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, password.toCharArray())
+        }
+        val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, SecureRandom()) }
+        val server = HttpsServer.create(InetSocketAddress("localhost", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(ssl)
+        server.createContext("/v1/tools") { exchange ->
+            val body = """{"available":["transcode"],"binaries":{"ffmpeg":true}}""".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val secret = ByteArray(32) { (it + 3).toByte() }
+            val gateway = MediaWorkerGateway(
+                "https://localhost:${server.address.port}",
+                HmacMediaWorkerRequestSigner(MediaWorkerSecretProvider { secret }),
+                tlsPinSha256 = pin
+            )
+            val response = gateway.tools().getOrThrow()
+            assertTrue(response.contains("transcode"))
+
+            val wrongPinGateway = MediaWorkerGateway(
+                "https://localhost:${server.address.port}",
+                HmacMediaWorkerRequestSigner(MediaWorkerSecretProvider { secret }),
+                tlsPinSha256 = "0".repeat(64)
+            )
+            assertTrue("A mismatched TLS fingerprint must be rejected.", wrongPinGateway.tools().isFailure)
+        } finally {
+            server.stop(0)
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun signedUploadStatusAndArtifactDownloadCompleteEndToEnd() = runBlocking {
         val secret = ByteArray(32) { (it + 11).toByte() }
