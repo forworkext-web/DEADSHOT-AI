@@ -208,7 +208,8 @@ class BundledTtsNarrationEngine(context: Context) {
         voiceName: String,
         enginePackage: String,
         engineId: String,
-        chunks: List<CreatorNarrationChunk>
+        chunks: List<CreatorNarrationChunk>,
+        emotion: NarrationEmotion
     ) {
         val files = JSONArray()
         chunks.forEach { chunk ->
@@ -245,6 +246,11 @@ class BundledTtsNarrationEngine(context: Context) {
             .put("channels", 1)
             .put("sample_format", "pcm_s16le")
             .put("speed", 0.94)
+            .put("emotion", emotion.name.lowercase(Locale.ROOT))
+            .put("prosody", JSONObject()
+                .put("speed_multiplier", emotion.speedMultiplier)
+                .put("pitch_shift", emotion.pitchShift)
+                .put("pitch_range", emotion.pitchRange))
             .put("files", files)
             .put("note", "Generated fully offline on-device using the pinned bundled neural TTS graph pipeline.")
             .toString(2) + "\n"
