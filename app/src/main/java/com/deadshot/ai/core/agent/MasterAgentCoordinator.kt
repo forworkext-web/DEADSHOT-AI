@@ -81,7 +81,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         BoardMeetingCommandParser.parse(input) != null ||
             parseInvocation(input) != null ||
             isAgentDirectoryRequest(input) ||
-            isTaskHistoryRequest(input)
+            isTaskHistoryRequest(input) ||
+            parseTaskControlCommand(input) != null
 
     suspend fun handleOwnerCommand(input: String): String {
         when (BoardMeetingCommandParser.parse(input)) {
@@ -93,6 +94,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
 
         if (isAgentDirectoryRequest(input)) return describeAgents()
         if (isTaskHistoryRequest(input)) return taskHistory()
+        parseTaskControlCommand(input)?.let { return controlTask(it.first, it.second) }
 
         val invocation = parseInvocation(input)
             ?: return "I could not match that to a board or agent command."
@@ -145,6 +147,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         }
         val taskId = "task-" + UUID.randomUUID().toString().replace("-", "").take(14)
         persistTask(taskId, mode, objective, "QUEUED", System.currentTimeMillis(), emptyList())
+        updateTaskRecord(taskId) { it.put("agent_ids", JSONArray(agents.map { agent -> agent.id })).put("control", "RUN") }
+        enqueueTaskRequest(taskId, mode, agents, objective)
+        return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
+            agents.joinToString { it.id } +
+            ". It will continue independently of the meeting. Ask “Agent Task History” for its verified status and report."
+    }
+
+    private fun enqueueTaskRequest(taskId: String, mode: BoardMode, agents: List<Agent>, objective: String) {
         val request = OneTimeWorkRequestBuilder<AgentTaskWorker>()
             .setInputData(workDataOf(
                 AgentTaskWorker.KEY_TASK_ID to taskId,
@@ -155,14 +165,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
-            // One serial queue prevents concurrent Qwen loads/inference on the 6 GB target phone.
             "deadshot-agent-task-queue",
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
-        return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
-            agents.joinToString { it.id } +
-            ". It will continue independently of the meeting. Ask “Agent Task History” for its verified status and report."
     }
 
     suspend fun executeBackgroundTask(
@@ -216,6 +222,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
 
         for (agent in agents) {
+            when (taskControl(taskId)) {
+                "PAUSE" -> {
+                    persistTask(taskId, mode, objective, "PAUSED", startedAt, reports)
+                    return "Agent task " + taskId + " paused safely between agents. Resume with 'resume agent task " + taskId + "'."
+                }
+                "CANCEL" -> {
+                    persistTask(taskId, mode, objective, "CANCELLED", startedAt, reports)
+                    return "Agent task " + taskId + " cancelled between agents. Completed reports remain in history."
+                }
+            }
             val previous = reports.firstOrNull { it.optString("agent_id") == agent.id }
             if (previous != null && previous.optString("status") in setOf("SUCCEEDED", "ANALYSIS_ONLY")) continue
             val priorReports = reports.joinToString("\n\n") { report ->
@@ -416,16 +432,20 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         startedAt: Long,
         reports: List<JSONObject>
     ) {
-        val item = JSONObject()
-            .put("task_id", taskId)
-            .put("board", mode.name)
-            .put("objective", objective)
-            .put("status", status)
-            .put("started_at", startedAt)
-            .put("updated_at", System.currentTimeMillis())
-            .put("reports", JSONArray(reports))
         synchronized(preferences) {
             val old = runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }.getOrDefault(JSONArray())
+            val existing = (0 until old.length()).mapNotNull { old.optJSONObject(it) }
+                .firstOrNull { it.optString("task_id") == taskId }
+            val item = JSONObject()
+                .put("task_id", taskId)
+                .put("board", mode.name)
+                .put("objective", objective)
+                .put("status", status)
+                .put("started_at", startedAt)
+                .put("updated_at", System.currentTimeMillis())
+                .put("reports", JSONArray(reports))
+                .put("agent_ids", existing?.optJSONArray("agent_ids") ?: JSONArray())
+                .put("control", existing?.optString("control", "RUN") ?: "RUN")
             val next = JSONArray().put(item)
             for (index in 0 until old.length()) {
                 val existing = old.optJSONObject(index) ?: continue
@@ -435,6 +455,91 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 "Could not persist the Agent Task record."
             }
         }
+    }
+
+    private fun findTask(taskId: String): JSONObject? {
+        val tasks = runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }.getOrDefault(JSONArray())
+        for (index in 0 until tasks.length()) {
+            val task = tasks.optJSONObject(index) ?: continue
+            if (task.optString("task_id") == taskId) return JSONObject(task.toString())
+        }
+        return null
+    }
+
+    private fun updateTaskRecord(taskId: String, update: (JSONObject) -> Unit) {
+        synchronized(preferences) {
+            val tasks = runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }.getOrDefault(JSONArray())
+            for (index in 0 until tasks.length()) {
+                val task = tasks.optJSONObject(index) ?: continue
+                if (task.optString("task_id") != taskId) continue
+                update(task)
+                task.put("updated_at", System.currentTimeMillis())
+                check(preferences.edit().putString(KEY_TASKS, tasks.toString()).commit()) {
+                    "Could not update Agent Task control state."
+                }
+                return
+            }
+        }
+    }
+
+    private fun taskControl(taskId: String): String =
+        findTask(taskId)?.optString("control", "RUN") ?: "RUN"
+
+    private fun controlTask(action: String, taskId: String): String {
+        val task = findTask(taskId) ?: return "No saved Agent Task exists with ID " + taskId + "."
+        val mode = runCatching { BoardMode.valueOf(task.optString("board")) }.getOrNull()
+            ?: return "Saved task " + taskId + " has an invalid board mode."
+        val objective = task.optString("objective")
+        val reports = task.optJSONArray("reports") ?: JSONArray()
+        val reportList = MutableList(reports.length()) { index ->
+            JSONObject(reports.optJSONObject(index)?.toString() ?: "{}")
+        }
+        when (action) {
+            "pause" -> {
+                if (task.optString("status") !in setOf("QUEUED", "RUNNING", "RETRYING", "PAUSE_REQUESTED")) {
+                    return "Task " + taskId + " cannot be paused from " + task.optString("status") + "."
+                }
+                updateTaskRecord(taskId) { it.put("control", "PAUSE").put("status", "PAUSE_REQUESTED") }
+                return "Pause requested for " + taskId + ". The current agent step will finish, then pause between agents."
+            }
+            "cancel" -> {
+                if (task.optString("status") in setOf("COMPLETED", "CANCELLED", "FAILED")) {
+                    return "Task " + taskId + " is already " + task.optString("status") + "."
+                }
+                updateTaskRecord(taskId) { it.put("control", "CANCEL").put("status", "CANCEL_REQUESTED") }
+                return "Cancellation requested for " + taskId + ". The current agent step may finish before cancellation is applied."
+            }
+            "resume" -> {
+                if (task.optString("status") != "PAUSED") {
+                    return "Task " + taskId + " can only resume from PAUSED; current status is " + task.optString("status") + "."
+                }
+                val savedAgents = task.optJSONArray("agent_ids") ?: JSONArray()
+                val agents = (0 until savedAgents.length()).mapNotNull { index ->
+                    val id = savedAgents.optString(index)
+                    agentsFor(mode).firstOrNull { it.id == id }
+                }
+                if (agents.isEmpty()) return "Task " + taskId + " has no recoverable agent assignment."
+                updateTaskRecord(taskId) { it.put("control", "RUN").put("status", "QUEUED") }
+                persistTask(taskId, mode, objective, "QUEUED", task.optLong("started_at", System.currentTimeMillis()), reportList)
+                enqueueTaskRequest(taskId, mode, agents, objective)
+                return "Task " + taskId + " has been re-queued. Completed agent reports will be retained and skipped."
+            }
+        }
+        return "Unsupported task control action."
+    }
+
+    private fun parseTaskControlCommand(input: String): Pair<String, String>? {
+        val normalized = normalize(input)
+        val match = Regex(
+            "^(pause|stop|cancel|resume|থামাও|বাতিল করো|আবার চালাও)\\s+(?:agent\\s+)?task\\s+(task-[a-f0-9]{14})$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalized) ?: return null
+        val action = when (match.groupValues[1].lowercase(Locale.ROOT)) {
+            "pause", "stop", "থামাও" -> "pause"
+            "cancel", "বাতিল করো" -> "cancel"
+            else -> "resume"
+        }
+        return action to match.groupValues[2]
     }
 
     private fun taskHistory(): String {
