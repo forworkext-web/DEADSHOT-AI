@@ -21,7 +21,7 @@ class ModelRouterAdaptiveRoutingTest {
     private val cloud = FakeProvider("google-gemini-interactions", isLocal = false)
 
     @Test
-    fun autoPrefersTheProviderWithLowerMeasuredLatency() {
+    fun autoUsesLocalMasterBrainEvenWhenCloudHasLowerMeasuredLatency() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true },
@@ -29,7 +29,7 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(cloud, local),
+            listOf(local),
             router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PERSONAL))
         )
     }
@@ -63,15 +63,34 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun unmeasuredAutoRoutingTriesVerifiedCloudBeforeLocalFallback() {
+    fun autoDoesNotAttemptCloudWhenNoLatencyMeasurementsExist() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
         )
 
         assertEquals(
-            listOf(cloud, local),
+            listOf(local),
             router.candidates(ModelRequest("short chat", sensitivity = DataSensitivity.PERSONAL))
+        )
+    }
+
+    @Test
+    fun cloudIsAvailableOnlyWhenExplicitlySelected() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(cloud),
+            router.candidates(
+                ModelRequest(
+                    "supplementary public research",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    providerMode = ProviderMode.CLOUD_ONLY
+                )
+            )
         )
     }
 }
