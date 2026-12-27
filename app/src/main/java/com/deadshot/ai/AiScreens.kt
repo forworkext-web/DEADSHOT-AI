@@ -429,6 +429,7 @@ fun AssistantChatScreen(
                     }
                     draft = prompt
                     selectedAttachments = emptyList()
+                    if (hasVisualMedia) allowMediaCloudAnalysis = false
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     val sensitivity = when {
@@ -2013,7 +2014,7 @@ private fun prepareVisualAttachment(context: Context, attachments: List<ChatAtta
                         frames += resizeVisualTile(frame) to (attachment.displayName + " · " + (durationMs * fraction / 1000.0).toInt() + "s")
                     }
                 } finally { runCatching { retriever.release() } }
-                break
+                return@forEach
             } else {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(attachment.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
