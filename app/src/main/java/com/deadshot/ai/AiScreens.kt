@@ -150,8 +150,13 @@ private data class ChatLine(
     /** Device observations stay visible in this session but are never replayed to a model. */
     val includeInModelContext: Boolean = true,
     /** Voice events are journaled at the audio source, including when Chat is off-screen. */
-    val persistToSession: Boolean = true
+    val persistToSession: Boolean = true,
+    /** Retain attachment text in model context and encrypted history without displaying it inline. */
+    val modelContextText: String? = null,
+    val persistedText: String? = null
 )
+
+private data class QueuedChatPrompt(val text: String, val lineId: Int)
 
 
 private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String {
@@ -313,6 +318,45 @@ fun AssistantChatScreen(
     var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
     var lastPersistedLineId by remember { mutableStateOf(-1) }
     val scope = workflowScope
+    var pendingAttachmentContext by remember { mutableStateOf("") }
+    var pendingAttachmentLabel by remember { mutableStateOf("") }
+    var attachmentBusy by remember { mutableStateOf(false) }
+    var showAsrFallbackConsent by remember { mutableStateOf(false) }
+    var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
+    var asrFallbackFailure by remember { mutableStateOf("") }
+    val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
+    val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            attachmentBusy = true
+            voiceStatus = "Reading image locally with Bengali/English OCR…"
+            try {
+                val jpeg = withContext(Dispatchers.IO) { encodeChatImageForOcr(context, uri) }
+                val ocr = attachmentOcrEngine.recognize(jpeg)
+                pendingAttachmentContext = ocr.text.ifBlank {
+                    "No readable text was detected in this image. Qwen3-1.7B cannot interpret raw pixels."
+                }
+                pendingAttachmentLabel = "Image · local OCR"
+                voiceStatus = if (ocr.text.isBlank()) "No text was detected; Qwen3-1.7B is text-only."
+                    else "Image text extracted locally and attached."
+            } catch (error: Exception) {
+                voiceStatus = "Image attachment failed: ${error.message ?: "local OCR error"}"
+            } finally { attachmentBusy = false }
+        }
+    }
+    val documentAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            attachmentBusy = true
+            try {
+                val text = withContext(Dispatchers.IO) { readChatTextAttachment(context, uri) }
+                require(text.isNotBlank()) { "The selected document is empty." }
+                pendingAttachmentContext = text
+                pendingAttachmentLabel = "Text document"
+                voiceStatus = "Text document attached locally."
+            } catch (error: Exception) {
+                voiceStatus = "Document attachment failed: ${error.message ?: "unsupported document"}"
+            } finally { attachmentBusy = false }
+        }
+    }
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
