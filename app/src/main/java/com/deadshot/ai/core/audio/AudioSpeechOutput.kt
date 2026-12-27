@@ -145,7 +145,11 @@ object AudioSpeechOutput {
                 "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
             }
             val selected = selectVoice(tts, locale, mode)
-                ?: throw IllegalStateException("No matching offline Android TTS voice is installed for ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings.")
+                ?: throw IllegalStateException(
+                    "A distinct offline ${mode.name.lowercase()} voice is not installed for ${locale.toLanguageTag()}. " +
+                        "Install a second offline voice for this language in Android Text-to-Speech settings; " +
+                        "DEADSHOT will not disguise one speaker as two different character identities."
+                )
             check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
                 "The selected Android voice could not be activated."
             }
@@ -162,7 +166,7 @@ object AudioSpeechOutput {
         }
     }
 
-    /** Prefer the best installed offline voice, matching OpenUltron's phone voice policy. */
+    /** Select a distinct offline Android voice identity for each character and language. */
     private fun selectVoice(tts: TextToSpeech, locale: Locale, mode: CharacterMode): Voice? {
         val candidates = tts.voices.orEmpty().filter { voice ->
             voice.locale.language.equals(locale.language, ignoreCase = true) &&
@@ -174,11 +178,9 @@ object AudioSpeechOutput {
                 .thenBy { it.latency }
                 .thenBy { it.name }
         )
-        // Normal prefers the best installed offline voice. Dark prefers a second,
-        // distinct offline voice for the same language when the device provides one.
-        // If only one voice is installed, retain compatibility and apply Dark's
-        // separate pitch/style profile rather than making speech unavailable.
-        return ranked.getOrNull(mode.voicePlaybackProfile.voiceIdentitySlot) ?: ranked.firstOrNull()
+        // Do not fall back to the same speaker for Dark: the product requirement is
+        // two genuinely different Android voice identities, not pitch-only imitation.
+        return ranked.getOrNull(mode.voicePlaybackProfile.voiceIdentitySlot)
     }
 
     fun cancelCurrent() {
