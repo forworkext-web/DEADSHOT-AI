@@ -14,21 +14,28 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidKeystoreMediaWorkerConfig(context: Context) : MediaWorkerSecretProvider {
     private val prefs = context.applicationContext.getSharedPreferences("deadshot_media_worker", Context.MODE_PRIVATE)
 
-    @Synchronized fun configure(endpoint: String, secret: ByteArray) {
+    @Synchronized fun configure(endpoint: String, secret: ByteArray, tlsPinSha256: String? = null) {
         val uri = java.net.URI(endpoint)
         require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) {
             "Media worker endpoint must be a clean HTTPS URL."
         }
         require(secret.size >= 32) { "Worker HMAC key must be at least 256 bits." }
+        val pin = tlsPinSha256.orEmpty().replace(":", "").lowercase()
+        require(pin.isEmpty() || pin.matches(Regex("[a-f0-9]{64}"))) {
+            "TLS certificate SHA-256 fingerprint must contain exactly 64 hexadecimal characters."
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(secret)
         check(prefs.edit().putString("endpoint", endpoint.trimEnd('/'))
             .putString("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).commit())
+            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("tls_pin_sha256", pin.takeIf { it.isNotBlank() }).commit())
     }
 
     fun endpoint(): String? = prefs.getString("endpoint", null)
+
+    fun tlsPinSha256(): String? = prefs.getString("tls_pin_sha256", null)
 
     @Synchronized override fun secret(): ByteArray {
         val ciphertext = prefs.getString("ciphertext", null) ?: return ByteArray(0)
