@@ -1,16 +1,15 @@
 name: DEADSHOT media worker CI
 
 on:
-  # Intentionally manual: complete implementation and local checks first,
-  # then run the full worker suite once as the final acceptance gate.
+  # Manual final acceptance only. Keep implementation commits from launching partial builds.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: media-worker-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: deadshot-media-worker-final-acceptance
+  cancel-in-progress: false
 
 jobs:
   worker-contract:
@@ -36,34 +35,70 @@ jobs:
       - name: Worker contract tests
         run: python -m unittest discover -s tests -v
       - name: Docker Compose configuration
-        run: DEADSHOT_WORKER_SECRET=0123456789abcdef0123456789abcdef docker compose -f compose.yaml config --quiet
+        env:
+          DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
+        run: docker compose -f compose.yaml config --quiet
       - name: Build media worker image
         run: docker build --tag deadshot-media-worker:ci .
-      - name: Smoke test built media worker image
+      - name: Smoke test required toolchain binaries
         run: |
-          docker run --rm --entrypoint sh deadshot-media-worker:ci -c 'set -eu; command -v ffmpeg; command -v blender; command -v whisper-cli; command -v tesseract; command -v mediainfo; tesseract --list-langs 2>&1 | grep -q eng; tesseract --list-langs 2>&1 | grep -q ben; ldconfig -p | grep -q 'librnnoise.so'
-          docker run --rm --entrypoint python deadshot-media-worker:ci -c 'import subprocess; from pathlib import Path; from app.tasks import _job_dir, run_media_job; job=_job_dir("ci-rnnoise-smoke"); source=job/"stereo.wav"; subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","sine=frequency=440:duration=0.2","-ac","2","-ar","48000",str(source)],check=True); result=run_media_job.run("ci-rnnoise-smoke","denoise_audio","stereo.wav",{}); output=Path(result["artifacts"][0]); assert output.is_file() and output.stat().st_size > 0; probe=subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=channels","-of","csv=p=0",str(output)],text=True).strip(); assert probe == "2", probe; print("RNNoise stereo PCM smoke test passed")'
-          docker run -i --rm --entrypoint python deadshot-media-worker:ci - <<'PY'
-          import shutil
+          docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
+            command -v ffmpeg
+            command -v ffprobe
+            command -v blender
+            command -v whisper-cli
+            command -v tesseract
+            command -v mediainfo
+            command -v NatronRenderer
+            command -v oiiotool
+            command -v vmaf
+            tesseract --list-langs 2>&1 | grep -q eng
+            tesseract --list-langs 2>&1 | grep -q ben
+            ldconfig -p | grep -q librnnoise
+          '
+      - name: RNNoise stereo PCM execution smoke test
+        run: |
+          docker run --rm --entrypoint python deadshot-media-worker:ci -c '
           import subprocess
-          import zipfile
+          from pathlib import Path
+          from app.tasks import _job_dir, run_media_job
+          job = _job_dir("ci-rnnoise-smoke")
+          source = job / "stereo.wav"
+          subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","sine=frequency=440:duration=0.213","-ac","2","-ar","48000",str(source)],check=True)
+          result = run_media_job.run("ci-rnnoise-smoke","denoise_audio","stereo.wav",{})
+          output = Path(result["artifacts"][0])
+          assert output.is_file() and output.stat().st_size > 0
+          probe = subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=channels","-of","csv=p=0",str(output)],text=True).strip()
+          assert probe == "2", probe
+          print("RNNoise stereo PCM smoke test passed")
+          '
+      - name: VMAF comparison execution smoke test
+        run: |
+          docker run --rm --entrypoint python deadshot-media-worker:ci -c '
+          import shutil, subprocess, zipfile
           from pathlib import Path
           from app.tasks import _job_dir, run_media_job
           job = _job_dir("ci-vmaf-smoke")
           reference = job / "reference.mp4"
           distorted = job / "distorted.mp4"
-          subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(reference)], check=True)
-          shutil.copyfile(reference, distorted)
+          subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i","testsrc=size=320x180:rate=24","-t","1","-c:v","libx264","-pix_fmt","yuv420p",str(reference)],check=True)
+          shutil.copyfile(reference,distorted)
           package = job / "pair.zip"
-          with zipfile.ZipFile(package, "w") as archive:
-              archive.write(reference, "reference.mp4")
-              archive.write(distorted, "distorted.mp4")
-          result = run_media_job.run("ci-vmaf-smoke", "vmaf_compare", "pair.zip", {})
+          with zipfile.ZipFile(package,"w") as archive:
+              archive.write(reference,"reference.mp4")
+              archive.write(distorted,"distorted.mp4")
+          result = run_media_job.run("ci-vmaf-smoke","vmaf_compare","pair.zip",{})
           assert Path(result["artifacts"][0]).is_file()
           print("VMAF comparison smoke test passed")
-          PY
-          docker run --rm --entrypoint sh deadshot-media-worker:ci -c 'set -eu; command -v NatronRenderer; command -v oiiotool; command -v vmaf; timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true; if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi; vmaf --version'
-
+          '
+      - name: Natron and OpenImageIO startup smoke test
+        run: |
+          docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
+            timeout 20 NatronRenderer --help >/tmp/natron-help.txt 2>&1 || true
+            if grep -qi "error while loading shared libraries" /tmp/natron-help.txt; then cat /tmp/natron-help.txt; exit 1; fi
+            oiiotool --help >/dev/null 2>&1
+            vmaf --version
+          '
       - name: End-to-end API, Redis, Celery worker and artifact download
         env:
           DEADSHOT_WORKER_SECRET: 0123456789abcdef0123456789abcdef
