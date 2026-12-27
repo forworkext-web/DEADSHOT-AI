@@ -426,6 +426,14 @@ private fun SecurityScreen(
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+    var mediaWorkerEndpoint by remember(runtime) { mutableStateOf(runtime.mediaWorkerConfiguration.endpoint().orEmpty()) }
+    var mediaWorkerSecret by remember { mutableStateOf("") }
+    var mediaWorkerStatus by remember { mutableStateOf("NOT CONFIGURED") }
+    var mediaWorkerBusy by remember { mutableStateOf(false) }
+    var zoteroUserId by remember(runtime) { mutableStateOf(runtime.zoteroCredentialStore.credentials()?.first.orEmpty()) }
+    var zoteroApiKey by remember { mutableStateOf("") }
+    var zoteroStatus by remember { mutableStateOf("NOT CONFIGURED") }
+    var zoteroBusy by remember { mutableStateOf(false) }
     if (pendingCodingDispatchSha != null) {
         val approvedSha = pendingCodingDispatchSha!!
         AlertDialog(
@@ -708,6 +716,68 @@ private fun SecurityScreen(
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("BACKEND WORKER & ZOTERO CONNECTIONS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("These backend integrations stay out of the home screen. Worker credentials are encrypted with Android Keystore; use a TLS HTTPS endpoint and a unique random HMAC secret of at least 32 characters.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                OutlinedTextField(value = mediaWorkerEndpoint, onValueChange = { mediaWorkerEndpoint = it.take(300) }, modifier = Modifier.fillMaxWidth(), label = { Text("Media worker HTTPS endpoint") }, singleLine = true)
+                OutlinedTextField(value = mediaWorkerSecret, onValueChange = { mediaWorkerSecret = it.take(256) }, modifier = Modifier.fillMaxWidth(), label = { Text("Worker HMAC secret · enter to rotate") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                Text(mediaWorkerStatus, color = if (mediaWorkerStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        mediaWorkerBusy = true
+                        mediaWorkerStatus = "SAVING & TESTING WORKER…"
+                        youtubeQueueScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    require(mediaWorkerSecret.length >= 32) { "Enter a new HMAC secret with at least 32 characters." }
+                                    runtime.mediaWorkerConfiguration.configure(mediaWorkerEndpoint.trim(), mediaWorkerSecret.toByteArray(Charsets.UTF_8))
+                                }
+                                mediaWorkerSecret = ""
+                                val result = com.deadshot.ai.core.media.MediaWorkerGateway(mediaWorkerEndpoint.trim(), com.deadshot.ai.core.media.HmacMediaWorkerRequestSigner(runtime.mediaWorkerConfiguration)).tools().getOrThrow()
+                                val available = org.json.JSONObject(result).optJSONArray("available")?.length() ?: 0
+                                mediaWorkerStatus = "CONNECTED · " + available + " worker operations discovered"
+                            } catch (error: Exception) {
+                                mediaWorkerStatus = "WORKER TEST FAILED · " + (error.message ?: "unknown error")
+                            } finally { mediaWorkerBusy = false }
+                        }
+                    }, enabled = !mediaWorkerBusy && mediaWorkerEndpoint.startsWith("https://") && mediaWorkerSecret.length >= 32, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                        Text(if (mediaWorkerBusy) "TESTING…" else "SAVE & TEST WORKER")
+                    }
+                    OutlinedButton(onClick = { runtime.mediaWorkerConfiguration.clear(); mediaWorkerEndpoint = ""; mediaWorkerSecret = ""; mediaWorkerStatus = "CLEARED" }, enabled = !mediaWorkerBusy) { Text("CLEAR") }
+                }
+                HorizontalDivider(color = Line)
+                Text("ZOTERO RESEARCH LIBRARY", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(value = zoteroUserId, onValueChange = { zoteroUserId = it.filter(Char::isDigit).take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("Zotero user ID") }, singleLine = true)
+                OutlinedTextField(value = zoteroApiKey, onValueChange = { zoteroApiKey = it.filter(Char::isLetterOrDigit).take(64) }, modifier = Modifier.fillMaxWidth(), label = { Text("Zotero API key · enter to save/rotate") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                Text(zoteroStatus, color = if (zoteroStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        zoteroBusy = true; zoteroStatus = "SAVING & TESTING ZOTERO…"
+                        youtubeQueueScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    require(zoteroApiKey.isNotBlank()) { "Enter the Zotero API key to save or rotate credentials." }
+                                    runtime.zoteroCredentialStore.configure(zoteroUserId.trim(), zoteroApiKey.trim())
+                                }
+                                zoteroApiKey = ""
+                                zoteroStatus = runtime.zoteroCredentialStore.testConnection().getOrThrow()
+                            } catch (error: Exception) {
+                                zoteroStatus = "ZOTERO TEST FAILED · " + (error.message ?: "unknown error")
+                            } finally { zoteroBusy = false }
+                        }
+                    }, enabled = !zoteroBusy && zoteroUserId.matches(Regex("[0-9]{1,20}")) && zoteroApiKey.length >= 20, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                        Text(if (zoteroBusy) "TESTING…" else "SAVE & TEST ZOTERO")
+                    }
+                    OutlinedButton(onClick = { runtime.zoteroCredentialStore.clear(); zoteroUserId = ""; zoteroApiKey = ""; zoteroStatus = "CLEARED" }, enabled = !zoteroBusy) { Text("CLEAR") }
+                }
             }
         }
 
