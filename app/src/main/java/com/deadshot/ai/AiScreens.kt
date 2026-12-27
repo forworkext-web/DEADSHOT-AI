@@ -1385,7 +1385,7 @@ fun AssistantChatScreen(
                 }
                 withContext(Dispatchers.IO) {
                     lines.filter { it.persistToSession }.forEach { line ->
-                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
+                        conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "$sessionId:chat-line-${line.id}")
                     }
                 }
             }
@@ -1403,14 +1403,35 @@ fun AssistantChatScreen(
         val sessionId = activeSessionId ?: return@LaunchedEffect
         val pending = lines.filter { it.id > lastPersistedLineId && it.persistToSession }
         val newestId = lines.maxOfOrNull { it.id } ?: lastPersistedLineId
-        if (pending.isNotEmpty()) {
-            withContext(Dispatchers.IO) {
-                pending.forEach { line ->
-                    conversationStore.appendMessage(sessionId, if (line.isUser) "user" else "assistant", line.text, messageId = "chat-line-${line.id}")
+        if (pending.isEmpty()) {
+            lastPersistedLineId = maxOf(lastPersistedLineId, newestId)
+            return@LaunchedEffect
+        }
+        var lastFailure: Throwable? = null
+        for (attempt in 1..3) {
+            val saved = runCatchingCancellable {
+                withContext(Dispatchers.IO) {
+                    pending.forEach { line ->
+                        conversationStore.appendMessage(
+                            sessionId,
+                            if (line.isUser) "user" else "assistant",
+                            line.persistedText ?: line.text,
+                            messageId = "$sessionId:chat-line-${line.id}"
+                        )
+                    }
                 }
             }
+            if (saved.isSuccess) {
+                lastPersistedLineId = maxOf(lastPersistedLineId, newestId)
+                lastFailure = null
+                break
+            }
+            lastFailure = saved.exceptionOrNull()
+            kotlinx.coroutines.delay(250L * attempt)
         }
-        lastPersistedLineId = maxOf(lastPersistedLineId, newestId)
+        if (lastFailure != null) {
+            voiceStatus = "Chat message is visible but encrypted session save failed: ${lastFailure?.message ?: "storage error"}. It will retry after the next chat update."
+        }
     }
 
     // Do not initialize the native LLM as a side effect of opening Chat.
