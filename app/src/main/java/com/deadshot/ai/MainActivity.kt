@@ -389,6 +389,15 @@ private fun SecurityScreen(
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val characterMode by CharacterModeController.mode.collectAsState()
+    var automaticCharacterSelection by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("automatic_selection_enabled", true))
+    }
+    var floatingOrbEnabled by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, true))
+    }
     val youtubeQueueScope = rememberCoroutineScope()
     val githubConnectionPreferences = remember(context) {
         context.getSharedPreferences("deadshot_github_app_connection", android.content.Context.MODE_PRIVATE)
@@ -628,6 +637,69 @@ private fun SecurityScreen(
             "Connect Gemini for adaptive online/offline routing and automatic performance-based provider selection.",
             onProviderSettings
         )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("CHARACTER & ORB CONTROLS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to normal mode") }
+                    ) { Text(if (characterMode == CharacterMode.NORMAL) "NORMAL ✓" else "NORMAL") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to dark mode") }
+                    ) { Text(if (characterMode == CharacterMode.DARK) "DARK ✓" else "DARK") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = automaticCharacterSelection,
+                        onCheckedChange = { enabled ->
+                            automaticCharacterSelection = enabled
+                            context.getSharedPreferences("deadshot_character_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("automatic_selection_enabled", enabled).apply()
+                        }
+                    )
+                    Text("Automatic character selection", color = Silver, fontSize = 11.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = floatingOrbEnabled,
+                        onCheckedChange = { enabled ->
+                            floatingOrbEnabled = enabled
+                            context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, enabled).commit()
+                            val intent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+                            if (!enabled) {
+                                context.stopService(intent)
+                            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                                !Settings.canDrawOverlays(context)
+                            ) {
+                                runCatching {
+                                    context.startActivity(Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    ))
+                                }
+                            } else if (com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                                runCatching {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                        context.startForegroundService(intent)
+                                    } else context.startService(intent)
+                                }
+                            }
+                        }
+                    )
+                    Text("Floating orb", color = Silver, fontSize = 11.sp)
+                }
+                Text("The Orb on the Chat screen is animation-only. Use the separate TALK control for voice input.", color = Muted, fontSize = 10.sp)
+            }
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
