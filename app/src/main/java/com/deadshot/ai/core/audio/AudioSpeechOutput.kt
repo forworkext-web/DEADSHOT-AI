@@ -137,10 +137,9 @@ object AudioSpeechOutput {
                 "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
             }
             val selected = selectVoice(tts, locale)
-            if (selected != null) {
-                check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
-                    "The selected Android voice could not be activated."
-                }
+                ?: throw IllegalStateException("No matching offline Android TTS voice is installed for ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings.")
+            check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
+                "The selected Android voice could not be activated."
             }
             check(tts.setSpeechRate(profile.speed.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
             check(tts.setPitch(profile.pitch.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
