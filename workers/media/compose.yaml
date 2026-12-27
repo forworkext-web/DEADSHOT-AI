@@ -12,7 +12,7 @@ services:
       DEADSHOT_WORKER_SECRET: ${DEADSHOT_WORKER_SECRET:?Set a long random secret}
       DEADSHOT_WORK_ROOT: /work/jobs
     ports: ["8080:8080"]
-    volumes: ["media_jobs:/work/jobs", "whisper_models:/models:ro"]
+    volumes: ["media_jobs:/work/jobs", "${WHISPER_MODELS_DIR:-./models}:/models:ro"]
     depends_on: [redis]
     restart: unless-stopped
   worker:
