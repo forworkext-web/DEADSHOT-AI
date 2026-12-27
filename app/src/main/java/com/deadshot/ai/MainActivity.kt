@@ -692,7 +692,7 @@ private fun SecurityScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF267F9B))
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("ADAPTIVE DUAL-BRAIN ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("ADAPTIVE PROVIDER ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED)
                         "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
@@ -703,7 +703,7 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "With internet, DEADSHOT selects the faster eligible brain for short messages and runs independent research/planning work in parallel. Without internet, cloud routing is disabled and Qwen 3 1.7B handles requests locally. Credential-like requests remain local.",
+                    "Qwen 3 1.7B remains the local Master Brain. If the owner configures Gemini, eligible non-sensitive online requests may use that provider; offline requests and provider failures return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
