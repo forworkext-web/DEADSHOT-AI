@@ -53,7 +53,7 @@ transition = otio.schema.Transition(
 bottom = otio.schema.Track(name="V1", kind=otio.schema.TrackKind.Video)
 bottom.extend([clip_a, transition, clip_b])
 top = otio.schema.Track(name="V2", kind=otio.schema.TrackKind.Video)
-top_clip = otio.schema.Clip(name="overlay-generator", media_reference=generator, source_range=tr(0, 10))
+top_clip = otio.schema.Clip(name="overlay-generator", media_reference=generator, source_range=tr(0, 8))
 top_clip.effects.append(otio.schema.Effect(effect_name="toucan:Flip"))
 top.append(top_clip)
 timeline = otio.schema.Timeline(name="DEADSHOT Toucan multi-track transition smoke")
