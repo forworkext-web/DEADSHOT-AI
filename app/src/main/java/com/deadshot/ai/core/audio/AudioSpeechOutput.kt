@@ -84,18 +84,26 @@ object AudioSpeechOutput {
         if (engine != null) return
         engineReady = CompletableDeferred()
         val created = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                createdListenerReady()
-            } else {
-                engineReady.completeExceptionally(
-                    IllegalStateException("Android's installed TextToSpeech engine failed to initialize.")
-                )
+            // Post to the main queue so engine assignment and listener installation
+            // always finish before the asynchronous initialization result is handled.
+            main.post {
+                if (status == TextToSpeech.SUCCESS) {
+                    engine?.let { active ->
+                        if (!engineReady.isCompleted) engineReady.complete(active)
+                    }
+                } else if (!engineReady.isCompleted) {
+                    engineReady.completeExceptionally(
+                        IllegalStateException("Android's installed TextToSpeech engine failed to initialize.")
+                    )
+                }
             }
         }
         engine = created
         created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) = Unit
-            override fun onDone(utteranceId: String) {\n                utteranceWaiters.remove(utteranceId)?.complete(Unit)\n            }
+            override fun onDone(utteranceId: String) {
+                utteranceWaiters.remove(utteranceId)?.complete(Unit)
+            }
             @Deprecated("Deprecated by Android")
             override fun onError(utteranceId: String) {
                 utteranceWaiters.remove(utteranceId)?.completeExceptionally(
@@ -113,11 +121,6 @@ object AudioSpeechOutput {
                 }
             }
         })
-    }
-
-    private fun createdListenerReady() {
-        val active = engine ?: return
-        if (!engineReady.isCompleted) engineReady.complete(active)
     }
 
     private suspend fun awaitEngine(context: Context): TextToSpeech {
