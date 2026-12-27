@@ -1,17 +1,17 @@
 package com.deadshot.ai.core.skills
 
-import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
+import com.deadshot.ai.core.audio.CreatorVoiceoverEngine
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.brain.BrainTask
 import kotlinx.coroutines.CancellationException
 
 /**
  * A real media-producing specialist. Unlike the text adapters, it writes verified WAV
- * narration files using the installed offline Android platform TTS voice.
+ * narration files through the dedicated documentary voiceover engine port.
  */
 class CreatorVoiceoverSkill(
     private val profile: ProfessionalSkillProfile,
-    private val engine: AndroidPlatformNarrationEngine
+    private val engine: CreatorVoiceoverEngine
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
