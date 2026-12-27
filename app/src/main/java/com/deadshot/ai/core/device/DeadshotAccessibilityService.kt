@@ -107,6 +107,9 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 }
                 val service = activeService ?: error("DEADSHOT Accessibility service is unavailable.")
                 val before = inspectVisibleScreenText(context).orEmpty()
+                check(before.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT")) {
+                    "The foreground window does not expose verifiable text; the tap was not executed."
+                }
                 val root = service.rootInActiveWindow ?: error("The current foreground window exposes no accessibility tree.")
                 val packageName = root.packageName?.toString().orEmpty()
                 try {
@@ -140,7 +143,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                     check(clicked) { "Android did not accept the exact-label tap." }
                     delay(ACTION_VERIFY_DELAY_MS)
                     val after = inspectVisibleScreenText(context).orEmpty()
-                    check(after.isNotBlank() && after != before) {
+                    check(after.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT") && after != before) {
                         "Android accepted the tap, but no foreground screen change could be verified. No follow-up action was run."
                     }
                     "Verified: tapped the unique visible control '$exactLabel'; foreground screen content changed."
@@ -203,7 +206,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 }
                 delay(ACTION_VERIFY_DELAY_MS)
                 val after = inspectVisibleScreenText(context).orEmpty()
-                check(after.contains(text)) {
+                check(after.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT") && after.contains(text)) {
                     "Android accepted text entry, but the field did not expose the entered text for verification. It was not submitted."
                 }
                 "Verified: entered the requested text into the focused field. It was not submitted."
@@ -389,15 +392,15 @@ class DeadshotAccessibilityService : AccessibilityService() {
         private const val MAX_TEXT_ENTRY_CHARS = 500
         private val SENSITIVE_FIELD_TERMS = listOf(
             "password", "passcode", "pin", "otp", "one time code", "verification code",
-            "security code", "card number", "cvv", "cvc", "account number"
+            "security code", "card", "card number", "cvv", "cvc", "account number", "recovery code"
         )
         private val SENSITIVE_ACTION_TERMS = listOf(
             "payment", "pay now", "purchase", "buy now", "transfer", "withdraw",
-            "delete", "remove account", "factory reset", "confirm payment", "confirm purchase",
+            "delete", "remove", "uninstall", "reset", "revoke", "sign out", "log out", "factory reset", "confirm payment", "confirm purchase",
             "password", "passcode", "otp", "pin", "security code"
         )
         private val SENSITIVE_APP_TERMS = listOf(
-            "bank", "wallet", "payment", "finance", "bkash", "nagad", "rocket", "upay",
+            "bank", "wallet", "payment", "pay", "finance", "bkash", "nagad", "rocket", "upay",
             "paytm", "upi", "com.android.vending", "walletnfcrel"
         )
         private const val MAX_SCREEN_NODES = 180
