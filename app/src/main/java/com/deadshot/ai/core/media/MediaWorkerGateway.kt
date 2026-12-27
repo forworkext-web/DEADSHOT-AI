@@ -1,0 +1,89 @@
+package com.deadshot.ai.core.media
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+
+/** The host supplies a Keystore-backed secret; this class never persists credentials. */
+fun interface MediaWorkerSecretProvider { fun secret(): ByteArray }
+
+class HmacMediaWorkerRequestSigner(private val secretProvider: MediaWorkerSecretProvider) {
+    fun sign(timestamp: String, method: String, path: String, contentLength: Long): String {
+        val secret = secretProvider.secret()
+        require(secret.size >= 32) { "Media worker secret must contain at least 32 bytes." }
+        val message = "$timestamp.${method.uppercase()}.$path.$contentLength"
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(secret, "HmacSHA256"))
+        return mac.doFinal(message.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+}
+
+data class MediaWorkerJob(val jobId: String, val taskId: String, val status: String)
+
+class MediaWorkerGateway(
+    private val baseUrl: String,
+    private val signer: HmacMediaWorkerRequestSigner,
+    private val connectTimeoutMs: Int = 15_000,
+    private val readTimeoutMs: Int = 60_000
+) {
+    init {
+        val parsed = URL(baseUrl)
+        require(parsed.protocol == "https" || parsed.host == "10.0.2.2" || parsed.host == "localhost") {
+            "Media worker must use HTTPS outside a local development host."
+        }
+    }
+
+    suspend fun submit(operation: String, file: File, optionsJson: String = "{}"): Result<MediaWorkerJob> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(operation in ALLOWED_OPERATIONS) { "Unsupported media worker operation." }
+                require(file.isFile && file.length() in 1..MAX_UPLOAD_BYTES) { "Media file is missing or exceeds the upload limit." }
+                val boundary = "Deadshot-${System.nanoTime()}"
+                val prefix = buildString {
+                    append("--$boundary\r\nContent-Disposition: form-data; name=\"operation\"\r\n\r\n$operation\r\n")
+                    append("--$boundary\r\nContent-Disposition: form-data; name=\"options_json\"\r\n\r\n$optionsJson\r\n")
+                    append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"${file.name.replace("\"", "")}\"\r\n")
+                    append("Content-Type: application/octet-stream\r\n\r\n")
+                }.toByteArray(StandardCharsets.UTF_8)
+                val suffix = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
+                val length = prefix.size.toLong() + file.length() + suffix.size
+                val path = "/v1/jobs"
+                val timestamp = (System.currentTimeMillis() / 1000L).toString()
+                val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
+                try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = connectTimeoutMs
+                    connection.readTimeout = readTimeoutMs
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    connection.setRequestProperty("X-Deadshot-Timestamp", timestamp)
+                    connection.setRequestProperty("X-Deadshot-Signature", signer.sign(timestamp, "POST", path, length))
+                    connection.setFixedLengthStreamingMode(length)
+                    connection.outputStream.use { out ->
+                        out.write(prefix)
+                        file.inputStream().use { input -> input.copyTo(out, 1024 * 1024) }
+                        out.write(suffix)
+                    }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    check(code in 200..299) { "Media worker rejected upload (HTTP $code)." }
+                    val json = JSONObject(response)
+                    MediaWorkerJob(json.getString("job_id"), json.getString("task_id"), json.optString("status", "queued"))
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
+
+    companion object {
+        private const val MAX_UPLOAD_BYTES = 2L * 1024L * 1024L * 1024L
+        private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender")
+    }
+}
