@@ -289,8 +289,15 @@ class DeadshotAudioSessionFactory(
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
+            val meetingCommand = BoardMeetingCommandParser.parse(transcription.text)
             val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
+            val responseText = when {
+                meetingCommand != null -> when (meetingCommand) {
+                    BoardMeetingCommand.START_NORMAL -> "Normal Board meeting request recognized; meeting runtime is not yet connected."
+                    BoardMeetingCommand.START_DARK -> "Dark Board meeting request recognized; meeting runtime is not yet connected."
+                    BoardMeetingCommand.END -> "Meeting end request recognized; meeting runtime is not yet connected."
+                }
+                deviceCommand != null -> {
                 if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
@@ -327,6 +334,7 @@ class DeadshotAudioSessionFactory(
                         sensitivity = DataSensitivity.PERSONAL,
                     )
                 ).getOrThrow().text
+            }
             }
             AudioUiStateStore.response(interactionId, responseText)
         }
