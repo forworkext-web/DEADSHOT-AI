@@ -105,7 +105,15 @@ private fun normalizeMemoryText(value: String): String =
     value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
 private fun tokenizeMemoryText(value: String): List<String> =
-    normalizeMemoryText(value).split(Regex("\\s+")).filter { it.length >= 2 }
+    normalizeMemoryText(value).split(Regex("\\s+"))
+        .map(::stemMemoryToken)
+        .filter { it.length >= 2 }
+
+private fun stemMemoryToken(token: String): String {
+    val suffixes = listOf("গুলোর", "গুলো", "গুলি", "দের", "ের", "কে", "তে", "রা", "টা", "টি", "ে")
+    val suffix = suffixes.firstOrNull { token.endsWith(it) && token.length > it.length + 2 }
+    return if (suffix == null) token else token.dropLast(suffix.length)
+}
 
 private val STOP_WORDS = setOf(
     "the", "and", "for", "with", "that", "this", "from", "was", "were", "are", "you",
