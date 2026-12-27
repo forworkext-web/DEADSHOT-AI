@@ -2,9 +2,8 @@ package com.deadshot.ai.core.brain
 
 /**
  * Qwen 3 1.7B is the single local Master Brain.
- * AUTO always tries Qwen first; an eligible Gemini provider is a fallback only.
- * Cached latency may order providers within the same locality, never promote cloud
- * ahead of the local Master Brain.
+ * AUTO is device-only. Gemini is available only when the owner explicitly selects
+ * CLOUD_ONLY; network latency never silently changes the provider or data boundary.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -32,8 +31,8 @@ class ModelRouter(
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    // AUTO is adaptive: either brain may handle ordinary conversation.
-                    ProviderMode.AUTO -> true
+                    // AUTO is intentionally local-only. Cloud use requires explicit CLOUD_ONLY.
+                    ProviderMode.AUTO -> provider.isLocal
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
@@ -43,19 +42,15 @@ class ModelRouter(
         }
         if (eligible.size < 2) return eligible
 
-        // Qwen is always the primary conversational brain. Real cached latency is
-        // used only to order providers within the local/cloud groups; it can never
-        // move Gemini ahead of Qwen. This prevents a fast cloud probe from silently
-        // replacing the selected Master Brain for ordinary chat.
-        return eligible.sortedWith(
-            compareBy<ModelProvider> { if (it.isLocal) 0 else 1 }
-                .thenBy { provider ->
-                    runCatching { latencyMillis(provider.id) }
-                        .getOrNull()
-                        ?.takeIf { it > 0L }
-                        ?: Long.MAX_VALUE
-                }
-        )
+        // Latency measurements may order eligible local providers only. AUTO has
+        // already excluded cloud providers above, so a benchmark can never upload
+        // ordinary chat or move Gemini into the local Master Brain path.
+        return eligible.sortedBy { provider ->
+            runCatching { latencyMillis(provider.id) }
+                .getOrNull()
+                ?.takeIf { it > 0L }
+                ?: Long.MAX_VALUE
+        }
     }
 
     fun route(request: ModelRequest): ModelRouteResult {
@@ -83,7 +78,7 @@ class ModelRouter(
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3-1.7B to process this message locally."
                     request.providerMode == ProviderMode.AUTO && snapshot.any { !it.isLocal && it.isReady } ->
-                        "No eligible provider is ready for this request. Check the Gemini connection or install/load local Qwen3-1.7B."
+                        "AUTO mode keeps chat on the local Qwen3-1.7B Master Brain. Load Qwen3, or explicitly select CLOUD_ONLY in Settings if you want to send a permitted request to Gemini."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
                     else ->
