@@ -813,6 +813,7 @@ fun AssistantChatScreen(
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     activePromptJob = scope.launch {
+                        try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                             ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
@@ -1263,20 +1264,28 @@ fun AssistantChatScreen(
                                 voiceStatus = ""
                             }
                         )
-                        busy = false
-                        workflowProcessing = false
-                        activePromptJob = null
-                        AudioUiStateStore.thinkingFinished(
-                            listeningAgain = AudioCaptureController.isActive
-                        )
-                        val queued = queuedPrompts.firstOrNull()
-                        if (queued != null) {
-                            queuedPrompts.removeAt(0)
-                            val queuedIndex = lines.indexOfFirst { it.id == queued.lineId }
-                            if (queuedIndex >= 0) {
-                                lines[queuedIndex] = lines[queuedIndex].copy(includeInModelContext = true)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            speakNextResponse = false
+                            lines += ChatLine(nextId++, false, "Request failed: ${error.message ?: "unexpected processing error"}. You can retry this message.")
+                            voiceStatus = "The request failed before a reply was delivered."
+                        } finally {
+                            busy = false
+                            workflowProcessing = false
+                            activePromptJob = null
+                            AudioUiStateStore.thinkingFinished(
+                                listeningAgain = AudioCaptureController.isActive
+                            )
+                            val queued = queuedPrompts.firstOrNull()
+                            if (queued != null) {
+                                queuedPrompts.removeAt(0)
+                                val queuedIndex = lines.indexOfFirst { it.id == queued.lineId }
+                                if (queuedIndex >= 0) {
+                                    lines[queuedIndex] = lines[queuedIndex].copy(includeInModelContext = true)
+                                }
+                                submitPrompt(queued.text, userMessageAlreadyAdded = true)
                             }
-                            submitPrompt(queued.text, userMessageAlreadyAdded = true)
                         }
                     }
     }
