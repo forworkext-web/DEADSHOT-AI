@@ -121,6 +121,18 @@ class MediaWorkerContractTests(unittest.TestCase):
         self.assertTrue(any("overlaps" in error for error in report["errors"]))
         self.assertTrue(any("empty subtitle text" in error for error in report["errors"]))
 
+    def test_empty_subtitle_file_is_not_reported_as_valid(self):
+        import json
+        from app.tasks import run_media_job
+        job = _job_dir("subtitle-empty-test")
+        source = job / "empty.srt"
+        source.write_text("", encoding="utf-8")
+        result = run_media_job.run("subtitle-empty-test", "validate_subtitles", "empty.srt", {})
+        report = json.loads(Path(result["artifacts"][0]).read_text(encoding="utf-8"))
+        self.assertFalse(report["valid"])
+        self.assertEqual(report["cue_count"], 0)
+        self.assertTrue(any("no readable cues" in error for error in report["errors"]))
+
     def test_otio_timeline_renders_a_real_mp4(self):
         import shutil
         import subprocess
