@@ -16,7 +16,7 @@ Only allowlisted operations run. Uploads are capped at 2 GiB, jobs use isolated 
 
 Current operations
 ------------------
-- inspect_media: MediaInfo JSON probe.
+- transcode: FFmpeg H.264/AAC MP4 output, capped to 2560x1440 while preserving aspect ratio.\n- inspect_media: MediaInfo JSON probe.
 - detect_scenes: PySceneDetect.
 - transcribe: whisper.cpp; requires a separately supplied model mounted under /models.
 - validate_timeline: OpenTimelineIO parse and structural summary.
