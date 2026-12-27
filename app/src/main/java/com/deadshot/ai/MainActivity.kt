@@ -430,10 +430,6 @@ private fun SecurityScreen(
     var mediaWorkerSecret by remember { mutableStateOf("") }
     var mediaWorkerStatus by remember { mutableStateOf("NOT CONFIGURED") }
     var mediaWorkerBusy by remember { mutableStateOf(false) }
-    var zoteroUserId by remember { mutableStateOf("") }
-    var zoteroApiKey by remember { mutableStateOf("") }
-    var zoteroStatus by remember(runtime) { mutableStateOf(if (runtime.zoteroCredentialStore.credentials() != null) "CONNECTED · credentials saved" else "OPTIONAL · NOT CONFIGURED") }
-    var zoteroBusy by remember { mutableStateOf(false) }
     if (pendingCodingDispatchSha != null) {
         val approvedSha = pendingCodingDispatchSha!!
         AlertDialog(
@@ -757,50 +753,6 @@ private fun SecurityScreen(
             }
         }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, if (zoteroStatus.startsWith("CONNECTED")) Color(0xFF397B59) else Line)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ZOTERO RESEARCH LIBRARY · OPTIONAL", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("Crossref and OpenAlex work without a Zotero account. Connect Zotero only if you want DEADSHOT to search your personal library. The API key is encrypted with Android Keystore; search is read-only and note creation requires owner approval.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                OutlinedTextField(value = zoteroUserId, onValueChange = { zoteroUserId = it.filter(Char::isDigit).take(20) }, modifier = Modifier.fillMaxWidth(), label = { Text("Zotero user ID") }, singleLine = true)
-                OutlinedTextField(value = zoteroApiKey, onValueChange = { zoteroApiKey = it.take(64) }, modifier = Modifier.fillMaxWidth(), label = { Text("Zotero API key") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                Text(zoteroStatus, color = if (zoteroStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Muted, fontSize = 9.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            zoteroBusy = true
-                            zoteroStatus = "SAVING & TESTING ZOTERO…"
-                            youtubeQueueScope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        runtime.configureZotero(zoteroUserId.trim(), zoteroApiKey.trim())
-                                    }
-                                    zoteroApiKey = ""
-                                    zoteroStatus = runtime.testZoteroConnection()
-                                } catch (error: Exception) {
-                                    zoteroStatus = "ZOTERO TEST FAILED · " + (error.message ?: "unknown error")
-                                } finally { zoteroBusy = false }
-                            }
-                        },
-                        enabled = !zoteroBusy && zoteroUserId.isNotBlank() && zoteroApiKey.length >= 20,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                    ) { Text(if (zoteroBusy) "TESTING…" else "SAVE & TEST ZOTERO") }
-                    OutlinedButton(
-                        onClick = {
-                            runtime.clearZoteroConnection()
-                            zoteroUserId = ""
-                            zoteroApiKey = ""
-                            zoteroStatus = "CLEARED"
-                        },
-                        enabled = !zoteroBusy
-                    ) { Text("CLEAR") }
-                }
-            }
-        }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
