@@ -49,7 +49,7 @@ The following source changes are committed in the new repository but are **not y
 4. **Delivery ZIP:** The packager class exists, but the app does not yet orchestrate the exact final package. It must contain one documentary MP4, exactly three Shorts MP4s, one metadata/references TXT and three or five validated thumbnail images—no extra project files.
 5. **YouTube:** API/OAuth code is backend-only. Channel dashboard, least-privilege scopes, metadata review, exact-payload owner approval and durable resumable-upload recovery are incomplete. Publishing remains disabled until these are complete.
 6. **Primary UI:** Keep only Chat, Chat History and the selected AI Orb as the ordinary primary experience. No Content Studio, Creator Studio, Documentary Studio, Photo Studio or production dashboard may appear in primary navigation. Show contextual progress, previews and approvals only for active workflows. History must retain save, archive, restore, soft delete, permanent delete and version history.
-7. **TTS:** Android offline system TTS is the active narration fallback. Tiny-Swara/Mithi model weights do not yet have complete native adapters. Keep those packs optional/on-demand rather than claiming they are active.
+7. **TTS:** Android offline system TextToSpeech is the active narration engine. Tiny-Swara/Mithi Tiny adapters, model weights, phonemizers, installers and active CI bundling are retired; the isolated validation workflow now checks that these components stay absent.
 8. **Device acceptance:** Validate wake-word accuracy, offline speech, memory/thermal behavior, audio, AccessibilityService, screen capture, MediaCodec and 2K rendering on the target Android 11 device.
 
 ## Release rule
