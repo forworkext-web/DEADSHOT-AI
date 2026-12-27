@@ -114,7 +114,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
                     manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId, emotion
                 )
                 // Lock the narrator only after all audio chunks and the manifest exist.
-                persistOfflineVoiceLock(normalizedChannelId, voice, tts.defaultEngine.orEmpty(), locale.toLanguageTag())
+                persistOfflineVoiceLock(normalizedChannelId, voice, tts.defaultEngine.orEmpty(), voice.locale.toLanguageTag())
                 CreatorNarrationResult(
                     projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
                     outputDirectory, manifest, generated, generated.sumOf { it.bytes }
@@ -183,7 +183,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 "This channel's narrator is locked to TTS engine '" + lockedEngine + "', but '" + currentEngine +
                     "' is active. Restore the original offline TTS engine; DEADSHOT will not replace the narrator silently."
             }
-            check(lockedLocale.equals(requestedLocale.toLanguageTag(), ignoreCase = true)) {
+            check(Locale.forLanguageTag(lockedLocale).language.equals(requestedLocale.language, ignoreCase = true)) {
                 "This channel's narrator is locked to " + lockedLocale.ifBlank { "an earlier locale" } +
                     ". Use that language for this channel or configure a separate channel identity."
             }
