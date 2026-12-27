@@ -17,8 +17,8 @@ class GeminiConfigurationStore(context: Context) {
     init {
         if (!preferences.getBoolean(KEY_PERSONAL_POLICY_MIGRATED, false)) {
             // Retain the legacy preference marker for upgrade compatibility.
-            // Current AUTO routing is controlled by a verified API key; no separate
-            // per-category personal-context switch is presented in Settings.
+            // A saved key only makes Gemini available; AUTO remains local-only and
+            // Cloud Only must be explicitly selected in the Online Provider settings.
             check(
                 preferences.edit()
                     .putBoolean(KEY_ALLOW_PERSONAL, false)
@@ -115,9 +115,9 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     /**
-     * A connected Gemini key enables normal conversation context without a second
-     * per-category opt-in. Credential-like requests are still classified CONFIDENTIAL
-     * and are kept on-device by ModelRouter and GeminiInteractionsProvider.
+     * A saved key grants provider capability for PERSONAL requests only after the
+     * owner explicitly selects CLOUD_ONLY. ModelRouter still blocks AUTO cloud use
+     * and all CONFIDENTIAL requests.
      */
     fun allowPersonalData(): Boolean = hasApiKey()
 
