@@ -30,7 +30,7 @@ class MediaWorkerSkill(
 
     private fun gateway(): MediaWorkerGateway {
         val endpoint = config.endpoint() ?: throw IllegalStateException("Media worker is not enrolled. Configure its HTTPS endpoint and per-install HMAC key first.")
-        return MediaWorkerGateway(endpoint, HmacMediaWorkerRequestSigner(config))
+        return MediaWorkerGateway(endpoint, HmacMediaWorkerRequestSigner(config), tlsPinSha256 = config.tlsPinSha256())
     }
 
     override suspend fun execute(task: BrainTask): Result<String> = executeInternal(task, false)
