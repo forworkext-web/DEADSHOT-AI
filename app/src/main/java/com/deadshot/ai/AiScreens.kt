@@ -9,6 +9,10 @@ import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -122,6 +126,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -129,6 +135,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -288,6 +296,68 @@ private data class ChatLine(
 
 private data class QueuedChatPrompt(val text: String, val lineId: Int)
 
+private suspend fun recognizeWithAndroidSpeechFallback(context: Context): String {
+    require(SpeechRecognizer.isRecognitionAvailable(context)) {
+        "Android does not expose a speech recognition service on this device."
+    }
+    return withContext(Dispatchers.Main.immediate) {
+        withTimeout(60_000L) {
+            suspendCancellableCoroutine { continuation ->
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
+                val cleaned = AtomicBoolean(false)
+                fun cleanup() {
+                    if (cleaned.compareAndSet(false, true)) runCatching { recognizer.destroy() }
+                }
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) = Unit
+                    override fun onBeginningOfSpeech() = Unit
+                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBufferReceived(buffer: ByteArray?) = Unit
+                    override fun onEndOfSpeech() = Unit
+                    override fun onPartialResults(partialResults: Bundle?) = Unit
+                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+                    override fun onResults(results: Bundle?) {
+                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()?.trim().orEmpty()
+                        cleanup()
+                        if (continuation.isActive && text.isNotBlank()) continuation.resume(text)
+                        else if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Android speech service returned no recognized words.")
+                        )
+                    }
+
+                    override fun onError(error: Int) {
+                        cleanup()
+                        if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Android speech service failed (error $error). An offline language pack may be missing.")
+                        )
+                    }
+                })
+                continuation.invokeOnCancellation {
+                    Handler(Looper.getMainLooper()).post {
+                        runCatching { recognizer.cancel() }
+                        cleanup()
+                    }
+                }
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                try {
+                    recognizer.startListening(intent)
+                } catch (error: Exception) {
+                    cleanup()
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+            }
+        }
+    }
+}
+
 private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 12_000
 private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
 
@@ -388,6 +458,9 @@ fun AssistantChatScreen(
     var pendingAttachmentContext by remember { mutableStateOf("") }
     var pendingAttachmentLabel by remember { mutableStateOf("") }
     var attachmentBusy by remember { mutableStateOf(false) }
+    var showAsrFallbackConsent by remember { mutableStateOf(false) }
+    var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
+    var asrFallbackFailure by remember { mutableStateOf("") }
     val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -632,8 +705,11 @@ fun AssistantChatScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                voiceStatus = "Offline Whisper failed: ${error.message ?: "unknown error"}"
-                AudioUiStateStore.error("Offline speech recognition failed.")
+                asrFallbackFailure = error.message ?: "unknown offline Whisper error"
+                pendingFallbackAutoSubmit = autoSubmitNextVoiceResult
+                showAsrFallbackConsent = true
+                voiceStatus = "Whisper Tiny failed. An optional Android speech fallback is available with owner consent."
+                AudioUiStateStore.error("Offline Whisper failed. Waiting for fallback consent.")
             } finally {
                 isListening = false
                 offlineRecordingJob = null
@@ -658,6 +734,45 @@ fun AssistantChatScreen(
         }
     }
 
+
+    fun startAndroidSpeechFallback() {
+        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+        if (AudioCaptureController.isActive) {
+            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
+            AudioCaptureController.stop(context)
+        }
+        isListening = true
+        voiceStatus = "Trying Android speech service with offline preference…"
+        AudioUiStateStore.listening()
+        scope.launch {
+            try {
+                val recognized = recognizeWithAndroidSpeechFallback(context)
+                draft = recognized
+                voiceStatus = "Android speech service transcribed the message. Review it before sending."
+                AudioUiStateStore.idle("Android speech fallback transcript ready.")
+                if (pendingFallbackAutoSubmit) {
+                    pendingFallbackAutoSubmit = false
+                    speakNextResponse = true
+                    submitRecognizedVoiceDraft = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                pendingFallbackAutoSubmit = false
+                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
+                AudioUiStateStore.error("Android speech fallback failed.")
+            } finally {
+                isListening = false
+                if (restoreAlwaysReadyAfterManual) {
+                    restoreAlwaysReadyAfterManual = false
+                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) runCatching { AudioCaptureController.start(context) }
+                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
+                }
+            }
+        }
+    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -1526,6 +1641,34 @@ fun AssistantChatScreen(
             memoryItems.addAll(entries)
             memoryBusy = false
         }
+    }
+
+    if (showAsrFallbackConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                showAsrFallbackConsent = false
+                pendingFallbackAutoSubmit = false
+            },
+            title = { Text("Try Android speech fallback?") },
+            text = {
+                Text(
+                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service will be asked to prefer offline recognition, but Android 11 cannot guarantee that its provider will stay on-device. It may require network access. Continue only if you approve sending audio to the Android speech service."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAsrFallbackConsent = false
+                    startAndroidSpeechFallback()
+                }) { Text("CONTINUE") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAsrFallbackConsent = false
+                    pendingFallbackAutoSubmit = false
+                    voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
+                }) { Text("CANCEL") }
+            }
+        )
     }
 
     if (confirmDeleteAll) {
