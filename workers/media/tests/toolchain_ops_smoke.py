@@ -58,3 +58,5 @@ render = run_media_job.run("account-free-toolchain-operations", "render_blender"
 rendered = Path(render["artifacts"][0])
 assert rendered.is_file() and rendered.stat().st_size > 0
 print("OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny transcription and Blender frame rendering passed.")
+import shutil
+shutil.rmtree(Path(os.environ["DEADSHOT_WORK_ROOT"]), ignore_errors=True)
