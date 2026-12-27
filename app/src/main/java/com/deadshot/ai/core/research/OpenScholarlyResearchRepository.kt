@@ -414,7 +414,8 @@ private fun httpGetArticleText(rawUrl: String, expectedDomain: String): String {
 private fun httpGetJson(url: String): JSONObject {
     require(url.startsWith("https://api.crossref.org/") ||
         url.startsWith("https://www.ebi.ac.uk/europepmc/") ||
-        url.startsWith("https://api.gdeltproject.org/api/v2/doc/doc?")) {
+        url.startsWith("https://api.gdeltproject.org/api/v2/doc/doc?") ||
+        url.startsWith("https://api.openalex.org/works?")) {
         "Only the configured public research providers are allowed."
     }
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
