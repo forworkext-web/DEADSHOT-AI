@@ -25,7 +25,7 @@ enum class NarrationEmotion(
         fun parse(value: String?): NarrationEmotion {
             val normalized = value.orEmpty().trim().uppercase()
                 .replace('-', '_').replace(' ', '_')
-            return entries.firstOrNull { it.name == normalized } ?: CINEMATIC
+            return values().firstOrNull { it.name == normalized } ?: CINEMATIC
         }
     }
 }
