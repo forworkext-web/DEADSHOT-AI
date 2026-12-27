@@ -33,6 +33,9 @@ class ZoteroLibrarySkill(private val credentials: ZoteroCredentialProvider) : De
                 ?: throw IllegalStateException("Zotero is not connected. Configure the Zotero user ID and API key in secure account settings.")
             val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
                 ?: throw IllegalArgumentException("ACTION must be SEARCH or ADD_NOTE.")
+            if (action == "ADD_NOTE" && !task.instruction.contains("OWNER_APPROVED: true")) {
+                throw IllegalStateException("Zotero note creation requires the host owner-approval gate.")
+            }
             when (action) {
                 "SEARCH" -> {
                     val query = QUERY.find(task.instruction)?.groupValues?.get(1)?.trim()
