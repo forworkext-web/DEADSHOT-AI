@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
@@ -120,6 +122,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -285,6 +288,54 @@ private data class ChatLine(
 
 private data class QueuedChatPrompt(val text: String, val lineId: Int)
 
+private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 12_000
+private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
+
+private fun encodeChatImageForOcr(context: Context, uri: android.net.Uri): ByteArray {
+    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: throw IllegalArgumentException("Android could not read the selected image.")
+    val scale = minOf(1f, 1_280f / maxOf(decoded.width, decoded.height).toFloat())
+    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+        decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1), true
+    ) else decoded
+    try {
+        var quality = 88
+        while (quality >= 55) {
+            val output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            val bytes = output.toByteArray()
+            if (bytes.size <= 2 * 1024 * 1024) return bytes
+            quality -= 8
+        }
+        throw IllegalArgumentException("The selected image is too large after safe compression.")
+    } finally {
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+    }
+}
+
+private fun readChatTextAttachment(context: Context, uri: android.net.Uri): String {
+    val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
+    require(mime.startsWith("text/") || mime == "application/json") {
+        "Only plain-text, Markdown and JSON documents can currently be attached."
+    }
+    val output = ByteArrayOutputStream()
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_CHAT_ATTACHMENT_BYTES) { "Text attachment exceeds the 64 KiB limit." }
+            output.write(buffer, 0, count)
+        }
+    } ?: throw IllegalArgumentException("Android could not open the selected document.")
+    return output.toString(Charsets.UTF_8.name()).replace("\\u0000", " ")
+        .take(MAX_CHAT_ATTACHMENT_TEXT_CHARS).trim()
+}
+
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
@@ -334,6 +385,42 @@ fun AssistantChatScreen(
     var lastPersistedLineId by remember { mutableStateOf(-1) }
     val queuedPrompts = remember { mutableStateListOf<QueuedChatPrompt>() }
     val scope = workflowScope
+    var pendingAttachmentContext by remember { mutableStateOf("") }
+    var pendingAttachmentLabel by remember { mutableStateOf("") }
+    var attachmentBusy by remember { mutableStateOf(false) }
+    val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
+    val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            attachmentBusy = true
+            voiceStatus = "Reading image locally with Bengali/English OCR…"
+            try {
+                val jpeg = withContext(Dispatchers.IO) { encodeChatImageForOcr(context, uri) }
+                val ocr = attachmentOcrEngine.recognize(jpeg)
+                pendingAttachmentContext = ocr.text.ifBlank {
+                    "No readable text was detected in this image. Qwen3-1.7B cannot interpret raw pixels."
+                }
+                pendingAttachmentLabel = "Image · local OCR"
+                voiceStatus = if (ocr.text.isBlank()) "No text was detected; Qwen3-1.7B is text-only."
+                    else "Image text extracted locally and attached."
+            } catch (error: Exception) {
+                voiceStatus = "Image attachment failed: ${error.message ?: "local OCR error"}"
+            } finally { attachmentBusy = false }
+        }
+    }
+    val documentAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            attachmentBusy = true
+            try {
+                val text = withContext(Dispatchers.IO) { readChatTextAttachment(context, uri) }
+                require(text.isNotBlank()) { "The selected document is empty." }
+                pendingAttachmentContext = text
+                pendingAttachmentLabel = "Text document"
+                voiceStatus = "Text document attached locally."
+            } catch (error: Exception) {
+                voiceStatus = "Document attachment failed: ${error.message ?: "unsupported document"}"
+            } finally { attachmentBusy = false }
+        }
+    }
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
@@ -559,12 +646,21 @@ fun AssistantChatScreen(
                         voiceStatus = "Restoring encrypted conversation history. Please wait…"
                         return
                     }
-                    val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank()) return
+                    val typedPrompt = (promptOverride ?: draft).trim()
+                    val attachmentContext = pendingAttachmentContext
+                    val attachmentLabel = pendingAttachmentLabel
+                    if (typedPrompt.isBlank() && attachmentContext.isBlank()) return
+                    val basePrompt = typedPrompt.ifBlank { "Please analyze the attached content." }
+                    val prompt = if (attachmentContext.isNotBlank()) {
+                        basePrompt + "\\n\\n[Attached ${attachmentLabel.ifBlank { "content" }} — extracted locally]\\n" + attachmentContext
+                    } else basePrompt
+                    val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\\n" + basePrompt else basePrompt
                     if (busy) {
                         val queuedId = nextId++
-                        lines += ChatLine(queuedId, true, prompt, includeInModelContext = false)
+                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false)
                         queuedPrompts += QueuedChatPrompt(prompt, queuedId)
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
                         draft = ""
                         voiceStatus = "Message queued and will be processed in order."
                         return
@@ -572,7 +668,7 @@ fun AssistantChatScreen(
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
-                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, prompt)
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt)
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
                             lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
@@ -632,7 +728,9 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
-                    if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, prompt)
+                    if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt)
+                    pendingAttachmentContext = ""
+                    pendingAttachmentLabel = ""
                     val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
                     if (explicitCharacterTransition != null) {
                         val acknowledgement = explicitCharacterTransition.responseText
@@ -1760,6 +1858,18 @@ fun AssistantChatScreen(
                     maxLines = 2
                 )
             }
+            if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (attachmentBusy) "Preparing attachment…" else "📎 ${pendingAttachmentLabel}",
+                        color = AiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        voiceStatus = "Attachment removed."
+                    }, enabled = !attachmentBusy) { Text("REMOVE") }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1780,8 +1890,20 @@ fun AssistantChatScreen(
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                OutlinedButton(
+                    onClick = { imageAttachmentLauncher.launch("image/*") },
+                    enabled = historyRestored && !attachmentBusy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("▧", fontSize = 18.sp) }
+                OutlinedButton(
+                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json")) },
+                    enabled = historyRestored && !attachmentBusy,
+                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("▤", fontSize = 18.sp) }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1835,7 +1957,7 @@ fun AssistantChatScreen(
                         enabled = historyRestored && draft.isNotBlank(),
                         modifier = Modifier.height(52.dp).widthIn(min = 70.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("↑", fontSize = 22.sp) }
+                    ) { Text("➤", fontSize = 22.sp) }
                 }
             }
         }
