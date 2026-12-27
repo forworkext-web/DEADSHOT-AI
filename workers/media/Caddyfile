@@ -1,8 +1,5 @@
-{
-    email {$ACME_EMAIL}
-}
-
 {$WORKER_DOMAIN} {
+    tls /etc/caddy/certs/worker.crt /etc/caddy/certs/worker.key
     encode zstd gzip
     request_body {
         max_size 2149MB
