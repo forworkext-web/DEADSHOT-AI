@@ -33,10 +33,10 @@ data class CreatorNarrationResult(
  * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
  * weights are not used because their native inference adapters are not integrated yet.
  */
-class AndroidPlatformNarrationEngine(context: Context) {
+class AndroidPlatformNarrationEngine(context: Context) : CreatorVoiceoverEngine {
     private val appContext = context.applicationContext
 
-    suspend fun generate(
+    override suspend fun generate(
         projectId: String,
         script: String,
         languageTag: String = DEFAULT_LANGUAGE_TAG,
