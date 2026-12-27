@@ -332,7 +332,7 @@ private fun readChatTextAttachment(context: Context, uri: android.net.Uri): Stri
             output.write(buffer, 0, count)
         }
     } ?: throw IllegalArgumentException("Android could not open the selected document.")
-    return output.toString(Charsets.UTF_8.name()).replace("\\u0000", " ")
+    return output.toString(Charsets.UTF_8.name()).replace('\u0000', ' ')
         .take(MAX_CHAT_ATTACHMENT_TEXT_CHARS).trim()
 }
 
@@ -652,9 +652,9 @@ fun AssistantChatScreen(
                     if (typedPrompt.isBlank() && attachmentContext.isBlank()) return
                     val basePrompt = typedPrompt.ifBlank { "Please analyze the attached content." }
                     val prompt = if (attachmentContext.isNotBlank()) {
-                        basePrompt + "\\n\\n[Attached ${attachmentLabel.ifBlank { "content" }} — extracted locally]\\n" + attachmentContext
+                        basePrompt + "\n\n[Attached ${attachmentLabel.ifBlank { "content" }} — extracted locally]\n" + attachmentContext
                     } else basePrompt
-                    val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\\n" + basePrompt else basePrompt
+                    val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
                     if (busy) {
                         val queuedId = nextId++
                         lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false)
@@ -1103,7 +1103,7 @@ fun AssistantChatScreen(
                                             WorkflowStepStatus.PENDING -> "PENDING"
                                             WorkflowStepStatus.RUNNING -> "RUNNING"
                                         }
-                                        val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
+                                        val stepText = "WORKFLOW STEP ${step.stepId} · $label\n${step.message}".take(2_400)
                                         lines += ChatLine(nextId++, false, stepText)
                                         if (step.status == WorkflowStepStatus.SUCCEEDED) {
                                             completedStepResults.removeAll { it.stepId == step.stepId }
@@ -2251,7 +2251,7 @@ fun ConversationHistoryScreen(
                                                         projectStore.save(
                                                             current.copy(
                                                                 status = "CANCELLED",
-                                                                content = (current.content + "\\nBackground work cancelled by owner. The last verified checkpoint is preserved for resume.").takeLast(60_000)
+                                                                content = (current.content + "\nBackground work cancelled by owner. The last verified checkpoint is preserved for resume.").takeLast(60_000)
                                                             )
                                                         )
                                                     }
