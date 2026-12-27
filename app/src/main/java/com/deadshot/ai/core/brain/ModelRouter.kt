@@ -95,3 +95,17 @@ class ModelRouter(
 
     fun hasReadyOnlineProvider(): Boolean = providers.any { !it.isLocal && it.isReady }
 }
+
+
+/**
+ * Resolve the chat provider from an explicit owner choice. Active screen sharing
+ * remains local-only; otherwise Gemini is selected only after the owner opts in.
+ */
+internal fun resolveChatProviderMode(
+    cloudOnlySelected: Boolean,
+    screenShareActive: Boolean
+): ProviderMode = when {
+    screenShareActive -> ProviderMode.LOCAL_ONLY
+    cloudOnlySelected -> ProviderMode.CLOUD_ONLY
+    else -> ProviderMode.AUTO
+}
