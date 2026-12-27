@@ -334,9 +334,6 @@ fun AssistantChatScreen(
     var pendingAttachmentContext by remember { mutableStateOf("") }
     var pendingAttachmentLabel by remember { mutableStateOf("") }
     var attachmentBusy by remember { mutableStateOf(false) }
-    var showAsrFallbackConsent by remember { mutableStateOf(false) }
-    var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
-    var asrFallbackFailure by remember { mutableStateOf("") }
     val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
