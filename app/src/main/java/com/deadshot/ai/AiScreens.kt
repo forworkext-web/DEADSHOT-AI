@@ -693,7 +693,7 @@ fun AssistantChatScreen(
                                 runCatching { AudioCaptureController.start(context) }
                                     .onFailure { voiceStatus = "Wake Word service could not start: ${it.message ?: "Android rejected the microphone service."}" }
                             }
-                        } else if (!keepWakeWordStandby && AudioCaptureController.isActive) {
+                        } else if ((!keepWakeWordStandby || !hasMicPermission) && AudioCaptureController.isActive) {
                             AudioCaptureController.stop(context)
                         }
                         if (!hasMicPermission && voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
