@@ -21,7 +21,7 @@ Operations
 - image_inspect / image_convert: OpenImageIO tools installed in the worker image.
 - vmaf_compare: standalone VMAF 3.2.1 CLI, installed from a SHA-256-verified upstream release; submit a ZIP with reference.* and distorted.*.
 - ocr_image: Tesseract OCR (English and Bengali language packs included).
-- validate_subtitles: SRT/ASS/SSA/VTT parsing, cue timing/overlap and length checks.
+- validate_subtitles: SRT/ASS/SSA/VTT parsing, chronological order, overlaps, empty text, control characters, media-duration bounds and a JSON QA report.
 - detect_scenes: PySceneDetect.
 - transcribe: whisper.cpp with a bundled multilingual Whisper Tiny model (77.7 MB, MIT licence, pinned upstream revision and SHA-256 verified); optional custom models can be mounted at `/models/custom` without an external account.
 - inspect_media: MediaInfo.
@@ -30,12 +30,12 @@ Operations
 
 Optional binaries
 -----------------
-Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac3112aafa09`; it builds the OTIO/OpenFX compositor and plugins from source. OpenImageIO tools are a required Debian package; Natron and VMAF are installed from pinned upstream releases. CI verifies the headless Natron binary, OpenImageIO, VMAF and RNNoise smoke paths. No Android APK payload is added.
+Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac3112aafa09`; it builds the OTIO/OpenFX compositor and plugins from source. OpenImageIO tools are a required Debian package; Natron and VMAF are installed from pinned upstream releases. The Docker image build executes real OpenImageIO inspect/convert, Tesseract OCR, bundled Whisper Tiny transcription, Blender frame rendering and a Natron 2.5 headless project. Final CI also runs full Toucan OTIO, RNNoise duration, VMAF and API-to-artifact E2E checks. No Android APK payload is added.
 
 Security
 --------
-The API and worker are not internet-public by default. Keep the worker on a trusted private LAN or behind an owner-controlled VPN, restrict source IPs, do not expose Redis, use unique per-device HMAC credentials, enforce retention/quotas and malware scanning, and rotate keys. The self-signed leaf certificate is pinned by its SHA-256 fingerprint in Android; HMAC signs timestamp, method, path and content length, while TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
+The API and worker are not internet-public by default. Keep the worker on a trusted private LAN or behind an owner-controlled VPN, restrict source IPs, do not expose Redis, use a unique random HMAC secret per worker deployment (do not reuse it across worker hosts), enforce retention/quotas and malware scanning, and rotate keys. The self-signed leaf certificate is pinned by its SHA-256 fingerprint in Android; HMAC signs timestamp, method, path and content length, while TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
 
 Deployment and acceptance
 -------------------------
-Repository code and Docker Compose deployment configuration are committed. A real deployment still requires the owner to provide a Linux host, DNS/TLS endpoint and secret provisioning. Those external resources cannot be created from a repository-only change and must not be fabricated. CI container tests do not replace live host or physical-device acceptance.
+Repository code and Docker Compose deployment configuration are committed. A real deployment still requires the owner to provide a Linux x86_64 host on the same trusted LAN and a unique HMAC secret. The deployment script creates a self-signed certificate and the Android app pins its fingerprint; no public DNS, domain or vendor account is needed. Those external resources cannot be created from a repository-only change and must not be fabricated. CI container tests do not replace live host or physical-device acceptance.
