@@ -1406,6 +1406,7 @@ fun AssistantChatScreen(
     DisposableEffect(Unit) {
         onDispose {
             stopRecognition()
+            AndroidSpeechFallbackRecognizer.shutdown()
             activeUtteranceId = null
             AudioSpeechOutput.cancelCurrent()
         }
