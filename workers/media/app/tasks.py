@@ -474,7 +474,41 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         if source.suffix.lower() not in {".otio", ".json"}:
             raise ValueError("Timeline input must be OTIO or JSON.")
         timeline = otio.adapters.read_from_file(str(source))
-        result["timeline"] = {"tracks": len(timeline.tracks), "duration": str(timeline.duration()), "clips": sum(1 for _ in timeline.find_clips())}
+        counts = {"tracks": 0, "video_tracks": 0, "audio_tracks": 0, "clips": 0, "transitions": 0, "effects": 0, "image_sequences": 0, "generators": 0}
+        def count_items(container):
+            if isinstance(container, (otio.schema.Track, otio.schema.Stack)):
+                if isinstance(container, otio.schema.Track):
+                    counts["tracks"] += 1
+                    if container.kind == otio.schema.TrackKind.Video:
+                        counts["video_tracks"] += 1
+                    elif container.kind == otio.schema.TrackKind.Audio:
+                        counts["audio_tracks"] += 1
+                counts["effects"] += len(getattr(container, "effects", []))
+                for child in container:
+                    if isinstance(child, otio.schema.Clip):
+                        counts["clips"] += 1
+                        counts["effects"] += len(getattr(child, "effects", []))
+                        reference = child.media_reference
+                        if isinstance(reference, otio.schema.ImageSequenceReference):
+                            counts["image_sequences"] += 1
+                        elif isinstance(reference, otio.schema.GeneratorReference):
+                            counts["generators"] += 1
+                    elif isinstance(child, otio.schema.Transition):
+                        counts["transitions"] += 1
+                    elif isinstance(child, (otio.schema.Track, otio.schema.Stack)):
+                        count_items(child)
+        count_items(timeline.tracks)
+        duration = otio.opentime.to_seconds(timeline.duration())
+        if duration <= 0 or duration > 4 * 60 * 60:
+            raise ValueError("Timeline duration must be positive and not exceed four hours.")
+        if counts["clips"] > MAX_TIMELINE_CLIPS:
+            raise ValueError("Timeline exceeds the 500 clip safety limit.")
+        result["timeline"] = {
+            **counts,
+            "duration": str(timeline.duration()),
+            "duration_seconds": duration,
+            "renderer": "Toucan"
+        }
     elif operation == "render_blender":
         if source.suffix.lower() != ".blend":
             raise ValueError("Blender render requires a .blend project.")
