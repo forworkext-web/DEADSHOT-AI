@@ -80,6 +80,26 @@ class ModelRouterIntegrationTest {
         assertEquals("local", response.providerId)
         assertEquals(0, cloud.generateCalls)
     }
+    @Test fun complexPublicResearchUsesBothLocalQwenAndConnectedGeminiInAutoMode() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val prompt = """
+            Please research, analyze, compare and investigate the evidence for this complex topic.
+            Prepare a detailed report with alternative explanations, practical implications,
+            source quality, uncertainty and a structured plan for the next steps.
+            Include enough analysis to distinguish established facts from assumptions.
+        """.trimIndent()
+        val response = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud))
+        ).generate(ModelRequest(prompt, DataSensitivity.PUBLIC)).getOrThrow()
+
+        assertEquals("dual-brain", response.providerId)
+        assertTrue(response.text.contains("Gemini · Research and Analysis"))
+        assertTrue(response.text.contains("Qwen 3 1.7B · Feasibility and Execution Structure"))
+        assertEquals(1, local.generateCalls)
+        assertEquals(1, cloud.generateCalls)
+    }
+
     @Test fun brainDoesNotFallbackToGeminiWhenLocalInferenceFailsForPublicData() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed")
         val cloud = StubProvider("cloud", supportsPersonalData = false)
