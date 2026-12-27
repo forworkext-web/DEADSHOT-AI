@@ -55,4 +55,36 @@ class DarkSecurityModuleEngineTest {
         assertEquals("NO_MATCHING_RULES", result.status)
         assertTrue(result.limitations.contains("No match is not proof of security"))
     }
+
+    @Test
+    fun batchTriageRunsAllRegisteredModulesWithIndependentStatuses() {
+        val results = DarkSecurityModuleEngine.analyzeAll("security=none\\nsecure_boot=false")
+        assertEquals(19, results.size)
+        assertEquals(19, results.map { it.moduleId }.distinct().size)
+        assertTrue(results.any { it.findings.isNotEmpty() })
+        val report = DarkSecurityModuleEngine.renderBatch(results)
+        assertTrue(report.contains("MODULES_RUN: 19"))
+        assertTrue(report.contains("BATCH_LIMITATIONS:"))
+    }
+
+    @Test
+    fun batchRejectsDuplicateAndUnsupportedResults() {
+        val one = DarkSecurityModuleEngine.analyze("secure-code-review", "safe source")
+        try {
+            DarkSecurityModuleEngine.renderBatch(listOf(one, one))
+            throw AssertionError("duplicate module results must fail")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            DarkSecurityModuleEngine.renderBatch(listOf(one.copy(moduleId = "unknown")))
+            throw AssertionError("unsupported module results must fail")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test
+    fun analysisCapsInspectedLinesAndFindings() {
+        val input = (1..2_100).joinToString("\\n") { "secure_boot=false" }
+        val result = DarkSecurityModuleEngine.analyze("hardware-firmware-security", input)
+        assertEquals(2_000, result.inspectedLines)
+        assertTrue(result.findings.size <= 100)
+    }
 }
