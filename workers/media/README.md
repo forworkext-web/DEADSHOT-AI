@@ -8,8 +8,8 @@ Start on a private Linux host
 1. Generate a unique random secret of at least 32 bytes. Never put it in the APK or commit it.
 2. Set DEADSHOT_WORKER_SECRET in the host environment.
 3. Run: docker compose -f workers/media/compose.yaml up --build -d
-4. Check /health and /v1/tools through a TLS reverse proxy.
-5. Enroll the same per-install key and HTTPS endpoint into AndroidKeystoreMediaWorkerConfig; never share a single fleet-wide key in a production rollout.
+4. Check /health through the TLS reverse proxy. `/v1/tools` is HMAC-authenticated and must be called from the Android Settings connection test, not from an unauthenticated browser.
+5. In DEADSHOT Settings → Backend Worker & Zotero Connections, save the HTTPS endpoint and the same per-install HMAC secret. The app encrypts the secret with Android Keystore and performs an authenticated capability probe. Never share one fleet-wide key across production installs.
 6. Mount Whisper GGML models at /models only when transcription is required. Model weights are not downloaded or bundled automatically.
 
 Operations
@@ -42,4 +42,4 @@ The API and worker are not internet-public by default. Put API behind TLS, restr
 
 Deployment and acceptance
 -------------------------
-Repository code and Docker Compose deployment configuration are committed, but a real deployment requires a user-controlled Linux host, DNS/TLS endpoint and secret provisioning. These are not present in the GitHub repository and must not be fabricated. A successful container build and live end-to-end acceptance must be recorded by CI/host before marking deployment complete.
+Repository code and Docker Compose deployment configuration are committed. A real deployment still requires the owner to provide a Linux host, DNS/TLS endpoint and secret provisioning. Those external resources cannot be created from a repository-only change and must not be fabricated. CI container tests do not replace live host or physical-device acceptance.
