@@ -91,5 +91,11 @@ class ModelRouterAdaptiveRoutingTest {
             router.candidates(ModelRequest("hello", sensitivity = DataSensitivity.PUBLIC)).isEmpty()
         )
     }
-}
 
+    @Test
+    fun chatProviderModeRequiresExplicitCloudChoiceAndScreenShareOverridesIt() {
+        assertEquals(ProviderMode.AUTO, resolveChatProviderMode(cloudOnlySelected = false, screenShareActive = false))
+        assertEquals(ProviderMode.CLOUD_ONLY, resolveChatProviderMode(cloudOnlySelected = true, screenShareActive = false))
+        assertEquals(ProviderMode.LOCAL_ONLY, resolveChatProviderMode(cloudOnlySelected = true, screenShareActive = true))
+    }
+}
