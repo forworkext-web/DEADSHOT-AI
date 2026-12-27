@@ -73,7 +73,13 @@ RUN curl -fsSL "https://github.com/NatronGitHub/Natron/releases/download/${NATRO
  && test -n "$NATRON_BIN" \
  && NATRON_HOME="$(dirname "$(dirname "$NATRON_BIN")")" \
  && printf '#!/bin/sh\nexport LD_LIBRARY_PATH="%s/lib:%s/lib64:${LD_LIBRARY_PATH:-}"\nexport NATRON_PLUGIN_PATH="%s/Plugins"\nexec "%s" "$@"\n' "$NATRON_HOME" "$NATRON_HOME" "$NATRON_HOME" "$NATRON_BIN" > /usr/local/bin/NatronRenderer \
- && chmod 0755 /usr/local/bin/NatronRenderer && rm -f /tmp/natron.tar.xz
+ && chmod 0755 /usr/local/bin/NatronRenderer \
+ && mkdir -p /opt/deadshot/natron-fixtures \
+ && curl -fsSL "https://raw.githubusercontent.com/NatronGitHub/Natron/c3a1f8f7fefdc6659b5921b19170d9d6106f8f53/Tests/data/OcioRoles-2.5.ntp" -o /opt/deadshot/natron-fixtures/OcioRoles-2.5.ntp \
+ && curl -fsSL "https://raw.githubusercontent.com/NatronGitHub/Natron/c3a1f8f7fefdc6659b5921b19170d9d6106f8f53/Tests/data/OcioRoles-2.5.pfm" -o /opt/deadshot/natron-fixtures/OcioRoles-2.5.pfm \
+ && test "$(stat -c%s /opt/deadshot/natron-fixtures/OcioRoles-2.5.ntp)" -eq 45874 \
+ && test "$(stat -c%s /opt/deadshot/natron-fixtures/OcioRoles-2.5.pfm)" -eq 3086 \
+ && rm -f /tmp/natron.tar.xz
 
 COPY app ./app
 COPY tests ./tests
