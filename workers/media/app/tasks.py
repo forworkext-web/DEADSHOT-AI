@@ -401,9 +401,9 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         result["artifacts"] = [str(target)]
         result["comparison"] = {"width": width, "height": height, "fps": fps, "report": str(target)}
     elif operation == "ocr_image":
-        lang = str(options.get("language", "eng"))
-        if not lang.replace("+", "").isalnum():
-            raise ValueError("Invalid OCR language code.")
+        lang = str(options.get("language", "eng")).lower()
+        if lang not in {"eng", "ben", "eng+ben"}:
+            raise ValueError("OCR language must be eng, ben or eng+ben; other language packs are not installed.")
         result["text"] = _run([_tool("tesseract"), str(source), "stdout", "-l", lang], timeout=600)
     elif operation == "validate_subtitles":
         if source.suffix.lower() not in {".srt", ".ass", ".ssa", ".vtt", ".sub"}:
@@ -412,6 +412,8 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
         if len(subs) > 50_000:
             raise ValueError("Subtitle file exceeds the 50,000 cue safety limit.")
         errors, warnings = [], []
+        if len(subs) == 0:
+            errors.append("subtitle file contains no readable cues")
         previous_start, previous_end = -1, -1
         media_duration_ms = options.get("media_duration_ms")
         if media_duration_ms is not None:
