@@ -77,9 +77,8 @@ jobs:
           set -euo pipefail
           # Snapshot restoration writes original blobs into the working tree for
           # audit purposes. Legacy paths overlap current CI helper names, including
-          # the TTS asset bundler and native-runtime verifiers. Restore the complete
-          # committed CI tool directory so the build never executes stale snapshot
-          # scripts against the current Android project.
+          # legacy CI helpers. Restore the complete committed CI tool directory so the
+          # build never executes stale snapshot scripts against the current Android project.
           git checkout HEAD -- app build.gradle.kts settings.gradle.kts gradle .github/workflows tools/ci tools/coding_engine
           # Snapshot restoration can materialize historical app files that are not
           # tracked by the active integration tree. Resetting tracked paths does not
