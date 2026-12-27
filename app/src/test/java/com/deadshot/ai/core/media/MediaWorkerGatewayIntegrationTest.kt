@@ -183,7 +183,7 @@ class MediaWorkerGatewayIntegrationTest {
             var status: MediaWorkerTaskStatus? = null
             for (attempt in 0 until 120) {
                 status = gateway.status(job.taskId).getOrThrow()
-                if (status?.state == "SUCCESS" || status?.state in setOf("FAILURE", "REVOKED")) break
+                if (status?.state == "SUCCESS" || status?.state == "FAILURE" || status?.state == "REVOKED") break
                 delay(1_000)
             }
             val completed = requireNotNull(status) { "Real worker returned no task status." }
