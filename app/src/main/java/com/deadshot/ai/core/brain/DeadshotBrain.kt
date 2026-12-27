@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -156,28 +158,16 @@ class DeadshotBrain(
             ))
         }
 
-        // Large research/planning requests are split into complementary work:
-        // Gemini handles research/analysis while Qwen handles feasibility/structure.
-        // Direct device, account, publishing and host-tool actions stay on the local
-        // validated execution path; the two character modes are not consulted here.
-        if (allowToolCalls &&
-            request.providerMode == ProviderMode.AUTO &&
-            request.image == null &&
-            shouldUseDualBrain(request.prompt)
-        ) {
-            val localBrain = candidates.firstOrNull { it.isLocal }
-            val cloudBrain = candidates.firstOrNull { !it.isLocal }
-            if (localBrain != null && cloudBrain != null) {
-                return generateWithBothBrains(request, localBrain, cloudBrain)
-            }
-        }
+        // One Master Brain per turn: Qwen is attempted first. Gemini may only
+        // answer as an explicitly eligible fallback after the local attempt fails.
+        // Normal/Dark character modes never select or create another model brain.
 
         var lastFailure: Exception? = null
         val failures = mutableListOf<String>()
         for (provider in candidates) {
             registerActiveProvider(provider)
             try {
-                val response = provider.generate(request).getOrThrow()
+                val response = generateFromProvider(provider, request)
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
                 require(response.providerId == provider.id) {
                     "The model provider returned an unexpected provider identity."
@@ -234,7 +224,7 @@ class DeadshotBrain(
                             providerMode = ProviderMode.LOCAL_ONLY
                         )
                         toolResponse = try {
-                            provider.generate(continuation).getOrThrow().also { next ->
+                            generateFromProvider(provider, continuation).also { next ->
                                 require(next.providerId == provider.id) {
                                     "The local Master Brain returned an unexpected provider identity after tool execution."
                                 }
@@ -256,7 +246,8 @@ class DeadshotBrain(
                         // call is never executed for one user request.
                         if (Qwen3OutputAdapter.parseSkillToolCall(toolResponse.text) != null) {
                             toolResponse = try {
-                                provider.generate(
+                                generateFromProvider(
+                                    provider,
                                     ModelRequest(
                                         prompt = buildToolContinuationPrompt(
                                             originalRequest = request.prompt,
@@ -266,7 +257,7 @@ class DeadshotBrain(
                                         sensitivity = request.sensitivity,
                                         providerMode = ProviderMode.LOCAL_ONLY
                                     )
-                                ).getOrThrow()
+                                )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
@@ -303,6 +294,29 @@ class DeadshotBrain(
             "All eligible AI providers failed. ${failures.joinToString(" | ")}",
             lastFailure
         ))
+    }
+
+    /**
+     * Bound each provider attempt so a stalled local runtime cannot consume the
+     * entire chat deadline and prevent a permitted fallback from being tried.
+     * Cancellation is forwarded to Qwen's native generation before continuing.
+     */
+    private suspend fun generateFromProvider(
+        provider: ModelProvider,
+        request: ModelRequest
+    ): ModelResponse {
+        val timeoutMillis = if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS
+        return try {
+            withTimeout(timeoutMillis) {
+                provider.generate(request).getOrThrow()
+            }
+        } catch (timeout: TimeoutCancellationException) {
+            runCatching { provider.cancelCurrentGeneration() }
+            throw IllegalStateException(
+                "${provider.id} did not complete within ${timeoutMillis / 1_000L} seconds; trying the next permitted provider.",
+                timeout
+            )
+        }
     }
 
     private fun extractOwnerRequest(prompt: String): String {
@@ -504,6 +518,8 @@ class DeadshotBrain(
         const val MAX_ORIGINAL_REQUEST_CHARS = 8_000
         const val MAX_DUAL_BRAIN_RESULT_CHARS = 7_000
         const val MAX_DUAL_BRAIN_COMBINED_CHARS = 14_500
+        const val LOCAL_PROVIDER_TIMEOUT_MS = 100_000L
+        const val CLOUD_PROVIDER_TIMEOUT_MS = 70_000L
     }
 }
 
