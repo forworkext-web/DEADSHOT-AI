@@ -83,11 +83,13 @@ class MediaWorkerGateway(
             runCatching {
                 require(operation in ALLOWED_OPERATIONS) { "Unsupported media worker operation." }
                 require(file.isFile && file.length() in 1..MAX_UPLOAD_BYTES) { "Media file is missing or exceeds the upload limit." }
+                val safeFilename = file.name.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(120)
+                require(safeFilename.isNotBlank() && safeFilename != "." && safeFilename != "..") { "Invalid media upload filename." }
                 val boundary = "Deadshot-${System.nanoTime()}"
                 val prefix = buildString {
                     append("--$boundary\r\nContent-Disposition: form-data; name=\"operation\"\r\n\r\n$operation\r\n")
                     append("--$boundary\r\nContent-Disposition: form-data; name=\"options_json\"\r\n\r\n$optionsJson\r\n")
-                    append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"${file.name.replace("\"", "")}\"\r\n")
+                    append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$safeFilename\"\r\n")
                     append("Content-Type: application/octet-stream\r\n\r\n")
                 }.toByteArray(StandardCharsets.UTF_8)
                 val suffix = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
