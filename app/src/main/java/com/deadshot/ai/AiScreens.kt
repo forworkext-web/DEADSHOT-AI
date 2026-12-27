@@ -1140,6 +1140,15 @@ fun AssistantChatScreen(
                         AudioUiStateStore.thinkingFinished(
                             listeningAgain = AudioCaptureController.isActive
                         )
+                        val queued = queuedPrompts.firstOrNull()
+                        if (queued != null) {
+                            queuedPrompts.removeAt(0)
+                            val queuedIndex = lines.indexOfFirst { it.id == queued.lineId }
+                            if (queuedIndex >= 0) {
+                                lines[queuedIndex] = lines[queuedIndex].copy(includeInModelContext = true)
+                            }
+                            submitPrompt(queued.text, userMessageAlreadyAdded = true)
+                        }
                     }
     }
 
