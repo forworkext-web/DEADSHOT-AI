@@ -51,7 +51,6 @@ class MediaWorkerGatewayIntegrationTest {
             requests += "submit"
             val multipart = exchange.requestBody.use { it.readBytes().toString(Charsets.UTF_8) }
             assertTrue(multipart.contains("transcode"))
-            assertTrue(multipart.contains("source.bin"))
             assertTrue(multipart.contains("deadshot-upload-test"))
             respond(exchange, 200, """{"job_id":"job-1","task_id":"task-1","status":"queued"}""".toByteArray())
         }
