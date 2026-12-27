@@ -11,7 +11,7 @@ from app.tasks import ALLOWED, ROOT, _job_dir
 
 class MediaWorkerContractTests(unittest.TestCase):
     def test_allowlist_is_bounded(self):
-        self.assertEqual(ALLOWED, {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode"})
+        self.assertEqual(ALLOWED, {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode", "render_timeline", "denoise_audio", "natron_render", "image_inspect", "image_convert", "vmaf_compare", "ocr_image", "validate_subtitles"})
 
     def test_job_path_is_confined(self):
         job = _job_dir("test-job-123")
