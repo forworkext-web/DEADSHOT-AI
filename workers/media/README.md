@@ -5,12 +5,12 @@ Android APK size is kept lean: no FFmpeg, Blender, OpenCV, Whisper model weights
 
 Start on a private Linux host
 -----------------------------
-1. Generate a unique random secret of at least 32 bytes. Never put it in the APK or commit it.
-2. Copy `.env.example` to `.env`; set a unique random `DEADSHOT_WORKER_SECRET`, `WORKER_DOMAIN` and `ACME_EMAIL`. Never commit `.env`. The domain must be one the owner already controls; no vendor account is needed for the worker tools themselves.
-3. Point the domain's A/AAAA records to the Linux host and allow inbound TCP 80/443.
-4. Run `sh deploy.sh` from `workers/media` (the GitHub file API stores text files without the executable bit). The script starts Redis/API/worker plus the optional Caddy TLS ingress and verifies HTTPS health.
-5. Check /health through the TLS reverse proxy. `/v1/tools` is HMAC-authenticated and must be called from the Android Settings connection test, not from an unauthenticated browser.
-6. In DEADSHOT Settings → Media Worker Connection, save the HTTPS endpoint and the same per-install HMAC secret. The app encrypts the secret with Android Keystore and performs an authenticated capability probe. Never share one fleet-wide key across production installs.
+1. Install Docker Engine + Compose plugin, OpenSSL and curl on a Linux x86_64 host connected to the same trusted LAN/Wi-Fi as the Android phone.
+2. Generate a unique random HMAC secret of at least 32 bytes. Copy `.env.example` to `.env`; set `DEADSHOT_WORKER_SECRET` and `WORKER_DOMAIN` to the host's private LAN IP (for example `192.168.1.10`). Never commit `.env`.
+3. Run `sh deploy.sh` from `workers/media`. It generates a local self-signed TLS certificate, starts Redis/API/worker/Caddy, verifies the HTTPS health endpoint and prints the certificate's SHA-256 fingerprint. No public DNS, domain purchase, ACME registration or vendor account is required.
+4. Open DEADSHOT Settings → Media Worker Connection. Enter `https://<LAN-IP>`, the printed TLS SHA-256 fingerprint and the same HMAC secret. The app pins the exact certificate and encrypts the HMAC secret with Android Keystore.
+5. Keep the phone and worker host on the same trusted LAN. If the host IP or certificate changes, update the endpoint/fingerprint and test the connection again.
+6. `/v1/tools` is HMAC-authenticated; use the in-app Settings connection test rather than an unauthenticated browser.
 
 Operations
 ----------
@@ -34,7 +34,7 @@ Toucan (Apache-2.0) is pinned to source commit `8cfbaf87417d3901b6c2aeb09bacac31
 
 Security
 --------
-The API and worker are not internet-public by default. Put API behind TLS, restrict source IPs, do not expose Redis, use unique per-device credentials, enforce retention/quotas and malware scanning, and rotate keys. HMAC signs timestamp, method, path and content length; TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
+The API and worker are not internet-public by default. Keep the worker on a trusted private LAN or behind an owner-controlled VPN, restrict source IPs, do not expose Redis, use unique per-device HMAC credentials, enforce retention/quotas and malware scanning, and rotate keys. The self-signed leaf certificate is pinned by its SHA-256 fingerprint in Android; HMAC signs timestamp, method, path and content length, while TLS protects request bodies. Job IDs and project-relative file paths are validated. Worker subprocesses use argument arrays, never a shell. Uploaded files are untrusted and should be processed on an isolated host.
 
 Deployment and acceptance
 -------------------------
