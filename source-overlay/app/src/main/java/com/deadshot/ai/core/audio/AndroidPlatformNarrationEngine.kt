@@ -39,8 +39,8 @@ class AndroidPlatformNarrationEngine(context: Context) : CreatorVoiceoverEngine 
     override suspend fun generate(
         projectId: String,
         script: String,
-        languageTag: String = DEFAULT_LANGUAGE_TAG,
-        channelId: String = "default"
+        languageTag: String,
+        channelId: String
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
         val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
