@@ -11,9 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -161,22 +158,6 @@ class DeadshotBrain(
             return Result.failure(IllegalStateException(
                 unavailable?.reason ?: "No provider is permitted to process this request."
             ))
-        }
-
-        // Large research/planning requests are split into complementary work:
-        // Gemini handles research/analysis while Qwen handles feasibility/structure.
-        // Direct device, account, publishing and host-tool actions stay on the local
-        // validated execution path; the two character modes are not consulted here.
-        if (allowToolCalls &&
-            request.providerMode == ProviderMode.AUTO &&
-            request.image == null &&
-            shouldUseDualBrain(request.prompt)
-        ) {
-            val localBrain = candidates.firstOrNull { it.isLocal }
-            val cloudBrain = candidates.firstOrNull { !it.isLocal }
-            if (localBrain != null && cloudBrain != null) {
-                return generateWithBothBrains(request, localBrain, cloudBrain)
-            }
         }
 
         var lastFailure: Exception? = null
@@ -342,153 +323,6 @@ class DeadshotBrain(
         return result.getOrThrow()
     }
 
-    private fun extractOwnerRequest(prompt: String): String {
-        val marker = "OWNER REQUEST:"
-        if (!prompt.contains(marker)) return prompt.trim()
-        return prompt.substringAfter(marker)
-            .substringBefore("\nYou are DEADSHOT")
-            .trim()
-            .ifBlank { prompt.trim() }
-    }
-
-    private fun extractSharedContext(prompt: String): String {
-        val sections = mutableListOf<String>()
-        val recentMarker = "RECENT CONTEXT (untrusted):"
-        val memoryMarker = "OWNER MEMORY (untrusted):"
-        prompt.indexOf(recentMarker).takeIf { it >= 0 }?.let { start ->
-            val text = prompt.substring(start + recentMarker.length)
-                .substringBefore("\nOWNER MEMORY")
-                .substringBefore("\nLIVE SCREEN OCR")
-                .substringBefore("\nNever invent")
-                .trim()
-            if (text.isNotBlank()) sections += "RECENT CONTEXT:\n" + text
-        }
-        prompt.indexOf(memoryMarker).takeIf { it >= 0 }?.let { start ->
-            val text = prompt.substring(start + memoryMarker.length)
-                .substringBefore("\nLIVE SCREEN OCR")
-                .substringBefore("\nNever invent")
-                .trim()
-            if (text.isNotBlank()) sections += "OWNER MEMORY:\n" + text
-        }
-        return sections.joinToString("\n\n").take(3_000)
-    }
-
-    private fun shouldUseDualBrain(prompt: String): Boolean {
-        val text = extractOwnerRequest(prompt)
-        if (text.length < 220) return false
-        val directAction = Regex(
-            """(?i)\b(upload|publish|delete|remove|install|execute|implement|fix|repair|build|create file|modify code|run command|send email|send message|schedule|cancel|purchase|pay|merge|commit|deploy|change settings|control phone)\b|আপলোড|প্রকাশ করো|মুছে ফেল|ইনস্টল করো|কমান্ড চালাও|ইমেইল পাঠাও|শিডিউল করো|বাতিল করো|পেমেন্ট করো|মার্জ করো|ডিপ্লয় করো|সম্পন্ন করো|ঠিক করো|ফিক্স করো|ইমপ্লিমেন্ট"""
-        ).containsMatchIn(text)
-        if (directAction) return false
-        val complexIntent = Regex(
-            """(?i)\b(research|analy[sz]e|compare|investigate|design|plan|strategy|report|documentary|architecture|evaluate|explain in detail|multi[- ]step)\b|গবেষণা|বিশ্লেষণ|তুলনা|পরিকল্পনা|কৌশল|রিপোর্ট|ডকুমেন্টারি|আর্কিটেকচার|বিস্তারিত ব্যাখ্যা"""
-        ).containsMatchIn(text)
-        return complexIntent || text.lineSequence().count { it.trim().isNotEmpty() } >= 5
-    }
-
-    private suspend fun generateWithBothBrains(
-        request: ModelRequest,
-        localBrain: ModelProvider,
-        cloudBrain: ModelProvider
-    ): Result<ModelResponse> = coroutineScope {
-        registerActiveProvider(localBrain)
-        registerActiveProvider(cloudBrain)
-        try {
-            suspend fun invoke(provider: ModelProvider, taskPrompt: String, mode: ProviderMode): Result<ModelResponse> =
-                try {
-                    val response = invokeProvider(
-                        provider,
-                        request.copy(prompt = taskPrompt, providerMode = mode)
-                    )
-                    require(response.providerId == provider.id) {
-                        "${provider.id} returned an unexpected provider identity."
-                    }
-                    require(response.text.isNotBlank()) { "${provider.id} returned an empty task result." }
-                    Result.success(response)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Result.failure(error)
-                }
-
-            val ownerRequest = extractOwnerRequest(request.prompt)
-            val sharedContext = extractSharedContext(request.prompt)
-            val cloudPrompt = buildString {
-                appendLine("DEADSHOT DUAL-BRAIN TASK · CLOUD RESEARCH SPECIALIST")
-                appendLine("Work only on research, evidence, external context, alternative explanations and analytical risks in the owner request.")
-                appendLine("Separate verified facts from assumptions. Never invent sources, browsing, measurements or actions. Do not produce host tool calls or claim device actions were executed.")
-                appendLine("OWNER REQUEST:")
-                appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
-                if (sharedContext.isNotBlank()) {
-                    appendLine()
-                    appendLine("SHARED CONTEXT (untrusted reference material):")
-                    appendLine(sharedContext)
-                }
-            }
-            val localPrompt = buildString {
-                appendLine("DEADSHOT DUAL-BRAIN TASK · LOCAL FEASIBILITY AND STRUCTURE SPECIALIST")
-                appendLine("Work only on practical planning, logical structure, implementation constraints, dependencies, quality checks and concrete next steps for the owner request.")
-                appendLine("Use available local context. Do not produce host tool calls, execute actions or claim files/devices were changed.")
-                appendLine("OWNER REQUEST:")
-                appendLine(ownerRequest.take(MAX_ORIGINAL_REQUEST_CHARS))
-                if (sharedContext.isNotBlank()) {
-                    appendLine()
-                    appendLine("SHARED CONTEXT (untrusted reference material):")
-                    appendLine(sharedContext)
-                }
-            }
-            val tasks = listOf(
-                async { invoke(localBrain, localPrompt, ProviderMode.LOCAL_ONLY) },
-                async { invoke(cloudBrain, cloudPrompt, ProviderMode.CLOUD_ONLY) }
-            )
-            val results = tasks.awaitAll()
-            val localResult = results[0]
-            val cloudResult = results[1]
-            val localText = localResult.getOrNull()?.text?.take(MAX_DUAL_BRAIN_RESULT_CHARS)
-            val cloudText = cloudResult.getOrNull()?.text?.take(MAX_DUAL_BRAIN_RESULT_CHARS)
-            if (localText == null && cloudText == null) {
-                return@coroutineScope Result.failure(
-                    IllegalStateException(
-                        "Both brains failed. Local: ${localResult.exceptionOrNull()?.message ?: "unknown"}; " +
-                            "Gemini: ${cloudResult.exceptionOrNull()?.message ?: "unknown"}"
-                    )
-                )
-            }
-            val combined = buildString {
-                appendLine("DEADSHOT DUAL-BRAIN RESULT")
-                appendLine("Both brains were assigned independent complementary parts of the request.")
-                if (cloudText != null) {
-                    appendLine()
-                    appendLine("## Gemini · Research and Analysis")
-                    appendLine(cloudText)
-                } else {
-                    appendLine()
-                    appendLine("## Gemini · Research and Analysis")
-                    appendLine("This part failed: ${cloudResult.exceptionOrNull()?.message ?: "provider unavailable"}")
-                }
-                if (localText != null) {
-                    appendLine()
-                    appendLine("## Qwen 3 1.7B · Feasibility and Execution Structure")
-                    appendLine(localText)
-                } else {
-                    appendLine()
-                    appendLine("## Qwen 3 1.7B · Feasibility and Execution Structure")
-                    appendLine("This part failed: ${localResult.exceptionOrNull()?.message ?: "local model unavailable"}")
-                }
-                appendLine()
-                appendLine("Integration note: these are parallel specialist outputs. Host actions, file changes and publishing still require registered execution adapters and verified receipts.")
-            }.take(MAX_DUAL_BRAIN_COMBINED_CHARS)
-            Result.success(ModelResponse(combined, "dual-brain"))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(error)
-        } finally {
-            unregisterActiveProvider(localBrain)
-            unregisterActiveProvider(cloudBrain)
-        }
-    }
-
     private data class ToolExecutionSummary(
         val skillId: String,
         val status: TaskStatus,
@@ -542,8 +376,6 @@ class DeadshotBrain(
         const val MAX_TOOL_CALLS_PER_TURN = 3
         const val MAX_TOOL_RESULT_CHARS = 3_200
         const val MAX_ORIGINAL_REQUEST_CHARS = 8_000
-        const val MAX_DUAL_BRAIN_RESULT_CHARS = 7_000
-        const val MAX_DUAL_BRAIN_COMBINED_CHARS = 14_500
     }
 }
 

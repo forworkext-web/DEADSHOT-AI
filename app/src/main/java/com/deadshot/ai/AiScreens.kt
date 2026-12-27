@@ -1726,16 +1726,7 @@ fun AssistantChatScreen(
                         else -> "IDLE"
                     },
                     compact = true,
-                    onClick = {
-                        if (isSpeaking || AudioSpeechOutput.isBusy) {
-                            AudioSpeechOutput.cancelCurrent()
-                            runCatching { tts.stop() }
-                            isSpeaking = false
-                            AudioUiStateStore.armed()
-                        } else {
-                            showVoiceConsole = true
-                        }
-                    }
+                    onClick = { /* visual feedback only; voice controls stay on their dedicated buttons */ }
                 )
             }
             if (!historyRestored) {
@@ -2187,7 +2178,7 @@ fun ConversationHistoryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("STUDIO", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

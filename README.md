@@ -65,3 +65,7 @@ The preparer requires network access to the pinned upstream release and rejects 
 A CI result applies only to the exact commit SHA shown in that run. Source integration, unit tests, APK assembly, release signing, installation and physical-device acceptance are separate milestones. Do not describe a debug APK as a production-signed release or claim device acceptance without an actual Infinix HOT 11S test.
 
 Keep `main`, historical source snapshots, backups, tags and user data intact. Work on reviewable branches and draft PRs. Never merge, publish publicly, upload to a real channel, alter production accounts or perform destructive operations without the required owner approval.
+
+
+## Android build source of truth
+The tracked repository-root `app/` module is the active Android implementation. CI builds it directly through the root Gradle settings; `migration/` and `source-overlay/` are retained as verified recovery material and are not overlaid onto the current Qwen3-1.7B implementation.

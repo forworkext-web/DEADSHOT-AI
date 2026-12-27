@@ -212,11 +212,21 @@ def prepare(repo: Path, output: Path) -> None:
                 tried.append(f"{archive.name}: {exc}")
         if project is None:
             fail("Could not locate settings.gradle(.kts) plus app/build.gradle(.kts) in source ZIPs. " + "; ".join(tried))
-    # Preserve the original ZIP. Apply reviewable tracked source changes only in the CI workspace.
+    # The tracked repository-root app is the canonical current implementation.
+    # Keep the verified legacy ZIP and source-overlay as recovery material only;
+    # never overwrite the Qwen3-1.7B app with an older Qwen3.5 source overlay.
     project = project.resolve()
-    overlay_count = apply_overlay(repo, project)
-    apply_integration_ui_status(project)
-    print(f"Applied {overlay_count} tracked source-overlay file(s).")
+    canonical_root = (
+        project == repo.resolve()
+        and (project / "app" / "src" / "main" / "java" / "com" / "deadshot" / "ai" / "core" / "providers" / "Qwen3Runtime.kt").is_file()
+    )
+    if canonical_root:
+        overlay_count = 0
+        print("Using the canonical repository-root Android source; legacy archives and overlays are preserved but not applied.")
+    else:
+        overlay_count = apply_overlay(repo, project)
+        apply_integration_ui_status(project)
+        print(f"Applied {overlay_count} tracked source-overlay file(s).")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("a", encoding="utf-8") as stream:
         stream.write(f"project_root={project}\n")
