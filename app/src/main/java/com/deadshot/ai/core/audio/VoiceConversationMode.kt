@@ -63,9 +63,15 @@ object VoiceConversationMode {
             .getBoolean(KEY_ALWAYS_READY, false)
 
     fun apply(context: Context, command: Command) {
-        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_ALWAYS_READY, true)
+        val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        preferences.edit()
+            // Starting continuous voice is explicit owner intent to enable the
+            // foreground microphone service. Stopping it must not silently turn
+            // Always-Ready listening on for an owner who had disabled it.
+            .putBoolean(
+                KEY_ALWAYS_READY,
+                if (command == Command.START) true else preferences.getBoolean(KEY_ALWAYS_READY, false)
+            )
             .putBoolean(KEY_CONTINUOUS, command == Command.START)
             .apply()
     }
