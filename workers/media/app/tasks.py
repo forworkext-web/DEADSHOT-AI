@@ -104,7 +104,9 @@ def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
                         _safe_job_file(source.parent, target_url)
                     elif isinstance(reference, otio.schema.ImageSequenceReference):
                         first_frame, last_frame = reference.frame_range_for_time_range(child.source_range)
-                        frame_step = max(1, int(reference.frame_step))
+                        frame_step = int(reference.frame_step)
+                        if frame_step <= 0:
+                            raise ValueError("OTIO image sequence frame_step must be positive.")
                         frame_count = ((last_frame - first_frame) // frame_step) + 1
                         if frame_count > 200_000:
                             raise ValueError("OTIO image sequence exceeds the 200,000-frame safety limit.")
