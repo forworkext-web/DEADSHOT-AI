@@ -2198,8 +2198,8 @@ fun ConversationHistoryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("STUDIO", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
+                Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Conversations and saved work · stored locally", color = AiMuted, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onNewChat) { Text("NEW CHAT") }
