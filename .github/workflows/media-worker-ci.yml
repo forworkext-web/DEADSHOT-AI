@@ -44,6 +44,7 @@ jobs:
         run: |
           docker run --rm --entrypoint sh deadshot-media-worker:ci -ec '
             command -v ffmpeg
+            command -v toucan-render
             command -v ffprobe
             command -v blender
             command -v whisper-cli
@@ -56,6 +57,8 @@ jobs:
             tesseract --list-langs 2>&1 | grep -q ben
             ldconfig -p | grep -q librnnoise
           '
+      - name: Full OTIO multi-track, image-sequence, transition and effects render
+        run: docker run --rm --entrypoint python deadshot-media-worker:ci tests/toucan_render_smoke.py
       - name: RNNoise stereo PCM execution smoke test
         run: |
           docker run --rm --entrypoint python deadshot-media-worker:ci -c '
