@@ -157,7 +157,10 @@ object VideoAnalysisPipeline {
                                 output.position(info.offset)
                                 output.limit(info.offset + info.size)
                                 val pcm = output.slice().order(ByteOrder.LITTLE_ENDIAN)
-                                val encoding = codec.outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING, 2)
+                                val outputFormat = codec.outputFormat
+                                val encoding = if (outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                    outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                                } else android.media.AudioFormat.ENCODING_PCM_16BIT
                                 val bytesPerSample = if (encoding == android.media.AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
                                 val frameBytes = channels * bytesPerSample
                                 val frames = info.size / frameBytes
