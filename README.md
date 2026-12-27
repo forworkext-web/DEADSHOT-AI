@@ -4,13 +4,13 @@ DEADSHOT AI is one Android-first AI assistant with one local Master Brain. All s
 
 ## Product interface contract
 
-The ordinary user-facing experience keeps three primary destinations:
-- **Chat** — the single assistant surface and entry point for every capability.
+The ordinary user-facing experience keeps the DEADSHOT identity and a compact set of destinations:
+- **Chat** — the single assistant surface and entry point for every capability, including research and documentary-production workflows.
 - **Chat History** — resume, inspect and manage conversations and saved workflows.
-- **Content Studio** — choose a channel and topic, then start a documentary or Shorts workflow through the same Master Brain.
-- **AI Orb** — the assistant's visual interaction state within the unified experience. Tapping the Orb provides visual press/pulse feedback only; it does not open an unintended route.
+- **Security / Settings** — configure local Qwen, optional cloud provider consent, voice, phone-control permissions and privacy.
+- **AI Orb** — the assistant's visual interaction state. Tapping the Orb triggers only its press/pulse animation; it never opens Chat, a panel, popup, menu or task. The separate Talk control is the explicit voice-entry action.
 
-Specialist agents, skills and workflow orchestration remain backend implementation details. Content Studio is the owner-facing production entry point, not a second AI brain or separate model.
+There is no user-facing Content Studio destination or screen. Research, channel context, documentary creation, Shorts production, specialist agents and workflow orchestration remain backend capabilities invoked through natural-language Chat or voice. Qwen3-1.7B remains the sole local Master Brain.
 ## Architecture
 
 - **Only local Master Brain:** Qwen3-1.7B Q4_K_M through the pinned llama.cpp Android runtime. No retired model or alternate local fallback is permitted.
