@@ -8,6 +8,7 @@ import com.deadshot.ai.core.providers.buildGeminiInteractionsPayload
 import com.deadshot.ai.core.providers.GeminiHttpException
 import com.deadshot.ai.core.providers.withGeminiTransientRetry
 import org.json.JSONObject
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -126,6 +127,26 @@ class GeminiInteractionsResponseTest {
 
         assertEquals("DEADSHOT GEMINI READY", result)
         assertEquals(2, attempts)
+    }
+
+    @Test
+    fun retriesTransientNetworkFailureAndResetsPartialStream() = runBlocking {
+        var attempts = 0
+        var resets = 0
+
+        val result = withGeminiTransientRetry(
+            maxRetries = 1,
+            retryDelayMillis = { _, _ -> 0L },
+            onRetry = { resets += 1 }
+        ) {
+            attempts += 1
+            if (attempts == 1) throw IOException("socket timeout")
+            "Recovered stream"
+        }
+
+        assertEquals("Recovered stream", result)
+        assertEquals(2, attempts)
+        assertEquals(1, resets)
     }
 
     @Test
