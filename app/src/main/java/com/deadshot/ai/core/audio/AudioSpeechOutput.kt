@@ -27,11 +27,11 @@ import java.util.Locale
 /**
  * Shared voice output for always-ready wake-word replies.
  *
- * Bengali replies use the bundled Tiny-Swara neural engine. Other supported
- * Mithi Tiny languages use its on-device ONNX pipeline. Android system TTS is
- * reached only through AndroidPlatformNarrationEngine for languages outside
- * those native model contracts; Bengali never silently falls back to a
- * different system voice.
+ * Tiny-Swara and Mithi Tiny are preferred for supported languages. If a
+ * bundled neural runtime fails, the engine may fall back to a compatible
+ * Android voice only when that voice is already installed for offline use.
+ * Network-required voices are never silently selected; failures are surfaced
+ * when neither bundled nor installed offline synthesis can complete.
  */
 internal fun tinySwaraVoiceFor(mode: CharacterMode): TinySwaraVoice =
     when (mode) {
