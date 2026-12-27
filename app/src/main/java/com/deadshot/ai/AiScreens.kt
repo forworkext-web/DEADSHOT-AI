@@ -78,6 +78,7 @@ import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.brain.resolveChatProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
@@ -812,13 +813,22 @@ fun AssistantChatScreen(
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = if (screenShareActiveForTurn) {
-                        ProviderMode.LOCAL_ONLY
-                    } else {
-                        ProviderMode.AUTO
-                    }
+                    val cloudOnlySelected = context.getSharedPreferences(
+                        "deadshot_ai_provider_preferences",
+                        Context.MODE_PRIVATE
+                    ).getBoolean("cloud_only_for_chat", false)
+                    val requestProviderMode = resolveChatProviderMode(
+                        cloudOnlySelected = cloudOnlySelected,
+                        screenShareActive = screenShareActiveForTurn
+                    )
                     busy = true
-                    AudioUiStateStore.thinking("Qwen 3 1.7B Master Brain is selected for AUTO. Gemini requires explicit CLOUD_ONLY selection.")
+                    AudioUiStateStore.thinking(
+                        if (requestProviderMode == ProviderMode.CLOUD_ONLY) {
+                            "Gemini Cloud Only is explicitly selected for this chat."
+                        } else {
+                            "Qwen 3 1.7B Master Brain is selected. Chat stays on-device in AUTO mode."
+                        }
+                    )
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -2645,6 +2655,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val providerPreferences = remember(context) {
+        context.getSharedPreferences("deadshot_ai_provider_preferences", Context.MODE_PRIVATE)
+    }
+    var cloudOnlyForChat by remember(providerPreferences) {
+        mutableStateOf(providerPreferences.getBoolean("cloud_only_for_chat", false))
+    }
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
@@ -2694,10 +2711,29 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     singleLine = true
                 )
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    "Chat stays on local Qwen by default. Turn on Cloud Only below only when you explicitly want ordinary chat sent to Gemini. Confidential requests always remain on this device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = cloudOnlyForChat,
+                        enabled = hasKey,
+                        onCheckedChange = { enabled ->
+                            cloudOnlyForChat = enabled
+                            providerPreferences.edit().putBoolean("cloud_only_for_chat", enabled).apply()
+                        }
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("USE GEMINI FOR CHAT · CLOUD ONLY", color = AiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (cloudOnlyForChat) "Enabled: eligible chat requests are sent to Gemini; Qwen is not used for this turn."
+                            else "Disabled: AUTO uses only the local Qwen Master Brain.",
+                            color = AiMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !testing,
@@ -2728,6 +2764,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
+                            cloudOnlyForChat = false
+                            providerPreferences.edit().putBoolean("cloud_only_for_chat", false).apply()
                             "Gemini API key removed. Qwen3 remains available offline."
                         }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
