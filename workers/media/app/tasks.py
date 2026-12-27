@@ -1,18 +1,25 @@
+import array
+import ctypes
+import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from celery import Celery
 import opentimelineio as otio
 from scenedetect import open_video, SceneManager
 from scenedetect.detectors import ContentDetector
+import pysubs2
 
 ROOT = Path(os.environ.get("DEADSHOT_WORK_ROOT", "/work/jobs")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 celery_app = Celery("deadshot_media", broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"), backend=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1"))
-celery_app.conf.update(task_serializer="json", result_serializer="json", accept_content=["json"], task_track_started=True, task_time_limit=3600, worker_prefetch_multiplier=1)
-ALLOWED = {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode"}
+celery_app.conf.update(task_serializer="json", result_serializer="json", accept_content=["json"], task_track_started=True, task_time_limit=7200, worker_prefetch_multiplier=1)
+ALLOWED = {"inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode", "render_timeline", "denoise_audio", "natron_render", "image_inspect", "image_convert", "vmaf_compare", "ocr_image", "validate_subtitles"}
 MAX_INPUT_BYTES = 2 * 1024 * 1024 * 1024
+MAX_TIMELINE_CLIPS = 500
 
 def _job_dir(job_id: str) -> Path:
     if not job_id or not all(c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in job_id):
@@ -27,6 +34,88 @@ def _run(args: list[str], timeout: int = 3600) -> str:
     completed = subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout, shell=False)
     return (completed.stdout + "\\n" + completed.stderr)[-12000:]
 
+def _tool(name: str) -> str:
+    found = shutil.which(name)
+    if not found:
+        raise RuntimeError(f"Optional worker tool '{name}' is not installed in this image.")
+    return found
+
+def _safe_job_file(job: Path, raw: str) -> Path:
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("", "file"):
+        raise ValueError("Only local media references are allowed in worker timelines.")
+    candidate = Path(unquote(parsed.path if parsed.scheme == "file" else raw))
+    if not candidate.is_absolute():
+        candidate = job / candidate
+    resolved = candidate.resolve()
+    if job.resolve() not in resolved.parents or not resolved.is_file():
+        raise ValueError("Timeline media reference is missing or escapes the job directory.")
+    if resolved.stat().st_size > MAX_INPUT_BYTES:
+        raise ValueError("Timeline media asset exceeds the 2 GiB per-asset limit.")
+    return resolved
+
+def _probe_has_audio(path: Path) -> bool:
+    raw = _run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", str(path)], 60)
+    return bool(raw.strip())
+
+def _render_otio(job: Path, source: Path, target: Path, options: dict) -> dict:
+    timeline = otio.adapters.read_from_file(str(source))
+    if not timeline.tracks:
+        raise ValueError("OTIO timeline has no tracks.")
+    video_tracks = [track for track in timeline.tracks if track.kind == otio.schema.TrackKind.Video]
+    if len(video_tracks) != 1:
+        raise ValueError("The lean renderer currently requires exactly one video track; multi-layer compositing must be pre-composited in Blender/Natron.")
+    track = video_tracks[0]
+    clips = [item for item in track if isinstance(item, otio.schema.Clip)]
+    if not clips or len(clips) > MAX_TIMELINE_CLIPS:
+        raise ValueError("Timeline must contain 1 to 500 clips.")
+    if any(isinstance(item, otio.schema.Transition) for item in track):
+        raise ValueError("OTIO transitions must be baked/pre-rendered before this render pass.")
+    width = int(options.get("width", 2560))
+    height = int(options.get("height", 1440))
+    fps = float(options.get("fps", 30.0))
+    if width < 320 or width > 2560 or height < 180 or height > 1440 or not 1 <= fps <= 60:
+        raise ValueError("Render profile is outside the supported 320p-2K / 1-60fps range.")
+    inputs, filters, video_labels, audio_labels = [], [], [], []
+    for index, clip in enumerate(clips):
+        ref = getattr(clip.media_reference, "target_url", "")
+        if not ref:
+            raise ValueError(f"Clip {index} has no local media reference.")
+        media = _safe_job_file(job, ref)
+        source_in = otio.opentime.to_seconds(clip.source_range.start_time)
+        duration = otio.opentime.to_seconds(clip.source_range.duration)
+        if duration <= 0 or duration > 4 * 60 * 60:
+            raise ValueError(f"Clip {index} has invalid duration.")
+        input_index = len(inputs)
+        inputs.extend(["-i", str(media)])
+        filters.append(f"[{input_index}:v:0]trim=start={source_in:.6f}:duration={duration:.6f},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}[v{index}]")
+        video_labels.append(f"[v{index}]")
+        if _probe_has_audio(media):
+            filters.append(f"[{input_index}:a:0]atrim=start={source_in:.6f}:duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
+        else:
+            filters.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS[a{index}]")
+        audio_labels.append(f"[a{index}]")
+    filters.append("".join(video_labels + audio_labels) + f"concat=n={len(clips)}:v=1:a=1[vout][aout]")
+    command = ["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)]
+    _run(command, timeout=7200)
+    if not target.is_file() or target.stat().st_size == 0:
+        raise RuntimeError("FFmpeg OTIO materializer produced no output.")
+    return {"artifact": str(target), "clips": len(clips), "width": width, "height": height, "fps": fps}
+
+def _rnnoise_denoise(source: Path, target: Path) -> dict:
+    lib_path = shutil.which("rnnoise_demo")
+    library = ctypes.util.find_library("rnnoise") if hasattr(ctypes, "util") else None
+    if not library:
+        raise RuntimeError("RNNoise shared library was not found.")
+    rn = ctypes.CDLL(library)
+    rn.rnnoise_create.restype = ctypes.c_void_p
+    rn.rnnoise_create.argtypes = [ctypes.c_void_p]
+    rn.rnnoise_destroy.argtypes = [ctypes.c_void_p]
+    rn.rnnoise_process_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)]
+    rn.rnnoise_process_frame.restype = ctypes.c_float
+    pcm = _run(["ffmpeg", "-v", "error", "-i", str(source), "-f", "f32le", "-ac", "1", "-ar", "48000", "pipe:1"], timeout=3600)
+    raise RuntimeError("Use the streaming PCM bridge endpoint for RNNoise; in-memory subprocess capture is intentionally disabled for large audio.")
+    
 @celery_app.task(bind=True, name="deadshot.run_media_job")
 def run_media_job(self, job_id: str, operation: str, filename: str, options: dict | None = None):
     if operation not in ALLOWED:
@@ -39,7 +128,94 @@ def run_media_job(self, job_id: str, operation: str, filename: str, options: dic
     output = job / "output"
     output.mkdir(exist_ok=True)
     result = {"job_id": job_id, "operation": operation, "status": "succeeded", "artifacts": []}
-    if operation == "transcode":
+    if operation == "render_timeline":
+        if source.suffix.lower() not in {".otio", ".json"}:
+            raise ValueError("Timeline input must be OTIO or JSON.")
+        target = output / "timeline-master-2k.mp4"
+        report = _render_otio(job, source, target, options)
+        result["artifacts"] = [report["artifact"]]
+        result["render"] = report
+    elif operation == "denoise_audio":
+        target = output / "denoised.wav"
+        # RNNoise processes 480-sample float frames at 48 kHz. Convert in bounded
+        # chunks, not by buffering an entire feature-length soundtrack in RAM.
+        import tempfile, struct
+        rn_lib = ctypes.util.find_library("rnnoise")
+        if not rn_lib:
+            raise RuntimeError("RNNoise native library is unavailable.")
+        rn = ctypes.CDLL(rn_lib)
+        rn.rnnoise_create.restype = ctypes.c_void_p
+        rn.rnnoise_create.argtypes = [ctypes.c_void_p]
+        rn.rnnoise_destroy.argtypes = [ctypes.c_void_p]
+        rn.rnnoise_process_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)]
+        rn.rnnoise_process_frame.restype = ctypes.c_float
+        state = rn.rnnoise_create(None)
+        if not state:
+            raise RuntimeError("RNNoise state allocation failed.")
+        with tempfile.TemporaryDirectory(dir=str(output)) as temp:
+            raw_in, raw_out = Path(temp) / "in.f32", Path(temp) / "out.f32"
+            _run(["ffmpeg", "-y", "-i", str(source), "-ac", "1", "-ar", "48000", "-f", "f32le", str(raw_in)], timeout=3600)
+            frame_bytes = 480 * 4
+            try:
+                with raw_in.open("rb") as inp, raw_out.open("wb") as out:
+                    while chunk := inp.read(frame_bytes):
+                        if len(chunk) < frame_bytes:
+                            chunk += b"\\x00" * (frame_bytes - len(chunk))
+                        samples = (ctypes.c_float * 480).from_buffer_copy(chunk)
+                        cleaned = (ctypes.c_float * 480)()
+                        rn.rnnoise_process_frame(state, cleaned, samples)
+                        out.write(bytes(cleaned))
+            finally:
+                rn.rnnoise_destroy(state)
+            _run(["ffmpeg", "-y", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i", str(raw_out), "-c:a", "pcm_s16le", str(target)], timeout=3600)
+        result["artifacts"] = [str(target)]
+    elif operation == "natron_render":
+        if source.suffix.lower() not in {".ntp", ".xml"}:
+            raise ValueError("Natron requires a .ntp project file.")
+        renderer = _tool("NatronRenderer")
+        target = output / "natron_output"
+        _run([renderer, "-b", str(source), "-o", str(target)], timeout=7200)
+        artifacts = [str(p) for p in output.glob("natron_output*") if p.is_file()]
+        if not artifacts:
+            raise RuntimeError("NatronRenderer produced no output.")
+        result["artifacts"] = artifacts
+    elif operation == "image_inspect":
+        result["report"] = _run([_tool("oiiotool"), str(source), "--info", "-v"], timeout=300)
+    elif operation == "image_convert":
+        ext = str(options.get("format", "png")).lower()
+        if ext not in {"png", "jpg", "tif", "exr"}:
+            raise ValueError("Unsupported OpenImageIO output format.")
+        target = output / f"image-output.{ext}"
+        _run([_tool("oiiotool"), str(source), "-o", str(target)], timeout=600)
+        result["artifacts"] = [str(target)]
+    elif operation == "vmaf_compare":
+        reference = _safe_job_file(job, str(options.get("reference", "")))
+        target = output / "vmaf.json"
+        graph = f"[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=log_fmt=json:log_path={target}"
+        _run(["ffmpeg", "-i", str(source), "-i", str(reference), "-lavfi", graph, "-f", "null", "-"], timeout=7200)
+        if not target.is_file():
+            raise RuntimeError("VMAF filter is not enabled in this FFmpeg build or did not emit its report.")
+        result["artifacts"] = [str(target)]
+    elif operation == "ocr_image":
+        lang = str(options.get("language", "eng"))
+        if not lang.replace("+", "").isalnum():
+            raise ValueError("Invalid OCR language code.")
+        result["text"] = _run([_tool("tesseract"), str(source), "stdout", "-l", lang], timeout=600)
+    elif operation == "validate_subtitles":
+        if source.suffix.lower() not in {".srt", ".ass", ".ssa", ".vtt", ".sub"}:
+            raise ValueError("Unsupported subtitle file format.")
+        subs = pysubs2.load(str(source))
+        errors, previous_end = [], -1
+        for index, line in enumerate(subs):
+            if line.start < 0 or line.end <= line.start:
+                errors.append(f"cue {index}: invalid time range")
+            if line.start < previous_end:
+                errors.append(f"cue {index}: overlaps preceding cue")
+            if len(line.text) > 1000:
+                errors.append(f"cue {index}: text exceeds 1000 characters")
+            previous_end = max(previous_end, line.end)
+        result["validation"] = {"valid": not errors, "cue_count": len(subs), "errors": errors[:100]}
+    elif operation == "transcode":
         target = output / "render_2k.mp4"
         _run(["ffmpeg", "-y", "-i", str(source), "-vf", "scale=w='min(2560,iw)':h='min(1440,ih)':force_original_aspect_ratio=decrease", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(target)], timeout=3600)
         if not target.is_file() or target.stat().st_size == 0:
