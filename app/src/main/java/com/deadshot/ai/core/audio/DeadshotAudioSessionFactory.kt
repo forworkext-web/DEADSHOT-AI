@@ -386,7 +386,10 @@ class DeadshotAudioSessionFactory(
             } else {
                 brain.generate(
                     ModelRequest(
-                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
+                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\nACTIVE CHARACTER PROFILE (" +
+                            com.deadshot.ai.core.character.CharacterModeController.mode.value.name + "): " +
+                            com.deadshot.ai.core.character.CharacterModeController.mode.value.promptDirective +
+                            "\nCharacter mode changes personality only; both modes share the same Master Brain, tools, privacy restrictions and owner-approval gates.\n\nVoice transcript: ${transcription.text}",
                         sensitivity = DataSensitivity.PERSONAL,
                     )
                 ).getOrThrow().text
