@@ -1,10 +1,10 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Adaptive routing across the local Qwen brain and the verified Gemini provider.
- * AUTO selects the fastest recently measured eligible provider; when no measurements
- * exist, the verified cloud provider is tried first and local Qwen remains the fallback.
- */
+ * Qwen 3 1.7B is the single local Master Brain.
+ * AUTO always tries Qwen first; an eligible Gemini provider is a fallback only.
+ * Cached latency may order providers within the same locality, never promote cloud
+ * ahead of the local Master Brain.
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
     private val networkAvailable: () -> Boolean = { true },
@@ -42,17 +42,19 @@ class ModelRouter(
         }
         if (eligible.size < 2) return eligible
 
-        // Use real, cached inference/probe measurements only; never send a benchmark
-        // request for every user message. Unmeasured providers follow measured ones.
-        // If neither brain has a measurement, prefer the already-verified cloud route;
-        // its bounded timeout/failure path falls back to local Qwen.
-        val measurements = eligible.map { provider ->
-            provider to runCatching { latencyMillis(provider.id) }.getOrNull()?.takeIf { it > 0L }
-        }
-        return measurements.sortedWith(
-            compareBy<Pair<ModelProvider, Long?>> { it.second ?: Long.MAX_VALUE }
-                .thenBy { (provider, latency) -> if (latency == null && provider.isLocal) 1 else 0 }
-        ).map { it.first }
+        // Qwen is always the primary conversational brain. Real cached latency is
+        // used only to order providers within the local/cloud groups; it can never
+        // move Gemini ahead of Qwen. This prevents a fast cloud probe from silently
+        // replacing the selected Master Brain for ordinary chat.
+        return eligible.sortedWith(
+            compareBy<ModelProvider> { if (it.isLocal) 0 else 1 }
+                .thenBy { provider ->
+                    runCatching { latencyMillis(provider.id) }
+                        .getOrNull()
+                        ?.takeIf { it > 0L }
+                        ?: Long.MAX_VALUE
+                }
+        )
     }
 
     fun route(request: ModelRequest): ModelRouteResult {
