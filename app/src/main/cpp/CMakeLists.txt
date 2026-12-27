@@ -41,9 +41,8 @@ set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
-# Build libmtmd without desktop CLI tools for Qwen3.5 local image input.
-set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
-set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
+# Qwen 3 1.7B is intentionally text-only. Keep libmtmd out of the mobile binary.
+set(LLAMA_BUILD_MTMD OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
@@ -70,13 +69,11 @@ target_include_directories(ai-chat PRIVATE
     "${LLAMA_SRC}/include"
     "${LLAMA_SRC}/ggml/include"
     "${LLAMA_SRC}/ggml/src"
-    "${LLAMA_SRC}/tools/mtmd"
 )
 
 target_link_libraries(ai-chat PRIVATE
     llama
     llama-common
-    mtmd
     android
     log
 )
