@@ -961,8 +961,8 @@
     },
     {
       "path": "tools/ci/bundle_model_assets.py",
-      "sha": "7f12ba84fbe9ce0841402006fc2477cc763e96df",
-      "size": 2570,
+      "sha": "5ba993eb3478f9e98e02b8d29665f6291c39173c",
+      "size": 3286,
       "storage": "direct"
     },
     {
