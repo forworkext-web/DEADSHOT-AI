@@ -158,9 +158,12 @@ class MediaWorkerContractTests(unittest.TestCase):
         output.parent.mkdir(exist_ok=True)
         report = _render_otio(job, timeline_file, output, {"width": 320, "height": 180, "fps": 24})
         self.assertTrue(output.is_file())
-        self.assertEqual(report["clips"], 1)
-        self.assertEqual(report["video_segments"], 2)
-        self.assertEqual(report["audio_tracks"], 1)
+        self.assertEqual(report["clips"], 2)
+        self.assertEqual(report["tracks_and_stacks"], 3)
+        self.assertEqual(report["transitions"], 0)
+        self.assertEqual(report["width"], 320)
+        self.assertEqual(report["height"], 180)
+        self.assertGreater(report["duration_seconds"], 0)
 
 if __name__ == "__main__":
     unittest.main()
