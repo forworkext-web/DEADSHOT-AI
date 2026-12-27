@@ -38,7 +38,11 @@ class GitHubRepositoryAuditSkill(
         require(task.skillId == id) { "Task skill ID does not match GitHub Repository Intelligence." }
         val target = parseGitHubRepositoryTarget(task.instruction)
         val audit = inspector.inspectPublicRepository(target.owner, target.repository)
-        val cloneRequested = Regex(
+        val explicitlyDeclinedClone = Regex(
+            "(do not|don't|never|without)\\s+.{0,24}\\bclone\\b",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(task.instruction)
+        val cloneRequested = !explicitlyDeclinedClone && Regex(
             "(clone|download source|stage source|fetch source|checkout source)",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(task.instruction)
