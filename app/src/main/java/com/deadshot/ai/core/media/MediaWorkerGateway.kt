@@ -25,6 +25,7 @@ class HmacMediaWorkerRequestSigner(private val secretProvider: MediaWorkerSecret
 }
 
 data class MediaWorkerJob(val jobId: String, val taskId: String, val status: String)
+data class MediaWorkerTaskStatus(val taskId: String, val state: String, val resultJson: String, val error: String?)
 
 class MediaWorkerGateway(
     private val baseUrl: String,
@@ -82,8 +83,30 @@ class MediaWorkerGateway(
             }
         }
 
+    suspend fun status(taskId: String): Result<MediaWorkerTaskStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(taskId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid worker task ID." }
+            val path = "/v1/jobs/$taskId"
+            val timestamp = (System.currentTimeMillis() / 1000L).toString()
+            val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = connectTimeoutMs
+                connection.readTimeout = readTimeoutMs
+                connection.setRequestProperty("X-Deadshot-Timestamp", timestamp)
+                connection.setRequestProperty("X-Deadshot-Signature", signer.sign(timestamp, "GET", path, 0L))
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                check(code in 200..299) { "Worker status request failed (HTTP $code)." }
+                val json = JSONObject(body)
+                MediaWorkerTaskStatus(taskId, json.optString("state", "UNKNOWN"), json.optJSONObject("result")?.toString().orEmpty(), json.optString("error").takeIf { it.isNotBlank() })
+            } finally { connection.disconnect() }
+        }
+    }
+
     companion object {
         private const val MAX_UPLOAD_BYTES = 2L * 1024L * 1024L * 1024L
-        private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode")
+        private val ALLOWED_OPERATIONS = setOf("inspect_media", "detect_scenes", "transcribe", "validate_timeline", "render_blender", "transcode", "render_timeline", "denoise_audio", "natron_render", "image_inspect", "image_convert", "vmaf_compare", "ocr_image", "validate_subtitles")
     }
 }
