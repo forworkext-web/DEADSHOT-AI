@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.security.DarkSecurityModuleEngine
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ class DarkCapabilityBridgeSkill(
     override val displayName = "Dark Capability Bridge"
     override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
     override val description =
-        "Dark-only access to allowlisted read-only Android terminal diagnostics, public repository intelligence, OSV dependency security audit and exact-SHA Coding Engineer status checks. No arbitrary shell or unapproved writes."
+        "Dark-only access to 19 bounded offline defensive security analyzers plus allowlisted read-only Android diagnostics, repository intelligence, OSV audit and exact-SHA engineering status. No arbitrary shell or unapproved writes."
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(activeMode() == CharacterMode.DARK) { "Dark capability tools are available only while Dark mode is active." }
@@ -34,6 +35,14 @@ class DarkCapabilityBridgeSkill(
             ?: throw IllegalArgumentException("Provide CAPABILITY: TERMINAL_DIAGNOSTICS, CYBER_DEPENDENCY_AUDIT, REPOSITORY_AUDIT or ENGINEERING_STATUS.")
         val payload = PAYLOAD.find(task.instruction)?.groupValues?.get(1)?.trim().orEmpty()
         val result = when (capability) {
+            "SECURITY_MODULE" -> {
+                val moduleId = MODULE_ID.find(task.instruction)?.groupValues?.get(1)?.trim()
+                    ?: throw IllegalArgumentException("Provide MODULE_ID: one of the 19 registered module IDs.")
+                val inputStart = INPUT_MARKER.find(task.instruction)?.range?.last
+                    ?: throw IllegalArgumentException("Provide INPUT: followed by the text artifact to inspect.")
+                val artifact = task.instruction.substring(inputStart).trim()
+                DarkSecurityModuleEngine.render(DarkSecurityModuleEngine.analyze(moduleId, artifact))
+            }
             "TERMINAL_DIAGNOSTICS" -> terminalDiagnostics()
             "CYBER_DEPENDENCY_AUDIT" -> delegate(
                 "engine_forge_dependency_audit",
@@ -88,7 +97,9 @@ class DarkCapabilityBridgeSkill(
         const val MAX_INPUT_CHARS = 2_000
         const val MAX_COMMAND_OUTPUT = 1_200
         const val COMMAND_TIMEOUT_SECONDS = 2L
-        val CAPABILITY = Regex("(?im)^CAPABILITY:[ \\t]*(TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$")
+        val CAPABILITY = Regex("(?im)^CAPABILITY:[ \\t]*(SECURITY_MODULE|TERMINAL_DIAGNOSTICS|CYBER_DEPENDENCY_AUDIT|REPOSITORY_AUDIT|ENGINEERING_STATUS)[ \\t]*$")
+        val MODULE_ID = Regex("(?im)^MODULE_ID:[ \\t]*([a-z0-9-]+)[ \\t]*$")
+        val INPUT_MARKER = Regex("(?im)^INPUT:[ \\t]*")
         val PAYLOAD = Regex("(?im)^TARGET:[ \\t]*(.+)$")
         val REPOSITORY = Regex("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
         val SOURCE_SHA = Regex("^[0-9a-fA-F]{40}$")
