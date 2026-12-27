@@ -6,7 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 ARG WHISPER_CPP_REF=v1.7.3
 RUN git clone --depth 1 --branch "${WHISPER_CPP_REF}" https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON && cmake --build /tmp/whisper.cpp/build --config Release -j2 && install -m 0755 /tmp/whisper.cpp/build/bin/main /usr/local/bin/whisper-cli && rm -rf /tmp/whisper.cpp
-ARG RNNOISE_REF=0.1.1
+ARG RNNOISE_REF=v0.1.1
 RUN git clone --depth 1 --branch "${RNNOISE_REF}" https://github.com/xiph/rnnoise.git /tmp/rnnoise && cd /tmp/rnnoise && ./autogen.sh && ./configure --prefix=/usr/local && make -j2 && make install && ldconfig && rm -rf /tmp/rnnoise
 COPY app ./app
 RUN useradd --create-home --uid 10001 deadshot && mkdir -p /work/jobs /models && chown -R deadshot:deadshot /work /opt/deadshot
