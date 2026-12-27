@@ -5,8 +5,11 @@ import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsServer
 import com.sun.net.httpserver.HttpsConfigurator
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.json.JSONObject
 import org.junit.Test
 import java.io.File
 import java.net.InetSocketAddress
@@ -141,6 +144,58 @@ class MediaWorkerGatewayIntegrationTest {
             assertEquals(listOf("tools", "submit", "status", "download"), requests)
         } finally {
             server.stop(0)
+            source.delete()
+            destination.delete()
+        }
+    }
+
+    /**
+     * Real Android gateway -> Docker Compose API -> Redis/Celery worker -> artifact
+     * test. The dedicated CI job supplies the endpoint and ephemeral HMAC secret;
+     * ordinary local unit-test runs skip this network-dependent acceptance case.
+     */
+    @Test
+    fun androidGatewayCompletesRealDockerWorkerSubtitleJobWhenConfigured() = runBlocking {
+        val endpoint = System.getenv("DEADSHOT_WORKER_E2E_URL").orEmpty()
+        val secret = System.getenv("DEADSHOT_WORKER_SECRET").orEmpty().toByteArray(Charsets.UTF_8)
+        assumeTrue("Real worker E2E is enabled only by its dedicated CI job.", endpoint.isNotBlank())
+        assumeTrue("The CI worker secret must contain at least 32 bytes.", secret.size >= 32)
+
+        val source = File.createTempFile("deadshot-real-worker-", ".srt")
+        val destination = File.createTempFile("deadshot-real-worker-report-", ".json")
+        try {
+            source.writeText(
+                "1\\n00:00:00,000 --> 00:00:01,000\\nDEADSHOT worker integration\\n",
+                Charsets.UTF_8
+            )
+            val gateway = MediaWorkerGateway(
+                endpoint,
+                HmacMediaWorkerRequestSigner(MediaWorkerSecretProvider { secret })
+            )
+            val capabilities = gateway.tools().getOrThrow()
+            assertTrue("Real worker must advertise subtitle validation.", capabilities.contains("validate_subtitles"))
+
+            val job = gateway.submit(
+                operation = "validate_subtitles",
+                file = source,
+                optionsJson = """{"media_duration_ms":2000}"""
+            ).getOrThrow()
+            var status: MediaWorkerTaskStatus? = null
+            for (attempt in 0 until 120) {
+                status = gateway.status(job.taskId).getOrThrow()
+                if (status?.state == "SUCCESS" || status?.state in setOf("FAILURE", "REVOKED")) break
+                delay(1_000)
+            }
+            val completed = requireNotNull(status) { "Real worker returned no task status." }
+            assertEquals("SUCCESS", completed.state)
+            val artifacts = JSONObject(completed.resultJson).getJSONArray("artifacts")
+            assertTrue("Worker must return a QA report artifact.", artifacts.length() > 0)
+            val artifactName = artifacts.getString(0).substringAfterLast('/')
+            val downloaded = gateway.downloadArtifact(job.taskId, artifactName, destination).getOrThrow()
+            val report = JSONObject(downloaded.readText(Charsets.UTF_8))
+            assertTrue("Real worker subtitle QA should accept the valid fixture.", report.optBoolean("valid"))
+            assertEquals(1, report.optInt("cue_count"))
+        } finally {
             source.delete()
             destination.delete()
         }
