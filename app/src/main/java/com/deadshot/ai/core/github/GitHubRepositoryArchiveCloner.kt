@@ -70,13 +70,26 @@ class GitHubRepositoryArchiveCloner(private val root: File) {
                             require(!raw.startsWith("/") && !raw.contains('\\') && !raw.contains('\u0000')) {
                                 "Archive contains an unsafe path."
                             }
-                            val segments = raw.trimEnd('/').split('/')
-                            require(segments.size >= 2 && segments.none { it.isBlank() || it == "." || it == ".." }) {
+                            val normalizedEntry = raw.trimEnd('/')
+                            if (normalizedEntry.isBlank()) {
+                                zip.closeEntry()
+                                continue
+                            }
+                            val segments = normalizedEntry.split('/')
+                            require(segments.none { it.isBlank() || it == "." || it == ".." }) {
                                 "Archive contains path traversal or an invalid root."
                             }
                             if (rootPrefix == null) rootPrefix = segments.first() + "/"
-                            require(raw.startsWith(rootPrefix!!)) { "Archive contains more than one root directory." }
-                            val relative = raw.removePrefix(rootPrefix!!).trimEnd('/')
+                            // GitHub ZIP archives normally begin with a single top-level directory.
+                            // Accept that directory entry and skip it; every extracted file must remain below it.
+                            if (segments.size == 1 && raw.endsWith("/")) {
+                                zip.closeEntry()
+                                continue
+                            }
+                            require(segments.size >= 2 && normalizedEntry.startsWith(rootPrefix!!)) {
+                                "Archive contains more than one root directory."
+                            }
+                            val relative = normalizedEntry.removePrefix(rootPrefix!!).trimEnd('/')
                             if (relative.isBlank()) {
                                 zip.closeEntry()
                                 continue
