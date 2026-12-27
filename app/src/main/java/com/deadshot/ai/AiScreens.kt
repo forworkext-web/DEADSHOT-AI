@@ -225,8 +225,20 @@ private const val MAX_CHAT_ATTACHMENT_TEXT_CHARS = 12_000
 private const val MAX_CHAT_ATTACHMENT_BYTES = 64 * 1024
 
 private fun encodeChatImageForOcr(context: Context, uri: android.net.Uri): ByteArray {
-    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         ?: throw IllegalArgumentException("Android could not read the selected image.")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected image dimensions are invalid." }
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 2_560) sampleSize *= 2
+    val options = BitmapFactory.Options().apply {
+        inJustDecodeBounds = false
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    val decoded = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: throw IllegalArgumentException("Android could not decode the selected image.")
     val scale = minOf(1f, 1_280f / maxOf(decoded.width, decoded.height).toFloat())
     val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
         decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
