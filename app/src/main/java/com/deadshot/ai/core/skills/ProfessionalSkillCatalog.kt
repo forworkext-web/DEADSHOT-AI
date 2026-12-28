@@ -361,7 +361,8 @@ object ProfessionalSkillCatalog {
      *   but the installed voice and audio quality still require target-device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
-     * - tesseract_ocr uses the pinned Tesseract 5.5.1 Android adapter and a private traineddata store; it needs owner-imported language packs and target-device verification.\n     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
+     * - tesseract_ocr uses the pinned Tesseract 5.5.1 Android adapter and a private traineddata store; it needs owner-imported language packs and target-device verification.
+     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
      *   final export still needs explicit owner approval and trusted claim/rights records.
      * - sound_designer runs pinned Xiph RNNoise through JNI, mixes a hash-verified
      *   stereo PCM narration master and measures integrated LUFS; native build/device
