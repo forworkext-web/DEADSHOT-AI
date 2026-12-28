@@ -87,6 +87,38 @@ class TaskOrchestratorTest {
     }
 
     @Test
+    fun skillDeclaredRiskCannotBeDowngradedByTaskClassification() = runBlocking {
+        var executed = false
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "unknown-risk-skill"
+                override val displayName = "Unknown risk skill"
+                override val actionKind = ActionKind.UNKNOWN
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    executed = true
+                    return Result.success("remote action returned")
+                }
+            })
+        }
+        val task = BrainTask(
+            "mismatched-risk",
+            "Call a remote tool",
+            "unknown-risk-skill",
+            ActionKind.READ_CONNECTED_ACCOUNT
+        )
+        val approval = TaskOrchestrator(registry).execute(task)
+        assertEquals(TaskStatus.NEEDS_APPROVAL, approval.status)
+        assertFalse(executed)
+
+        val unverified = TaskOrchestrator(registry).execute(task, ownerApproved = true)
+        assertEquals(TaskStatus.FAILED, unverified.status)
+        assertEquals(
+            com.deadshot.ai.core.brain.ActionVerification.UNVERIFIED,
+            unverified.verification
+        )
+    }
+
+    @Test
     fun readOnlyTaskDoesNotRequireSideEffectProof() = runBlocking {
         val registry = registry { Result.success("read complete") }
         val result = TaskOrchestrator(registry).execute(
