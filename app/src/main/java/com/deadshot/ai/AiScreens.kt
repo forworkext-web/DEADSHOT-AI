@@ -2878,9 +2878,16 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             TextButton(
                                 enabled = !mcpBusy,
                                 onClick = {
-                                    runCatching { runtime.mcpClientManager.removeServer(serverId) }
-                                    mcpServers = runtime.mcpClientManager.registeredServerIds()
-                                    mcpStatus = "Removed MCP server $serverId and its active session."
+                                    val removed = runCatching { runtime.mcpClientManager.removeServer(serverId) }
+                                    removed.fold(
+                                        onSuccess = {
+                                            mcpServers = runtime.mcpClientManager.registeredServerIds()
+                                            mcpStatus = "Removed MCP server $serverId and its active session."
+                                        },
+                                        onFailure = {
+                                            mcpStatus = "Could not remove MCP server $serverId: ${it.message ?: "storage error"}"
+                                        }
+                                    )
                                 }
                             ) { Text("REMOVE") }
                         }

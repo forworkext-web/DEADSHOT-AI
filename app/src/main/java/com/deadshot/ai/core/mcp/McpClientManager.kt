@@ -292,6 +292,7 @@ class McpClientManager(
         }
     }
 
+    @Synchronized
     fun registerServer(config: McpServerConfig) {
         validateConfig(config)
         val previous = configs.put(config.id, config)
@@ -304,6 +305,7 @@ class McpClientManager(
         }
     }
 
+    @Synchronized
     fun removeServer(serverId: String) {
         val previous = configs.remove(serverId) ?: return
         val previousSession = sessions.remove(serverId)
