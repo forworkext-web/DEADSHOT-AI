@@ -12,7 +12,7 @@ data class CreatorPcmAudioAnalysis(
     val rms: Float,
     val clippedSampleCount: Long,
     val silentFrameCount: Long,
-    /** EBU R128 / ITU-R BS.1770 integrated loudness; null when no full 400 ms block exists. */
+    /** EBU R128 / ITU-R BS.1770 integrated loudness; null for short, silent or unsupported-rate input. */
     val integratedLufs: Float? = null
 ) {
     val peakDbfs: Float get() = if (samplePeak <= 0f) Float.NEGATIVE_INFINITY else (20.0 * kotlin.math.log10(samplePeak.toDouble())).toFloat()
