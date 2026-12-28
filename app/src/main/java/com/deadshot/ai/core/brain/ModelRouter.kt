@@ -40,7 +40,10 @@ class ModelRouter(
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
-                    DataSensitivity.PERSONAL, DataSensitivity.CONFIDENTIAL -> provider.isLocal || provider.supportsPersonalData
+                    DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
+                    // Credential-like and explicitly local-only content must never
+                    // leave the device, even when a cloud key is configured.
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
                 }
         }
 
@@ -64,6 +67,9 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.sensitivity == DataSensitivity.CONFIDENTIAL &&
+                        request.providerMode == ProviderMode.CLOUD_ONLY ->
+                        "Confidential content is local-only and cannot use a cloud provider."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "Optional cloud provider is not configured or ready. Add and verify a Gemini API key in Security."
