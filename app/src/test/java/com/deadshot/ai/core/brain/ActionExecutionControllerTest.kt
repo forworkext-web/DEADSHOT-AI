@@ -25,7 +25,7 @@ class ActionExecutionControllerTest {
         }
         firstStarted.await()
         val second = launch {
-            controller.execute("ui-action-2", ActionKind.INTERACT_WITH_UI) {
+            controller.execute("ui-action-2", ActionKind.SCROLL_OR_SEARCH) {
                 secondStarted.complete(Unit)
             }
         }
