@@ -47,6 +47,55 @@ class McpPolicyTest {
         assertTrue(skill.executeWithOwnerApproval(task, ownerApproved = true).isFailure)
     }
 
+    @Test fun schemaValidatorChecksNestedObjectsArraysEnumsAndUnsupportedRefs() {
+        val schema = JSONObject()
+            .put("type", "object")
+            .put("additionalProperties", false)
+            .put("properties", JSONObject()
+                .put("settings", JSONObject()
+                    .put("type", "object")
+                    .put("required", JSONArray().put("region"))
+                    .put("additionalProperties", false)
+                    .put("properties", JSONObject()
+                        .put("region", JSONObject()
+                            .put("type", "string")
+                            .put("enum", JSONArray().put("us").put("eu")))))
+                .put("ids", JSONObject()
+                    .put("type", "array")
+                    .put("minItems", 1)
+                    .put("maxItems", 3)
+                    .put("items", JSONObject()
+                        .put("type", "integer")
+                        .put("minimum", 1)
+                        .put("maximum", 9))))
+        val valid = JSONObject()
+            .put("settings", JSONObject().put("region", "eu"))
+            .put("ids", JSONArray().put(2).put(5))
+        McpToolSchemaValidator.validate(schema, valid)
+
+        val nestedExtra = JSONObject()
+            .put("settings", JSONObject().put("region", "eu").put("admin", true))
+            .put("ids", JSONArray().put(2))
+        assertTrue(runCatching { McpToolSchemaValidator.validate(schema, nestedExtra) }.isFailure)
+
+        val invalidEnum = JSONObject()
+            .put("settings", JSONObject().put("region", "moon"))
+            .put("ids", JSONArray().put(2))
+        assertTrue(runCatching { McpToolSchemaValidator.validate(schema, invalidEnum) }.isFailure)
+
+        val invalidArrayItem = JSONObject()
+            .put("settings", JSONObject().put("region", "us"))
+            .put("ids", JSONArray().put(10))
+        assertTrue(runCatching { McpToolSchemaValidator.validate(schema, invalidArrayItem) }.isFailure)
+
+        assertTrue(runCatching {
+            McpToolSchemaValidator.validate(
+                JSONObject().put("type", "object").put("$" + "ref", "#/definitions/unsafe"),
+                JSONObject()
+            )
+        }.isFailure)
+    }
+
     @Test fun schemaValidatorChecksRequiredFieldsAndTypes() {
         val schema = JSONObject()
             .put("type", "object")

@@ -104,47 +104,143 @@ object McpApprovalPolicy {
 }
 
 object McpToolSchemaValidator {
+    private class NodeCounter(var visited: Int = 0)
+
     fun validate(schema: JSONObject, arguments: JSONObject) {
-        val type = schema.optString("type", "object")
-        require(type == "object") { "MCP tools must declare an object input schema." }
+        val counter = NodeCounter()
+        validateObject(schema, arguments, "arguments", 0, counter, requireObjectType = true)
+    }
+
+    private fun validateObject(
+        schema: JSONObject,
+        value: JSONObject,
+        path: String,
+        depth: Int,
+        counter: NodeCounter,
+        requireObjectType: Boolean = false
+    ) {
+        visit(path, depth, counter)
+        rejectUnsupportedSchema(schema, path)
+        val type = schema.optString("type", if (requireObjectType) "object" else "")
+        require(type.isBlank() || type == "object") { "$path must be an object." }
         val properties = schema.optJSONObject("properties") ?: JSONObject()
         val required = schema.optJSONArray("required") ?: JSONArray()
+        require(required.length() <= MAX_PROPERTIES) { "$path has too many required fields." }
         for (index in 0 until required.length()) {
-            val key = required.optString(index)
-            require(arguments.has(key)) { "MCP tool argument '$key' is required." }
+            val key = required.opt(index)
+            require(key is String && key.isNotBlank()) { "$path contains an invalid required-field name." }
+            require(value.has(key)) { "MCP tool argument '$path.$key' is required." }
         }
-        if (!schema.optBoolean("additionalProperties", true)) {
-            val keys = arguments.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                require(properties.has(key)) { "MCP tool argument '$key' is not declared by its schema." }
-            }
-        }
-        val keys = arguments.keys()
+
+        val additional = schema.opt("additionalProperties")
+        val keys = value.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            val property = properties.optJSONObject(key) ?: continue
-            val expected = property.optString("type")
-            val value = arguments.opt(key)
-            val valid = when (expected) {
-                "string" -> value is String
-                "number" -> value is Number
-                "integer" -> value is Number && value.toDouble() % 1.0 == 0.0
-                "boolean" -> value is Boolean
-                "object" -> value is JSONObject
-                "array" -> value is JSONArray
-                "", "null" -> true
-                else -> false
+            val propertyValue = value.opt(key)
+            val rawPropertySchema = properties.opt(key)
+            when {
+                rawPropertySchema is JSONObject ->
+                    validateValue(rawPropertySchema, propertyValue, "$path.$key", depth + 1, counter)
+                properties.has(key) ->
+                    error("MCP tool schema for '$path.$key' is invalid.")
+                additional == java.lang.Boolean.FALSE ->
+                    error("MCP tool argument '$path.$key' is not declared by its schema.")
+                additional is JSONObject ->
+                    validateValue(additional, propertyValue, "$path.$key", depth + 1, counter)
             }
-            require(valid) { "MCP tool argument '$key' has the wrong type." }
-            if (value is String) {
-                val max = property.optInt("maxLength", 8_000)
-                require(value.length <= max.coerceIn(0, 16_000)) {
-                    "MCP tool argument '$key' exceeds its schema length limit."
+        }
+    }
+
+    private fun validateValue(
+        schema: JSONObject,
+        value: Any?,
+        path: String,
+        depth: Int,
+        counter: NodeCounter
+    ) {
+        visit(path, depth, counter)
+        rejectUnsupportedSchema(schema, path)
+        val expected = schema.optString("type")
+        val valid = when (expected) {
+            "" -> true
+            "string" -> value is String
+            "number" -> value is Number && value.toDouble().isFinite()
+            "integer" -> value is Number && value.toDouble().isFinite() && value.toDouble() % 1.0 == 0.0
+            "boolean" -> value is Boolean
+            "object" -> value is JSONObject
+            "array" -> value is JSONArray
+            "null" -> value === JSONObject.NULL
+            else -> false
+        }
+        require(valid) { "MCP tool argument '$path' has the wrong type." }
+        validateEnum(schema, value, path)
+
+        if (value is String) {
+            val min = schema.optInt("minLength", 0).coerceIn(0, MAX_STRING_CHARS)
+            val max = schema.optInt("maxLength", DEFAULT_MAX_STRING_CHARS).coerceIn(min, MAX_STRING_CHARS)
+            require(value.length in min..max) {
+                "MCP tool argument '$path' violates its string length limits."
+            }
+        }
+        if (value is Number) {
+            val number = value.toDouble()
+            if (schema.has("minimum")) require(number >= schema.getDouble("minimum")) {
+                "MCP tool argument '$path' is below its minimum."
+            }
+            if (schema.has("maximum")) require(number <= schema.getDouble("maximum")) {
+                "MCP tool argument '$path' exceeds its maximum."
+            }
+        }
+        if (value is JSONObject) validateObject(schema, value, path, depth, counter)
+        if (value is JSONArray) {
+            val min = schema.optInt("minItems", 0).coerceIn(0, MAX_ARRAY_ITEMS)
+            val max = schema.optInt("maxItems", MAX_ARRAY_ITEMS).coerceIn(min, MAX_ARRAY_ITEMS)
+            require(value.length() in min..max) {
+                "MCP tool argument '$path' violates its array item limits."
+            }
+            val itemSchema = schema.optJSONObject("items")
+            if (itemSchema != null) {
+                for (index in 0 until value.length()) {
+                    validateValue(itemSchema, value.opt(index), "$path[$index]", depth + 1, counter)
                 }
             }
         }
     }
+
+    private fun validateEnum(schema: JSONObject, value: Any?, path: String) {
+        val allowed = schema.optJSONArray("enum") ?: return
+        require(allowed.length() in 1..MAX_ENUM_VALUES) { "MCP schema enum for '$path' is invalid or too large." }
+        val actual = value?.toString() ?: "null"
+        val matches = (0 until allowed.length()).any { index ->
+            val candidate = allowed.opt(index)
+            when {
+                candidate is Number && value is Number -> candidate.toDouble() == value.toDouble()
+                candidate === JSONObject.NULL -> value === JSONObject.NULL
+                else -> candidate?.toString() == actual
+            }
+        }
+        require(matches) { "MCP tool argument '$path' is not one of the allowed enum values." }
+    }
+
+    private fun rejectUnsupportedSchema(schema: JSONObject, path: String) {
+        val unsupported = listOf("$" + "ref", "oneOf", "anyOf", "allOf", "not")
+        require(unsupported.none { schema.has(it) }) {
+            "MCP schema for '$path' uses an unsupported JSON Schema feature; invocation was blocked."
+        }
+    }
+
+    private fun visit(path: String, depth: Int, counter: NodeCounter) {
+        require(depth <= MAX_SCHEMA_DEPTH) { "MCP tool argument '$path' exceeds the schema nesting limit." }
+        require(++counter.visited <= MAX_SCHEMA_NODES) { "MCP tool arguments exceed the schema validation node limit." }
+    }
+
+    private const val MAX_SCHEMA_DEPTH = 12
+    private const val MAX_SCHEMA_NODES = 2_048
+    private const val MAX_PROPERTIES = 128
+    private const val MAX_STRING_CHARS = 16_000
+    private const val DEFAULT_MAX_STRING_CHARS = 8_000
+    private const val MAX_ARRAY_ITEMS = 256
+    private const val MAX_ENUM_VALUES = 100
 }
 
 /** MCP Streamable HTTP client with encrypted server configuration and fail-closed tool permissions. */
