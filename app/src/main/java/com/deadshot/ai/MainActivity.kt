@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -172,6 +173,15 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // App-root scope survives bottom-navigation destination changes.
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
+    LaunchedEffect(nav) {
+        com.deadshot.ai.core.audio.AudioUiStateStore.navigationRequests.collect { route ->
+            nav.navigate(route) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
     var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
@@ -179,14 +189,11 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val voicePreferences = remember(context) {
         context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
     }
-    var showWakeConsent by remember {
-        mutableStateOf(!voicePreferences.getBoolean("wake_consent_prompted", false))
-    }
     val wakePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         voicePreferences.edit()
-            .putBoolean("wake_consent_prompted", true)
+            .putBoolean("wake_permission_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
         if (granted) {
@@ -197,68 +204,49 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     )
                 }
         }
-        showWakeConsent = false
     }
     LaunchedEffect(Unit) {
-        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        val permissionGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val permissionPrompted = voicePreferences.getBoolean("wake_permission_prompted", false)
+        if (!permissionPrompted) {
+            voicePreferences.edit().putBoolean("wake_permission_prompted", true).apply()
+            if (permissionGranted) {
+                voicePreferences.edit().putBoolean("always_ready_voice_enabled", true).apply()
+                if (!com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                }
+            } else {
+                // Android's runtime microphone permission is the single first-run gate.
+                wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+        } else if (
+            voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+            permissionGranted &&
             !com.deadshot.ai.core.audio.AudioCaptureController.isActive
         ) {
             runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not restart: " + (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
         }
-    }
-    if (showWakeConsent) {
-        AlertDialog(
-            onDismissRequest = {
-                voicePreferences.edit().putBoolean("wake_consent_prompted", true).apply()
-                showWakeConsent = false
-            },
-            title = { Text("Enable Always-Ready Wake Word?") },
-            text = {
-                Text(
-                    "DEADSHOT can keep one Android microphone foreground service active and listen locally for the English wake phrase “Deadshot”. Raw audio is not uploaded or saved. Android will show an ongoing microphone notification, and you can stop listening at any time."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        voicePreferences.edit()
-                            .putBoolean("wake_consent_prompted", true)
-                            .putBoolean("always_ready_voice_enabled", true)
-                            .apply()
-                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                        showWakeConsent = false
-                    } else {
-                        wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                    }
-                }) { Text("ENABLE") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    voicePreferences.edit()
-                        .putBoolean("wake_consent_prompted", true)
-                        .putBoolean("always_ready_voice_enabled", false)
-                        .apply()
-                    showWakeConsent = false
-                }) { Text("NOT NOW") }
-            }
-        )
     }
     // One unified AI surface: all specialist and creator capabilities execute behind Chat.
     // The assistant Orb is interactive; secondary destinations live in the top menu.
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤"),
         Triple("Browser", "browser", "◎"),
-        Triple("Connectors", "connectors", "⌘"),
+        Triple("History", "history", "▤"),
+        Triple("Repository", "repository", "⌘"),
+        Triple("Plugins", "connectors", "◇"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
-    val selectedRoute = when (currentRoute) {
-        "ai-provider", "offline-model" -> "security"
-        "creator-preview/{projectId}" -> "history"
+    val selectedRoute = when {
+        currentRoute == "ai-provider" || currentRoute == "offline-model" -> "security"
+        currentRoute.startsWith("creator-preview/") -> "history"
         else -> currentRoute
     }
     var navigationMenuExpanded by remember { mutableStateOf(false) }
@@ -363,6 +351,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onBack = { nav.popBackStack() }
                 )
             }
+            composable("repository") { RepositoryConsoleScreen() }
             composable("connectors") { ConnectorHubScreen(runtime) }
             composable("security") {
                 SecurityScreen(
@@ -1190,7 +1179,7 @@ private fun SecurityScreen(
 
         SecurityNote(
             "GITHUB REPOSITORY WORKSPACE",
-            "Repository acquisition is available in Connectors using a plain-text git clone command. Public source is staged at a pinned commit; repository scripts are never executed."
+            "Use Repository from the top menu to run a validated git clone command. Git history is preserved in app-private storage; repository scripts are never executed automatically."
         )
 
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
@@ -1201,7 +1190,7 @@ private fun SecurityScreen(
         ) { granted ->
             if (granted) {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                    .edit().putBoolean("wake_permission_prompted", true).putBoolean("always_ready_voice_enabled", true)
                             .putBoolean("voice_conversation_enabled", false).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
@@ -1261,7 +1250,7 @@ private fun SecurityScreen(
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
                             ) {
                                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                                    .edit().putBoolean("wake_permission_prompted", true).putBoolean("always_ready_voice_enabled", true)
                                     .putBoolean("voice_conversation_enabled", false).apply()
                                 com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                             } else {
@@ -1361,14 +1350,37 @@ private fun ExecutionTelemetryCard() {
 
 @Composable
 private fun ConnectorHubScreen(runtime: DeadshotRuntime) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("CONNECTOR HUB", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-        Text("Add tools and services to DEADSHOT. Sensitive actions remain protected by owner approval.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-        Text("BUILT-IN CAPABILITIES", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        ConnectorCapabilityCard("GitHub Repository Workspace", "Import public repositories through a plain-text clone command and inspect a pinned source snapshot.", "AVAILABLE")
-        ConnectorCapabilityCard("Android Phone Control", "Supported Android actions require the system accessibility permission.", if (DeadshotAccessibilityService.isConnected(LocalContext.current)) "CONNECTED" else "PERMISSION REQUIRED")
-        ConnectorCapabilityCard("Browser Automation", "Navigate and operate visible browser content in the browser workspace.", "OPEN FROM MENU")
-        GitHubRepositoryCommandPanel(runtime)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("PLUGIN ECOSYSTEM", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        Text(
+            "Manage built-in capabilities and external MCP plugins. Inspect discovered tools before enabling them; consequential external actions remain approval-gated.",
+            color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+        )
+        Text("DEADSHOT BUILT-INS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        ConnectorCapabilityCard(
+            "Repository Console",
+            "Run a validated git clone command. Public repositories do not require a GitHub App Client ID; Git history is preserved.",
+            "OPEN FROM MENU"
+        )
+        ConnectorCapabilityCard(
+            "Android Phone Control",
+            "Supported Android actions require the system accessibility permission and owner approval.",
+            if (DeadshotAccessibilityService.isConnected(LocalContext.current)) "CONNECTED" else "PERMISSION REQUIRED"
+        )
+        ConnectorCapabilityCard(
+            "Browser Automation",
+            "Navigate and operate visible browser content in the browser workspace.",
+            "OPEN FROM MENU"
+        )
+        ConnectorCapabilityCard(
+            "Voice and creator skills",
+            "Invoke deterministic skills and creator workflows from the main voice-first conversation.",
+            "READY"
+        )
+        Text("EXTERNAL MCP PLUGINS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         McpServerSettingsPanel(runtime)
     }
 }
@@ -1386,46 +1398,6 @@ private fun ConnectorCapabilityCard(title: String, description: String, status: 
     }
 }
 
-@Composable
-private fun GitHubRepositoryCommandPanel(runtime: DeadshotRuntime) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val cloneService = remember(runtime) { com.deadshot.ai.core.github.GitHubRepositoryCloneService(context.applicationContext, runtime.githubRepositoryInspector) }
-    var command by remember { mutableStateOf("git clone https://github.com/owner/repo.git") }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Enter a GitHub clone command to stage a public repository.") }
-    var workspace by remember { mutableStateOf<String?>(null) }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("GITHUB REPOSITORY", color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("Use familiar terminal syntax. DEADSHOT parses and validates this command; it never executes an arbitrary shell.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            OutlinedTextField(value = command, onValueChange = { command = it.take(320) }, modifier = Modifier.fillMaxWidth(), label = { Text("Repository command") }, singleLine = true, enabled = !busy)
-            Button(
-                onClick = {
-                    busy = true
-                    status = "Validating repository and license…"
-                    scope.launch {
-                        try {
-                            val target = com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(command)
-                            status = "Downloading and verifying the pinned source snapshot…"
-                            val result = cloneService.clonePublicRepository(target.owner, target.repository)
-                            workspace = result.workspaceDirectory.absolutePath
-                            status = "STAGED · ${result.fullName}\nCommit: ${result.commitSha}\nFiles: ${result.fileCount} · Expanded: ${result.unpackedBytes / (1024 * 1024)} MiB\nLicense: ${result.licenseSpdx.ifBlank { "manual review" }}"
-                        } catch (error: Exception) {
-                            status = "CLONE FAILED · ${error.message ?: error.javaClass.simpleName}"
-                        } finally { busy = false }
-                    }
-                },
-                enabled = !busy && command.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "STAGING REPOSITORY…" else "CLONE REPOSITORY") }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(status, color = if (status.startsWith("CLONE FAILED")) Color(0xFFFF8B9A) else Muted, fontSize = 10.sp, lineHeight = 15.sp)
-            workspace?.let { Text("Private workspace: $it", color = Color(0xFF85D7FF), fontSize = 9.sp) }
-            Text("This mobile workflow stages a commit-pinned source snapshot, not Git history. It never runs repository scripts or build tasks. Private repositories require a separate authenticated workflow.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
-        }
-    }
-}
 
 @Composable
 private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
@@ -1434,6 +1406,7 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
     var serverIds by remember { mutableStateOf(registry.listServerIds()) }
+    var connectorRevision by remember { mutableStateOf(0) }
     var addDialog by remember { mutableStateOf(false) }
     var serverId by remember { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("https://") }
@@ -1496,50 +1469,53 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
         OutlinedTextField(value = search, onValueChange = { search = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search connected connectors") }, singleLine = true)
         val visibleIds = serverIds.filter { search.isBlank() || it.contains(search.trim(), ignoreCase = true) }
         if (visibleIds.isEmpty()) Text("No custom MCP connectors connected. Add a custom connector to discover its tools.", color = Muted, fontSize = 11.sp)
-        visibleIds.forEach { id ->
-            val config = runCatching { registry.get(id) }.getOrNull()
-            if (config != null) {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+        key(connectorRevision) {
+            visibleIds.forEach { id ->
+                val config = runCatching { registry.get(id) }.getOrNull()
+                if (config != null) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+                                }
+                                Switch(checked = config.enabled, onCheckedChange = { enabled ->
+                                    runCatching { registry.setEnabled(id, enabled) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; status = if (enabled) "$id enabled." else "$id disabled." }
+                                        .onFailure { status = it.message ?: "Could not update connector." }
+                                })
                             }
-                            Switch(checked = config.enabled, onCheckedChange = { enabled ->
-                                runCatching { registry.setEnabled(id, enabled) }
-                                    .onSuccess { serverIds = registry.listServerIds(); status = if (enabled) "$id enabled." else "$id disabled." }
-                                    .onFailure { status = it.message ?: "Could not update connector." }
-                            })
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        busyServer = id
+                                        scope.launch {
+                                            val summary = runCatching {
+                                                require(config.enabled) { "Enable this connector before discovering its tools." }
+                                                val tools = client.listTools(config)
+                                                tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
+                                            }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
+                                            discoveredTools = discoveredTools + (id to summary)
+                                            busyServer = null
+                                        }
+                                    },
+                                    enabled = busyServer == null && config.enabled,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
+                                TextButton(onClick = {
+                                    runCatching { registry.remove(id) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; discoveredTools = discoveredTools - id; status = "Removed $id." }
+                                        .onFailure { status = it.message ?: "Could not remove connector." }
+                                }, enabled = busyServer == null) { Text("REMOVE") }
+                            }
+                            discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    busyServer = id
-                                    scope.launch {
-                                        val summary = runCatching {
-                                            require(config.enabled) { "Enable this connector before discovering its tools." }
-                                            val tools = client.listTools(config)
-                                            tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
-                                        }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
-                                        discoveredTools = discoveredTools + (id to summary)
-                                        busyServer = null
-                                    }
-                                },
-                                enabled = busyServer == null && config.enabled,
-                                modifier = Modifier.weight(1f)
-                            ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
-                            TextButton(onClick = {
-                                runCatching { registry.remove(id) }
-                                    .onSuccess { serverIds = registry.listServerIds(); discoveredTools = discoveredTools - id; status = "Removed $id." }
-                                    .onFailure { status = it.message ?: "Could not remove connector." }
-                            }, enabled = busyServer == null) { Text("REMOVE") }
-                        }
-                        discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
                     }
                 }
             }
         }
+
         if (status.isNotBlank() && !addDialog) Text(status, color = Muted, fontSize = 10.sp)
         Text("Every MCP call is re-discovered, schema-validated and gated by owner approval. Remote tool output is treated as untrusted data.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
     }
