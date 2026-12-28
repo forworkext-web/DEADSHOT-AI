@@ -347,7 +347,9 @@ class DeadshotRuntime(context: Context) {
                 }
             )
         )
-        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
+        val githubRepositoryCloneService = GitHubRepositoryCloneService(context.applicationContext, githubRepositoryInspector)
+        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, githubRepositoryCloneService))
+        skillRegistry.register(com.deadshot.ai.core.github.GitHubRepositoryCloneCommandSkill(githubRepositoryCloneService))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
