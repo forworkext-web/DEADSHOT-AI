@@ -19,7 +19,9 @@ data class BrainTask(
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    /** True only when a registered skill failed because of an I/O cause that may recover on retry. */
+    val retryable: Boolean = false
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
