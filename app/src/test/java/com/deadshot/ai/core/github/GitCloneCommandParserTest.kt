@@ -16,6 +16,12 @@ class GitCloneCommandParserTest {
     }
 
     @Test
+    fun acceptsCapitalizedGitCommand() {
+        val parsed = GitCloneCommandParser.parse("Git Clone https://github.com/example/project.git")
+        assertEquals("example/project", parsed.fullName)
+    }
+
+    @Test
     fun trimsSentencePunctuationFromRepositoryUrl() {
         val parsed = GitCloneCommandParser.parse("git clone https://github.com/example/project.git.")
         assertEquals("example/project", parsed.fullName)
