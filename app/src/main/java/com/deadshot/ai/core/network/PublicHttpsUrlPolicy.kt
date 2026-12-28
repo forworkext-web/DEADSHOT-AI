@@ -9,7 +9,8 @@ object PublicHttpsUrlPolicy {
         val uri = URI(value)
         val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']')?.trimEnd('.') ?: return false
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null ||
-            host.isBlank() || uri.port !in setOf(-1, 443)
+            host.isBlank() || uri.port !in setOf(-1, 443) ||
+            !PublicNetworkAddressPolicy.isCanonicalNumericHost(host)
         ) return false
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
             host.endsWith(".internal") || host.endsWith(".lan")
