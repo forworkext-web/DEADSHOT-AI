@@ -48,6 +48,25 @@ class ActionExecutionControllerTest {
         assertFalse(dispatched)
     }
 
+
+    @Test fun taskOrchestratorUsesTheSelectedDefaultExecutionMode() = runBlocking {
+        var invoked = false
+        val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "mode_test_skill"
+            override val displayName = "Mode test"
+            override val actionKind = ActionKind.OPEN_APP
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("opened")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(skill) }
+        val orchestrator = TaskOrchestrator(registry).apply { defaultMode = ActionExecutionMode.DRY_RUN }
+        val result = orchestrator.execute(task(ActionKind.OPEN_APP))
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertFalse(invoked)
+    }
+
     @Test fun assistedModeExecutesSensitiveActionOnlyAfterOwnerApproval() = runBlocking {
         val controller = ActionExecutionController()
         var dispatched = false

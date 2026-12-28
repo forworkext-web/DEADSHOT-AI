@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.mcp
 
 import android.content.Context
+import android.util.AtomicFile
 import com.deadshot.ai.core.browser.SafeBrowserUrlPolicy
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
@@ -40,11 +41,12 @@ class EncryptedMcpServerStore(
         AndroidKeystoreCreatorProjectDataProtector("deadshot.mcp.servers.aes.v1")
 ) {
     private val file = File(context.applicationContext.filesDir, "secure-mcp/servers.enc")
+    private val atomicFile = AtomicFile(file)
 
     @Synchronized
     fun load(): List<McpServerConfig> {
         if (!file.isFile) return emptyList()
-        val plain = protector.decrypt(file.readBytes())
+        val plain = protector.decrypt(atomicFile.openRead().use { it.readBytes() })
         return try {
             val array = JSONArray(String(plain, Charsets.UTF_8))
             (0 until array.length()).map { index ->
@@ -80,14 +82,16 @@ class EncryptedMcpServerStore(
             plaintext.fill(0)
         }
         file.parentFile?.mkdirs()
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeBytes(encrypted)
-        encrypted.fill(0)
-        if (file.exists() && !file.delete()) {
-            temp.delete()
-            error("Could not replace encrypted MCP server configuration.")
+        val output = atomicFile.startWrite()
+        try {
+            output.write(encrypted)
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            atomicFile.failWrite(output)
+            throw error
+        } finally {
+            encrypted.fill(0)
         }
-        check(temp.renameTo(file)) { "Could not atomically store encrypted MCP server configuration." }
     }
 }
 
@@ -184,9 +188,15 @@ class McpClientManager(
     }
 
     fun removeServer(serverId: String) {
-        configs.remove(serverId)
-        sessions.remove(serverId)
-        store?.save(configs.values)
+        val previous = configs.remove(serverId) ?: return
+        val previousSession = sessions.remove(serverId)
+        try {
+            store?.save(configs.values)
+        } catch (error: Exception) {
+            configs[serverId] = previous
+            if (previousSession != null) sessions[serverId] = previousSession
+            throw error
+        }
     }
 
     fun registeredServerIds(): List<String> = configs.keys.toList().sorted()
@@ -335,7 +345,17 @@ class McpClientManager(
                 connection.getHeaderField("Mcp-Session-Id")?.takeIf { it.isNotBlank() }?.let { session.sessionId = it }
                 require(status in 200..299) { "MCP HTTP request failed with status $status." }
                 val stream = connection.inputStream
-                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(MAX_RESPONSE_CHARS) }.orEmpty()
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(8_192)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        require(output.length + count <= MAX_RESPONSE_CHARS) { "MCP response exceeded the configured size limit." }
+                        output.append(buffer, 0, count)
+                    }
+                    output.toString()
+                }.orEmpty()
                 if (text.isBlank()) JSONObject() else parseJsonOrSse(text, connection.contentType.orEmpty())
             } finally {
                 connection.disconnect()

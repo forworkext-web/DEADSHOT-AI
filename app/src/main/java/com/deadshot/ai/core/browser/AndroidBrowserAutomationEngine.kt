@@ -99,7 +99,12 @@ object SafeBrowserUrlPolicy {
         }
         if (address is Inet6Address) {
             val first = address.address[0].toInt() and 0xff
-            if (first and 0xfe == 0xfc) return false
+            if ((first and 0xfe) == 0xfc) return false
+            if (bytes.size >= 4 && (bytes[0].toInt() and 0xff) == 0x20 &&
+                (bytes[1].toInt() and 0xff) == 0x01 &&
+                (bytes[2].toInt() and 0xff) == 0x0d &&
+                (bytes[3].toInt() and 0xff) == 0xb8
+            ) return false
         }
         return true
     }
@@ -164,7 +169,11 @@ class AndroidBrowserAutomationEngine(
             (function() {
               const visible = e => !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
               const links = Array.from(document.querySelectorAll('a[href]')).filter(visible).slice(0, 30)
-                .map(a => ({text:(a.innerText || a.getAttribute('aria-label') || '').trim().slice(0,160), href:a.href}));
+                .map(a => {
+                  const safe = new URL(a.href, location.href);
+                  return {text:(a.innerText || a.getAttribute('aria-label') || '').trim().slice(0,160),
+                    href:safe.origin + safe.pathname};
+                });
               return JSON.stringify({
                 title: document.title || '',
                 url: location.href,
@@ -194,6 +203,7 @@ class AndroidBrowserAutomationEngine(
               if (e.disabled || e.getAttribute('aria-disabled') === 'true') return 'DISABLED';
               if (e.tagName === 'BUTTON' && (e.type || 'submit').toLowerCase() !== 'button') return 'FORM_SUBMIT_BLOCKED';
               if (e.tagName === 'A' && new URL(e.href, location.href).protocol !== 'https:') return 'UNSAFE_LINK_BLOCKED';
+              if (e.tagName === 'A' && e.target === '_blank') return 'NEW_WINDOW_BLOCKED';
               e.click();
               return 'CLICK_DISPATCHED';
             })()

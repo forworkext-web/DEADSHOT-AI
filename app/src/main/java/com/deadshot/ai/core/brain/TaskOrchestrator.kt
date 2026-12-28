@@ -21,6 +21,7 @@ class TaskOrchestrator(
     private val skills: SkillRegistry,
     val metrics: ExecutionMetricsRecorder = ExecutionMetricsRecorder()
 ) {
+    @Volatile var defaultMode: ActionExecutionMode = ActionExecutionMode.ASSISTED
     private val actionController = ActionExecutionController(metrics)
     val executionSnapshot get() = actionController.snapshot
 
@@ -29,7 +30,7 @@ class TaskOrchestrator(
     suspend fun execute(
         task: BrainTask,
         ownerApproved: Boolean = false,
-        mode: ActionExecutionMode = ActionExecutionMode.ASSISTED
+        mode: ActionExecutionMode = defaultMode
     ): BrainTaskResult = actionController.execute(task, mode, ownerApproved) {
         executeValidated(task, ownerApproved)
     }

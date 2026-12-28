@@ -40,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -2681,6 +2682,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var mcpBearerToken by remember { mutableStateOf("") }
     var mcpAllowLoopback by remember { mutableStateOf(false) }
     var mcpTrustReadOnly by remember { mutableStateOf(false) }
+    var selectedActionMode by remember { mutableStateOf(runtime.brain.actionExecutionMode) }
     var mcpStatus by remember { mutableStateOf(runtime.mcpClientManager.configurationLoadError.orEmpty()) }
     var mcpBusy by remember { mutableStateOf(false) }
     var mcpServers by remember { mutableStateOf(runtime.mcpClientManager.registeredServerIds()) }
@@ -2770,6 +2772,35 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("ACTION EXECUTION MODE", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("This mode applies to direct skills and workflow execution. Sensitive actions still require explicit owner approval.", color = AiMuted, fontSize = 10.sp)
+                ActionExecutionMode.entries.forEach { mode ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedActionMode == mode,
+                            onClick = {
+                                selectedActionMode = mode
+                                runtime.brain.actionExecutionMode = mode
+                            }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.name.replace('_', ' '), color = AiText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                when (mode) {
+                                    ActionExecutionMode.DRY_RUN -> "Inspect and report; never dispatch an action."
+                                    ActionExecutionMode.GUIDE -> "Explain the action; do not operate the device."
+                                    ActionExecutionMode.ASSISTED -> "Execute permitted actions; request approval for sensitive actions."
+                                    ActionExecutionMode.BACKGROUND -> "Run only routine reversible work; sensitive actions wait for foreground approval."
+                                },
+                                color = AiMuted, fontSize = 10.sp, lineHeight = 13.sp
+                            )
+                        }
+                    }
+                }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {

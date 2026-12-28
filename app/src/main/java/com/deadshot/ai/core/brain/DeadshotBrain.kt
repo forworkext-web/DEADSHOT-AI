@@ -54,6 +54,9 @@ class DeadshotBrain(
     val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
 
     val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry, executionMetrics)
+    var actionExecutionMode: ActionExecutionMode
+        get() = taskOrchestrator.defaultMode
+        set(value) { taskOrchestrator.defaultMode = value }
 
     /** Live tool inventory; unregistered catalogue entries are never advertised. */
     fun availableCallableTools(): List<BrainCallableTool> {
@@ -127,7 +130,8 @@ class DeadshotBrain(
                 sensitivity = sensitivity,
                 boardMode = boardMode
             ),
-            ownerApproved = ownerApproved
+            ownerApproved = ownerApproved,
+            mode = actionExecutionMode
         )
     }
     /**
