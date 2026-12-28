@@ -70,13 +70,15 @@ class WorkflowOrchestratorTest {
         val registry = SkillRegistry().apply { register(upload) }
         val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList()).execute(
             WorkflowPlan("queued-flow01", "Queued upload", listOf(
-                WorkflowStepSpec("upload-step", "upload", "Upload approved video")
+                WorkflowStepSpec("upload-step", "upload", "Upload approved video"),
+                WorkflowStepSpec("after-upload", "upload", "Check after upload", dependsOn = listOf("upload-step"))
             )),
             ownerApprovedStepIds = setOf("upload-step")
         )
         assertEquals(WorkflowStatus.IN_PROGRESS, result.status)
-        assertEquals(WorkflowStepStatus.QUEUED, result.steps.single().status)
-        assertTrue(result.steps.single().taskResult?.status == com.deadshot.ai.core.brain.TaskStatus.QUEUED)
+        assertEquals(WorkflowStepStatus.QUEUED, result.steps[0].status)
+        assertEquals(WorkflowStepStatus.PENDING, result.steps[1].status)
+        assertTrue(result.steps[0].taskResult?.status == com.deadshot.ai.core.brain.TaskStatus.QUEUED)
     }
 
     @Test
