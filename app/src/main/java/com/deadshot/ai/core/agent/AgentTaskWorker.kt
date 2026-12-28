@@ -5,7 +5,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+
+internal fun Throwable.hasTransientIoCause(): Boolean =
+    generateSequence(this) { it.cause }.take(16).any { it is IOException }
 
 /**
  * Durable task runner. WorkManager persists this work across meeting closure and app restarts.
@@ -50,7 +54,7 @@ class AgentTaskWorker(
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message ?: error::class.java.simpleName
-            if (runAttemptCount < MAX_RETRIES) {
+            if (error.hasTransientIoCause() && runAttemptCount < MAX_RETRIES) {
                 runCatching {
                     DeadshotRuntime(applicationContext).masterAgentCoordinator
                         .markBackgroundTaskRetrying(taskId, mode, objective, reason, runAttemptCount + 1)
