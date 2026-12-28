@@ -40,7 +40,6 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     }
 
     suspend fun execute(task: BrainTask, ownerApproved: Boolean, operation: suspend () -> BrainTaskResult): BrainTaskResult {
-        awaitIfResumed()
         if (currentCoroutineContext()[Owner]?.controller === this) {
             awaitIfResumed()
             val nested = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, waiting.get(), maxQueuedTasks))
@@ -131,6 +130,8 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
         jobs.forEach { job ->
             job.cancel(CancellationException("The owner stopped the active DEADSHOT action or queued task."))
         }
+        paused.value = false
+        publishSnapshot()
         return true
     }
     fun recordCompletion(result: BrainTaskResult) {
