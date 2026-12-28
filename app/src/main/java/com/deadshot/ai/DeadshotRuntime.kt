@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import android.content.Context
+import android.net.Uri
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
@@ -33,6 +34,9 @@ import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorTesseractOcrSkill
 import com.deadshot.ai.core.media.CreatorTesseractDataStore
+import com.deadshot.ai.core.workflow.CreatorTesseractOcrWorker
+import com.deadshot.ai.core.skills.CreatorTesseractOcrSkill
+import com.deadshot.ai.core.media.CreatorTesseractDataStore
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -51,6 +55,8 @@ import com.deadshot.ai.core.workflow.CreatorShortsBatchWorker
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import java.util.UUID
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
@@ -107,6 +113,7 @@ class DeadshotRuntime(context: Context) {
         .map { it.id }
         .toSet()
     val tesseractDataStore = CreatorTesseractDataStore(context.applicationContext)
+    val tesseractDataStore = CreatorTesseractDataStore(context.applicationContext)
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
@@ -142,6 +149,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(DefensiveThreatIntelligenceSkill())
         skillRegistry.register(StaticSecurityReviewSkill())
         skillRegistry.register(IncidentEvidenceTriageSkill())
+        skillRegistry.register(CreatorTesseractOcrSkill(tesseractDataStore))
         skillRegistry.register(CreatorTesseractOcrSkill(tesseractDataStore))
 
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
@@ -238,6 +246,42 @@ class DeadshotRuntime(context: Context) {
             "The encrypted Shorts batch journal was not found."
         }
         return CreatorShortsBatchWorker.enqueue(appContext, batchId)
+    }
+
+    /** Import a v4 Tesseract traineddata pack from an owner-selected Android document URI. */
+    fun importTesseractLanguage(uri: Uri, language: String): File {
+        val stream = appContext.contentResolver.openInputStream(uri)
+            ?: throw IOException("Android could not open the selected Tesseract language pack.")
+        return tesseractDataStore.importLanguage(stream, language)
+    }
+
+    /** Copy an owner-selected image into app-private cache, then queue the real local OCR worker. */
+    fun queueTesseractOcr(uri: Uri, language: String = "eng"): UUID {
+        com.deadshot.ai.core.media.CreatorTesseractDataStore.validateLanguage(language)
+        val input = appContext.contentResolver.openInputStream(uri)
+            ?: throw IOException("Android could not open the selected OCR image.")
+        val image = File(appContext.cacheDir, "tesseract-input-" + UUID.randomUUID() + ".image")
+        try {
+            var total = 0L
+            input.use { source ->
+                FileOutputStream(image).buffered().use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 48L * 1024L * 1024L) { "OCR image exceeds the 48 MiB input limit." }
+                        target.write(buffer, 0, count)
+                    }
+                    target.flush()
+                }
+            }
+            require(total > 0L) { "Selected OCR image is empty." }
+            return CreatorTesseractOcrWorker.enqueue(appContext, image.absolutePath, language)
+        } catch (error: Throwable) {
+            image.delete()
+            throw error
+        }
     }
 
     fun configure(apiKeyInput: String, allowPersonalData: Boolean) {
