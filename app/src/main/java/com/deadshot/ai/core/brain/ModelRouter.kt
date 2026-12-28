@@ -4,9 +4,9 @@ package com.deadshot.ai.core.brain
  * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
  *
  * AUTO is local-first: Qwen remains the Master Brain and is attempted first. A verified
- * online provider is a bounded fallback when the key is configured, the network is ready,
- * and the provider supports the request modality. The owner has enabled direct cloud routing
- * for personal and confidential content; LOCAL_ONLY remains an explicit hard boundary.
+ * online provider is a bounded fallback when the key and model have passed a live probe,
+ * the network is ready, and the provider supports the request modality. Ordinary PERSONAL
+ * conversation context may use Gemini; CONFIDENTIAL content is always restricted to local providers.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -82,6 +82,8 @@ class ModelRouter(
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen3 is not ready or current RAM/thermal/battery conditions do not admit inference. Install/load Qwen3 or release device resources and retry."
+                    request.sensitivity == DataSensitivity.CONFIDENTIAL ->
+                        "Confidential requests are device-only. Load Qwen3 or release device resources to allow local inference; cloud fallback is disabled."
                     request.providerMode == ProviderMode.AUTO && snapshot.any { it.isLocal && it.isReady } ->
                         "Qwen is temporarily deferred by device resource pressure and no verified online provider is ready."
                     request.providerMode == ProviderMode.AUTO ->

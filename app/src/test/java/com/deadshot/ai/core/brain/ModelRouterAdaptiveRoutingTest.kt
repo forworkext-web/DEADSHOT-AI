@@ -109,6 +109,21 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
+    fun confidentialAutoExplainsLocalResourceBlockWithoutSuggestingCloudFallback() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        val unavailable = router.route(
+            ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
+        ) as ModelRouteResult.Unavailable
+
+        assertTrue(unavailable.reason.contains("device-only"))
+        assertTrue(unavailable.reason.contains("cloud fallback is disabled"))
+    }
+
+    @Test
     fun publicAutoUsesCloudWhenQwenIsNotReady() {
         val unavailableLocal = FakeProvider(local.id, isLocal = true, isReady = false)
         val router = ModelRouter(
