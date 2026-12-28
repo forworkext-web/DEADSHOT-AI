@@ -1954,10 +1954,10 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
-    var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
@@ -1985,13 +1985,9 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = modelId,
-                    onValueChange = { modelId = it.trim().take(80) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gemini model ID") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
+                Text(
+                    "Model selection is automatic. DEADSHOT checks the models visible to this key, prefers low-cost Flash options, and falls back only when a model is unavailable or temporarily rate-limited.",
+                    color = AiMuted, fontSize = 11.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowPersonal, onCheckedChange = { allowPersonal = it })
@@ -2005,13 +2001,23 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         status = runCatching {
-                            runtime.configure(apiKey, modelId, allowPersonal)
+                            runtime.configure(apiKey, allowPersonal)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
+                            "API key saved encrypted. Checking model catalogue access..."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
+                        if (hasKey) scope.launch {
+                            status = runCatching {
+                                val models = runtime.discoverGeminiModels(forceRefresh = true)
+                                if (models.isEmpty()) {
+                                    "API key was accepted, but no supported low-cost Flash model is visible to this key. Generation access is not verified."
+                                } else {
+                                    "API key authenticated. Available low-cost models: ${models.joinToString()}. Actual generation access is verified only after a successful response. Local Qwen remains primary."
+                                }
+                            }.getOrElse { "API key saved, but model discovery failed: ${it.message ?: "Check the key, API access and network."}" }
+                        }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text("SAVE AND VERIFY GEMINI KEY") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
