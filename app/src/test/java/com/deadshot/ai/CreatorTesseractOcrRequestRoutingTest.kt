@@ -10,6 +10,7 @@ class CreatorTesseractOcrRequestRoutingTest {
         assertTrue(isLocalOcrRequest("Please extract text from this image"))
         assertTrue(isLocalOcrRequest("Read the text in this image"))
         assertTrue(isLocalOcrRequest("What does this say?"))
+        assertTrue(isLocalOcrRequest("Read what is written here"))
     }
 
     @Test
@@ -17,6 +18,7 @@ class CreatorTesseractOcrRequestRoutingTest {
         assertTrue(isLocalOcrRequest("ছবির লেখা বের করো"))
         assertTrue(isLocalOcrRequest("ছবি থেকে লেখা পড়"))
         assertTrue(isLocalOcrRequest("এই ছবির লেখা পড়ে দাও"))
+        assertTrue(isLocalOcrRequest("এখানে কী লেখা আছে"))
     }
 
     @Test
