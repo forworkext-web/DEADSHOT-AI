@@ -23,6 +23,21 @@ class FastDecisionEngineTest {
         assertEquals("run skill browser automation", decision.normalizedCommand)
     }
 
+    @Test fun stopLikeProseDoesNotCancelActiveWork() {
+        assertEquals(
+            FastDecisionAction.NEEDS_PLANNER,
+            FastDecisionEngine.classify("stop using the old screen analyzer").action
+        )
+        assertEquals(
+            FastDecisionAction.NEEDS_PLANNER,
+            FastDecisionEngine.classify("pause the meeting until tomorrow").action
+        )
+        assertEquals(
+            FastDecisionAction.NEEDS_PLANNER,
+            FastDecisionEngine.classify("resume work on the draft").action
+        )
+    }
+
     @Test fun ordinaryQuestionsAreDelegatedToTheMasterBrain() {
         assertEquals(FastDecisionAction.NEEDS_PLANNER, FastDecisionEngine.classify("বাংলাদেশের ইতিহাস ব্যাখ্যা করো").action)
     }
