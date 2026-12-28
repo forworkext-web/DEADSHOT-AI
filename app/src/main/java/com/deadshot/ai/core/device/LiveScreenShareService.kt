@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.deadshot.ai.core.workflow.AndroidBackgroundResourceMonitor
 import com.deadshot.ai.core.workflow.AdaptiveExecutionPolicy
+import com.deadshot.ai.core.workflow.ExecutionClock
+import com.deadshot.ai.core.workflow.ExecutionMetricsStore
 import kotlin.math.max
 
 data class LiveScreenShareSnapshot(
@@ -85,6 +87,7 @@ object LiveScreenShareSession {
             jpeg.fill(0)
             return
         }
+        val observationStartedAt = System.nanoTime()
         val consumer = synchronized(lock) {
             val previous = mutableState.value
             if (!previous.active) {
@@ -107,6 +110,11 @@ object LiveScreenShareSession {
                 if (change.changed && previous.frameAnalysisEnabled) frameConsumer else null
             }
         }
+        ExecutionMetricsStore.record(
+            ExecutionClock.OBSERVATION,
+            (System.nanoTime() - observationStartedAt) / 1_000_000L,
+            consumer != null || !mutableState.value.frameAnalysisEnabled
+        )
         if (consumer == null) {
             jpeg.fill(0)
         } else {
