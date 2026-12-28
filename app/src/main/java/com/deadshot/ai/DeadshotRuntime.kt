@@ -104,6 +104,7 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.mcp.McpWorkflowToolConnector
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
@@ -556,6 +557,7 @@ class DeadshotRuntime(context: Context) {
                     generate = { request -> brain.generateTextOnly(request) }
                 )
             ),
+            connectors = listOf(McpWorkflowToolConnector(mcpServerRegistry, mcpStreamableHttpClient)),
             claimEvidenceVerifier = CreatorLedgerClaimEvidenceVerifier {
                 // Truth auditing is scoped only when there is exactly one active project.
                 // A model cannot choose a project path or promote pending evidence.
