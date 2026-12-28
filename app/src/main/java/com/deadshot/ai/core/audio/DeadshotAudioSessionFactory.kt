@@ -335,7 +335,7 @@ class DeadshotAudioSessionFactory(
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
             val directGitCloneResult = if (
-                navigationRoute == null && navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null &&
                 transcription.text.trimStart().startsWith("git clone ", ignoreCase = true) &&
                 runCatching { com.deadshot.ai.core.github.GitCloneCommandParser.parse(transcription.text) }.isSuccess
