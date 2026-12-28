@@ -45,6 +45,7 @@ class CreatorShortsBatchRunner(
         batch: CreatorShortsBatchPlan,
         ownerApprovedStepIdsByWorkflow: Map<String, Set<String>> = emptyMap(),
         resumeResultsByWorkflow: Map<String, List<WorkflowStepResult>> = emptyMap(),
+        stopAfterRetryableFailure: Boolean = false,
         onStep: suspend (String, WorkflowStepResult) -> Unit = { _, _ -> },
         onShortFinished: suspend (WorkflowExecutionResult) -> Unit = {}
     ): CreatorShortsBatchExecutionResult {
@@ -58,6 +59,7 @@ class CreatorShortsBatchRunner(
             )
             completed += result
             onShortFinished(result)
+            if (stopAfterRetryableFailure && result.shortsRetryableFailure()) break
         }
         return CreatorShortsBatchExecutionResult(batch.id, batch.documentaryTopic, completed)
     }
