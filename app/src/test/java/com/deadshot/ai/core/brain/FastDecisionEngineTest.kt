@@ -12,6 +12,17 @@ class FastDecisionEngineTest {
         assertEquals(FastDecisionAction.PAUSE, FastDecisionEngine.classify("pause meeting").action)
         assertEquals(FastDecisionAction.RESUME, FastDecisionEngine.classify("resume board").action)
     }
+    @Test fun stopCommandsNormalizeWhitespaceAndBengaliPunctuation() {
+        assertEquals(FastDecisionAction.STOP, FastDecisionEngine.classify("  সব   কাজ বন্ধ করো। ").action)
+        assertEquals(FastDecisionAction.STOP, FastDecisionEngine.classify("cancel all tasks!").action)
+    }
+
+    @Test fun directSkillPrefixIsNormalizedBeforeHostSkillMatching() {
+        val decision = FastDecisionEngine.classify("  RUN   SKILL   browser automation. ")
+        assertEquals(FastDecisionAction.DIRECT_SKILL, decision.action)
+        assertEquals("run skill browser automation", decision.normalizedCommand)
+    }
+
     @Test fun ordinaryQuestionsAreDelegatedToTheMasterBrain() {
         assertEquals(FastDecisionAction.NEEDS_PLANNER, FastDecisionEngine.classify("বাংলাদেশের ইতিহাস ব্যাখ্যা করো").action)
     }
