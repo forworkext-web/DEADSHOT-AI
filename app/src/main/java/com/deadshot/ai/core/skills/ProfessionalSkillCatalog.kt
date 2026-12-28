@@ -463,8 +463,12 @@ object ProfessionalSkillCatalog {
      *   true peak; EBU conformance vectors and independent listening remain outstanding.
      * - copyright_licensing_auditor now has a deterministic asset-manifest/hash/rights audit;
      *   it is not a legal opinion and cannot infer rights for assets outside the registry.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * - documentary_story_architect, documentary_scriptwriter,
+     *   cinematic_storyboard_director and motion_graphics_typography have
+     *   bounded model-assisted text/planning adapters only; they are not
+     *   production media engines.
+     * - nine specialist integrations remain partial and are deliberately
+     *   marked ENGINE_INTEGRATION_IN_PROGRESS rather than device-unverified.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
@@ -479,7 +483,7 @@ object ProfessionalSkillCatalog {
             "creator_shorts_batch", "creator_delivery_packager",
             "youtube_private_upload_executor", "youtube_community_reader",
             "workflow_orchestrator", "engine_forge_dependency_audit" ->
-                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+                profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
             "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
