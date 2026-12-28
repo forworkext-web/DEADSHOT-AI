@@ -11,6 +11,9 @@ import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStepSpec
+import com.deadshot.ai.core.workflow.AdaptiveExecutionPolicy
+import com.deadshot.ai.core.workflow.BackgroundResourceSnapshot
+import com.deadshot.ai.core.device.DeviceProfileReader
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +36,7 @@ class SuperpowerSkillAdapter(
     override val executionReadiness: String get() = hub.readiness().getValue(engineId).name
     override val description: String
         get() = if (engineId == SuperpowerId.MULTIMODAL) {
-            """Run the local-first Multimodal Understanding Superpower. To inspect the owner's currently shared Android screen, supply media_references as ["deadshot://live-screen"] and put the owner's question in text. Screen sharing must already be active through Android MediaProjection. It runs on-device Bengali/English OCR first. When a verified Gemini provider is ready and non-text visual reasoning is needed, one current in-memory frame may be sent automatically to Gemini when this tool is invoked. No separate in-app visual checkbox is required. Continuous cloud video is never sent. Without active sharing or a verified provider, keep the local OCR result and explain the visual limitation. Do not invent file references or use this route for files."""
+            """Run the local-only Multimodal Understanding Superpower. To inspect the owner's currently shared Android screen, supply media_references as ["deadshot://live-screen"] and put the owner's question in text. Screen sharing must already be active through Android MediaProjection. The service compares compact on-device frame signatures and runs Bengali/English OCR only when a materially changed frame is detected. Screen pixels and OCR results stay on-device through this feature. This analyzer does not call Gemini or any other cloud vision provider. It can extract visible text but cannot reliably interpret non-text visual scenes. Do not invent file references or use this route for files."""
         } else {
             "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-provider readiness are host-controlled."
         }
@@ -410,6 +413,19 @@ class AndroidSuperpowerContextFactory(
 
         val hostProjectId = runCatching { currentProjectId() }.getOrNull()
             ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
+        val totalRamBytes = (memory.totalMem).coerceAtLeast(1L)
+        val adaptiveResources = BackgroundResourceSnapshot(
+            availableMemoryBytes = memory.availMem.coerceAtLeast(0L),
+            thermalStatus = thermal,
+            batteryPercent = batteryPercent.takeIf { it in 0..100 },
+            isCharging = charging,
+            systemReportsLowMemory = memory.lowMemory
+        )
+        val adaptiveProfile = AdaptiveExecutionPolicy.evaluate(
+            DeviceProfileReader.read(app),
+            adaptiveResources,
+            validatedNetwork
+        )
 
         return SuperpowerContext(
             projectId = hostProjectId,
@@ -418,7 +434,7 @@ class AndroidSuperpowerContextFactory(
             grantedCapabilities = emptySet(),
             networkValidated = validatedNetwork,
             cloudDataTransferAllowed = runCatching { cloudDataTransferAllowed(request) }.getOrDefault(false),
-            maxParallelAgents = 3,
+            maxParallelAgents = adaptiveProfile.maxConcurrentAgents,
             resources = resources
         )
     }
