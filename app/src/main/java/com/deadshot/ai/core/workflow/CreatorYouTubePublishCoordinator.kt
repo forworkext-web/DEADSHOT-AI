@@ -58,8 +58,10 @@ class CreatorYouTubePublishCoordinator(
         require(draft.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "The first YouTube upload must be private. Public/unlisted visibility needs a second approval."
         }
-        require(draft.state == CreatorYouTubeJobState.DRAFT || draft.state == CreatorYouTubeJobState.FAILED ||
-            (draft.state == CreatorYouTubeJobState.APPROVED && draft.approval == approval)) {
+        if (draft.state == CreatorYouTubeJobState.APPROVED && draft.approval == approval) {
+            return@withContext draft
+        }
+        require(draft.state == CreatorYouTubeJobState.DRAFT || draft.state == CreatorYouTubeJobState.FAILED) {
             "This job has already started. Check its saved status before taking another action."
         }
         val file = File(draft.videoPath).canonicalFile
