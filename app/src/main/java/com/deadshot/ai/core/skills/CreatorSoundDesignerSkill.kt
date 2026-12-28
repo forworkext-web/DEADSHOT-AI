@@ -5,7 +5,6 @@ import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
-import com.deadshot.ai.core.media.CreatorPcmNoiseGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -60,17 +59,17 @@ class CreatorSoundDesignerSkill(
         val runDirectory = File(outputDirectory, ".sound-design-" + UUID.randomUUID().toString())
         require(runDirectory.mkdir()) { "Could not create isolated sound-design staging directory." }
         stagingDirectory = runDirectory
-        // Apply a bounded level-based gate to each verified narration chunk before mixing.
-        // This is not RNNoise; the report names the limited processing honestly.
-        val noiseGate = CreatorPcmNoiseGate()
-        val gatedTracks = manifest.chunks.mapIndexed { index, track ->
+        // Run the bundled Xiph RNNoise model on every hash-verified narration chunk.
+        // The processor resamples to 48 kHz mono for inference and returns 48 kHz stereo PCM.
+        val rnnoise = CreatorRnnoiseProcessor()
+        val denoisedTracks = manifest.chunks.mapIndexed { index, track ->
             checkActive()
-            val gatedFile = File(runDirectory, "narration-gated-" + (index + 1).toString().padStart(3, '0') + ".wav")
-            noiseGate.process(track.file, gatedFile, checkActive = checkActive).let { track.copy(file = it.output) }
+            val denoisedFile = File(runDirectory, "narration-rnnoise-" + (index + 1).toString().padStart(3, '0') + ".wav")
+            rnnoise.process(track.file, denoisedFile, checkActive = checkActive).let { track.copy(file = it.output) }
         }
         val output = File(runDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
-            tracks = gatedTracks,
+            tracks = denoisedTracks,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
             outputChannels = OUTPUT_CHANNELS,
@@ -111,7 +110,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("Integrated loudness: ${analysis.integratedLufs?.let { "%.2f LUFS".format(it) } ?: "not measurable (no full 400 ms 48 kHz block)"}")
                 appendLine("SHA-256: $digest")
-                appendLine("Level-gated narration chunks: ${gatedTracks.size} (adaptive level gate; not RNNoise)")
+                appendLine("RNNoise-denoised narration chunks: ${denoisedTracks.size} (Xiph RNNoise 0b50c45; 48 kHz mono inference)")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
                 appendLine("Voice: ${manifest.voiceName}")
                 appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
