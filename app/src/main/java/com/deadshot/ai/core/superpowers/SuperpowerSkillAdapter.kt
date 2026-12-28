@@ -3,10 +3,13 @@ package com.deadshot.ai.core.superpowers
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.SkillExecutionStatusException
+import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ConditionalActionProofSkill
+import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.workflow.WorkflowPlan
@@ -14,6 +17,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepSpec
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * Bridges one audited SuperpowerEngine to Qwen's existing host-allowlisted SkillRegistry.
@@ -24,7 +28,7 @@ class SuperpowerSkillAdapter(
     private val engineId: SuperpowerId,
     private val hub: SuperpowerEngineHub,
     private val contextFor: (SuperpowerRequest) -> SuperpowerContext
-) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill, ConditionalActionProofSkill, ProofAwareDeadshotSkill {
     override val id: String = "superpower_${engineId.key}"
     override val displayName: String = engineId.key.split("_").joinToString(" ") {
         it.replaceFirstChar { character -> character.uppercase() }
@@ -53,6 +57,31 @@ class SuperpowerSkillAdapter(
             SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
             else -> false
         }
+    }
+
+    /** Read-only connector actions may opt out; mutating/unknown Superpower actions require proof. */
+    override fun requiresExecutionProof(task: BrainTask): Boolean = runCatching {
+        require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
+        val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+        when (engineId) {
+            SuperpowerId.PROJECT_MEMORY -> request.memoryOperation in setOf(MemoryOperation.SAVE, MemoryOperation.DELETE)
+            SuperpowerId.WORKFLOW_BRIDGE, SuperpowerId.MISSION_EXECUTOR ->
+                hub.requiresOwnerApproval(engineId, request)
+            SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
+            else -> false
+        }
+    }.getOrDefault(true)
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        val lines = output.lineSequence().take(4).toList()
+        if (lines.size < 4 || lines[0] != "[SUPERPOWER EXECUTION RECEIPT]" ||
+            lines[1] != "Engine: ${engineId.key}" || lines[2] != "Status: COMPLETED" ||
+            lines[3] != "Request: ${task.id}"
+        ) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((task.id + "\\n" + output).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return SkillExecutionProof(task.id, "superpower-receipt:$digest", javaClass.name)
     }
 
     override suspend fun execute(task: BrainTask): Result<String> =
