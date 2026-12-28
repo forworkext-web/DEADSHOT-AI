@@ -9,6 +9,7 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -57,6 +58,26 @@ class TaskOrchestratorTest {
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertEquals(ActionVerification.VERIFIED, result.verification)
         assertEquals("sent", result.message)
+    }
+
+    @Test
+    fun ambiguousSideEffectFailureNeverReceivesAutomaticRetryBudget() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : SafeRetryDeadshotSkill {
+                override val id = "test"
+                override val displayName = "Retryable test skill"
+                override val maxAutomaticAttempts = 3
+                override fun isRetryableFailure(error: Throwable): Boolean = true
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    Result.failure(IllegalStateException("network timeout after dispatch"))
+            })
+        }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("task-ambiguous", "Send one message", "test", ActionKind.SEND_MESSAGE),
+            ownerApproved = true
+        )
+        assertEquals(TaskStatus.FAILED, result.status)
+        assertEquals(1, result.safeRetryLimit)
     }
 
     @Test
