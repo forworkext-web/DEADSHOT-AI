@@ -201,7 +201,7 @@ class BrainSkillToolDispatchTest {
         assertFalse(provider.requests[4].prompt.contains("must-not-run"))
     }
 
-    @Test fun cloudProviderCanInvokeRegisteredSkillWithoutReceivingItsResultBack() = runBlocking {
+    @Test fun cloudProviderCanInvokeRegisteredSkillAndSynthesizeItsReceipt() = runBlocking {
         val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
         val requests = mutableListOf<ModelRequest>()
         val cloud = object : ModelProvider {
@@ -234,6 +234,36 @@ class BrainSkillToolDispatchTest {
             requests.single().prompt.contains("echo:hello"))
     }
 
+    @Test
+    fun qwenToolResultFallsBackToGeminiWhenLocalSynthesisFails() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val local = ScriptedLocalProvider(listOf(call))
+        val cloudRequests = mutableListOf<ModelRequest>()
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                cloudRequests += request
+                return Result.success(ModelResponse("Gemini completed the task: echo:hello", id))
+            }
+        }
+        val registry = SkillRegistry().apply { register(EchoSkill()) }
+        val brain = DeadshotBrain(
+            skillRegistry = registry,
+            modelRouter = ModelRouter(listOf(local, cloud))
+        )
+
+        val result = brain.generate(ModelRequest("Run the echo skill with hello.")).getOrThrow()
+
+        assertEquals("Gemini completed the task: echo:hello", result.text)
+        assertEquals(2, local.requests.size)
+        assertEquals(1, cloudRequests.size)
+        assertTrue(cloudRequests.single().prompt.contains("echo:hello"))
+        assertEquals(ProviderMode.CLOUD_ONLY, cloudRequests.single().providerMode)
+    }
+
     @Test fun cloudProviderCannotInvokeDarkOnlySecuritySkillWithoutDarkBoardScope() = runBlocking {
         val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"defensive_threat_intelligence","instruction":"review supplied indicators"}}</tool_call>"""
         var executions = 0
@@ -264,7 +294,7 @@ class BrainSkillToolDispatchTest {
             )
         ).getOrThrow()
 
-        assertTrue(result.text.contains("STATUS: BLOCKED"))
+        assertTrue(result.text.contains("BLOCKED"))
         assertEquals(0, executions)
     }
 

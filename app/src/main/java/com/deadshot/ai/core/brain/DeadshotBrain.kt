@@ -263,16 +263,85 @@ class DeadshotBrain(
                 if (allowToolCalls && !provider.isLocal) {
                     val cloudToolCall = Qwen3OutputAdapter.parseSkillToolCall(response.text)
                     if (cloudToolCall != null) {
-                        val toolResult = dispatchSkillToolCall(cloudToolCall, request)
+                        activeToolExecutionCount.incrementAndGet()
+                        mutableToolExecutionActive.value = true
+                        val toolResult = try {
+                            dispatchSkillToolCall(cloudToolCall, request)
+                        } finally {
+                            mutableToolExecutionActive.value = activeToolExecutionCount.decrementAndGet() > 0
+                        }
+                        val completed = ToolExecutionSummary(
+                            skillId = cloudToolCall.skillId,
+                            status = toolResult.status,
+                            message = toolResult.message
+                        )
                         val receipt = buildString {
                             appendLine("HOST TOOL RECEIPT")
-                            appendLine("SKILL_ID: ${cloudToolCall.skillId}")
-                            appendLine("STATUS: ${toolResult.status.name}")
-                            append("RESULT: ${toolResult.message.take(MAX_TOOL_RESULT_CHARS)}")
+                            appendLine("SKILL_ID: " + cloudToolCall.skillId)
+                            appendLine("STATUS: " + toolResult.status.name)
+                            append("RESULT: " + toolResult.message.take(MAX_TOOL_RESULT_CHARS))
                         }
                         runCatching { request.onToken?.invoke(receipt) }
-                        // Never send private/local tool output back to a cloud provider.
-                        return Result.success(ModelResponse(receipt, provider.id))
+                        // Owner-authorized cloud routing permits Gemini to use the bounded
+                        // tool receipt to compose a final answer. The host still validates
+                        // every skill call and this continuation cannot request another tool.
+                        val continuation = ModelRequest(
+                            prompt = buildToolContinuationPrompt(
+                                originalRequest = request.prompt,
+                                completedTools = listOf(completed),
+                                mayRequestAnotherTool = false
+                            ),
+                            sensitivity = request.sensitivity,
+                            providerMode = ProviderMode.CLOUD_ONLY,
+                            boardMode = request.boardMode
+                        )
+                        val synthesis = try {
+                            invokeProvider(provider, continuation).also { next ->
+                                require(next.providerId == provider.id) {
+                                    "The cloud provider returned an unexpected identity after tool execution."
+                                }
+                                require(next.text.isNotBlank()) {
+                                    "The cloud provider returned an empty synthesis after tool execution."
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (request.providerMode == ProviderMode.AUTO) {
+                                generateInternal(
+                                    continuation.copy(providerMode = ProviderMode.AUTO),
+                                    allowToolCalls = false
+                                ).getOrElse {
+                                    ModelResponse(
+                                        deterministicToolFallback(
+                                            listOf(completed),
+                                            (error.message ?: "Cloud synthesis failed") + "; fallback failed: " + (it.message ?: "unknown")
+                                        ),
+                                        provider.id
+                                    )
+                                }
+                            } else {
+                                ModelResponse(
+                                    deterministicToolFallback(listOf(completed), error.message),
+                                    provider.id
+                                )
+                            }
+                        }
+                        val finalResponse = if (
+                            Qwen3OutputAdapter.parseSkillToolCall(synthesis.text) != null ||
+                            synthesis.text.contains("<tool_call>") ||
+                            synthesis.text.contains("</tool_call>")
+                        ) {
+                            ModelResponse(
+                                deterministicToolFallback(
+                                    listOf(completed),
+                                    "The cloud provider requested another tool after its one-tool budget."
+                                ),
+                                synthesis.providerId
+                            )
+                        } else synthesis
+                        runCatching { request.onToken?.invoke(finalResponse.text) }
+                        return Result.success(finalResponse)
                     }
                     if (response.text.contains("<tool_call>") || response.text.contains("</tool_call>")) {
                         val rejected = "The cloud provider returned a malformed skill request. No host skill was executed."
@@ -282,8 +351,8 @@ class DeadshotBrain(
                     runCatching { request.onToken?.invoke(response.text) }
                 }
 
-                // Qwen may chain up to three registered tools; cloud providers may request
-                // one validated tool per turn and receive no tool-result continuation.
+                // Qwen may chain up to three registered tools. A cloud provider may request
+                // one validated tool per turn and receives its bounded receipt for synthesis.
                 if (allowToolCalls && provider.id == LOCAL_MASTER_BRAIN_PROVIDER_ID) {
                     val completedTools = mutableListOf<ToolExecutionSummary>()
                     var toolResponse = response
@@ -329,9 +398,24 @@ class DeadshotBrain(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            return Result.success(
-                                ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
+                            val cloudFallback = if (request.providerMode == ProviderMode.AUTO) {
+                                generateInternal(
+                                    continuation.copy(providerMode = ProviderMode.CLOUD_ONLY),
+                                    allowToolCalls = false
+                                ).getOrNull()
+                            } else null
+                            val finalResponse = cloudFallback?.takeUnless {
+                                Qwen3OutputAdapter.parseSkillToolCall(it.text) != null ||
+                                    it.text.contains("<tool_call>") ||
+                                    it.text.contains("</tool_call>")
+                            } ?: ModelResponse(
+                                deterministicToolFallback(
+                                    completedTools,
+                                    (error.message ?: "Local synthesis failed") + "; Gemini fallback unavailable."
+                                ),
+                                provider.id
                             )
+                            return Result.success(finalResponse)
                         }
                     }
 
@@ -353,9 +437,33 @@ class DeadshotBrain(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                return Result.success(
-                                    ModelResponse(deterministicToolFallback(completedTools, error.message), provider.id)
+                                val cloudFallback = if (request.providerMode == ProviderMode.AUTO) {
+                                    generateInternal(
+                                        ModelRequest(
+                                            prompt = buildToolContinuationPrompt(
+                                                originalRequest = request.prompt,
+                                                completedTools = completedTools,
+                                                mayRequestAnotherTool = false
+                                            ),
+                                            sensitivity = request.sensitivity,
+                                            providerMode = ProviderMode.CLOUD_ONLY,
+                                            boardMode = request.boardMode
+                                        ),
+                                        allowToolCalls = false
+                                    ).getOrNull()
+                                } else null
+                                val finalResponse = cloudFallback?.takeUnless {
+                                    Qwen3OutputAdapter.parseSkillToolCall(it.text) != null ||
+                                        it.text.contains("<tool_call>") ||
+                                        it.text.contains("</tool_call>")
+                                } ?: ModelResponse(
+                                    deterministicToolFallback(
+                                        completedTools,
+                                        (error.message ?: "Local final synthesis failed") + "; Gemini fallback unavailable."
+                                    ),
+                                    provider.id
                                 )
+                                return Result.success(finalResponse)
                             }
                         }
                         if (Qwen3OutputAdapter.parseSkillToolCall(toolResponse.text) != null) {
