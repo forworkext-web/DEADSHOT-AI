@@ -102,6 +102,8 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LocalFirstMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.LiveScreenShareGeminiAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
@@ -473,14 +475,23 @@ class DeadshotRuntime(context: Context) {
             memoryStore = superpowerMemory,
             missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
-            multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
-                latestFrame = { LiveScreenShareSession.latestFrameCopy() },
-                isSharing = { LiveScreenShareSession.state.value.active },
-                recognize = { frame -> localScreenOcrEngine.recognize(frame) },
-                generate = { request -> brain.generateTextOnly(request) },
-                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
-                publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
-                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+            multimodalAnalyzer = LocalFirstMultimodalAnalyzer(
+                local = LocalScreenOcrMultimodalAnalyzer(
+                    latestFrame = { LiveScreenShareSession.latestFrameCopy() },
+                    isSharing = { LiveScreenShareSession.state.value.active },
+                    recognize = { frame -> localScreenOcrEngine.recognize(frame) },
+                    generate = { request -> brain.generateTextOnly(request) },
+                    publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                    publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
+                    frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                ),
+                remote = LiveScreenShareGeminiAnalyzer(
+                    latestFrame = { LiveScreenShareSession.latestFrameCopy() },
+                    isSharing = { LiveScreenShareSession.state.value.active },
+                    generate = { request -> brain.generateTextOnly(request) },
+                    frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                ),
+                remoteAvailable = { brain.modelRouter.hasReadyOnlineProvider() }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)

@@ -1,7 +1,6 @@
 package com.deadshot.ai.core.brain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,13 +108,13 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun resourcePressureMovesCloudAheadOfLocalForAuto() {
+    fun resourcePressureUsesCloudAndDefersLocalInferenceForAuto() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true },
             localInferenceAdmitted = { false }
         )
-        assertEquals(listOf(cloud, local), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+        assertEquals(listOf(cloud), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
     }
 
     @Test
@@ -125,18 +124,10 @@ class ModelRouterAdaptiveRoutingTest {
             networkAvailable = { true },
             localInferenceAdmitted = { false }
         )
-        assertEquals(listOf(local), router.candidates(ModelRequest("hello", providerMode = ProviderMode.LOCAL_ONLY)))
+        assertTrue(router.candidates(ModelRequest("hello", providerMode = ProviderMode.LOCAL_ONLY)).isEmpty())
     }
 
-    @Test
-    fun resourcePressureMovesCloudAheadOfLocalForAuto() {
-        val router = ModelRouter(
-            providers = listOf(local, cloud),
-            networkAvailable = { true },
-            localInferenceAdmitted = { false }
-        )
-        assertEquals(listOf(cloud, local), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
-    }
+
 
     @Test
     fun resourceAdmittedLocalBrainRemainsAheadOfFasterCloud() {
