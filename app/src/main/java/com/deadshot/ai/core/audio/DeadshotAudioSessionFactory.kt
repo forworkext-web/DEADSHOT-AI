@@ -303,15 +303,17 @@ class DeadshotAudioSessionFactory(
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            val navigationRoute = VoiceNavigationCommandParser.parse(transcription.text)
+            navigationRoute?.let(AudioUiStateStore::requestNavigation)
             val boardOwnerCommandResponse = if (
-                voiceModeCommand == null && boardroom.recognizesOwnerCommand(transcription.text)
+                voiceModeCommand == null && navigationRoute == null && boardroom.recognizesOwnerCommand(transcription.text)
             ) {
                 boardroom.handleOwnerCommand(transcription.text)
             } else null
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
             if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
-            val characterTransition = if (voiceModeCommand == null && boardOwnerCommandResponse == null) {
+            val characterTransition = if (voiceModeCommand == null && navigationRoute == null && boardOwnerCommandResponse == null) {
                 com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
                     ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
             } else null
@@ -344,7 +346,7 @@ class DeadshotAudioSessionFactory(
                 )
             } else null
             val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
-                voiceModeCommand != null || characterTransition != null || debateControl != null ||
+                voiceModeCommand != null || navigationRoute != null || characterTransition != null || debateControl != null ||
                 debateTopic != null || deviceCommand != null || directSkillResult != null
             val meetingResponse = if (
                 shouldRouteVoiceInputToActiveMeeting(
@@ -356,6 +358,17 @@ class DeadshotAudioSessionFactory(
             } else null
             val boardResponse = boardOwnerCommandResponse ?: meetingResponse
             val responseText = if (boardResponse != null) boardResponse
+            else if (navigationRoute != null) {
+                val destination = when (navigationRoute) {
+                    "security" -> "Settings"
+                    "plugins" -> "Plugins"
+                    "repository" -> "Repository Console"
+                    "browser" -> "Browser"
+                    "history" -> "History"
+                    else -> "Chat"
+                }
+                "Opening $destination."
+            }
             else if (directSkillResult != null) {
                 "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
             } else when (voiceModeCommand) {
