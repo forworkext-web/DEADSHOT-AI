@@ -45,6 +45,20 @@ internal fun validateYouTubeUploadSessionUrl(raw: String): URL {
     return url
 }
 
+/** Parses YouTube's server-confirmed inclusive Range header into the next byte offset. */
+internal fun parseYouTubeAcknowledgedUploadOffset(range: String?, total: Long): Long {
+    require(total > 0L) { "Upload size must be positive." }
+    if (range.isNullOrBlank()) return 0L
+    val match = Regex("^bytes=0-(\\d+)$").matchEntire(range.trim())
+        ?: throw IOException("YouTube returned an invalid resumable upload range.")
+    val lastByte = match.groupValues[1].toLongOrNull()
+        ?: throw IOException("YouTube returned an invalid resumable upload offset.")
+    if (lastByte == Long.MAX_VALUE) throw IOException("YouTube returned an invalid resumable upload offset.")
+    val next = lastByte + 1L
+    if (next !in 0L..total) throw IOException("YouTube acknowledged an offset outside the upload.")
+    return next
+}
+
 /** Real YouTube Data API v3 and Analytics API v2 adapter. Requires an injected, authorized OAuth session. */
 class CreatorYouTubeApiClient(
     private val session: CreatorYouTubeOAuthSession,
@@ -272,7 +286,7 @@ class CreatorYouTubeApiClient(
                     when (val code = connection.responseCode) {
                         200, 201 -> return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                         308 -> {
-                            val acknowledged = acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
+                            val acknowledged = parseYouTubeAcknowledgedUploadOffset(connection.getHeaderField("Range"), total)
                             if (acknowledged <= offset) throw IOException("YouTube did not acknowledge forward upload progress.")
                             offset = acknowledged
                             failures = 0
@@ -322,17 +336,6 @@ class CreatorYouTubeApiClient(
         } finally {
             connection.disconnect()
         }
-    }
-
-    private fun acknowledgedUploadOffset(range: String?, total: Long): Long {
-        if (range.isNullOrBlank()) return 0L
-        val match = Regex("^bytes=0-(\\d+)$").matchEntire(range.trim())
-            ?: throw IOException("YouTube returned an invalid resumable upload range.")
-        val lastByte = match.groupValues[1].toLongOrNull()
-            ?: throw IOException("YouTube returned an invalid resumable upload offset.")
-        val next = lastByte + 1L
-        if (next !in 0L..total) throw IOException("YouTube acknowledged an offset outside the upload.")
-        return next
     }
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
