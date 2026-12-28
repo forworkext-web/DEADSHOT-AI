@@ -45,11 +45,22 @@ The following source changes are committed in the new repository but are **not y
 2. **Sound design:** The real adapter still focuses on narration WAV mixing, fades, peak mastering and PCM measurement. Licensed music/ambience/SFX sourcing, multitrack cinematic design, LUFS mastering and listening QA remain incomplete.
 3. **Three Shorts:** The current Shorts plan creates one Short per run. A dedicated three-project batch workflow with independent IDs, narration manifests, vertical timelines, render receipts and QA is still required.
 4. **Delivery ZIP:** The packager class exists, but the app does not yet orchestrate the exact final package. It must contain one documentary MP4, exactly three Shorts MP4s, one metadata/references TXT and three or five validated thumbnail images—no extra project files.
-5. **YouTube:** API/OAuth code is backend-only. Channel dashboard, least-privilege scopes, metadata review, exact-payload owner approval and durable resumable-upload recovery are incomplete. Publishing remains disabled until these are complete.
-6. **History UX:** Final MP4 receipts are surfaced in History, and permanent deletion purges associated media. Rework the four top-level destinations to Chat, History, Studio and Security; retain archive, restore, soft delete, permanent delete and version history.
+5. **YouTube:** API/OAuth code is backend-only. The encrypted job journal now persists the server-issued resumable session URL and acknowledged byte offset; the WorkManager publisher resumes that same session after bounded transient I/O retries. Channel dashboard, least-privilege scopes, metadata review, exact-payload owner approval UX and end-to-end account/device validation remain incomplete. Source presence is not a verified upload.
+6. **History UX:** Final MP4 receipts are surfaced in History, and permanent deletion purges associated media. Rework the top-level destinations to the approved Chat, History and Settings/Security experience; keep all production workflows backend-only and retain archive, restore, soft delete, permanent delete and version history.
 7. **TTS:** Android offline system TTS is the active narration fallback. Tiny-Swara/Mithi model weights do not yet have complete native adapters. Keep those packs optional/on-demand rather than claiming they are active.
 8. **Device acceptance:** Validate wake-word accuracy, offline speech, memory/thermal behavior, audio, AccessibilityService, screen capture, MediaCodec and 2K rendering on the target Android 11 device.
 
 ## Release rule
 
 A source merge, successful workflow run, generated APK and target-device acceptance are separate milestones. Do not claim production readiness until all required tests pass, the exact delivery package is validated, and the target-device acceptance checklist is complete.
+
+
+## Feature-branch hardening — 2026-12-28
+
+The following source changes were committed after the audit above; they are not yet build- or device-verified:
+
+- YouTube background publishing classifies wrapped transport/file I/O failures and retries the same persisted resumable session up to three times with exponential backoff. API/permission/metadata validation failures remain terminal. Unit tests cover retry classification.
+- The skill task result now preserves whether a failed registered skill has an I/O cause, allowing the WorkManager skill gateway to retry transient failures instead of losing the cause inside TaskOrchestrator. Unit tests cover wrapped I/O versus validation failures.
+- Agent Boardroom assignment rejects empty and cross-board agent IDs instead of widening invalid requests to every agent. Runtime SYSTEM retry telemetry is excluded from agent-only report verification so a resumed task is not incorrectly blocked. Unit tests cover both boundaries.
+
+These changes have commit evidence on `feature/master-agent-boardroom-voice`; they do not replace the required Android build, unit-test run, OAuth account test, or physical-device acceptance.
