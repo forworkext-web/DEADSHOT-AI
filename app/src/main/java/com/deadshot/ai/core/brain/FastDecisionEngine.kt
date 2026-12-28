@@ -26,7 +26,7 @@ object FastDecisionEngine {
         if (matches(
                 normalized,
                 "stop", "stop deadshot", "stop all work", "stop all tasks",
-                "cancel task", "cancel current task", "cancel all tasks", "cancel all work",
+                "cancel all tasks", "cancel all work",
                 "থামো", "বন্ধ করো", "কাজ বন্ধ করো", "সব কাজ বন্ধ করো", "সব কাজ থামাও", "সব বন্ধ করো",
                 "ক্যানসেল করো"
             )
@@ -35,16 +35,16 @@ object FastDecisionEngine {
         }
         if (matches(
                 normalized,
-                "pause meeting", "pause board", "pause current task", "pause all work",
-                "মিটিং থামাও", "বোর্ড থামাও", "কাজ পজ করো", "পজ করো"
+                "pause meeting", "pause board",
+                "মিটিং থামাও", "বোর্ড থামাও"
             )
         ) {
             return FastDecision(FastDecisionAction.PAUSE, normalized, "Explicit pause phrase.")
         }
         if (matches(
                 normalized,
-                "resume meeting", "resume board", "resume work", "continue work", "continue meeting",
-                "মিটিং চালু করো", "বোর্ড চালু করো", "আবার শুরু করো", "আবার চালু করো", "রিজিউম করো"
+                "resume meeting", "resume board", "continue meeting",
+                "মিটিং চালু করো", "বোর্ড চালু করো"
             )
         ) {
             return FastDecision(FastDecisionAction.RESUME, normalized, "Explicit resume phrase.")
