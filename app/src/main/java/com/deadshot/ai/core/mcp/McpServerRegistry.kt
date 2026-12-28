@@ -98,7 +98,7 @@ class McpServerRegistry(context: Context) {
             require(!host.endsWith(".local") && !host.endsWith(".lan") && !host.endsWith(".internal")) {
                 "Private-network MCP hostnames are blocked. Use a trusted HTTPS endpoint or explicit loopback service."
             }
-            if (host.matches(Regex("^\\\\d{1,3}(?:\\\\.\\\\d{1,3}){3}$"))) {
+            if (host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))) {
                 val octets = host.split('.').map { it.toIntOrNull() ?: -1 }
                 require(octets.all { it in 0..255 }) { "MCP endpoint IPv4 address is invalid." }
                 val privateAddress = octets[0] == 10 || octets[0] == 127 || octets[0] == 0 ||
