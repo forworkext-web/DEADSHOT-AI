@@ -61,10 +61,15 @@ class McpStreamableHttpClient {
                 val tool = tools.optJSONObject(index) ?: continue
                 val name = tool.optString("name")
                 require(name.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) { "MCP tool name is invalid." }
+                val inputSchema = tool.optJSONObject("inputSchema")
+                    ?: throw IllegalArgumentException("MCP tool '$name' did not provide its required input schema.")
+                require(inputSchema.optString("type") == "object") {
+                    "MCP tool '$name' input schema must declare type=object."
+                }
                 collected += McpToolDescriptor(
                     name = name,
                     description = tool.optString("description").take(2_000),
-                    inputSchema = tool.optJSONObject("inputSchema") ?: JSONObject()
+                    inputSchema = inputSchema
                 )
             }
             cursor = result.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
