@@ -82,4 +82,4 @@ These changes have commit evidence on `feature/master-agent-boardroom-voice`; th
 - Added bounded DEADSHOT-authored OTIO JSON round-trip and EBU R128 integrated LUFS analysis; generic OTIO interchange and true-peak oversampling remain incomplete.
 
 
-- Added a backend three-Short batch plan/runner, wired into `DeadshotRuntime`. It requires exactly three distinct angles, creates three independent vertical 1080x1920 workflows and executes them through the shared live registry; a failed Short does not discard the other two. Host callbacks support checkpoint journaling/resume inputs, but the batch runner does not itself persist checkpoints or schedule a WorkManager batch job.
+- Added a backend three-Short batch plan/runner, wired into `DeadshotRuntime`. It requires exactly three distinct angles, creates three independent vertical 1080x1920 workflows and executes them through the shared live registry; a failed Short does not discard the other two. An AES-GCM/Android Keystore journal and WorkManager worker now persist successful non-text-only steps, retry transient I/O failures and resume by opaque batch ID; these source paths remain unbuilt and unverified.
