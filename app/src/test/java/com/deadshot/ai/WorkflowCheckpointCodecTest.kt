@@ -28,7 +28,10 @@ class WorkflowCheckpointCodecTest {
             "research",
             "research",
             WorkflowStepStatus.SUCCEEDED,
-            "Verified source ledger output"
+            "Verified source ledger output",
+            executionProof = com.deadshot.ai.core.brain.ExecutionProofChecker.issue(
+                "creator-resume01.research", "research", "Verified source ledger output"
+            )
         )
         val encoded = WorkflowCheckpointCodec.encode(plan, listOf(completed))
         val decoded = WorkflowCheckpointCodec.decode(encoded, setOf("research", "script"))
@@ -50,7 +53,10 @@ class WorkflowCheckpointCodecTest {
                 step.id,
                 step.skillId,
                 WorkflowStepStatus.SUCCEEDED,
-                "x".repeat(4_000)
+                "x".repeat(4_000),
+                executionProof = com.deadshot.ai.core.brain.ExecutionProofChecker.issue(
+                    "creator-max-checkpoint.${step.id}", step.skillId, "x".repeat(4_000)
+                )
             )
         }
 

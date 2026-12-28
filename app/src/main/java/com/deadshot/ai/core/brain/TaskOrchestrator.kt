@@ -72,7 +72,10 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 if (error is CancellationException) throw error
             }
             execution.fold(
-                onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
+                onSuccess = { output ->
+                    val proof = ExecutionProofChecker.issue(task.id, task.skillId, output)
+                    BrainTaskResult(task.id, TaskStatus.SUCCEEDED, output, executionProof = proof)
+                },
                 onFailure = { error ->
                     val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
                     BrainTaskResult(

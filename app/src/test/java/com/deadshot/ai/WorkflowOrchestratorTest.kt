@@ -184,7 +184,10 @@ class WorkflowOrchestratorTest {
             sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC,
             resumeResults = listOf(
                 com.deadshot.ai.core.workflow.WorkflowStepResult(
-                    "first-step", "first", WorkflowStepStatus.SUCCEEDED, "saved first output"
+                    "first-step", "first", WorkflowStepStatus.SUCCEEDED, "saved first output",
+                    executionProof = com.deadshot.ai.core.brain.ExecutionProofChecker.issue(
+                        "resume-test01.first-step", "first", "saved first output"
+                    )
                 )
             )
         )

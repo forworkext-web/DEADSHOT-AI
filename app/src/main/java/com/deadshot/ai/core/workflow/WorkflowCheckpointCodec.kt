@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.brain.ExecutionProof
+import com.deadshot.ai.core.brain.ExecutionProofChecker
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,7 +17,7 @@ data class WorkflowCheckpoint(
  * failed, skipped and approval-pending stages are deliberately retried/reviewed.
  */
 object WorkflowCheckpointCodec {
-    private const val SCHEMA_VERSION = 1
+    private const val SCHEMA_VERSION = 2
     private const val MAX_CHECKPOINT_CHARS = 48_000
     private const val MAX_PLAN_JSON_CHARS = 16_000
     private const val MAX_STEP_OUTPUT_CHARS = 1_000
@@ -55,15 +57,30 @@ object WorkflowCheckpointCodec {
             require(spec.dependsOn.all { it in completedById }) {
                 "Checkpoint cannot mark ${result.stepId} complete before all dependencies are complete."
             }
+            require(ExecutionProofChecker.verify(
+                "${plan.id}.${result.stepId}", result.skillId, result.message, result.executionProof
+            )) { "Checkpoint step ${result.stepId} has no valid host execution proof." }
         }
 
         val completedJson = JSONArray()
         completedSteps.forEach { result ->
+            val storedMessage = result.message.take(MAX_STEP_OUTPUT_CHARS)
+            val originalProof = requireNotNull(result.executionProof)
+            val storedProof = ExecutionProofChecker.issue(
+                "${plan.id}.${result.stepId}", result.skillId, storedMessage,
+                originalProof.issuedAtEpochMillis
+            )
             completedJson.put(
                 JSONObject()
                     .put("id", result.stepId)
                     .put("skill_id", result.skillId)
-                    .put("message", result.message.take(MAX_STEP_OUTPUT_CHARS))
+                    .put("message", storedMessage)
+                    .put("execution_proof", JSONObject()
+                        .put("task_id", storedProof.taskId)
+                        .put("output_sha256", storedProof.outputSha256)
+                        .put("issued_at_epoch_millis", storedProof.issuedAtEpochMillis)
+                        .put("issuer", storedProof.issuer)
+                        .put("schema_version", storedProof.schemaVersion))
             )
         }
         val encoded = JSONObject()
@@ -108,8 +125,8 @@ object WorkflowCheckpointCodec {
         for (index in 0 until completedArray.length()) {
             val item = completedArray.optJSONObject(index)
                 ?: throw IllegalArgumentException("Completed checkpoint entry $index is invalid.")
-            require(keys(item) == setOf("id", "skill_id", "message")) {
-                "Completed checkpoint entry contains unsupported fields."
+            require(keys(item) == setOf("id", "skill_id", "message", "execution_proof")) {
+                "Completed checkpoint entry is missing its host execution proof or contains unsupported fields."
             }
             val id = item.optString("id").trim()
             val skillId = item.optString("skill_id").trim()
@@ -118,7 +135,22 @@ object WorkflowCheckpointCodec {
             val spec = byId[id] ?: throw IllegalArgumentException("Workflow checkpoint references unknown step $id.")
             require(spec.skillId == skillId) { "Workflow checkpoint specialist does not match step $id." }
             require(message.length <= MAX_STEP_OUTPUT_CHARS) { "Workflow checkpoint output is too long." }
-            completed += WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message)
+            val proofJson = item.getJSONObject("execution_proof")
+            require(keys(proofJson) == setOf("task_id", "output_sha256", "issued_at_epoch_millis", "issuer", "schema_version")) {
+                "Workflow checkpoint execution proof contains unsupported fields."
+            }
+            val proof = ExecutionProof(
+                taskId = proofJson.getString("task_id"),
+                skillId = skillId,
+                outputSha256 = proofJson.getString("output_sha256"),
+                issuedAtEpochMillis = proofJson.getLong("issued_at_epoch_millis"),
+                issuer = proofJson.getString("issuer"),
+                schemaVersion = proofJson.getInt("schema_version")
+            )
+            require(ExecutionProofChecker.verify("${plan.id}.${id}", skillId, message, proof)) {
+                "Workflow checkpoint execution proof failed verification."
+            }
+            completed += WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message, executionProof = proof)
         }
         val completedIds = completed.map { it.stepId }.toSet()
         completed.forEach { result ->

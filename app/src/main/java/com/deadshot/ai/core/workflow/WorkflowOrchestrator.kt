@@ -391,7 +391,10 @@ class WorkflowOrchestrator(
                 else -> taskResult.message
             }.let { recoveryNote + it }
             val completed = WorkflowStepResult(
-                step.id, step.skillId, status, message, taskResult
+                step.id, step.skillId, status, message, taskResult,
+                executionProof = if (status == WorkflowStepStatus.SUCCEEDED) {
+                    ExecutionProofChecker.issue("${plan.id}.${step.id}", step.skillId, message)
+                } else null
             )
             results[step.id] = completed
             onStep(completed)
