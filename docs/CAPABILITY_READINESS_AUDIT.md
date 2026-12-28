@@ -91,13 +91,13 @@ Implemented: editable timeline materialization, procedural Canvas motion, import
 
 Boundaries: rendering is an owner-review preview, not an autonomous generative-video system. Advanced character/3D animation, motion capture, fully data-driven map/chart rendering and final production render optimization are incomplete. Structured chart/map clips must not be presented as real data graphics until their data exists.
 
-## Live Screen Sharing and Multimodal Vision
+## Live Screen Sharing and Local Screen OCR
 
-Implemented on the active candidate branch for Draft PR #73: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
+Implemented on the active candidate branch for Draft PR #73: the One Shot Vision Card and one-frame capture service have been removed. Chat requests Android MediaProjection consent, starts a non-exported visible foreground service, refreshes bounded frames locally and exposes an owner-controlled Stop action. Only the latest JPEG is retained in memory and it is cleared when sharing stops.
 
-The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved live-screen reference, checks that the owner-started MediaProjection session is active, then sends one current frame to the verified Gemini Interactions provider using a CONFIDENTIAL, CLOUD_ONLY, stateless store=false request. No additional in-app visual-consent checkbox is required; the Android MediaProjection system prompt is required to start sharing. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
+The active Qwen3-1.7B Master Brain remains text-only and local. The registered Multimodal Superpower accepts only the host-resolved live-screen reference, checks that the owner-started MediaProjection session is active and that the latest frame is fresh, then runs Bengali/English Tesseract OCR on-device. Only extracted text is passed to Qwen3 with LOCAL_ONLY; the raw frame is never attached to a model request. No screen frame or OCR text is sent to Gemini or another cloud provider. Non-text visual details such as icons, colors and graphics are outside this OCR path.
 
-Still requires exact-head CI for PR #73, live Gemini account/provider verification, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
+Still requires exact-head CI for PR #73, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is local OCR plus local text reasoning, not general-purpose image understanding.
 
 ## Voice Intelligence
 
@@ -128,7 +128,7 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 
 ## Evidence-oriented source map
 
-- Live screen sharing: core/device/LiveScreenShareService.kt, core/device/LocalScreenOcrEngine.kt, core/superpowers/LiveScreenShareGeminiAnalyzer.kt, core/superpowers/SuperpowerSkillAdapter.kt, core/providers/GeminiInteractionsProvider.kt.
+- Live screen sharing: core/device/LiveScreenShareService.kt, core/device/LocalScreenOcrEngine.kt, core/superpowers/LocalScreenOcrMultimodalAnalyzer.kt, core/superpowers/SuperpowerSkillAdapter.kt, core/providers/GeminiInteractionsProvider.kt.
 
 - Runtime composition and Qwen tool wiring: app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt, core/brain/DeadshotBrain.kt, core/skills/SkillRegistry.kt.
 - Action safety: core/domain/ActionRisk.kt, core/brain/PublicOnlySkillPolicy.kt.
@@ -150,7 +150,7 @@ This entry records source changes only. It does not claim JVM tests, Android bui
 - Board coroutine cancellation is propagated rather than converted into fallback text. WorkManager interruption now persists Board task state as resumable PAUSED unless the owner explicitly requested CANCEL; the Creator workflow worker similarly preserves its last encrypted checkpoint and avoids stale RUNNING state. Regression tests were added but remain unexecuted until CI.
 - PUBLIC Board requests use the conservative request-sensitivity classifier and do not inherit stored agent memory or older personal task reports. Dark Board remains CONFIDENTIAL. This is a source-level boundary, not a substitute for target-device or cloud-provider acceptance.
 - Board Meeting and Proactive Assistant suspend calls now propagate coroutine cancellation.
-- Current provider policy permits a saved, verified Gemini key to receive PERSONAL and CONFIDENTIAL requests through AUTO fallback when local inference cannot complete, or through CLOUD_ONLY. The explicit LOCAL_ONLY route stays on-device. The Android Settings screen discloses that sensitive context may be sent to Gemini. Live screen sharing can send one current in-memory frame when the owner has started MediaProjection and Qwen invokes the visual tool; there is no extra in-app checkbox. This is an external cloud-processing boundary: do not include passwords, API tokens or production credentials unless cloud transfer is deliberately intended.
+- Current provider policy permits a saved, verified Gemini key to receive PERSONAL and CONFIDENTIAL requests through AUTO fallback when local inference cannot complete, or through CLOUD_ONLY. The explicit LOCAL_ONLY route stays on-device. The Android Settings screen discloses that sensitive text context may be sent to Gemini. Live screen sharing is a separate local-only path: frames are OCR'd on-device and neither images nor OCR text are sent to a cloud provider. This is an external cloud-processing boundary for ordinary chat/provider routing: do not include passwords, API tokens or production credentials unless cloud transfer is deliberately intended.
 - The Android workflow's PR target filter includes the active integration base. Feature pushes are excluded so a PR update runs one validation workflow rather than duplicate push and PR workflows.
 - No CI run is started during source preparation. Hosted tests/build remain deferred until the consolidated source and tests are ready.
 
@@ -160,5 +160,5 @@ Release blockers remain: approved 1–27 Superpower source reconciliation, PDF/O
 ### Provider wiring and documentation alignment
 
 - The actual Gemini provider guard is aligned with ModelRouter: CONFIDENTIAL requests can now pass the provider-level policy when the connected-key sensitive-cloud policy is enabled. Provider tests verify both allowed and disabled sensitive-cloud policy cases.
-- ModelRouter tests now assert offline AUTO excludes cloud providers and configured sensitive-cloud routing retains Qwen-first fallback order. These source tests are pending the consolidated CI run.
-- README, live screen-share guide, Android 11 device acceptance plan and runtime status document the same Gemini/voice/screen-sharing behavior. The old explicit in-app screen-vision checkbox and explicit SpeechRecognizer consent-gate descriptions were removed.
+- ModelRouter tests assert Qwen-first AUTO fallback order for eligible text requests, explicit provider capability for sensitive text, and stricter image routing: cloud image analysis requires explicit CLOUD_ONLY and confidential images remain local. These source tests are pending the consolidated CI run.
+- README, live screen-share guide, Android 11 device acceptance plan and runtime status now document local-only screen OCR. Gemini remains available for separately configured text/provider workflows, but the live screen-sharing path has no Gemini Vision adapter or cloud image transfer. The old explicit in-app screen-vision checkbox and explicit SpeechRecognizer consent-gate descriptions were removed.

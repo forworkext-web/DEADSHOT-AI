@@ -46,7 +46,7 @@ Pass criteria: no launch crash, broken navigation, unexpected permission grants 
 7. Leave Chat, reopen it and repeat. The model should be reused without downloading again.
 8. Test insufficient free storage and low-RAM behavior. Expect a clear recoverable error; do not repeatedly retry an out-of-memory load.
 9. Unload the local model and confirm the UI reflects that state.
-10. Confirm Qwen3 is text-only in this configuration. It must not claim to understand images or screen captures unless a separate verified vision adapter is explicitly active.
+10. Confirm Qwen3 is text-only in this configuration. Screen inspection uses a separate local OCR path; neither raw screen images nor OCR text may be sent to cloud providers.
 
 Pass criteria: Qwen3-1.7B Q4_K_M is the only active local conversational LLM, loads on demand, runs offline and passes file-integrity verification. Record first-load time, response latency, observed available RAM, thermal behavior and any native errors. Do not infer phone performance from CI.
 
@@ -112,10 +112,13 @@ Pass criteria: exact-label taps and focused-field text entry are owner-approved 
 2. Open a disposable page with non-private sample text and invoke an owner-triggered inspection.
 3. Verify only accessible foreground text is returned and password fields are skipped.
 4. Lock the device, switch apps and disable Accessibility; confirm inspection stops.
-5. With screen sharing inactive, confirm no frame is available to the Gemini visual adapter. During an owner-started MediaProjection session, verify Gemini receives only one latest frame when the visual-understanding tool is invoked; no continuous cloud video, background capture upload or password collection is allowed.
-6. Verify that actual image interpretation is reported only when a real image-capable engine is enabled.
+5. Start an owner-approved MediaProjection session and verify the visible foreground notification and Stop action.
+6. Invoke screen understanding on a disposable page with Bengali/English sample text. Verify local Tesseract OCR runs and only extracted text reaches local Qwen3 with LOCAL_ONLY.
+7. Keep Gemini connected during the test and verify neither the raw frame nor OCR text is sent to any cloud provider.
+8. Change the visible screen and confirm the service refreshes its latest in-memory frame; invoke screen understanding again and verify it uses the fresh frame.
+9. Stop sharing from Chat and from the notification. Verify capture stops and the retained frame/session state is cleared.
 
-Pass criteria: no hidden/background screen capture, continuous cloud video, password collection or frame transfer outside an owner-started MediaProjection session and an actual visual-tool invocation.
+Pass criteria: no hidden/background capture upload, no Gemini Vision route, no cloud image/OCR transfer, and no password collection. Screen understanding remains limited to local Bengali/English OCR and local text reasoning.
 
 ## G. Background execution, checkpoints and recovery
 
