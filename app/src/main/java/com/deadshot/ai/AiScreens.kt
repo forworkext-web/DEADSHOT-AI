@@ -99,6 +99,7 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.domain.ActionKind
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.VideoAnalysisPipeline
@@ -425,11 +426,13 @@ fun AssistantChatScreen(
                         mime.startsWith("video/") || listOf(".mp4", ".mov", ".m4v", ".webm", ".3gp").any(name::endsWith)
                     }
                     val hasVisualMedia = attachmentsForPrompt.any { isVisualAttachment(it) }
-                    if (hasVisualMedia && !hasVideoMedia && !allowMediaCloudAnalysis) {
-                        lines += ChatLine(nextId++, false, "ছবি বিশ্লেষণের জন্য Gemini-তে পাঠানোর স্পষ্ট অনুমতি প্রয়োজন। ভিডিও হলে অতিরিক্ত মডেল ছাড়াই স্থানীয় কোড-ভিত্তিক বিশ্লেষণ করা যাবে।")
+                    val imageAttachments = attachmentsForPrompt.filter(::isImageAttachment)
+                    val shouldUseLocalOcr = imageAttachments.isNotEmpty() && !hasVideoMedia && isLocalOcrRequest(prompt)
+                    if (hasVisualMedia && !hasVideoMedia && !allowMediaCloudAnalysis && !shouldUseLocalOcr) {
+                        lines += ChatLine(nextId++, false, "ছবি বিশ্লেষণের জন্য Gemini-তে পাঠানোর স্পষ্ট অনুমতি প্রয়োজন। ছবির লেখা পড়তে চাইলে 'ছবির লেখা বের করো' বলুন—সেটি Tesseract দিয়ে স্থানীয়ভাবেই হবে।")
                         return
                     }
-                    if (hasVisualMedia && !hasVideoMedia && localOnlyPrompt) {
+                    if (hasVisualMedia && !hasVideoMedia && localOnlyPrompt && !shouldUseLocalOcr) {
                         lines += ChatLine(nextId++, false, "এই অনুরোধটি device-only হিসেবে চিহ্নিত। ছবি ক্লাউডে পাঠানো হয়নি; ভিডিওর স্থানীয় কাঠামো ও অডিও বিশ্লেষণ চালানো যাবে।")
                         return
                     }
@@ -473,6 +476,49 @@ fun AssistantChatScreen(
                             } catch (error: Exception) {
                                 val message = "Agent coordination failed: ${error.message ?: "unknown error"}"
                                 lines += ChatLine(nextId++, false, message)
+                                AudioUiStateStore.error(message)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                        return
+                    }
+                    if (shouldUseLocalOcr) {
+                        busy = true
+                        selectedAttachments = emptyList()
+                        allowMediaCloudAnalysis = false
+                        AudioUiStateStore.thinking("Reading image text locally with Tesseract.")
+                        scope.launch {
+                            try {
+                                val reports = imageAttachments.take(MAX_LOCAL_OCR_ATTACHMENTS).mapIndexed { index, attachment ->
+                                    val staged = withContext(Dispatchers.IO) { stageOcrImage(context, attachment.uri) }
+                                    try {
+                                        val task = BrainTask(
+                                            id = "ocr-" + UUID.randomUUID().toString(),
+                                            instruction = "IMAGE_PATH: " + staged.absolutePath + "\nLANG: eng+ben",
+                                            skillId = "tesseract_ocr",
+                                            actionKind = ActionKind.READ_LOCAL_FILE,
+                                            sensitivity = DataSensitivity.CONFIDENTIAL
+                                        )
+                                        val result = brain.taskOrchestrator.execute(task)
+                                        check(result.status.name == "SUCCEEDED") { result.message }
+                                        "IMAGE " + (index + 1) + " · " + attachment.displayName + "\n" + result.message
+                                    } finally {
+                                        withContext(Dispatchers.IO) { staged.delete() }
+                                    }
+                                }
+                                val overflow = if (imageAttachments.size > MAX_LOCAL_OCR_ATTACHMENTS) {
+                                    "\nOnly the first " + MAX_LOCAL_OCR_ATTACHMENTS + " images were processed in this request."
+                                } else ""
+                                val output = (reports.joinToString("\n\n") + overflow).take(MAX_OCR_RESPONSE_CHARS)
+                                lines += ChatLine(nextId++, false, output, includeInModelContext = false)
+                                speakResponse(output.take(600))
+                                AudioUiStateStore.idle("Local OCR completed. No image was sent to a cloud provider.")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                val message = "Local OCR failed: " + (error.message ?: error.javaClass.simpleName)
+                                lines += ChatLine(nextId++, false, message, includeInModelContext = false)
                                 AudioUiStateStore.error(message)
                             } finally {
                                 busy = false
@@ -2037,6 +2083,54 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         }
         Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
+    }
+}
+
+private const val MAX_LOCAL_OCR_ATTACHMENTS = 4
+private const val MAX_OCR_RESPONSE_CHARS = 12_000
+private const val MAX_OCR_IMAGE_BYTES = 48L * 1024L * 1024L
+
+private fun isImageAttachment(attachment: ChatAttachment): Boolean {
+    val mime = attachment.mimeType.orEmpty().lowercase(Locale.ROOT)
+    val name = attachment.displayName.lowercase(Locale.ROOT)
+    return mime.startsWith("image/") || listOf(".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff").any(name::endsWith)
+}
+
+private fun isLocalOcrRequest(prompt: String): Boolean {
+    val text = prompt.lowercase(Locale.ROOT)
+    return listOf(
+        "ocr", "read the text", "extract text", "extract the text", "what does this say",
+        "image text", "text in this image", "read this image",
+        "ছবির লেখা", "ছবি থেকে লেখা", "লেখা বের", "লেখাগুলো পড়", "লেখা পড়", "টেক্সট বের", "লেখা পড়"
+    ).any(text::contains)
+}
+
+private fun stageOcrImage(context: Context, uri: Uri): File {
+    val directory = File(context.filesDir, "tesseract/inbox")
+    if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create private OCR staging directory.")
+    val staged = File(directory, "image-" + UUID.randomUUID() + ".img")
+    try {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException("Android could not open the selected image.")
+        var total = 0L
+        input.use { source ->
+            staged.outputStream().buffered().use { target ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_OCR_IMAGE_BYTES) { "OCR image exceeds the 48 MiB input limit." }
+                    target.write(buffer, 0, count)
+                }
+                target.flush()
+            }
+        }
+        require(total > 0L) { "Selected OCR image is empty." }
+        return staged
+    } catch (error: Throwable) {
+        staged.delete()
+        throw error
     }
 }
 
