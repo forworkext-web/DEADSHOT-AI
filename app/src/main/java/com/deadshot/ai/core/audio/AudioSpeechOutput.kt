@@ -188,7 +188,8 @@ object AudioSpeechOutput {
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
         )
-        return ranked.getOrNull(voiceSlot.mod(ranked.size))
+        if (ranked.isEmpty()) return null
+        return ranked[voiceSlot.mod(ranked.size)]
     }
     private data class AgentVoiceProfile(val speed: Float, val pitch: Float, val voiceSlot: Int)
 
