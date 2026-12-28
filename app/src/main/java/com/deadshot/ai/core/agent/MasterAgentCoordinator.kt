@@ -102,6 +102,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
 
         val invocation = parseInvocation(input)
             ?: return "I could not match that to a board or agent command."
+        if (readSession()?.optString("status") == "PAUSED") {
+            return "The Board Meeting is paused. Resume the meeting before assigning new agent work."
+        }
         if (invocation.agents.any { it.mode == BoardMode.DARK } &&
             activeMeetingMode() != BoardMode.DARK
         ) {
