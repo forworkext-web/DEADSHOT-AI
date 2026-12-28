@@ -80,3 +80,6 @@ These changes have commit evidence on `feature/master-agent-boardroom-voice`; th
 - Integrated Xiph RNNoise 0b50c45 into the Sound Designer path: pinned upstream source revision, SHA-256-verified model archive in the manual Android workflow, RNNoise C static target, JNI frame bridge, 48 kHz resampling and look-ahead flush, exact-duration streaming WAV output, atomic commit/cancellation cleanup, and bundled BSD-3-Clause notices. Host JVM tests inject a deterministic engine and cover resampling, frame count and cancellation; they do not validate native acoustic quality.
 - The RNNoise model's BSD-3-Clause distribution choice is supported by the upstream collaborator clarification in xiph/rnnoise issue #284. The native Android build has not yet been run.
 - Added bounded DEADSHOT-authored OTIO JSON round-trip and EBU R128 integrated LUFS analysis; generic OTIO interchange and true-peak oversampling remain incomplete.
+
+
+- Added a backend three-Short batch plan/runner, wired into `DeadshotRuntime`. It requires exactly three distinct angles, creates three independent vertical 1080x1920 workflows and executes them through the shared live registry; a failed Short does not discard the other two. Host callbacks support checkpoint journaling/resume inputs, but the batch runner does not itself persist checkpoints or schedule a WorkManager batch job.
