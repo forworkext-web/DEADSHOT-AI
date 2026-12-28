@@ -760,7 +760,6 @@ fun AssistantChatScreen(
                             "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
                         } else {
                             AudioSpeechOutput.cancelCurrent()
-                            AudioSpeechOutput.cancelCurrent()
                             isSpeaking = false
                             if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                             else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
