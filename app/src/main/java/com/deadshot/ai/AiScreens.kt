@@ -2121,8 +2121,8 @@ internal fun isLocalOcrRequest(prompt: String): Boolean {
     val text = prompt.lowercase(Locale.ROOT)
     return listOf(
         "ocr", "read the text", "extract text", "extract the text", "what does this say",
-        "image text", "text in this image", "read this image",
-        "ছবির লেখা", "ছবি থেকে লেখা", "লেখা বের", "লেখাগুলো পড়", "লেখা পড়", "টেক্সট বের", "লেখা পড়"
+        "image text", "text in this image", "read this image", "what is written", "read what is written",
+        "ছবির লেখা", "ছবি থেকে লেখা", "কি লেখা আছে", "কী লেখা আছে", "এখানে কী লেখা", "লেখা বের", "লেখাগুলো পড়", "লেখা পড়", "টেক্সট বের", "লেখা পড়"
     ).any(text::contains)
 }
 
