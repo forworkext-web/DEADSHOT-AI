@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.browser
 
 import android.graphics.Bitmap
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -8,6 +10,7 @@ import android.webkit.WebViewClient
 import java.net.InetAddress
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,30 @@ object BrowserAutomationSession {
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !isAllowedUrl(request.url.toString())
+
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val uri = request.url
+                if (uri.scheme.equals("http", ignoreCase = true) ||
+                    uri.scheme.equals("https", ignoreCase = true)
+                ) {
+                    val publicTarget = uri.scheme.equals("https", ignoreCase = true) &&
+                        isAllowedUrl(uri.toString()) && hasOnlyPublicDnsAddresses(uri.host.orEmpty())
+                    if (!publicTarget) {
+                        return WebResourceResponse(
+                            "text/plain",
+                            "UTF-8",
+                            403,
+                            "Blocked by DEADSHOT network policy",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream("Private, local or non-HTTPS destination blocked.".toByteArray())
+                        )
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 mutableState.value = mutableState.value.copy(currentUrl = url.orEmpty(), loading = true, error = "")
@@ -281,8 +308,65 @@ object BrowserAutomationSession {
         true
     }.getOrDefault(false)
 
+    private val publicDnsCacheUntilNanos = ConcurrentHashMap<String, Long>()
+
+    /** DNS resolution is repeated on WebView's request thread; only short-lived positive results are cached. */
+    private fun hasOnlyPublicDnsAddresses(host: String): Boolean {
+        if (host.isBlank()) return false
+        val now = System.nanoTime()
+        publicDnsCacheUntilNanos[host]?.let { expiry ->
+            if (expiry > now) return true
+            publicDnsCacheUntilNanos.remove(host, expiry)
+        }
+        return runCatching {
+            val addresses = InetAddress.getAllByName(host)
+            val accepted = addresses.isNotEmpty() && addresses.all(::isPublicAddress)
+            if (accepted) {
+                publicDnsCacheUntilNanos[host] = now + DNS_CACHE_TTL_NANOS
+            }
+            accepted
+        }.getOrDefault(false)
+    }
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+        ) return false
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            return when {
+                a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                a == 100 && b in 64..127 -> false
+                a == 169 && b == 254 -> false
+                a == 172 && b in 16..31 -> false
+                a == 192 && (b == 0 || b == 168) -> false
+                a == 198 && b in 18..19 -> false
+                a == 198 && b == 51 && c == 100 -> false
+                a == 203 && b == 0 && c == 113 -> false
+                else -> true
+            }
+        }
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xff
+            val second = bytes[1].toInt() and 0xff
+            if ((first and 0xfe) == 0xfc || (first == 0xfe && (second and 0xc0) == 0x80) || first == 0xff) {
+                return false
+            }
+            if (bytes.take(10).all { it.toInt() == 0 } &&
+                bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+            ) {
+                return isPublicAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+            }
+        }
+        return true
+    }
+
     private fun isSensitiveLabel(value: String): Boolean = SENSITIVE_LABELS.containsMatchIn(value)
 
+    private const val DNS_CACHE_TTL_NANOS = 10_000_000_000L
     private const val MAX_LABEL_CHARS = 120
     private const val MAX_FIELD_VALUE_CHARS = 500
     private const val MAX_SNAPSHOT_CHARS = 12_000
