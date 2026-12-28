@@ -4,11 +4,13 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.BatteryManager
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.domain.ActionKind
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -16,12 +18,20 @@ import kotlinx.coroutines.CancellationException
  * foreground screen-text inspection. It never taps arbitrary nodes, types text,
  * grants permissions, sends messages or reads password fields.
  */
-class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
+class AndroidDeviceOperatorSkill(context: Context) : ProofAwareDeadshotSkill {
     private val appContext = context.applicationContext
 
     override val id: String = "android_device_operator"
     override val displayName: String = "Android Device Operator"
     override val actionKind: ActionKind = ActionKind.NAVIGATE_UI
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        if (!output.startsWith("Verified:")) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((task.id + "\\u0000" + output).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return SkillExecutionProof(task.id, "android-device:$digest", javaClass.name)
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
@@ -34,20 +44,32 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
             DeviceOwnerCommand.VOLUME_UP -> {
                 val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     ?: throw IllegalStateException("Android audio service is unavailable.")
+                val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
-                return Result.success("Media volume increased.")
+                val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                check(after >= before) { "Android did not confirm a media-volume increase." }
+                return Result.success(
+                    if (after == before) "Verified: media volume is already at its maximum ($after)."
+                    else "Verified: media volume increased from $before to $after."
+                )
             }
             DeviceOwnerCommand.VOLUME_DOWN -> {
                 val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     ?: throw IllegalStateException("Android audio service is unavailable.")
+                val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
-                return Result.success("Media volume decreased.")
+                val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                check(after <= before) { "Android did not confirm a media-volume decrease." }
+                return Result.success(
+                    if (after == before) "Verified: media volume is already at its minimum ($after)."
+                    else "Verified: media volume decreased from $before to $after."
+                )
             }
             DeviceOwnerCommand.BATTERY_STATUS -> {
                 val battery = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                     ?: throw IllegalStateException("Android battery service is unavailable.")
                 val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                return Result.success(if (level in 0..100) "Battery level: $level%." else "Battery level is unavailable.")
+                return Result.success(if (level in 0..100) "Verified: battery level is $level%." else "Verified: Android reports battery level unavailable.")
             }
             else -> Unit
         }
@@ -63,8 +85,9 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
 
         val result = when (command) {
             DeviceOwnerCommand.INSPECT_SCREEN -> {
-                DeadshotAccessibilityService.inspectVisibleScreenText(appContext)
+                val screenText = DeadshotAccessibilityService.inspectVisibleScreenText(appContext)
                     ?: throw IllegalStateException("The foreground accessibility tree is unavailable.")
+                "Verified: the foreground accessibility query completed.\n$screenText"
             }
             DeviceOwnerCommand.VOLUME_UP,
             DeviceOwnerCommand.VOLUME_DOWN,
@@ -92,7 +115,7 @@ class AndroidDeviceOperatorSkill(context: Context) : DeadshotSkill {
                 check(DeadshotAccessibilityService.performDiagnosticAction(appContext, action)) {
                     "Android did not accept the requested navigation action."
                 }
-                "Android accepted the owner-requested ${command.name.replace('_', ' ').lowercase()} action."
+                "Verified: Android accepted the owner-requested ${command.name.replace('_', ' ').lowercase()} action."
             }
         }
         Result.success(result)
