@@ -57,7 +57,7 @@ class CreatorRnnoiseProcessor internal constructor(
     override fun process(
         source: File,
         destination: File,
-        checkActive: () -> Unit = {}
+        checkActive: () -> Unit
     ): CreatorRnnoiseResult {
         val reader = CreatorPcmWavReader(source)
         var state = 0L
