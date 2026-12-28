@@ -1997,7 +1997,7 @@ fun AssistantChatScreen(
                         horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
                         Card(
-                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f),
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f).animateContentSize(),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (line.isUser) Color(0xFF20395E) else AiPanel
                             ),
