@@ -75,3 +75,8 @@ These changes have commit evidence on `feature/master-agent-boardroom-voice`; th
 
 - Added bounded OpenTimelineIO JSON export/import for DEADSHOT-authored projects: standard Timeline/Stack/Track/Clip/Gap structures, rational frame timing, and strict rejection of edited timing, unsupported effects/markers, or untrusted generic documents. Focused round-trip and tamper tests were added. This is not complete generic OTIO interchange.
 - Added streaming 48 kHz mono/stereo EBU R128 integrated LUFS analysis (K-weighting, 400 ms blocks, 75% overlap, absolute/relative gates) and surfaced the measurement in Sound Designer receipts. True-peak oversampling and full loudness-range analysis remain open. Focused synthetic WAV tests were added.
+
+
+- Integrated Xiph RNNoise 0b50c45 into the Sound Designer path: pinned upstream source revision, SHA-256-verified model archive in the manual Android workflow, RNNoise C static target, JNI frame bridge, 48 kHz resampling and look-ahead flush, exact-duration streaming WAV output, atomic commit/cancellation cleanup, and bundled BSD-3-Clause notices. Host JVM tests inject a deterministic engine and cover resampling, frame count and cancellation; they do not validate native acoustic quality.
+- The RNNoise model's BSD-3-Clause distribution choice is supported by the upstream collaborator clarification in xiph/rnnoise issue #284. The native Android build has not yet been run.
+- Added bounded DEADSHOT-authored OTIO JSON round-trip and EBU R128 integrated LUFS analysis; generic OTIO interchange and true-peak oversampling remain incomplete.
