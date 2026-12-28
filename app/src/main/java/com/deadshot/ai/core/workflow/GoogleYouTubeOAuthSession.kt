@@ -78,7 +78,9 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         token = null
         scopes = emptySet()
         tokenExpiresAtMillis = 0L
-        preferences.edit().remove(KEY_GRANTED_SCOPES).commit()
+        check(preferences.edit().remove(KEY_GRANTED_SCOPES).commit()) {
+            "Could not clear saved YouTube permission scopes."
+        }
         connectedState.value = false
         connected = false
         statusState.value = "NOT CONNECTED"
@@ -119,7 +121,9 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
             scopes = emptySet()
-            preferences.edit().remove(KEY_GRANTED_SCOPES).commit()
+            check(preferences.edit().remove(KEY_GRANTED_SCOPES).commit()) {
+                "Could not clear incomplete YouTube permission scopes."
+            }
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
