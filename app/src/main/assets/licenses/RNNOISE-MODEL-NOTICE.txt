@@ -5,6 +5,6 @@ SHA-256: 4ac81c5c0884ec4bd5907026aaae16209b7b76cd9d7f71af582094a2f98f4b43
 Upstream source revision: xiph/rnnoise 904a876dce1f9ab8860c0a5000ed151f9f6eef58
 
 On 2026-12-19, an RNNoise project collaborator stated that the distributed model data may be used under either CC0 or BSD-3-Clause, at the user's choice, and recommended distributing the complete library and weights under BSD-3-Clause:
-https://github.com/xiph/rnnoise/issues/284#issuecomment-XXXX
+https://github.com/xiph/rnnoise/issues/284
 
 DEADSHOT AI elects BSD-3-Clause for this model. The accompanying RNNOISE-BSD-3-CLAUSE.txt file contains the required copyright, conditions and disclaimer.
