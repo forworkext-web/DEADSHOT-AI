@@ -109,7 +109,7 @@ class DeadshotBrain(
         ) {
             return BrainTaskResult(
                 taskId, TaskStatus.BLOCKED,
-                "This specialist is not enabled for execution. Its current readiness is ${profile.readiness.name}."
+                "This specialist is not enabled for execution. Its current readiness is " + (profile?.readiness?.name ?: "UNKNOWN") + "."
             )
         }
         // These integrations contact public external endpoints; personal content is not sent.
