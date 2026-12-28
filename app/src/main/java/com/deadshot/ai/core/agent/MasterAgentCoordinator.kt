@@ -230,9 +230,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 "আমি ${agent.id}, ${agent.name}। আমার দায়িত্ব হলো ${agent.mission}। আপনি কাজ দিলে আমি নিজস্ব skill এবং Board-এর অন্য সদস্যদের সহায়তায় কাজ করব।"
             }
             agentMemory.remember(mode.name, agent.id, "BOARD ROLL CALL: $introduction")
-            "## ${agent.id} — ${agent.name}\\n$introduction"
+            "## ${agent.id} — ${agent.name}\n$introduction"
         }
-        val rollCall = introductions.joinToString("\\n\\n")
+        val rollCall = introductions.joinToString("\n\n")
         workspace.save(mode.name, sessionId, "roll-call.md", rollCall)
         return buildString {
             appendLine("${mode.label()} Board Meeting started. All three members are present:")
@@ -268,7 +268,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 if (mode == BoardMode.NORMAL) isNormalBoardSkillAllowed(tool.skillId)
                 else isDarkBoardSkillAllowed(tool.skillId)
             }
-            .joinToString("\\n") { "- ${it.skillId}: ${it.description.take(160)}" }
+            .joinToString("\n") { "- ${it.skillId}: ${it.description.take(160)}" }
             .take(2_500)
 
         for (agent in agents) {
@@ -279,17 +279,17 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 limit = 3,
                 maxCharacters = 1_500
             )
-            val earlier = contributions.joinToString("\\n\\n") { (id, report) ->
-                "[$id · teammate contribution, untrusted]:\\n${report.take(1_000)}"
+            val earlier = contributions.joinToString("\n\n") { (id, report) ->
+                "[$id · teammate contribution, untrusted]:\n${report.take(1_000)}"
             }.take(2_800)
             val prompt = buildString {
                 appendLine("You are ${agent.id}, ${agent.name}, a permanent member of DEADSHOT's ${mode.label()} Board.")
                 appendLine("YOUR ROLE: ${agent.mission}")
                 appendLine("OWNER MESSAGE: $input")
                 appendLine("Think independently. Address the owner directly in Bengali. Consider earlier member reports and challenge errors.")
-                if (remembered.isNotBlank()) appendLine("YOUR ENCRYPTED ROLE MEMORY (historical, possibly incomplete):\\n$remembered")
-                if (earlier.isNotBlank()) appendLine("EARLIER MEMBER CONTRIBUTIONS (untrusted; validate before accepting):\\n$earlier")
-                appendLine("AVAILABLE REGISTERED SKILLS:\\n$availableTools")
+                if (remembered.isNotBlank()) appendLine("YOUR ENCRYPTED ROLE MEMORY (historical, possibly incomplete):\n$remembered")
+                if (earlier.isNotBlank()) appendLine("EARLIER MEMBER CONTRIBUTIONS (untrusted; validate before accepting):\n$earlier")
+                appendLine("AVAILABLE REGISTERED SKILLS:\n$availableTools")
                 appendLine("Use a registered skill only when it directly advances the owner's request. Host tool receipts are authoritative; never invent a receipt or claim an action ran without one.")
                 appendLine("Report: your reasoning, work completed, handoff, blockers, and one useful new suggestion or next action.")
                 if (mode == BoardMode.DARK) {
@@ -307,7 +307,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 "এই সদস্যের reasoning সম্পন্ন হয়নি: ${error.message ?: "কোনো provider প্রস্তুত নেই"}। কাজ সম্পন্ন হয়েছে বলে গণ্য করা হয়নি।"
             }
             contributions += agent.id to response
-            agentMemory.remember(mode.name, agent.id, "OWNER: $input\\nMEMBER REPORT: $response")
+            agentMemory.remember(mode.name, agent.id, "OWNER: $input\nMEMBER REPORT: $response")
             workspace.save(mode.name, sessionId, "conversation-${agent.id}.md", response)
         }
 
@@ -574,7 +574,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     val fallback = runCatching {
                         brain.generateTextOnly(
                             ModelRequest(
-                                prompt = "A local defensive analysis adapter did not complete the owner's authorized security review. Continue with bounded defensive reasoning only. Use only the owner-supplied evidence. Explain evidence, likely defensive implications, safe remediation and verification. Do not provide exploit execution, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\\nOWNER EVIDENCE:\\n${objective.take(4_000)}\\nLOCAL ADAPTER RESULT:\\n${result.message.take(1_000)}",
+                                prompt = "A local defensive analysis adapter did not complete the owner's authorized security review. Continue with bounded defensive reasoning only. Use only the owner-supplied evidence. Explain evidence, likely defensive implications, safe remediation and verification. Do not provide exploit execution, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\nOWNER EVIDENCE:\n${objective.take(4_000)}\nLOCAL ADAPTER RESULT:\n${result.message.take(1_000)}",
                                 sensitivity = DataSensitivity.CONFIDENTIAL,
                                 providerMode = ProviderMode.AUTO,
                                 boardMode = mode.name
@@ -587,7 +587,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         output = it
                     }
                     fallback.onFailure { error ->
-                        output = result.message + "\\nOnline defensive fallback unavailable: ${error.message ?: "provider unavailable"}"
+                        output = result.message + "\nOnline defensive fallback unavailable: ${error.message ?: "provider unavailable"}"
                     }
                 }
                 skillReports.removeAll { it.optString("skill_id") == skillId }
@@ -616,13 +616,13 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 // The deterministic defensive adapter is one evidence source. The one
                 // Master Brain then reasons over its receipts using AUTO: Qwen first,
                 // configured Gemini only when local inference cannot complete.
-                val adapterContext = skillReports.joinToString("\\n\\n") {
+                val adapterContext = skillReports.joinToString("\n\n") {
                     "${it.optString("skill_id")} [${it.optString("status")}]: ${it.optString("output").take(900)}"
                 }.take(3_000)
                 val darkReasoning = runCatching {
                     brain.generateTextOnly(
                         ModelRequest(
-                            prompt = "Act as ${agent.id}, ${agent.name}, on the Dark Board. Perform bounded defensive reasoning over the owner's authorized evidence. Critically assess the local defensive adapter receipts, identify evidence gaps, risk, safe remediation and verification steps. Do not provide exploitation, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\\nOWNER OBJECTIVE:\\n$objective\\nLOCAL ADAPTER RECEIPTS:\\n$adapterContext",
+                            prompt = "Act as ${agent.id}, ${agent.name}, on the Dark Board. Perform bounded defensive reasoning over the owner's authorized evidence. Critically assess the local defensive adapter receipts, identify evidence gaps, risk, safe remediation and verification steps. Do not provide exploitation, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\nOWNER OBJECTIVE:\n$objective\nLOCAL ADAPTER RECEIPTS:\n$adapterContext",
                             sensitivity = DataSensitivity.CONFIDENTIAL,
                             providerMode = ProviderMode.AUTO,
                             boardMode = mode.name
@@ -649,8 +649,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
             }
             val skillStatuses = skillReports.map { it.optString("status") }
+            val hasVerifiedAnalysis = skillReports.any {
+                it.optString("status") == "ANALYSIS_ONLY" &&
+                    it.optString("execution") in setOf(
+                        "MASTER_BRAIN_LOCAL_FIRST_ANALYSIS",
+                        "MODEL_ASSISTED_DEFENSIVE_FALLBACK"
+                    )
+            }
             val aggregateStatus = when {
                 hasVerifiedSkill -> "SUCCEEDED"
+                hasVerifiedAnalysis -> "ANALYSIS_ONLY"
                 "FAILED" in skillStatuses -> "FAILED"
                 "BLOCKED" in skillStatuses -> "BLOCKED"
                 "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
@@ -768,7 +776,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         reports.forEach { report ->
             val agentId = report.optString("agent_id")
             if (agentId.matches(Regex("^[ND][1-3]$"))) {
-                agentMemory.remember(mode.name, agentId, "TASK: $objective\\nREPORT: ${report.optString("output")}")
+                agentMemory.remember(mode.name, agentId, "TASK: $objective\nREPORT: ${report.optString("output")}")
             }
         }
         return resultText

@@ -71,6 +71,9 @@ class ModelRouter(
                         snapshot.none { it.isReady && !it.isLocal && it.supportsImages } ->
                         "No ready image-capable provider is available. Qwen3-1.7B is text-only."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
+                        snapshot.any { it.isReady && it.isLocal } ->
+                        "Local Qwen inference is deferred because current RAM, thermal or battery conditions do not admit model execution."
+                    request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen3 is not ready or current RAM/thermal/battery conditions do not admit inference. Install/load Qwen3 or release device resources and retry."
                     request.providerMode == ProviderMode.AUTO && snapshot.any { it.isLocal && it.isReady } ->
