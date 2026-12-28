@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.audio.BoardMeetingCommand
 import com.deadshot.ai.core.audio.BoardMeetingCommandParser
+import com.deadshot.ai.core.audio.shouldRouteVoiceInputToActiveMeeting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -18,6 +19,21 @@ class BoardMeetingCommandParserTest {
         assertEquals(BoardMeetingCommand.RESUME, BoardMeetingCommandParser.parse("মিটিং আবার শুরু করো"))
         assertEquals(BoardMeetingCommand.END, BoardMeetingCommandParser.parse("end meeting"))
     }
+    @Test fun explicitVoiceActionsTakePriorityOverActiveBoardDialogue() {
+        assertEquals(true, shouldRouteVoiceInputToActiveMeeting(
+            higherPriorityCommandHandled = false,
+            meetingActive = true
+        ))
+        assertEquals(false, shouldRouteVoiceInputToActiveMeeting(
+            higherPriorityCommandHandled = true,
+            meetingActive = true
+        ))
+        assertEquals(false, shouldRouteVoiceInputToActiveMeeting(
+            higherPriorityCommandHandled = false,
+            meetingActive = false
+        ))
+    }
+
     @Test fun rejectsAmbiguousOrEmbeddedCommands() {
         assertNull(BoardMeetingCommandParser.parse("How do I start a normal board meeting?"))
         assertNull(BoardMeetingCommandParser.parse("start normal board meeting and delete files"))

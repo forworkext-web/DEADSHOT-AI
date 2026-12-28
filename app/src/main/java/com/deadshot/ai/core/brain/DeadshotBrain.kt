@@ -35,6 +35,10 @@ data class BrainCallableTool(
 internal fun cloudToolResultMayBeShared(skillId: String, sensitivity: DataSensitivity): Boolean =
     sensitivity != DataSensitivity.PUBLIC || PublicOnlySkillPolicy.requiresPublicData(skillId)
 
+/** All receipts in a local synthesis must be independently eligible for cloud disclosure. */
+internal fun mayShareToolResultsWithCloud(skillIds: List<String>, sensitivity: DataSensitivity): Boolean =
+    skillIds.all { skillId -> cloudToolResultMayBeShared(skillId, sensitivity) }
+
 class DeadshotBrain(
     val skillRegistry: SkillRegistry = SkillRegistry(),
     val modelRouter: ModelRouter = ModelRouter(),
@@ -415,7 +419,13 @@ class DeadshotBrain(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            val cloudFallback = if (request.providerMode == ProviderMode.AUTO) {
+                            val cloudMayReceiveReceipts = mayShareToolResultsWithCloud(
+                                completedTools.map { it.skillId },
+                                request.sensitivity
+                            )
+                            val cloudFallback = if (
+                                request.providerMode == ProviderMode.AUTO && cloudMayReceiveReceipts
+                            ) {
                                 generateInternal(
                                     continuation.copy(providerMode = ProviderMode.CLOUD_ONLY),
                                     allowToolCalls = false
@@ -454,7 +464,13 @@ class DeadshotBrain(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                val cloudFallback = if (request.providerMode == ProviderMode.AUTO) {
+                                val cloudMayReceiveReceipts = mayShareToolResultsWithCloud(
+                                    completedTools.map { it.skillId },
+                                    request.sensitivity
+                                )
+                                val cloudFallback = if (
+                                    request.providerMode == ProviderMode.AUTO && cloudMayReceiveReceipts
+                                ) {
                                     generateInternal(
                                         ModelRequest(
                                             prompt = buildToolContinuationPrompt(

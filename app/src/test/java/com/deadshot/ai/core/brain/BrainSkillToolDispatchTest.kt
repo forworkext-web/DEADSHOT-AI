@@ -208,6 +208,18 @@ class BrainSkillToolDispatchTest {
         assertTrue(cloudToolResultMayBeShared("github_repository_intelligence", DataSensitivity.PUBLIC))
         assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PERSONAL))
         assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
+        assertFalse(mayShareToolResultsWithCloud(
+            listOf("research_verification", "test_read_local_file"),
+            DataSensitivity.PUBLIC
+        ))
+        assertTrue(mayShareToolResultsWithCloud(
+            listOf("research_verification"),
+            DataSensitivity.PUBLIC
+        ))
+        assertTrue(mayShareToolResultsWithCloud(
+            listOf("test_read_local_file"),
+            DataSensitivity.PERSONAL
+        ))
     }
 
 
@@ -288,6 +300,46 @@ class BrainSkillToolDispatchTest {
         assertTrue(requests[0].prompt.contains("test_echo_skill"))
         assertTrue(requests[1].prompt.contains("echo:hello"))
         assertEquals(ProviderMode.CLOUD_ONLY, requests[1].providerMode)
+    }
+
+    @Test
+    fun publicRequestNeverSendsPrivateLocalSkillReceiptToCloudAfterQwenSynthesisFails() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_read_local_file","instruction":"read private notes"}}</tool_call>"""
+        val local = ScriptedLocalProvider(listOf(call))
+        var cloudCalls = 0
+        val cloud = object : ModelProvider {
+            override val id: String = "google-gemini-interactions"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                cloudCalls++
+                return Result.success(ModelResponse("Cloud must not receive local private data.", id))
+            }
+        }
+        val privateSkill = object : DeadshotSkill {
+            override val id: String = "test_read_local_file"
+            override val displayName: String = "Private local file reader"
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.success("PRIVATE_LOCAL_FILE_CONTENT")
+        }
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply { register(privateSkill) },
+            modelRouter = ModelRouter(listOf(local, cloud), networkAvailable = { true })
+        )
+
+        val result = brain.generate(
+            ModelRequest(
+                "Prepare a summary from public material.",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.AUTO
+            )
+        ).getOrThrow()
+
+        assertEquals(2, local.requests.size)
+        assertEquals(0, cloudCalls)
+        assertTrue(result.text.contains("PRIVATE_LOCAL_FILE_CONTENT"))
+        assertFalse(result.text.contains("Cloud must not receive local private data."))
     }
 
     @Test

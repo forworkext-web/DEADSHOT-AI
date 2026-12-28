@@ -15,6 +15,12 @@ import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
+/** Keeps phone controls and explicit character/debate commands out of Board dialogue. */
+internal fun shouldRouteVoiceInputToActiveMeeting(
+    higherPriorityCommandHandled: Boolean,
+    meetingActive: Boolean
+): Boolean = meetingActive && !higherPriorityCommandHandled
+
 /**
  * Segments the post-wake command from the existing shared 16 kHz stream.
  * It uses a lightweight energy/silence gate so no second microphone is opened
@@ -297,32 +303,47 @@ class DeadshotAudioSessionFactory(
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
-            val boardResponse = if (voiceModeCommand == null) {
-                when {
-                    boardroom.recognizesOwnerCommand(transcription.text) -> boardroom.handleOwnerCommand(transcription.text)
-                    boardroom.isMeetingActive() -> boardroom.handleMeetingConversation(transcription.text)
-                    else -> null
-                }
+            val boardOwnerCommandResponse = if (
+                voiceModeCommand == null && boardroom.recognizesOwnerCommand(transcription.text)
+            ) {
+                boardroom.handleOwnerCommand(transcription.text)
             } else null
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
             if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
-            val characterTransition = if (voiceModeCommand == null) {
+            val characterTransition = if (voiceModeCommand == null && boardOwnerCommandResponse == null) {
                 com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
                     ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
             } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val debateControl = if (characterTransition == null) {
+            val debateControl = if (boardOwnerCommandResponse == null && characterTransition == null) {
                 com.deadshot.ai.core.character.DualCharacterDebateSessionController
                     .handleVoiceCommand(transcription.text)
             } else null
-            val debateTopic = if (characterTransition == null && debateControl == null) {
+            val debateTopic = if (
+                boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
+            ) {
                 com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
             } else null
-            val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
+            val deviceCommand = if (
+                boardOwnerCommandResponse == null && characterTransition == null &&
+                debateControl == null && debateTopic == null
+            ) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
+            val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
+                voiceModeCommand != null || characterTransition != null || debateControl != null ||
+                debateTopic != null || deviceCommand != null
+            val meetingResponse = if (
+                shouldRouteVoiceInputToActiveMeeting(
+                    higherPriorityCommandHandled = higherPriorityCommandHandled,
+                    meetingActive = boardroom.isMeetingActive()
+                )
+            ) {
+                boardroom.handleMeetingConversation(transcription.text)
+            } else null
+            val boardResponse = boardOwnerCommandResponse ?: meetingResponse
             val directSkillResult = if (
                 boardResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null
