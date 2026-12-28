@@ -26,7 +26,8 @@ class CreatorPcmNoiseGate {
         thresholdDbfs: Float = -48f,
         floorGain: Float = 0.18f,
         attackMs: Int = 20,
-        releaseMs: Int = 120
+        releaseMs: Int = 120,
+        checkActive: () -> Unit = {}
     ): CreatorNoiseGateResult {
         require(thresholdDbfs in -80f..-20f && floorGain in 0f..1f)
         require(attackMs in 1..500 && releaseMs in 1..2_000)
@@ -52,6 +53,7 @@ class CreatorPcmNoiseGate {
                     stream.write(header(format.sampleRate, format.channels, format.dataBytes))
                     var frame = 0L
                     while (frame < format.frameCount) {
+                        checkActive()
                         val count = min(blockFrames.toLong(), format.frameCount - frame).toInt()
                         val bytes = input.readRawFrames(frame, count)
                         val samples = ShortArray(bytes.size / 2)
