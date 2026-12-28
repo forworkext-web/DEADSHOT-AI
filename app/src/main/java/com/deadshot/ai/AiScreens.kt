@@ -810,10 +810,12 @@ fun AssistantChatScreen(
                         return
                     }
                     CharacterModeController.applyAutomaticSelection(context, prompt)
-                    if (boardroom.recognizesOwnerCommand(prompt)) {
+                    if (boardroom.recognizesOwnerCommand(prompt) || boardroom.isMeetingActive()) {
                         scope.launch {
-                            val boardReply = runCatching { boardroom.handleOwnerCommand(prompt) }
-                                .getOrElse { "Board Meeting command failed: ${it.message ?: it.javaClass.simpleName}" }
+                            val boardReply = runCatching {
+                                if (boardroom.recognizesOwnerCommand(prompt)) boardroom.handleOwnerCommand(prompt)
+                                else boardroom.handleMeetingConversation(prompt)
+                            }.getOrElse { "Board Meeting command failed: ${it.message ?: it.javaClass.simpleName}" }
                             lines += ChatLine(id = nextId++, isUser = false, text = boardReply, includeInModelContext = false)
                             if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(boardReply)
                         }

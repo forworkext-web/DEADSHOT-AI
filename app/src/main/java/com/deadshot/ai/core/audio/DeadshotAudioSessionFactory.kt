@@ -289,10 +289,16 @@ class DeadshotAudioSessionFactory(
         lateinit var coordinator: AudioIntelligenceCoordinator
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
-            val boardResponse = if (boardroom.recognizesOwnerCommand(transcription.text)) boardroom.handleOwnerCommand(transcription.text) else null
+            val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            val boardResponse = if (voiceModeCommand == null) {
+                when {
+                    boardroom.recognizesOwnerCommand(transcription.text) -> boardroom.handleOwnerCommand(transcription.text)
+                    boardroom.isMeetingActive() -> boardroom.handleMeetingConversation(transcription.text)
+                    else -> null
+                }
+            } else null
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
-            val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
             if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
             val characterTransition = if (voiceModeCommand == null) {
                 com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)

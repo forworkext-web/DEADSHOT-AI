@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         com.deadshot.ai.core.audio.AudioUiStateStore.configure(applicationContext)
         runtime = DeadshotRuntime(applicationContext)
+        com.deadshot.ai.core.agent.ProactiveAssistantScheduler.ensureScheduled(applicationContext)
         CharacterModeController.initialize(applicationContext)
         setContent {
             val characterMode by CharacterModeController.mode.collectAsState()
