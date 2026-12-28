@@ -6,7 +6,6 @@ import com.deadshot.ai.core.brain.SkillExecutionStatusException
 import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.brain.TaskStatus
-import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.workflow.BackgroundWorkflowScheduler
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import java.time.DayOfWeek
@@ -120,8 +119,8 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact one-time schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\\nProject: $projectId\\nCadence: ONCE\\n" +
-                            "WORKMANAGER REQUEST: $requestId\\nPERSISTED READ-BACK: true"
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: ONCE\\n" +
+                            "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "SCHEDULE_DAILY" -> {
                         requireSchedulableProject(projectId)
@@ -131,8 +130,8 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact daily schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\\nProject: $projectId\\nCadence: DAILY\\n" +
-                            "WORKMANAGER REQUEST: $requestId\\nPERSISTED READ-BACK: true"
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: DAILY\\n" +
+                            "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "SCHEDULE_WEEKLY" -> {
                         requireSchedulableProject(projectId)
@@ -145,15 +144,14 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact weekly schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\\nProject: $projectId\\nCadence: WEEKLY\\n" +
-                            "WORKMANAGER REQUEST: $requestId\\nPERSISTED READ-BACK: true"
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: WEEKLY\\n" +
+                            "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "CANCEL" -> {
-                        scheduler.cancel(projectId)
                         check(scheduler.cancelAndVerify(projectId)) {
                             "WorkManager still reports active project work after cancellation."
                         }
-                        "[BACKGROUND SCHEDULE CANCELLATION VERIFIED]\\nProject: $projectId\\n" +
+                        "[BACKGROUND SCHEDULE CANCELLATION VERIFIED]\nProject: $projectId\\n" +
                             "NO ACTIVE PROJECT WORK: true"
                     }
                     else -> throw IllegalArgumentException("Unsupported scheduler action: $action.")
