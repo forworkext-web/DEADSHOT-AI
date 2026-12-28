@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
+import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,5 +13,7 @@ class MasterAgentCoordinatorSecurityTest {
         assertFalse(isNormalBoardSkillAllowed("defensive_incident_evidence_triage"))
         assertTrue(isNormalBoardSkillAllowed("research_verification"))
         assertTrue(isNormalBoardSkillAllowed("creator_video_editor"))
+        assertTrue(isDarkBoardSkillAllowed("defensive_threat_intelligence"))
+        assertFalse(isDarkBoardSkillAllowed("research_verification"))
     }
 }
