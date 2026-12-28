@@ -16,6 +16,7 @@ import android.webkit.WebViewClient
 import com.deadshot.ai.core.brain.ExecutionClock
 import com.deadshot.ai.core.brain.ExecutionMetricsRecorder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -210,10 +211,22 @@ class AndroidBrowserAutomationEngine(
             })()
         """.trimIndent()
         val started = System.nanoTime()
-        return evaluate(view, script).also { result ->
-            metrics.record("browser-click", ExecutionClock.FEEDBACK, ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0L))
-            require(result == "CLICK_DISPATCHED") { "Browser click was not performed: $result" }
+        val before = pageFingerprint(view)
+        val dispatched = evaluate(view, script)
+        require(dispatched == "CLICK_DISPATCHED") { "Browser click was not performed: $dispatched" }
+        var verified = false
+        for (attempt in 0 until CLICK_VERIFY_ATTEMPTS) {
+            delay(CLICK_VERIFY_INTERVAL_MS)
+            if (pageFingerprint(view) != before) {
+                verified = true
+                break
+            }
         }
+        metrics.record("browser-click", ExecutionClock.FEEDBACK, ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0L))
+        require(verified) {
+            "The browser dispatched the click, but a visible page-state change could not be verified. The action is not reported as successful."
+        }
+        "CLICK_VERIFIED"
     }
 
     override suspend fun fillEmptyField(label: String, value: String): String {
@@ -311,7 +324,12 @@ class AndroidBrowserAutomationEngine(
         }
     }
 
-    private suspend fun evaluate(view: WebView, script: String): String =
+    private suspend fun pageFingerprint(view: WebView): String = evaluate(
+        view,
+        "(function(){return location.href + '\\n' + ((document.body && document.body.innerText) || '').slice(0,4000)})()"
+    )
+
+    private suspend fun evaluate(view: WebView, script: String): String = withTimeout(JAVASCRIPT_TIMEOUT_MS) {
         withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine { continuation ->
                 view.evaluateJavascript(script) { raw ->
@@ -322,9 +340,13 @@ class AndroidBrowserAutomationEngine(
                 }
             }
         }
+    }
 
     companion object {
         private const val NAVIGATION_TIMEOUT_MS = 30_000L
+        private const val JAVASCRIPT_TIMEOUT_MS = 8_000L
         private const val MAX_SNAPSHOT_CHARS = 10_000
+        private const val CLICK_VERIFY_ATTEMPTS = 8
+        private const val CLICK_VERIFY_INTERVAL_MS = 250L
     }
 }
