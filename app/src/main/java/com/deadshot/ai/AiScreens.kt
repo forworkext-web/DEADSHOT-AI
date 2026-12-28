@@ -507,6 +507,30 @@ fun AssistantChatScreen(
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
+    fun applyFastExecutionCommand(instruction: String): String? {
+        return when (com.deadshot.ai.core.brain.FastDecisionEngine.classifyCommand(instruction)) {
+            com.deadshot.ai.core.brain.FastCommandIntent.STOP -> {
+                brain.cancelCurrentGeneration()
+                "চলমান DEADSHOT execution বন্ধ করার অনুরোধ পাঠানো হয়েছে।"
+            }
+            com.deadshot.ai.core.brain.FastCommandIntent.PAUSE -> {
+                brain.pauseTaskExecution()
+                "চলমান workflow checkpoint-এ pause হবে। কোনো irreversible action স্বয়ংক্রিয়ভাবে অনুমোদিত হবে না।"
+            }
+            com.deadshot.ai.core.brain.FastCommandIntent.RESUME -> {
+                brain.resumeTaskExecution()
+                "Paused workflow পুনরায় চালু করা হয়েছে।"
+            }
+            com.deadshot.ai.core.brain.FastCommandIntent.DENY -> {
+                brain.cancelCurrentGeneration()
+                "চলমান action বাতিল করা হয়েছে।"
+            }
+            com.deadshot.ai.core.brain.FastCommandIntent.APPROVE ->
+                "একটি সাধারণ voice/text approve কমান্ড কোনো action অনুমোদন করে না। নির্দিষ্ট action-এর confirmation dialog ব্যবহার করো।"
+            com.deadshot.ai.core.brain.FastCommandIntent.NONE -> null
+        }
+    }
+
     fun speakResponse(text: String) {
         val utteranceId = "deadshot-neural-" + UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
@@ -614,6 +638,15 @@ fun AssistantChatScreen(
                     }
                 } ?: throw IllegalStateException("Whisper Tiny did not finish within 90 seconds. Check free RAM and microphone input.")
                 if (result.text.isNotBlank()) {
+                    val fastCommandResponse = applyFastExecutionCommand(result.text)
+                    if (fastCommandResponse != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        lines += ChatLine(nextId++, false, fastCommandResponse)
+                        voiceStatus = "Voice execution command handled locally."
+                        AudioUiStateStore.idle("Fast local execution command handled.")
+                        speakResponse(fastCommandResponse)
+                        return@launch
+                    }
                     val characterTransition = CharacterModeController.applyVoiceCommand(context, result.text)
                     val debateControl = if (characterTransition == null) {
                         DualCharacterDebateSessionController.handleVoiceCommand(result.text)
@@ -725,6 +758,16 @@ fun AssistantChatScreen(
                         return
                     }
                     val typedPrompt = (promptOverride ?: draft).trim()
+                    val fastCommandResponse = applyFastExecutionCommand(typedPrompt)
+                    if (fastCommandResponse != null) {
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, typedPrompt)
+                        lines += ChatLine(nextId++, false, fastCommandResponse)
+                        draft = ""
+                        voiceStatus = "Fast execution command handled locally."
+                        speakResponse(fastCommandResponse)
+                        AudioUiStateStore.idle("Fast local execution command handled.")
+                        return
+                    }
                     val attachmentContext = pendingAttachmentContext
                     val attachmentLabel = pendingAttachmentLabel
                     if (typedPrompt.isBlank() && attachmentContext.isBlank()) return
