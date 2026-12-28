@@ -12,11 +12,22 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal interface CreatorRnnoiseEngine {
+    fun create(): Long
+    fun processFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean
+    fun destroy(handle: Long)
+}
+
 /** JNI entry point backed by the pinned Xiph RNNoise BSD-3-Clause implementation/model. */
-internal class CreatorRnnoiseNative {
-    external fun nativeCreate(): Long
-    external fun nativeProcessFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean
-    external fun nativeDestroy(handle: Long)
+internal class CreatorRnnoiseNative : CreatorRnnoiseEngine {
+    private external fun nativeCreate(): Long
+    private external fun nativeProcessFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean
+    private external fun nativeDestroy(handle: Long)
+
+    override fun create(): Long = nativeCreate()
+    override fun processFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean =
+        nativeProcessFrame(handle, input, output)
+    override fun destroy(handle: Long) = nativeDestroy(handle)
 
     companion object {
         init { System.loadLibrary("ai-chat") }
@@ -40,10 +51,9 @@ fun interface CreatorSpeechDenoiser {
  * the denoised mono signal is written as 48 kHz stereo PCM for the existing media mixer.
  * Processing is bounded to one 10 ms RNNoise frame and cooperatively cancellable.
  */
-class CreatorRnnoiseProcessor private constructor(
-    private val native: CreatorRnnoiseNative
-) : CreatorSpeechDenoiser {
-    constructor() : this(CreatorRnnoiseNative())
+class CreatorRnnoiseProcessor internal constructor(
+    private val native: CreatorRnnoiseEngine = CreatorRnnoiseNative()
+) : CreatorSpeechDenoiser
     override fun process(
         source: File,
         destination: File,
@@ -68,7 +78,7 @@ class CreatorRnnoiseProcessor private constructor(
                 "Not enough free space to stage RNNoise output safely."
             }
 
-            state = native.nativeCreate()
+            state = native.create()
             if (state == 0L) throw IOException("RNNoise could not initialize its bundled model.")
             val temp = File.createTempFile(".${output.name}.", ".part", parent)
             temporary = temp
@@ -105,7 +115,7 @@ class CreatorRnnoiseProcessor private constructor(
                             inputFrame[sampleIndex] = mono * 32768f
                         }
                     }
-                    if (!native.nativeProcessFrame(state, inputFrame, outputFrame)) {
+                    if (!native.processFrame(state, inputFrame, outputFrame)) {
                         throw IOException("RNNoise frame processing failed.")
                     }
 
@@ -137,7 +147,7 @@ class CreatorRnnoiseProcessor private constructor(
                 outputFrames * 1_000L / TARGET_SAMPLE_RATE
             )
         } finally {
-            if (state != 0L) native.nativeDestroy(state)
+            if (state != 0L) native.destroy(state)
             temporary?.delete()
             reader.close()
         }
