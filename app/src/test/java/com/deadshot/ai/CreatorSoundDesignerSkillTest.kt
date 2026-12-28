@@ -16,6 +16,8 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import kotlin.math.PI
+import kotlin.math.sin
 
 class CreatorSoundDesignerSkillTest {
     @get:Rule
@@ -28,7 +30,7 @@ class CreatorSoundDesignerSkillTest {
         val runDirectory = File(projectsRoot, "$projectId/generated/narration/run-1")
         assertTrue(runDirectory.mkdirs())
         val wave = File(runDirectory, "narration-001.wav")
-        writeWave(wave, ShortArray(8_000) { 4_000 })
+        writeWave(wave, ShortArray(8_000) { index -> (sin(2.0 * PI * 440.0 * index / 8_000) * 4_000.0).toInt().toShort() })
         val manifest = JSONObject()
             .put("schema_version", 2)
             .put("status", "generated")
