@@ -144,7 +144,7 @@ class DeadshotBrain(
             instruction = invocation.second,
             sensitivity = if (boardMode == SkillBoardPermissionPolicy.DARK_BOARD) {
                 DataSensitivity.CONFIDENTIAL
-            } else DataSensitivity.PERSONAL,
+            } else RequestSensitivityClassifier.classify(transcript),
             ownerApproved = false,
             boardMode = boardMode
         )

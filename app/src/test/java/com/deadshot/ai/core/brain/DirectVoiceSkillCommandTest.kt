@@ -86,6 +86,27 @@ class DirectVoiceSkillCommandTest {
     }
 
     @Test
+    fun publicOnlyDirectVoiceSkillRequiresExplicitPublicLookupIntent() = runBlocking {
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply {
+                register(EchoSkill("github_repository_intelligence"))
+            },
+            modelRouter = ModelRouter(emptyList())
+        )
+
+        val ambiguous = brain.executeDirectVoiceSkillCommand(
+            "run skill github_repository_intelligence with inspect this repository"
+        )
+        val explicitPublic = brain.executeDirectVoiceSkillCommand(
+            "run skill github_repository_intelligence with inspect this public repository"
+        )
+
+        assertEquals(TaskStatus.BLOCKED, ambiguous?.status)
+        assertEquals(TaskStatus.SUCCEEDED, explicitPublic?.status)
+        assertEquals("executed:inspect this public repository", explicitPublic?.message)
+    }
+
+    @Test
     fun darkOnlySkillRequiresDarkBoardScopeEvenForDirectVoiceCalls() = runBlocking {
         val brain = DeadshotBrain(
             skillRegistry = SkillRegistry().apply { register(EchoSkill("defensive_threat_intelligence")) },
