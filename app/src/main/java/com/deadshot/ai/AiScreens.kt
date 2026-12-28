@@ -106,6 +106,7 @@ import com.deadshot.ai.core.brain.DeviceHealthSnapshot
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.ScreenFrameChangeDetector
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
@@ -441,6 +442,7 @@ fun AssistantChatScreen(
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
+    val liveScreenFrameChangeDetector = remember { ScreenFrameChangeDetector() }
     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
@@ -452,6 +454,7 @@ fun AssistantChatScreen(
         if (result.resultCode != android.app.Activity.RESULT_OK || permissionData == null) {
             screenShareUiError = "Android screen-sharing permission was not granted."
         } else {
+            liveScreenFrameChangeDetector.reset()
             val serviceIntent = Intent(context, LiveScreenShareService::class.java).apply {
                 action = LiveScreenShareService.ACTION_START
                 putExtra(LiveScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
@@ -467,29 +470,39 @@ fun AssistantChatScreen(
     }
 
     DisposableEffect(context) {
+        liveScreenFrameChangeDetector.reset()
         LiveScreenShareSession.setFrameConsumer { frame ->
             if (!liveScreenFrameProcessing.compareAndSet(false, true)) {
                 frame.fill(0)
             } else {
-                scope.launch {
-                    try {
-                        val recognized = withContext(Dispatchers.IO) {
-                            liveScreenOcrEngine.recognize(frame)
+                val changed = runCatching {
+                    liveScreenFrameChangeDetector.shouldAnalyzeJpeg(frame)
+                }.getOrDefault(true)
+                if (!changed) {
+                    frame.fill(0)
+                    liveScreenFrameProcessing.set(false)
+                } else {
+                    scope.launch {
+                        try {
+                            val recognized = withContext(Dispatchers.IO) {
+                                liveScreenOcrEngine.recognize(frame)
+                            }
+                            LiveScreenShareSession.publishOcr(recognized.text)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
+                        } finally {
+                            frame.fill(0)
+                            liveScreenFrameProcessing.set(false)
                         }
-                        LiveScreenShareSession.publishOcr(recognized.text)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
-                    } finally {
-                        frame.fill(0)
-                        liveScreenFrameProcessing.set(false)
                     }
                 }
             }
         }
         onDispose {
             LiveScreenShareSession.setFrameConsumer(null)
+            liveScreenFrameChangeDetector.reset()
             context.stopService(Intent(context, LiveScreenShareService::class.java))
             LiveScreenShareSession.markStopped("Chat closed; live screen sharing was stopped and frame data was cleared.")
         }
