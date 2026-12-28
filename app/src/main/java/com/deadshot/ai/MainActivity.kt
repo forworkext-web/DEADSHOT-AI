@@ -1361,7 +1361,7 @@ private fun ConnectorHubScreen(runtime: DeadshotRuntime) {
         Text("DEADSHOT BUILT-INS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         ConnectorCapabilityCard(
             "Repository Console",
-            "Run a validated git clone command. Public repositories do not require a GitHub App Client ID; Git history is preserved.",
+            "Run a validated git clone command. Public repositories need no GitHub app connection; Git history is preserved.",
             "OPEN FROM MENU"
         )
         ConnectorCapabilityCard(
