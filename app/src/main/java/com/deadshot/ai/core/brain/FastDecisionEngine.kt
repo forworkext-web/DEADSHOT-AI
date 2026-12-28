@@ -17,8 +17,10 @@ data class FastDecision(
  */
 object FastDecisionEngine {
     fun classify(transcript: String): FastDecision {
-        val normalized = transcript.trim().lowercase(Locale.ROOT)
+        val normalized = transcript.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
+            .trim()
         if (normalized.isBlank()) {
             return FastDecision(FastDecisionAction.NEEDS_PLANNER, "", "Empty input.")
         }
