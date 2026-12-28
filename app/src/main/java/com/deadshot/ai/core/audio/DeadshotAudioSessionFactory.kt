@@ -287,6 +287,7 @@ class DeadshotAudioSessionFactory(
             )
         }
         lateinit var coordinator: AudioIntelligenceCoordinator
+        val speaker = AndroidVoiceAssistantSpeaker(context.applicationContext)
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             // This path runs only after the local DEADSHOT wake-word detector.
@@ -295,48 +296,57 @@ class DeadshotAudioSessionFactory(
                 boardroom.handleOwnerCommand(transcription.text)
             } else null
             val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = when {
-                boardResponse != null -> boardResponse
-                deviceCommand != null -> {
-                if (!DeadshotAccessibilityService.isConnected(context)) {
-                    "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
-                } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
-                    val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
-                    if (visibleText == null) {
-                        "I could not access the current screen. Check that Phone Control is connected and the screen is not protected."
-                    } else {
-                        brain.generate(
-                            ModelRequest(
-                                prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
-                                sensitivity = DataSensitivity.CONFIDENTIAL,
-                            )
-                        ).getOrThrow().text
+            val responseText = runCatching {
+                when {
+                    boardResponse != null -> boardResponse
+                    deviceCommand != null -> {
+                        if (!DeadshotAccessibilityService.isConnected(context)) {
+                            "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
+                        } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
+                            val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
+                            if (visibleText == null) {
+                                "I could not access the current screen. Check that Phone Control is connected and the screen is not protected."
+                            } else {
+                                brain.generate(
+                                    ModelRequest(
+                                        prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
+                                        sensitivity = DataSensitivity.CONFIDENTIAL,
+                                    )
+                                ).getOrThrow().text
+                            }
+                        } else {
+                            val action = when (deviceCommand) {
+                                DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
+                                DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
+                                DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
+                                DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
+                                DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
+                                DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                            }
+                            if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
+                                "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
+                            } else {
+                                "Android did not accept that phone-control action. Check the Accessibility service status and try again."
+                            }
+                        }
                     }
-                } else {
-                    val action = when (deviceCommand) {
-                        DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
-                        DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
-                        DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
-                        DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
-                        DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                        DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
-                    }
-                    if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
-                        "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
-                    } else {
-                        "Android did not accept that phone-control action. Check the Accessibility service status and try again."
-                    }
+                    PreBrainVoiceAssistant.reply(context, transcription.text) != null ->
+                        PreBrainVoiceAssistant.reply(context, transcription.text)!!
+                    else -> brain.generate(
+                        ModelRequest(
+                            prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
+                            sensitivity = DataSensitivity.PERSONAL,
+                        )
+                    ).getOrThrow().text
                 }
-            } else -> {
-                brain.generate(
-                    ModelRequest(
-                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
-                        sensitivity = DataSensitivity.PERSONAL,
-                    )
-                ).getOrThrow().text
+            }.getOrElse {
+                PreBrainVoiceAssistant.brainUnavailable(transcription.text)
             }
+            val spoken = runCatching { speaker.speak(responseText); true }.getOrElse {
+                AudioUiStateStore.error("Android offline speech output is unavailable: ${it.message ?: it.javaClass.simpleName}")
+                false
             }
-            AudioUiStateStore.response(interactionId, responseText)
+            AudioUiStateStore.response(interactionId, responseText, spokenBySystemTts = spoken)
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
@@ -375,6 +385,9 @@ class DeadshotAudioSessionFactory(
         coordinator.attach()
         coordinator.setEnvironmentMonitoring(environmentProcessor != null)
         AudioUiStateStore.armed()
-        return coordinator
+        return Closeable {
+            coordinator.close()
+            speaker.close()
+        }
     }
 }
