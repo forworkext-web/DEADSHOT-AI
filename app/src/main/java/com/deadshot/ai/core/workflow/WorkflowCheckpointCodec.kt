@@ -19,7 +19,7 @@ data class WorkflowCheckpoint(
  * failed, skipped and approval-pending stages are deliberately retried/reviewed.
  */
 object WorkflowCheckpointCodec {
-    private const val SCHEMA_VERSION = 2
+    private const val SCHEMA_VERSION = 3
     private const val MAX_CHECKPOINT_CHARS = 48_000
     private const val MAX_PLAN_JSON_CHARS = 16_000
     private const val MAX_STEP_OUTPUT_CHARS = 1_000
@@ -75,6 +75,8 @@ object WorkflowCheckpointCodec {
                         .put("task_id", taskResult.taskId)
                         .put("status", taskResult.status.name)
                         .put("verification", taskResult.verification.name)
+                        .put("proof_reference", taskResult.proofReference.orEmpty())
+                        .put("verified_by", taskResult.verifiedBy.orEmpty())
                 )
             }
             completedJson.put(item)
@@ -139,9 +141,17 @@ object WorkflowCheckpointCodec {
             val taskResult = if (item.has("task_result")) {
                 require(version >= 2) { "Legacy checkpoints cannot contain task proof receipts." }
                 val receipt = item.getJSONObject("task_result")
-                require(keys(receipt) == setOf("task_id", "status", "verification")) {
+                val receiptKeys = keys(receipt)
+                require(
+                    (version == 2 && receiptKeys == setOf("task_id", "status", "verification")) ||
+                        (version >= 3 && receiptKeys == setOf(
+                            "task_id", "status", "verification", "proof_reference", "verified_by"
+                        ))
+                ) {
                     "Workflow checkpoint task receipt contains unsupported fields."
                 }
+                val proofReference = receipt.optString("proof_reference").takeIf { it.isNotBlank() }
+                val verifiedBy = receipt.optString("verified_by").takeIf { it.isNotBlank() }
                 val taskId = receipt.optString("task_id")
                 val status = runCatching { TaskStatus.valueOf(receipt.optString("status")) }
                     .getOrElse { throw IllegalArgumentException("Workflow checkpoint task status is invalid.") }
@@ -150,7 +160,12 @@ object WorkflowCheckpointCodec {
                 require(taskId == "${plan.id}.$id" && status == TaskStatus.SUCCEEDED) {
                     "Workflow checkpoint task receipt does not match its successful step."
                 }
-                BrainTaskResult(taskId, status, message, verification = verification)
+                BrainTaskResult(
+                    taskId, status, message,
+                    verification = verification,
+                    proofReference = proofReference,
+                    verifiedBy = verifiedBy
+                )
             } else null
             val result = WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message, taskResult)
             validateProofReceipt(plan.id, spec.actionKind, result)
@@ -177,7 +192,11 @@ object WorkflowCheckpointCodec {
                 taskResult != null &&
                     taskResult.taskId == "$workflowId.${result.stepId}" &&
                     taskResult.status == TaskStatus.SUCCEEDED &&
-                    taskResult.verification == ActionVerification.VERIFIED
+                    taskResult.verification == ActionVerification.VERIFIED &&
+                    taskResult.proofReference?.matches(
+                        Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")
+                    ) == true &&
+                    !taskResult.verifiedBy.isNullOrBlank() && taskResult.verifiedBy.length <= 200
             ) {
                 "Sensitive or external step ${result.stepId} cannot be checkpointed or resumed without a verified host proof receipt."
             }
@@ -185,7 +204,8 @@ object WorkflowCheckpointCodec {
             require(
                 taskResult.taskId == "$workflowId.${result.stepId}" &&
                     taskResult.status == TaskStatus.SUCCEEDED &&
-                    taskResult.verification == ActionVerification.NOT_REQUIRED
+                    taskResult.verification == ActionVerification.NOT_REQUIRED &&
+                    taskResult.proofReference == null && taskResult.verifiedBy == null
             ) {
                 "Routine workflow step ${result.stepId} contains an invalid task receipt."
             }
