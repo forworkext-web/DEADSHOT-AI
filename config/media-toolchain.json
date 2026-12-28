@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "apkMustRemainLean": true,
+    "vendorThirdPartySourceInApk": false,
+    "bundleLargeModels": false,
+    "heavyRenderingTarget": "remote-worker",
+    "coreWorkerEngines": [
+      "ffmpeg",
+      "opentimelineio",
+      "blender"
+    ],
+    "preferredQueue": "celery_redis",
+    "deferredQueue": "temporal"
+  },
+  "reuseOnAndroid": [
+    "android-mediacodec",
+    "android-mediamuxer",
+    "sherpa-onnx",
+    "tesseract4android",
+    "workmanager"
+  ],
+  "tools": [
+    {
+      "id": "ffmpeg",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/FFmpeg/FFmpeg",
+      "sourceRevision": "4bb39122545d627f11db62ff3fb503c1d27218aa"
+    },
+    {
+      "id": "opentimelineio",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
+      "sourceRevision": "8d601ce3c8591942306ffb65d46acddec9c6fb7b"
+    },
+    {
+      "id": "blender",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/blender/blender",
+      "sourceRevision": "322b32c6356a3eb85a78b3a3d7151f6478610f55"
+    },
+    {
+      "id": "pyscenedetect",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/Breakthrough/PySceneDetect"
+    },
+    {
+      "id": "opencv",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/opencv/opencv"
+    },
+    {
+      "id": "whisper_cpp",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/ggml-org/whisper.cpp"
+    },
+    {
+      "id": "rnnoise",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/xiph/rnnoise"
+    },
+    {
+      "id": "audacity",
+      "target": "desktop-only",
+      "state": "deferred",
+      "repo": "https://github.com/audacity/audacity"
+    },
+    {
+      "id": "natron",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/NatronGitHub/Natron"
+    },
+    {
+      "id": "subtitle_edit",
+      "target": "desktop-only",
+      "state": "deferred",
+      "repo": "https://github.com/SubtitleEdit/subtitleedit"
+    },
+    {
+      "id": "tesseract",
+      "target": "android-existing",
+      "state": "reuse-existing",
+      "repo": "https://github.com/tesseract-ocr/tesseract"
+    },
+    {
+      "id": "mediainfo",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/MediaArea/MediaInfo"
+    },
+    {
+      "id": "vmaf",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/Netflix/vmaf"
+    },
+    {
+      "id": "openimageio",
+      "target": "remote-worker",
+      "state": "cataloged-not-installed",
+      "repo": "https://github.com/AcademySoftwareFoundation/OpenImageIO"
+    },
+    {
+      "id": "celery_redis",
+      "target": "remote-worker",
+      "state": "deferred-until-worker",
+      "repo": "https://github.com/celery/celery"
+    },
+    {
+      "id": "temporal",
+      "target": "remote-worker",
+      "state": "deferred-alternative",
+      "repo": "https://github.com/temporalio/temporal"
+    },
+    {
+      "id": "zotero",
+      "target": "desktop-or-connector",
+      "state": "deferred",
+      "repo": "https://github.com/zotero/zotero"
+    },
+    {
+      "id": "crossref",
+      "target": "external-api",
+      "state": "api-only"
+    },
+    {
+      "id": "openalex",
+      "target": "external-api",
+      "state": "api-only"
+    }
+  ]
+}
