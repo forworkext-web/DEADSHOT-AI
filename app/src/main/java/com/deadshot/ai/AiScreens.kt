@@ -2127,7 +2127,7 @@ internal fun isLocalOcrRequest(prompt: String): Boolean {
 }
 
 private fun stageOcrImage(context: Context, uri: Uri): File {
-    val directory = File(context.filesDir, "tesseract/inbox")
+    val directory = File(context.cacheDir, "tesseract/inbox")
     if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("Could not create private OCR staging directory.")
     val staged = File(directory, "image-" + UUID.randomUUID() + ".img")
     try {
