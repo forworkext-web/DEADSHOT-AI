@@ -94,7 +94,7 @@ class DeadshotRuntime(context: Context) {
      * text/planning adapters. A text adapter is not a substitute for its named
      * production engine: live research, media rendering, licence verification,
      * analytics, persistent project operations and device control remain blocked
-     * until their real integrations are installed and independently validated. The sound designer currently produces a verified narration-only PCM master; full licensed music/ambience/SFX sourcing and mastering remain in progress.
+     * until their real integrations are installed and independently validated. The sound designer now applies pinned RNNoise, produces a verified narration-only PCM master and measures integrated LUFS; native build/device validation, full licensed music/ambience/SFX sourcing and true-peak mastering remain in progress.
      */
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     private val modelAssistedTextSkillIds = professionalSkillProfiles
