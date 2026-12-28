@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.workflow
 
+import com.deadshot.ai.core.brain.ActionProofVerifier
+import com.deadshot.ai.core.brain.ActionVerification
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.PublicOnlySkillPolicy
@@ -433,6 +435,25 @@ class WorkflowOrchestrator(
             val spec = ordered[result.stepId]
                 ?: throw IllegalArgumentException("Saved checkpoint references unknown step ${result.stepId}.")
             require(spec.skillId == result.skillId) { "Saved checkpoint specialist does not match step ${result.stepId}." }
+            if (ActionProofVerifier.requiresProof(spec.actionKind)) {
+                val receipt = result.taskResult
+                require(
+                    receipt != null &&
+                        receipt.taskId == "${plan.id}.${result.stepId}" &&
+                        receipt.status == TaskStatus.SUCCEEDED &&
+                        receipt.verification == ActionVerification.VERIFIED
+                ) {
+                    "Saved step ${result.stepId} is missing a valid verified host proof receipt and cannot be skipped."
+                }
+            } else if (result.taskResult != null) {
+                require(
+                    result.taskResult.taskId == "${plan.id}.${result.stepId}" &&
+                        result.taskResult.status == TaskStatus.SUCCEEDED &&
+                        result.taskResult.verification == ActionVerification.NOT_REQUIRED
+                ) {
+                    "Saved step ${result.stepId} contains an invalid task receipt."
+                }
+            }
             require(result.message.length <= MAX_DEPENDENCY_OUTPUT_CHARS) {
                 "Saved output for step ${result.stepId} exceeds the supported dependency limit."
             }
