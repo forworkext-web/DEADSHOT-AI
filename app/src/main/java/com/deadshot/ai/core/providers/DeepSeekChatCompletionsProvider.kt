@@ -63,7 +63,7 @@ internal fun buildDeepSeekChatPayload(
         require(role == expectedRole && message.has("content")) {
             "DeepSeek history must alternate complete user and assistant messages."
         }
-        if (role == "assistant" && message.has("server_tool_calls")) {
+        if (role == "assistant" && message.has("server_tool_calls") && !message.isNull("server_tool_calls")) {
             require(message.optJSONArray("server_tool_calls") != null) {
                 "A prior DeepSeek server-tool message is malformed."
             }

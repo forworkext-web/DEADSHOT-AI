@@ -962,7 +962,7 @@ fun AssistantChatScreen(
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn -> DataSensitivity.PERSONAL
+                        screenShareActiveForTurn || sendImageToDeepSeek || deepSeekDocumentForTurn != null -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
                     val deepSeekHistoryForTurn = when (requestSensitivity) {
@@ -1247,7 +1247,7 @@ fun AssistantChatScreen(
                                     if (!assistantMessage.isNullOrBlank()) {
                                         val userMessage = JSONObject()
                                             .put("role", "user")
-                                            .put("content", contextualPrompt)
+                                            .put("content", boundedCurrentPrompt)
                                             .toString()
                                         deepSeekConversationHistory = (deepSeekHistoryForTurn + userMessage + assistantMessage).takeLast(8)
                                         deepSeekHistorySensitivity = requestSensitivity
@@ -2204,7 +2204,7 @@ fun AssistantChatScreen(
                         onCheckedChange = { sendDocumentToDeepSeek = it }
                     )
                     Text(
-                        "Upload non-confidential ${pendingDeepSeekDocument?.fileName ?: "document"} to DeepSeek (cloud; 16 MiB max; may take several minutes; may incur per-page parsing and input-token charges; expires after 24h)",
+                        "Upload non-confidential ${pendingDeepSeekDocument?.fileName ?: "document"} to DeepSeek (cloud; 16 MiB max; may take several minutes; may incur per-page parsing and input-token charges; remote parsing may continue after cancellation; expires after 24h)",
                         color = AiMuted,
                         fontSize = 10.sp
                     )

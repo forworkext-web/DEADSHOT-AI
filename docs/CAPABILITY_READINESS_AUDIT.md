@@ -30,7 +30,7 @@
 
 - Qwen3-1.7B Q4_K_M is the sole local conversational model.
 - Gemini and DeepSeek-V4.1 Flash are optional cloud-only providers; each requires a saved key and successful live verification before routing.
-- DeepSeek-V4.1 Flash supports reasoning, built-in web search/URL reading, source citations, explicit JPEG vision, bounded same-session multi-turn server_tool_calls restoration, and Files API parsing for PDF/Office/Excel/ebooks. File uploads require an owner opt-in, are capped at 16 MiB and expire remotely after 24 hours. Document requests receive an extended 420-second provider/450-second UI window. Successful document parsing is billed per page; each chat reference consumes input tokens.
+- DeepSeek-V4.1 Flash supports reasoning, built-in web search/URL reading, source citations, explicit JPEG vision, bounded same-session multi-turn server_tool_calls restoration, and Files API parsing for PDF/Office/Excel/ebooks. File uploads require an owner opt-in, are capped at 16 MiB and expire remotely after 24 hours. Document requests receive an extended 420-second provider/450-second UI window. Explicit image/document transfers are classified PERSONAL; CONFIDENTIAL data is blocked. Successful document parsing is billed per page; each chat reference consumes input tokens. Remote parsing may continue after cancellation.
 - AUTO is local-first. Images are never uploaded automatically; image and document cloud transfers require explicit owner selection and CLOUD_ONLY routing.
 - CONFIDENTIAL content is never sent to cloud models or remote MCP connectors.
 - PERSONAL content can use a verified cloud provider under routing policy. Remote MCP actions are additionally approval-gated.

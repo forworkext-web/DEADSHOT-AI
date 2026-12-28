@@ -126,6 +126,15 @@ class DeepSeekChatCompletionsProviderTest {
         assertEquals("user", messages.getJSONObject(2).getString("role"))
     }
 
+    @Test fun conversationHistoryAllowsNullOptionalServerToolCalls() {
+        val history = listOf(
+            JSONObject().put("role", "user").put("content", "Hello").toString(),
+            JSONObject().put("role", "assistant").put("content", "Hi").put("server_tool_calls", JSONObject.NULL).toString()
+        )
+        val payload = buildDeepSeekChatPayload("deepseek-flash", "Continue", conversationHistory = history)
+        assertEquals(3, payload.getJSONArray("messages").length())
+    }
+
     @Test fun conversationHistoryRejectsSystemRoleAndIncompletePairs() {
         assertThrows(IllegalArgumentException::class.java) {
             buildDeepSeekChatPayload(
