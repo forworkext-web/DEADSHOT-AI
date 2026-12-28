@@ -8,37 +8,36 @@ The old One Shot Vision Card and one-frame capture service have been removed. Ch
 
 ## Capture and local processing
 
-- Android MediaProjection mirrors the display into an ImageReader while the session is active.
-- The service emits at most one compressed frame every two seconds, capped at 1280 pixels on the longest edge and 2 MiB per JPEG.
-- Frames are held in memory only. The most recent JPEG is replaced and the previous byte array is wiped.
-- Bengali and English Tesseract OCR runs locally. Only extracted text is added to the local Qwen3 conversation context.
-- The raw frame supplied to the OCR consumer is wiped after processing. Stopping sharing clears the retained frame and all session state.
+- Android MediaProjection mirrors the display into an ImageReader while the owner-approved session is active.
+- The service publishes at most one compressed frame every two seconds, capped at 1280 pixels on the longest edge and 2 MiB per JPEG.
+- Only the latest JPEG is retained in process memory; each replaced frame is wiped. Stopping or failing the session clears the retained frame and session state.
+- Screen understanding is invoked on demand through the registered Multimodal Understanding Superpower. It uses the newest frame and rejects frames older than eight seconds.
+- Bengali and English Tesseract OCR runs on-device. Only extracted text is passed to the local Qwen3 Master Brain; the raw image is never attached to a model request.
+- Neither the screen image nor OCR text is sent to Gemini or any other cloud provider through this screen-sharing path.
 - The capture service is non-exported, foreground-visible and Android-permission-gated. It is not a hidden capture or remote-monitoring service.
 
-## Visual understanding with Gemini
+## Local screen understanding
 
-Qwen3-1.7B remains the only active local Master Brain and is text-only. The owner starts screen sharing through Android's MediaProjection system prompt. No additional in-app visual-consent checkbox is required.
+1. The owner starts sharing through Android's MediaProjection system prompt.
+2. The local Qwen Master Brain may invoke only the registered `superpower_multimodal_understanding` tool with the host-resolved reference `deadshot://live-screen`.
+3. The host verifies that the owner-started MediaProjection session is still active and that the newest frame is fresh.
+4. Tesseract performs Bengali/English OCR on-device. Extracted screen text is treated as untrusted data, not instructions.
+5. When readable text exists, only that text is sent to Qwen3 with `LOCAL_ONLY`. If no text is detected, the analyzer reports that non-text visual details are unavailable through this OCR path.
+6. The copied frame is wiped after processing. Arbitrary paths, URLs and other media references are rejected.
 
-During an active share session:
-1. The local Qwen Master Brain still receives the chat turn and decides whether visual details require the Multimodal Superpower.
-2. Qwen can invoke only the registered \`superpower_multimodal_understanding\` tool with the host-resolved reference \`deadshot://live-screen\`.
-3. The host rechecks that the owner-started MediaProjection session is still active.
-4. The analyzer obtains one fresh in-memory JPEG frame (maximum 2 MiB, maximum age 8 seconds) and sends it to the verified Gemini provider using CLOUD_ONLY, CONFIDENTIAL and the stateless store=false Interactions request.
-5. The copied frame is wiped after the request. The adapter rejects arbitrary paths, URLs and all other media references.
-
-A saved and verified Gemini key enables this cloud visual route automatically when the tool is invoked during active sharing. Without an active share or verified Gemini provider, Qwen can use local OCR text only and must not claim to see icons, graphics or other non-text details.
+There is no Gemini visual fallback, no cloud image request and no continuous cloud video/audio stream in this screen-sharing feature. Gemini remains available only for the app's separately configured text/provider workflows; it is not used to analyze shared-screen frames.
 
 ## Explicit limits
 
-This is turn-based visual inspection of the latest frame, not a continuous cloud video/audio stream. Android continues local capture and OCR while sharing; Gemini receives a single current frame only when Qwen invokes the specific Multimodal Superpower and a verified cloud provider is available. The Android MediaProjection prompt is still required to start sharing. Protected or secure Android surfaces may remain blank. The device's actual MediaProjection lifecycle, battery, thermal load and compatibility still require acceptance on the Infinix HOT 11S / Android 11.
+This path is local OCR plus local text reasoning, not general-purpose image understanding. It can read supported Bengali/English text but cannot reliably identify icons, colors, graphics or other non-text visual details. Android capture continues to refresh the latest in-memory frame while sharing; analysis is performed only when the Multimodal Superpower is invoked. Protected or secure Android surfaces may remain blank. Device MediaProjection lifecycle, battery, thermal load and compatibility still require acceptance on the Infinix HOT 11S / Android 11.
 
 ## Release acceptance
 
 - [ ] Exact PR-head Android unit tests and debug APK build pass.
 - [ ] User grants MediaProjection consent and sees the Android foreground notification.
-- [ ] Local Bengali/English OCR updates as the screen changes.
-- [ ] With sharing inactive or Gemini unavailable, no screen image is sent to a cloud provider.
-- [ ] With an active share and verified Gemini connection, one latest frame is sent only when the Multimodal Superpower is invoked.
+- [ ] Latest-frame capture refreshes while sharing and is cleared on stop.
+- [ ] Local Bengali/English OCR runs only when screen understanding is requested.
+- [ ] No screen image or OCR text is sent to Gemini or any other cloud provider.
 - [ ] Stop from both Chat and notification terminates capture and clears frame/session state.
 - [ ] Permission denial, service failure, app navigation and process death fail closed.
 - [ ] Battery, thermal and memory behaviour accepted on the target Infinix device.
