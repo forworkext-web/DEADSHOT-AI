@@ -1539,7 +1539,6 @@ private fun SecurityScreen(
         )
 
         ExecutionTelemetryCard()
-        McpServerSettingsPanel(runtime)
 
         Text("DEVICE STATUS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         DeviceInfoRow("Device", "${profile.manufacturer} ${profile.model}")
@@ -1574,95 +1573,6 @@ private fun ExecutionTelemetryCard() {
                 com.deadshot.ai.core.telemetry.ExecutionTelemetry.clear()
                 summary = com.deadshot.ai.core.telemetry.ExecutionTelemetry.summary()
             }) { Text("RESET") }
-        }
-    }
-}
-
-@Composable
-private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
-    val registry = remember(runtime) { runtime.mcpServerRegistry }
-    val client = remember { com.deadshot.ai.core.mcp.McpStreamableHttpClient() }
-    val scope = rememberCoroutineScope()
-    var serverId by remember { mutableStateOf("") }
-    var endpoint by remember { mutableStateOf("https://") }
-    var bearerToken by remember { mutableStateOf("") }
-    var allowLoopback by remember { mutableStateOf(false) }
-    var serverIds by remember { mutableStateOf(registry.listServerIds()) }
-    var status by remember { mutableStateOf("") }
-    var busyServer by remember { mutableStateOf<String?>(null) }
-    var discoveredTools by remember { mutableStateOf("") }
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("UNIVERSAL MCP SERVERS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Text(
-            "Add a trusted MCP Streamable HTTP endpoint. Tokens are encrypted with Android Keystore. Each tool call requires a separate owner approval.",
-            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-        )
-        OutlinedTextField(
-            value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' } },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Server ID (lowercase)") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = endpoint, onValueChange = { endpoint = it.trim() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = bearerToken, onValueChange = { bearerToken = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") },
-            singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it })
-            Text("Allow HTTP loopback only (localhost / 127.0.0.1)", color = Muted, fontSize = 10.sp)
-        }
-        Button(
-            onClick = {
-                status = runCatching {
-                    registry.save(serverId.trim(), endpoint.trim(), bearerToken, allowLoopback)
-                    serverIds = registry.listServerIds()
-                    bearerToken = ""
-                    "Saved. Bearer token was encrypted at rest."
-                }.getOrElse { it.message ?: "MCP server could not be saved." }
-            },
-            enabled = serverId.length >= 2 && endpoint.length >= 12
-        ) { Text("SAVE MCP SERVER") }
-        if (status.isNotBlank()) Text(status, color = Muted, fontSize = 10.sp)
-        serverIds.forEach { id ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = PanelRaised),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(id, color = Silver, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                busyServer = id
-                                scope.launch {
-                                    discoveredTools = runCatching {
-                                        val config = registry.get(id) ?: error("Server configuration was removed.")
-                                        val tools = withContext(Dispatchers.IO) { client.listTools(config) }
-                                        tools.joinToString("\n") { tool -> "• ${tool.name}: ${tool.description.take(180)}" }
-                                            .ifBlank { "No tools were advertised." }
-                                    }.getOrElse { it.message ?: "MCP discovery failed." }
-                                    busyServer = null
-                                }
-                            },
-                            enabled = busyServer == null
-                        ) { Text(if (busyServer == id) "DISCOVERING…" else "DISCOVER TOOLS") }
-                        TextButton(onClick = {
-                            runCatching { registry.remove(id) }
-                            serverIds = registry.listServerIds()
-                            discoveredTools = ""
-                            status = "Removed MCP server $id."
-                        }) { Text("REMOVE") }
-                    }
-                }
-            }
-        }
-        if (discoveredTools.isNotBlank()) {
-            Text(discoveredTools, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
