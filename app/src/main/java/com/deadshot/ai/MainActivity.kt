@@ -194,7 +194,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     )
                 }
         }
-        showWakeConsent = false
     }
     LaunchedEffect(Unit) {
         val permissionGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
@@ -237,7 +236,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
-        "creator-preview/{projectId}" -> "history"
+        else -> if (currentRoute.startsWith("creator-preview/")) "history" else currentRoute
         else -> currentRoute
     }
     val selectedTitle = navItems.firstOrNull { it.second == selectedRoute }?.first ?: "Chat"
@@ -1422,7 +1421,7 @@ private fun SecurityScreen(
         ) { granted ->
             if (granted) {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                    .edit().putBoolean("wake_permission_prompted", true).putBoolean("always_ready_voice_enabled", true)
                             .putBoolean("voice_conversation_enabled", false).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
