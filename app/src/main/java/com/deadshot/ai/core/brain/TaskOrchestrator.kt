@@ -36,14 +36,20 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         val skill = skills.find(task.skillId)
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
-        task.boardMode?.let { board ->
-            if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {
+        // Never let a planner-supplied low-risk label downgrade the skill's own
+        // declared risk. Use the more restrictive classification from both sources.
+        val effectiveTask = task.copy(
+            actionKind = moreRestrictiveActionKind(task.actionKind, skill.actionKind)
+        )
+
+        effectiveTask.boardMode?.let { board ->
+            if (!SkillBoardPermissionPolicy.isAllowed(board, effectiveTask.skillId)) {
                 return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill ${task.skillId} is not permitted on the ${board} Board.")
             }
         }
 
         val skillApprovalRequired = try {
-            (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(task) ?: false
+            (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(effectiveTask) ?: false
         } catch (error: Exception) {
             return BrainTaskResult(
                 task.id, TaskStatus.BLOCKED,
@@ -51,30 +57,30 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             )
         }
         val approvalRequired = task.requiresApproval ||
-            ActionRiskPolicy.decision(task.actionKind).required ||
+            ActionRiskPolicy.decision(effectiveTask.actionKind).required ||
             skillApprovalRequired
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
 
         val dispatchRequestedAt = System.nanoTime()
-        return actionController.execute(task.id, task.actionKind) {
+        return actionController.execute(effectiveTask.id, effectiveTask.actionKind) {
             ExecutionTelemetry.record(
                 ExecutionClockStage.DISPATCH,
                 ((System.nanoTime() - dispatchRequestedAt) / 1_000_000L).coerceAtLeast(0L)
             )
             try {
                 val execution = if (skill is ApprovalAwareDeadshotSkill) {
-                    skill.executeWithOwnerApproval(task, ownerApproved)
+                    skill.executeWithOwnerApproval(effectiveTask, ownerApproved)
                 } else {
-                    skill.execute(task)
+                    skill.execute(effectiveTask)
                 }
                 execution.exceptionOrNull()?.let { error ->
                     if (error is CancellationException) throw error
                 }
                 execution.fold(
                     onSuccess = { output ->
-                        val verification = ActionProofVerifier.verify(task, skill, output)
+                        val verification = ActionProofVerifier.verify(effectiveTask, skill, output)
                         if (verification == ActionVerification.UNVERIFIED) {
                             BrainTaskResult(
                                 task.id,
@@ -113,6 +119,17 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 )
             }
         }
+    }
+
+    private fun moreRestrictiveActionKind(taskKind: com.deadshot.ai.core.domain.ActionKind, skillKind: com.deadshot.ai.core.domain.ActionKind): com.deadshot.ai.core.domain.ActionKind {
+        fun rank(kind: com.deadshot.ai.core.domain.ActionKind): Int =
+            when (ActionRiskPolicy.classify(kind)) {
+                com.deadshot.ai.core.domain.ActionRisk.ROUTINE_REVERSIBLE -> 0
+                com.deadshot.ai.core.domain.ActionRisk.SENSITIVE_EXTERNAL -> 1
+                com.deadshot.ai.core.domain.ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE -> 2
+                com.deadshot.ai.core.domain.ActionRisk.UNKNOWN -> 3
+            }
+        return if (rank(taskKind) >= rank(skillKind)) taskKind else skillKind
     }
 
     private fun safeRetryLimit(
