@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskOrchestratorTest {
@@ -31,8 +32,19 @@ class TaskOrchestratorTest {
             BrainTask("task-2", "Send a message", "test", ActionKind.SEND_MESSAGE),
             ownerApproved = true
         )
+        assertEquals(TaskStatus.FAILED, result.status)
+        assertTrue(result.message.contains("could not verify"))
+        assertEquals(com.deadshot.ai.core.brain.ActionVerification.UNVERIFIED, result.verification)
+    }
+
+    @Test
+    fun readOnlyTaskDoesNotRequireSideEffectProof() = runBlocking {
+        val registry = registry { Result.success("read complete") }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("task-read", "Read local data", "test", ActionKind.READ_LOCAL_FILE)
+        )
         assertEquals(TaskStatus.SUCCEEDED, result.status)
-        assertEquals("sent", result.message)
+        assertEquals(com.deadshot.ai.core.brain.ActionVerification.NOT_REQUIRED, result.verification)
     }
 
     @Test
