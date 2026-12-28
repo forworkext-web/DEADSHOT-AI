@@ -355,6 +355,8 @@ interface ProjectMemoryStore {
     fun save(note: ProjectMemoryNote): ProjectMemoryNote
     fun search(projectId: String, query: String, tags: Set<String>, limit: Int, offset: Int): List<ProjectMemoryNote>
     fun delete(projectId: String, noteId: String): Boolean
+    /** Exact host-side read-back used to verify a deletion postcondition. */
+    fun contains(projectId: String, noteId: String): Boolean
 }
 class ProjectMemoryEngine(private val store: ProjectMemoryStore?) : SuperpowerEngine {
     override val id = SuperpowerId.PROJECT_MEMORY
@@ -379,8 +381,19 @@ class ProjectMemoryEngine(private val store: ProjectMemoryStore?) : SuperpowerEn
             MemoryOperation.DELETE -> {
                 if (!context.ownerApproved || request.requestId !in context.approvedActionIds) SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "Deleting project memory requires approval bound to this request.")
                 else {
-                    val deleted = backend.delete(projectId, request.memoryQuery)
-                    SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, if (deleted) "Memory deleted." else "Memory not found.", mapOf("deleted" to deleted.toString()))
+                    val deleteAccepted = backend.delete(projectId, request.memoryQuery)
+                    val stillExists = backend.contains(projectId, request.memoryQuery)
+                    val deleted = deleteAccepted && !stillExists
+                    SuperpowerReceipt(
+                        request.requestId, id,
+                        if (deleted || (!deleteAccepted && !stillExists)) SuperpowerStatus.COMPLETED else SuperpowerStatus.BLOCKED,
+                        when {
+                            deleted -> "Memory deleted and the exact note ID was confirmed absent on read-back."
+                            !deleteAccepted && !stillExists -> "Memory note was already absent; no deletion was performed."
+                            else -> "Memory deletion could not be verified; the note may still exist."
+                        },
+                        mapOf("deleted" to deleted.toString(), "present_after_delete" to stillExists.toString())
+                    )
                 }
             }
             null -> SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Choose SAVE, SEARCH or DELETE memory operation.")
