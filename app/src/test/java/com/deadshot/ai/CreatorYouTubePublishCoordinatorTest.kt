@@ -48,7 +48,10 @@ class CreatorYouTubePublishCoordinatorTest {
         override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) {
             assertEquals(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, approval.action)
             assertEquals(videoId, approval.resourceId)
-            assertEquals(CreatorYouTubePublishCoordinatorTest.sha256(file), approval.payloadSha256)
+            assertEquals(
+                CreatorYouTubePublishCoordinatorTest.sha256("thumbnail:$videoId:${CreatorYouTubePublishCoordinatorTest.sha256(file)}"),
+                approval.payloadSha256
+            )
             assertTrue(approval.ownerConfirmed)
             thumbnailUploaded = true
         }
@@ -141,7 +144,9 @@ class CreatorYouTubePublishCoordinatorTest {
         val thumbnailApproval = CreatorYouTubeChannelActionApproval(
             CreatorYouTubeActionKind.UPLOAD_THUMBNAIL,
             uploaded.videoId,
-            CreatorYouTubePublishCoordinatorTest.sha256(thumbnail),
+            CreatorYouTubePublishCoordinatorTest.sha256(
+                "thumbnail:${uploaded.videoId}:${CreatorYouTubePublishCoordinatorTest.sha256(thumbnail)}"
+            ),
             now,
             now + 5 * 60 * 1000L,
             true
