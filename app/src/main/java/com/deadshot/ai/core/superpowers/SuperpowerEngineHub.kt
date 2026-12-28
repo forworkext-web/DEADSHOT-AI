@@ -106,6 +106,14 @@ class SuperpowerEngineHub(engines: List<SuperpowerEngine>) {
     }
     fun readiness(): Map<SuperpowerId, SuperpowerReadiness> = SuperpowerId.entries.associateWith { enginesById.getValue(it).readiness }
 
+    /** Dynamic action class is resolved from the connected host connector, never model JSON. */
+    fun workflowActionKind(connectorId: String, action: String): ActionKind =
+        (enginesById[SuperpowerId.WORKFLOW_BRIDGE] as? UniversalWorkflowBridgeEngine)
+            ?.actionKindFor(connectorId, action) ?: ActionKind.UNKNOWN
+
+    fun isReadOnlyWorkflowAction(connectorId: String, action: String): Boolean =
+        workflowActionKind(connectorId, action) == ActionKind.READ_CONNECTED_ACCOUNT
+
     /** Host-side approval classification for an exact connector action; missing connectors fail closed. */
     fun requiresOwnerApproval(id: SuperpowerId, request: SuperpowerRequest): Boolean =
         when (id) {
