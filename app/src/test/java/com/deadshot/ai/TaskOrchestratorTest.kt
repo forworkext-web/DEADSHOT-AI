@@ -57,6 +57,8 @@ class TaskOrchestratorTest {
         )
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertEquals(ActionVerification.VERIFIED, result.verification)
+        assertEquals("test-proof:12345678", result.proofReference)
+        assertEquals("com.deadshot.ai.TaskOrchestratorTest", result.verifiedBy)
         assertEquals("sent", result.message)
     }
 
