@@ -153,7 +153,11 @@ class CreatorTesseractDataStore(context: Context) {
             }
             require(total in MIN_PACK_BYTES..MAX_PACK_BYTES) { "Tesseract language pack is empty or has an implausible size." }
             java.io.RandomAccessFile(temporary, "rw").use { it.fd.sync() }
-            if (!temporary.renameTo(destination)) throw IOException("Could not atomically install the Tesseract language pack.")
+            try {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
             return destination
         } finally { temporary.delete() }
     }
@@ -186,7 +190,9 @@ class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore
         require(image.isFile && image.length() in 1L..MAX_IMAGE_BYTES) { "OCR image is missing or exceeds the 48 MiB input limit." }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(image.absolutePath, bounds)
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "OCR input is not a supported bitmap image." }
+        require(bounds.outWidth in 1..MAX_SOURCE_DIMENSION && bounds.outHeight in 1..MAX_SOURCE_DIMENSION) {
+            "OCR input is not a supported bitmap image or exceeds the 40,000-pixel dimension limit."
+        }
         val bitmap = BitmapFactory.decodeFile(image.absolutePath, BitmapFactory.Options().apply {
             inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -222,6 +228,7 @@ class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore
         val nativeLock = ReentrantLock()
         const val MAX_IMAGE_BYTES = 48L * 1024L * 1024L
         const val MAX_DECODED_PIXELS = 12L * 1024L * 1024L
+        const val MAX_SOURCE_DIMENSION = 40_000
         const val MAX_OUTPUT_CHARS = 200_000
     }
 }
