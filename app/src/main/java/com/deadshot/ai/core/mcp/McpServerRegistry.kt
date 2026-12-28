@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.deadshot.ai.core.security.SecureVault
 import java.net.URI
-import java.net.InetAddress
+import com.deadshot.ai.core.network.PublicNetworkAddressPolicy
 import org.json.JSONObject
 
 data class McpServerConfig(
@@ -87,34 +87,28 @@ class McpServerRegistry(context: Context) {
         fun validateEndpoint(endpoint: String, allowLoopbackHttp: Boolean = false): String {
             require(endpoint.length in 12..2_048) { "MCP endpoint URL is empty or too long." }
             val uri = URI(endpoint.trim())
-            val host = uri.host?.lowercase()?.trimEnd('.') ?: throw IllegalArgumentException("MCP endpoint host is invalid.")
+            val host = uri.host?.lowercase()?.trim('[', ']')?.trimEnd('.')
+                ?: throw IllegalArgumentException("MCP endpoint host is invalid.")
             require(uri.userInfo == null && uri.fragment == null) {
                 "Credentials and fragments must not be embedded in the MCP URL."
             }
-            val isLoopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-            require(uri.scheme == "https" || (allowLoopbackHttp && isLoopback && uri.scheme == "http")) {
+            val isLoopbackHost = host == "localhost" || host == "127.0.0.1" || host == "::1"
+            require(uri.scheme == "https" || (allowLoopbackHttp && isLoopbackHost && uri.scheme == "http")) {
                 "MCP endpoints must use HTTPS. Plain HTTP is allowed only for explicitly enabled loopback services."
             }
+            require(host != "localhost" && !host.endsWith(".localhost") ||
+                (allowLoopbackHttp && uri.scheme == "http" && isLoopbackHost)
+            ) { "Private-network MCP hostnames are blocked." }
             require(!host.endsWith(".local") && !host.endsWith(".lan") && !host.endsWith(".internal")) {
-                "Private-network MCP hostnames are blocked. Use a trusted HTTPS endpoint or explicit loopback service."
+                "Private-network MCP hostnames are blocked."
             }
-            if (host.matches(Regex("^\\\\d{1,3}(?:\\\\.\\\\d{1,3}){3}$"))) {
-                val octets = host.split('.').map { it.toIntOrNull() ?: -1 }
-                require(octets.all { it in 0..255 }) { "MCP endpoint IPv4 address is invalid." }
-                val privateAddress = octets[0] == 10 || octets[0] == 127 || octets[0] == 0 ||
-                    (octets[0] == 192 && octets[1] == 168) ||
-                    (octets[0] == 172 && octets[1] in 16..31) ||
-                    (octets[0] == 169 && octets[1] == 254) || octets[0] >= 224
-                require(!privateAddress || (allowLoopbackHttp && isLoopback && uri.scheme == "http")) {
-                    "Private or special-purpose MCP IP addresses are blocked."
-                }
+            val resolvedSafely = if (allowLoopbackHttp && uri.scheme == "http" && isLoopbackHost) {
+                PublicNetworkAddressPolicy.resolvesOnlyToLoopback(host)
+            } else {
+                PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
             }
-            if (host.contains(":")) {
-                val address = InetAddress.getByName(host.trim('[', ']'))
-                require(!address.isAnyLocalAddress && !address.isLoopbackAddress &&
-                    !address.isLinkLocalAddress && !address.isSiteLocalAddress &&
-                    !address.isMulticastAddress
-                ) { "Private or special-purpose MCP IPv6 addresses are blocked." }
+            require(resolvedSafely) {
+                "MCP endpoint resolves to a private, local, reserved or special-purpose network address."
             }
             return uri.toASCIIString()
         }
