@@ -9,6 +9,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -91,6 +92,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         check(scopes.isNotEmpty()) { "Connect your Google/YouTube account in DEADSHOT Security settings first." }
         val result = try {
             Tasks.await(Identity.getAuthorizationClient(appContext).authorize(buildRequest()))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             connected = false
             connectedState.value = false
