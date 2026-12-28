@@ -135,7 +135,7 @@ class CreatorYouTubePublishJobStoreTest {
     }
 
 
-    @Test fun resumableUploadCheckpointPersistsEncryptedSessionAndMonotonicOffset() {
+    @Test fun resumableUploadCheckpointPersistsEncryptedSessionAndServerConfirmedOffset() {
         val root = temporary.newFolder()
         val video = temporary.newFile("checkpoint-video.mp4").apply { writeText("verified video bytes") }
         val digest = MessageDigest.getInstance("SHA-256").digest(video.readBytes())
@@ -159,10 +159,11 @@ class CreatorYouTubePublishJobStoreTest {
         val restored = CreatorYouTubePublishJobStore(root, Protector()).get(draft.id)!!
         assertEquals(session, restored.uploadSessionUrl)
         assertEquals(4L, restored.uploadOffsetBytes)
-        try {
-            store.saveUploadCheckpoint(draft.id, CreatorYouTubeUploadCheckpoint(session, 2L, video.length()))
-            fail("Server-acknowledged offsets must never move backwards.")
-        } catch (_: IllegalArgumentException) { }
+        val reconciled = store.saveUploadCheckpoint(
+            draft.id,
+            CreatorYouTubeUploadCheckpoint(session, 2L, video.length())
+        )
+        assertEquals(2L, reconciled.uploadOffsetBytes)
         try {
             store.saveUploadCheckpoint(
                 draft.id,
