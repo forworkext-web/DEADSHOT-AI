@@ -37,6 +37,33 @@ class DirectVoiceSkillCommandTest {
     }
 
     @Test
+    fun explicitVoiceSkillCommandStillExecutesWhenAModelProviderIsReady() = runBlocking {
+        var modelCalls = 0
+        val readyProvider = object : ModelProvider {
+            override val id = "test-local-provider"
+            override val isLocal = true
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                modelCalls++
+                return Result.success(ModelResponse("The deterministic skill should run directly.", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply { register(EchoSkill("test_echo_skill", "Echo Skill")) },
+            modelRouter = ModelRouter(listOf(readyProvider))
+        )
+        assertTrue(brain.modelRouter.hasReadyProvider())
+
+        val result = brain.executeDirectVoiceSkillCommand("run skill Echo Skill with inspect this file")
+
+        assertNotNull(result)
+        assertEquals(TaskStatus.SUCCEEDED, result?.status)
+        assertEquals("executed:inspect this file", result?.message)
+        assertEquals("Direct skill dispatch must not invoke the language model.", 0, modelCalls)
+    }
+
+    @Test
     fun BengaliExplicitSkillPrefixAlsoWorksOffline() = runBlocking {
         val brain = DeadshotBrain(
             skillRegistry = SkillRegistry().apply { register(EchoSkill("test_echo_skill")) },

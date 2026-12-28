@@ -58,7 +58,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun confidentialRequestNeverFallsBackToCloudAfterQwenFailure() = runBlocking {
+    fun confidentialRequestFallsBackToConfiguredCloudAfterQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -77,7 +77,7 @@ class DeadshotBrainProviderFailoverTest {
             override val isReady = true
             override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
                 attempted += id
-                return Result.success(ModelResponse("This must never be returned", id))
+                return Result.success(ModelResponse("Configured cloud fallback", id))
             }
         }
         val brain = DeadshotBrain(
@@ -86,6 +86,42 @@ class DeadshotBrainProviderFailoverTest {
 
         val result = brain.generateTextOnly(
             ModelRequest("password reset code", sensitivity = DataSensitivity.CONFIDENTIAL)
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("Configured cloud fallback", result.getOrThrow().text)
+        assertEquals(listOf(local.id, cloud.id), attempted)
+    }
+
+    @Test
+    fun confidentialRequestDoesNotFallbackWhenSensitiveCloudPolicyIsDisabled() = runBlocking {
+        val attempted = mutableListOf<String>()
+        val local = object : ModelProvider {
+            override val id = "local-qwen3-1.7b"
+            override val isLocal = true
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.failure(IllegalStateException("simulated Qwen inference failure"))
+            }
+        }
+        val cloud = object : ModelProvider {
+            override val id = "google-gemini-interactions"
+            override val isLocal = false
+            override val supportsPersonalData = false
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.success(ModelResponse("Policy-disabled fallback must not run", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud), networkAvailable = { true })
+        )
+
+        val result = brain.generateTextOnly(
+            ModelRequest("private content", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
         assertTrue(result.isFailure)

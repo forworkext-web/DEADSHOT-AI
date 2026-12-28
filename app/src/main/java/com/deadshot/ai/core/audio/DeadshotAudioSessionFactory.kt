@@ -325,8 +325,7 @@ class DeadshotAudioSessionFactory(
             } else null
             val directSkillResult = if (
                 boardResponse == null && voiceModeCommand == null && characterTransition == null &&
-                debateControl == null && debateTopic == null && deviceCommand == null &&
-                !brain.modelRouter.hasReadyProvider()
+                debateControl == null && debateTopic == null && deviceCommand == null
             ) {
                 brain.executeDirectVoiceSkillCommand(
                     transcription.text,

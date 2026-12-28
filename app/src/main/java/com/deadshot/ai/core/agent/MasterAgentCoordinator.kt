@@ -301,21 +301,19 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val sessionId = session.optString("session_id").ifBlank {
             "board-${mode.name.lowercase(Locale.ROOT)}"
         }
-        if (!brain.modelRouter.hasReadyProvider()) {
-            val directSkill = brain.executeDirectVoiceSkillCommand(input, mode.name)
-            if (directSkill != null) {
-                val receipt = "HOST SKILL RECEIPT\nSKILL: " + directSkill.taskId + "\nSTATUS: " + directSkill.status.name + "\nRESULT: " + directSkill.message
-                val persisted = runCatching {
-                    workspace.save(mode.name, sessionId, "direct-skill-" + System.currentTimeMillis() + ".md", receipt)
-                    agentsFor(mode).forEach { agent ->
-                        agentMemory.remember(mode.name, agent.id, "OWNER DIRECT SKILL RECEIPT: " + receipt)
-                    }
-                }.isSuccess
-                return if (persisted) {
-                    receipt + "\n\nThe receipt was saved to the shared Board workspace and member memory."
-                } else {
-                    receipt + "\n\nThe skill ran, but the Board receipt could not be persisted."
+        val directSkill = brain.executeDirectVoiceSkillCommand(input, mode.name)
+        if (directSkill != null) {
+            val receipt = "HOST SKILL RECEIPT\nSKILL: " + directSkill.taskId + "\nSTATUS: " + directSkill.status.name + "\nRESULT: " + directSkill.message
+            val persisted = runCatching {
+                workspace.save(mode.name, sessionId, "direct-skill-" + System.currentTimeMillis() + ".md", receipt)
+                agentsFor(mode).forEach { agent ->
+                    agentMemory.remember(mode.name, agent.id, "OWNER DIRECT SKILL RECEIPT: " + receipt)
                 }
+            }.isSuccess
+            return if (persisted) {
+                receipt + "\n\nThe receipt was saved to the shared Board workspace and member memory."
+            } else {
+                receipt + "\n\nThe skill ran, but the Board receipt could not be persisted."
             }
         }
         val agents = agentsFor(mode)
