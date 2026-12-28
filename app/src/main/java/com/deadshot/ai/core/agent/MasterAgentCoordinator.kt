@@ -335,7 +335,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
                         requiresApproval = false,
                         boardMode = mode.name,
-                    sensitivity = when {
+                        sensitivity = when {
                             mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
                             skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
                             else -> DataSensitivity.PERSONAL
