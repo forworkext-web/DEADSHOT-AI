@@ -118,7 +118,7 @@ class CreatorShortsBatchWorker(
         const val KEY_STEP_STATUS = "creator_shorts_step_status"
         private const val MAX_IO_RETRIES = 3
         private const val MAX_REPORT_CHARS = 5_000
-        private const val KEYSTORE_ALIAS = "deadshot.creator.shorts.batch.aes.v1"
+        private const val KEYSTORE_ALIAS = CreatorShortsBatchJournal.KEYSTORE_ALIAS
 
         fun enqueue(context: Context, batchId: String): UUID {
             require(batchId.matches(Regex("[A-Za-z0-9._-]{4,48}"))) { "Shorts batch ID is invalid." }
