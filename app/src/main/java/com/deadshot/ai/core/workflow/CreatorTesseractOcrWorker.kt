@@ -48,11 +48,17 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
             throw cancelled
         } catch (error: Exception) {
             if (deleteInput) runCatching { File(sourcePath).delete() }
-            Result.failure(workDataOf(KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)))
+            val retryableIo = generateSequence(error) { it.cause }.take(16).any { it is IOException }
+            if (retryableIo && runAttemptCount < MAX_IO_RETRIES) {
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)))
+            }
         }
     }
 
     companion object {
+        private const val MAX_IO_RETRIES = 2
         const val KEY_DELETE_INPUT = "tesseract_delete_input"
         const val KEY_IMAGE_PATH = "tesseract_image_path"
         const val KEY_LANGUAGE = "tesseract_language"
