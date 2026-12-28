@@ -106,6 +106,24 @@ class TaskOrchestratorTest {
         assertEquals(TaskStatus.SUCCEEDED, result.status)
     }
 
+
+    @Test
+    fun darkBoardCannotInvokeNormalBoardSkill() = runBlocking {
+        var executed = false
+        val registry = registry { executed = true; Result.success("should not run") }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask(
+                id = "task-7",
+                instruction = "Research this topic",
+                skillId = "test",
+                actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+                boardMode = "DARK"
+            )
+        )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertFalse(executed)
+    }
+
     private fun registry(action: suspend () -> Result<String>): SkillRegistry = SkillRegistry().apply {
         register(object : DeadshotSkill {
             override val id = "test"
