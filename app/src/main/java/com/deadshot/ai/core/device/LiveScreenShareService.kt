@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -25,6 +28,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.deadshot.ai.core.workflow.AndroidBackgroundResourceMonitor
+import com.deadshot.ai.core.workflow.AdaptiveExecutionPolicy
 import kotlin.math.max
 
 data class LiveScreenShareSnapshot(
@@ -36,7 +41,10 @@ data class LiveScreenShareSnapshot(
     val lastChangedAtEpochMillis: Long? = null,
     val changeSequence: Long = 0,
     val changedFrameCount: Long = 0,
-    val lastChangeScore: Float = 0f
+    val lastChangeScore: Float = 0f,
+    val recommendedCaptureIntervalMillis: Long = 2_000L,
+    val frameAnalysisEnabled: Boolean = true,
+    val resourcePolicyReason: String = "Default balanced screen sampling."
 )
 
 /**
@@ -96,7 +104,7 @@ object LiveScreenShareSession {
                         else "Screen unchanged · frame retained locally; analysis skipped.",
                     lastFrameAtEpochMillis = now
                 )
-                if (change.changed) frameConsumer else null
+                if (change.changed && previous.frameAnalysisEnabled) frameConsumer else null
             }
         }
         if (consumer == null) {
@@ -106,6 +114,21 @@ object LiveScreenShareSession {
                 jpeg.fill(0)
                 publishOcrError(it.message ?: "Screen frame processing failed.")
             }
+        }
+    }
+
+    fun configureResourcePolicy(
+        captureIntervalMillis: Long,
+        frameAnalysisEnabled: Boolean,
+        reason: String
+    ) {
+        synchronized(lock) {
+            val current = mutableState.value
+            mutableState.value = current.copy(
+                recommendedCaptureIntervalMillis = captureIntervalMillis.coerceIn(1_000L, 15_000L),
+                frameAnalysisEnabled = frameAnalysisEnabled,
+                resourcePolicyReason = reason.take(180)
+            )
         }
     }
 
@@ -272,7 +295,13 @@ class LiveScreenShareService : Service() {
 
         reader.setOnImageAvailableListener({ source ->
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastFrameAt < FRAME_INTERVAL_MS || sessionFinished) return@setOnImageAvailableListener
+            if (sessionFinished) return@setOnImageAvailableListener
+            if (now - lastResourcePolicyAt >= RESOURCE_POLICY_REFRESH_MS) {
+                updateAdaptiveCapturePolicy()
+                lastResourcePolicyAt = now
+            }
+            val interval = LiveScreenShareSession.state.value.recommendedCaptureIntervalMillis
+            if (now - lastFrameAt < interval) return@setOnImageAvailableListener
             val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             lastFrameAt = now
             val jpeg = try {
@@ -299,7 +328,30 @@ class LiveScreenShareService : Service() {
         sessionFinished = false
         resourcesReleased = false
         lastFrameAt = 0L
+        lastResourcePolicyAt = 0L
         LiveScreenShareSession.markStarted()
+        updateAdaptiveCapturePolicy()
+    }
+
+    private fun updateAdaptiveCapturePolicy() {
+        val resources = runCatching { resourceMonitor.snapshot() }.getOrNull() ?: return
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val network = connectivity?.activeNetwork
+        val capabilities = network?.let { connectivity?.getNetworkCapabilities(it) }
+        val networkAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val profile = runCatching {
+            AdaptiveExecutionPolicy.evaluate(
+                DeviceProfileReader.read(applicationContext),
+                resources,
+                networkAvailable
+            )
+        }.getOrNull() ?: return
+        LiveScreenShareSession.configureResourcePolicy(
+            captureIntervalMillis = profile.minimumScreenAnalysisIntervalMillis,
+            frameAnalysisEnabled = profile.allowScreenFrameAnalysis,
+            reason = profile.reason
+        )
     }
 
     private fun Image.toBoundedJpeg(): ByteArray {
@@ -406,7 +458,7 @@ class LiveScreenShareService : Service() {
 
         private const val CHANNEL_ID = "deadshot-live-screen-share"
         private const val NOTIFICATION_ID = 7413
-        private const val FRAME_INTERVAL_MS = 2_000L
+        private const val RESOURCE_POLICY_REFRESH_MS = 15_000L
         private const val MAX_CAPTURE_PIXELS = 8_000_000L
         private const val MAX_IMAGE_SIDE = 1_280
         private const val MAX_FRAME_BYTES = 2 * 1024 * 1024
