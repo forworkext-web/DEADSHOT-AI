@@ -1,30 +1,36 @@
-# DEADSHOT AI — Coding, media and runtime status
+# DEADSHOT AI — Runtime and Integration Status
 
-**Candidate:** `feature/provider-independent-voice-dual-boardroom-2026-12-28` · Draft PR #73  
-**Release state:** Not production-ready. Exact-head CI, connected-account tests and Infinix HOT 11S / Android 11 acceptance are required.
+**Candidate:** `feature/eight-phase-android-execution-2026-12-28` / PR #75  
+**Release status:** source implementation under validation; not production-ready.
 
-## Coding Engineer
+## Local brain and providers
 
-The Android runtime registers `CodingEngineerWorkerSkill` for bounded validation/status dispatch. It can request an owner-approved, exact-commit validation workflow and monitor the run. It does **not** yet generate a repair patch with Qwen, autonomously iterate on failures, verify a final diff and open a completed repair PR. The isolated local patch worker and GitHub Actions sandbox are foundations, not end-to-end autonomous coding.
+Qwen3-1.7B Q4_K_M remains the sole local conversational Master Brain. AUTO is local-first. Gemini and DeepSeek-V4 Flash are optional cloud providers and require successful live key verification before use. CONFIDENTIAL requests remain local-only. PERSONAL data may use a verified provider according to routing policy. Images require explicit CLOUD_ONLY routing.
 
-## Photo Studio neural restoration
+DeepSeek uses the OpenAI-compatible Chat Completions endpoint and supports streaming, reasoning-delta filtering, image payloads, built-in public web search/URL-reading tools, bounded responses, retry and cancellation. No user API key or quota is assumed.
 
-Photo Studio includes a user-triggered EDSR x4 (Apache-2.0) super-resolution path, pinned to one model revision and SHA-256. The model is staged into app-private storage and verified; LiteRT CPU compiles it on demand. Processing uses bounded overlapping tiles and output pixel limits. This is neural super-resolution/denoise, not generative fill, layer editing or guaranteed reconstruction of hidden detail. RAM, performance and thermal limits require target-device acceptance.
+## Execution, proof and recovery
 
-## Voice Intelligence
+TaskOrchestrator routes actions through the serialized ActionExecutionController. Owner approvals are bound to exact task/action IDs. Side-effecting actions require host proof from an allowlisted evidence scheme; model-generated prose cannot prove an action. Cancellation propagates through provider and tool execution.
 
-Offline Whisper Tiny remains the primary speech-recognition path. Android SpeechRecognizer is the foreground Talk fallback when the local ASR path is unavailable or fails; Android/system online-processing behavior may apply. Android's installed platform TextToSpeech is the only active speech-output/narration engine, with language selection, interruption and Normal/Dark prosody. Tiny-Swara and Mithi Tiny native TTS inference adapters and assets have been retired from this candidate; no separate neural TTS model is bundled. Bengali offline output depends on an offline Bengali voice installed in Android system settings.
+## Browser and MCP
 
-## Gemini and screen-sharing data flow
+Browser automation is exposed through the registered WebView session and proof-aware skills. UI-changing actions require exact owner approval and verified browser state.
 
-Qwen3-1.7B Q4_K_M remains the only local conversational Master Brain. AUTO tries local Qwen first; a saved and verified Gemini key enables PERSONAL and CONFIDENTIAL cloud fallback when local inference cannot complete. LOCAL_ONLY remains on-device. CLOUD_ONLY routes to the connected cloud provider. Gemini Interactions requests set `store=false`, but this does not mean the provider never processes the submitted request content. For PUBLIC requests, only explicitly public-source tool results may be returned to remote synthesis; local-file and connected-account results remain on-device. For PERSONAL/CONFIDENTIAL requests, saved and verified Gemini sensitive-cloud routing can receive bounded tool results. Do not include passwords, API tokens or production credentials unless the owner deliberately intends to send them.
+MCP server settings use encrypted bearer-token storage. The Streamable HTTP client performs live initialization and tools/list discovery, bounded JSON-RPC requests and per-call schema validation. The registered `McpWorkflowToolConnector` exposes configured MCP servers through the Workflow Bridge. Every remote call requires exact owner approval. CONFIDENTIAL data is blocked from remote MCP connectors.
 
-Screen sharing requires the Android MediaProjection system prompt and a visible foreground session. Local OCR runs first. During an active session, if Qwen invokes the registered visual-understanding tool and Gemini is verified, one fresh in-memory frame may be sent automatically; there is no separate in-app visual checkbox and no continuous cloud video. The host restricts the reference to the active owner-shared screen and wipes the copied frame after analysis.
+## Voice and screen sharing
 
-## Acceptance boundary
+Offline Whisper/wake-word ASR and Android platform TTS are the active foundations. Android SpeechRecognizer is a foreground fallback when local ASR is unavailable; platform online-processing behavior may apply. Bengali offline TTS depends on an installed offline Bengali system voice.
 
-Hosted JVM tests and APK builds do not prove performance on the Infinix HOT 11S / Android 11. Provider model discovery and real API requests require a configured key and quota. Gemini routing requires tests for PUBLIC, PERSONAL, CONFIDENTIAL and LOCAL_ONLY requests, including the actual provider implementation (not just router candidate selection). Screen sharing requires MediaProjection lifecycle tests. Voice, model load, RAM, thermal behaviour, media rendering, process death and WorkManager recovery require physical-device acceptance.
+Screen sharing requires Android MediaProjection and a visible foreground service. A difference-hash detector forwards changed frames to local Bengali/English OCR. The Multimodal Superpower reads only the latest fresh frame using on-device OCR and local Qwen text reasoning. Raw frames and OCR text are never sent to Gemini, DeepSeek, MCP or another cloud provider. The adapter does not identify non-text icons, objects, colours or layouts. The retired background Gemini Vision analyzer is absent from the active runtime.
 
-## Model license and target-device limits
+## Self-evolution and creator workflows
 
-The Apache-2.0 `litert-community/EDSR-x4-LiteRT` model is pinned to revision `553600dfb6945c8ca2ef108eaf3b802788c64ee4` and SHA-256 `77fdb8655436844e94187ce6675f5c8c73ed5bf3080327d8ebe96e15da829bde`. Its tensor contract is NCHW float32 RGB input `[1,3,128,128]` and output `[1,3,512,512]`. On-device inference remains limited until HOT 11S performance and thermal profiles are measured. This is super-resolution, not generative fill.
+Controlled Self-Evolution remains disabled until a trusted CodeChangeApplier and independent CodeChangeGateVerifier are connected. Coding Engineer has worker dispatch/monitoring foundations but not a complete Qwen-driven repair, independent verification and completed PR lifecycle.
+
+Creator pipeline foundations include research intake, evidence ledger, documentary planning, narration, timelines, procedural animation, preview rendering, thumbnails, QA, packaging and Shorts review batches. Full rights-evidence acquisition, final delivery and owner-approved exports remain incomplete. YouTube OAuth and real-account upload acceptance remain external gates.
+
+## Release acceptance
+
+Exact-head CI, debug APK build, live provider verification, owner-configured MCP server tests and Infinix HOT 11S / Android 11 acceptance remain required. A successful source compile alone does not prove device performance, MediaProjection lifecycle, Accessibility, voice, thermal, memory or process-death recovery. A debug APK is not a production-signed release.

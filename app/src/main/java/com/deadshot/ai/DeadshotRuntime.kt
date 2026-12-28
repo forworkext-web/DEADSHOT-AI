@@ -109,6 +109,7 @@ import com.deadshot.ai.core.superpowers.ResearchFinding
 import com.deadshot.ai.core.superpowers.QwenLocalTranslationProvider
 import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
+import com.deadshot.ai.core.superpowers.McpWorkflowToolConnector
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
@@ -522,6 +523,7 @@ class DeadshotRuntime(context: Context) {
             memoryStore = superpowerMemory,
             missionCheckpointMemory = missionCheckpointMemory,
             workflowOrchestrator = brain.workflowOrchestrator,
+            connectors = listOf(McpWorkflowToolConnector(mcpServerRegistry, mcpStreamableHttpClient)),
             multimodalAnalyzer = LocalScreenOcrMultimodalAnalyzer(
                 latestFrame = { LiveScreenShareSession.latestFrameCopy() },
                 isSharing = { LiveScreenShareSession.state.value.active },
