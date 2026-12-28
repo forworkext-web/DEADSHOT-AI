@@ -487,6 +487,23 @@ class McpClientManager(
             }
         }
 
+    private fun readBoundedResponse(stream: java.io.InputStream, maxChars: Int): String =
+        stream.bufferedReader(Charsets.UTF_8).use { reader ->
+            val output = StringBuilder()
+            val buffer = CharArray(8_192)
+            while (true) {
+                val remaining = maxChars + 1 - output.length
+                if (remaining <= 0) error("MCP response exceeded the configured size limit.")
+                val read = reader.read(buffer, 0, minOf(buffer.size, remaining))
+                if (read < 0) break
+                output.append(buffer, 0, read)
+                require(output.length <= maxChars) {
+                    "MCP response exceeded the configured size limit."
+                }
+            }
+            output.toString()
+        }
+
     private fun parseJsonOrSse(text: String, contentType: String): JSONObject {
         val payload = if (contentType.contains("text/event-stream", true)) {
             text.lineSequence().filter { it.startsWith("data:") }
