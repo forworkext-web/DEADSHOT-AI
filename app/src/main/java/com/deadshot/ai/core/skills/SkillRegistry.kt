@@ -14,6 +14,14 @@ interface DescribedDeadshotSkill : DeadshotSkill {
     val description: String
 }
 
+/**
+ * Lets a trusted host adapter classify the exact task before approval, serialization,
+ * proof and retry policy are evaluated. The model cannot set this value through JSON.
+ */
+interface ActionKindAwareDeadshotSkill : DeadshotSkill {
+    fun actionKindFor(task: BrainTask): ActionKind
+}
+
 /** Lets the host enforce skill-specific approval without accepting approval from model input. */
 interface ApprovalAwareDeadshotSkill : DeadshotSkill {
     fun requiresOwnerApproval(task: BrainTask): Boolean
