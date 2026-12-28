@@ -883,7 +883,7 @@ fun AssistantChatScreen(
                     }
                     val screenCloudVisionEnabled =
                         screenShareActiveForTurn &&
-                            LiveScreenShareSession.isCloudVisionConsentGranted &&
+                            LiveScreenShareSession.isActive &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.

@@ -47,8 +47,8 @@ object LiveScreenShareSession {
     private val lock = Any()
     private var latestFrame: ByteArray? = null
     @Volatile private var frameConsumer: ((ByteArray) -> Unit)? = null
-    /** An active Android MediaProjection session is the owner's explicit share action. */
-    val isCloudVisionConsentGranted: Boolean
+    /** True only while the owner-started Android MediaProjection session is active. */
+    val isActive: Boolean
         get() = mutableState.value.active
 
     fun setFrameConsumer(consumer: ((ByteArray) -> Unit)?) {
@@ -137,7 +137,6 @@ object LiveScreenShareSession {
 
     fun markStopped(message: String = "Screen sharing stopped. Captured frames were cleared.") {
         synchronized(lock) {
-            cloudVisionConsent = false
             latestFrame?.fill(0)
             latestFrame = null
             mutableState.value = LiveScreenShareSnapshot(status = message)

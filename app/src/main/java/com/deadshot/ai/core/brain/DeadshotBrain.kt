@@ -58,7 +58,7 @@ class DeadshotBrain(
         }
     }
 
-    /** Qwen can invoke only registered local-draft tools; it cannot grant itself approval. */
+    /** Any model may request a registered host tool; the Android host retains all execution authority. */
     suspend fun executeSkillToolCall(
         skillId: String,
         instruction: String,
@@ -66,7 +66,7 @@ class DeadshotBrain(
         ownerApproved: Boolean = false,
         boardMode: String? = null
     ): BrainTaskResult {
-        val taskId = "qwen-tool-${System.nanoTime()}"
+        val taskId = "brain-tool-${System.nanoTime()}"
         if (skillRegistry.find(skillId) == null) {
             return BrainTaskResult(taskId, TaskStatus.BLOCKED, "The requested skill is not registered.")
         }

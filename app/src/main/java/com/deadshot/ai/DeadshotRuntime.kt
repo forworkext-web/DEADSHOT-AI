@@ -536,11 +536,10 @@ class DeadshotRuntime(context: Context) {
                 // exactly one active non-archived/non-deleted project exists.
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
-            cloudDataTransferAllowed = { request ->
-                request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
-                    request.privateDataIncluded &&
-                    LiveScreenShareSession.isCloudVisionConsentGranted
-            }
+            // A verified Gemini connection enables automatic cloud processing; no separate
+            // per-request personal-data checkbox is required. Live screen capture still
+            // requires an active Android MediaProjection session.
+            cloudDataTransferAllowed = { brain.modelRouter.hasReadyOnlineProvider() }
         )
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
@@ -713,8 +712,9 @@ class DeadshotRuntime(context: Context) {
     fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        // Adding an API key enables public-data tasks only. Personal content stays
-        // local until the owner explicitly opts in through the privacy setting.
+        // A saved key is not connected until a live model probe succeeds. Once verified,
+        // AUTO may send personal/confidential context to Gemini without another app-level
+        // consent checkbox; LOCAL_ONLY remains available.
         geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
         refreshProviders()
     }

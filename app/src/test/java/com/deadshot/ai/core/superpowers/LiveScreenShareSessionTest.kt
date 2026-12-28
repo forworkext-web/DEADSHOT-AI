@@ -10,16 +10,13 @@ import org.junit.Test
 
 class LiveScreenShareSessionTest {
     @Test
-    fun visualConsentIsOffAtStartAndClearedWhenSharingStops() {
+    fun screenShareStateIsInactiveAtStartAndClearedWhenSharingStops() {
         LiveScreenShareSession.markStopped()
+        assertFalse(LiveScreenShareSession.isActive)
         LiveScreenShareSession.markStarted()
-        assertFalse(LiveScreenShareSession.isCloudVisionConsentGranted)
-
-        LiveScreenShareSession.setCloudVisionConsent(true)
-        assertTrue(LiveScreenShareSession.isCloudVisionConsentGranted)
-
+        assertTrue(LiveScreenShareSession.isActive)
         LiveScreenShareSession.markStopped()
-        assertFalse(LiveScreenShareSession.isCloudVisionConsentGranted)
+        assertFalse(LiveScreenShareSession.isActive)
         assertFalse(LiveScreenShareSession.state.value.active)
     }
 

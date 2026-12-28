@@ -18,7 +18,7 @@ import org.json.JSONObject
 /**
  * Bridges one audited SuperpowerEngine to Qwen's existing host-allowlisted SkillRegistry.
  * The model can supply task data only; approvals, permissions, network state, telemetry,
- * and cloud-transfer consent are always supplied by the Android host.
+ * and cloud-provider readiness are always supplied by the Android host.
  */
 class SuperpowerSkillAdapter(
     private val engineId: SuperpowerId,
@@ -35,7 +35,7 @@ class SuperpowerSkillAdapter(
         get() = if (engineId == SuperpowerId.MULTIMODAL) {
             """Run the local Multimodal Understanding Superpower. To inspect the owner's currently shared Android screen, supply media_references as ["deadshot://live-screen"] and put the owner's question in text. Screen sharing must already be active. This route uses on-device Bengali/English OCR and the local Qwen Master Brain only; it does not upload the screen frame or OCR text. Do not invent file references or use this route for files."""
         } else {
-            "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-transfer consent are host-controlled."
+            "Run the ${engineId.key} Superpower. Supply a JSON object with task data only: text, proposed_steps, workflow_plan, claim_id, evidence, decision_options, failure, memory_operation, memory_text, memory_query, memory_tags, media_references, source_language, target_language, research_query, connector_id, connector_action, connector_payload, code_proposal. Project scope, approvals, permissions, sensitivity, network state and cloud-provider readiness are host-controlled."
         }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {

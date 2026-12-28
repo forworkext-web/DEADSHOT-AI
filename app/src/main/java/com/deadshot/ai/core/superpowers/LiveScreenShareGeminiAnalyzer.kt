@@ -10,13 +10,13 @@ import com.deadshot.ai.core.brain.ProviderMode
  * Narrow, explicit bridge from the active Android screen-share session to Gemini.
  *
  * It accepts one synthetic reference only, never a filesystem/network URI. The
- * host context factory and this adapter both verify the active session and the
- * per-session owner consent before a current in-memory frame can leave the phone.
+ * host context factory and this adapter both verify the active Android
+ * MediaProjection session before one current in-memory frame can leave the phone.
+ * No additional app-level cloud-consent checkbox is required.
  */
 class LiveScreenShareGeminiAnalyzer(
     private val latestFrame: () -> ByteArray?,
     private val isSharing: () -> Boolean,
-    private val cloudConsent: () -> Boolean,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
     private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() }
 ) : MultimodalAnalyzer {
@@ -30,7 +30,6 @@ class LiveScreenShareGeminiAnalyzer(
             "A non-empty visual question of at most $MAX_PROMPT_CHARS characters is required."
         }
         check(isSharing()) { "The Android screen-sharing session is not active." }
-        check(cloudConsent()) { "The owner has not enabled Gemini visual understanding for this screen-sharing session." }
 
         val frameTimestamp = frameCapturedAtEpochMillis()
             ?: throw IllegalStateException("The live screen has not produced a frame yet. Wait for the first frame and retry.")
@@ -44,8 +43,8 @@ class LiveScreenShareGeminiAnalyzer(
             require(frame.isNotEmpty() && frame.size <= ModelImage.MAX_BYTES) {
                 "The current screen frame is empty or exceeds the 2 MiB image limit."
             }
-            check(isSharing() && cloudConsent()) {
-                "Screen sharing or owner visual consent ended before the frame could be sent."
+            check(isSharing()) {
+                "Screen sharing ended before the frame could be sent."
             }
             val request = ModelRequest(
                 prompt = buildString {
@@ -65,7 +64,7 @@ class LiveScreenShareGeminiAnalyzer(
             return MultimodalAnalysis(
                 summary = response.text,
                 modalityNotes = mapOf(
-                    "source" to "Owner-consented live Android screen",
+                    "source" to "Owner-shared live Android screen",
                     "provider" to "Gemini cloud vision",
                     "capture" to "One current in-memory JPEG frame; no continuous cloud video stream",
                     "retention" to "Gemini Interactions request uses store=false"
