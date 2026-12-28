@@ -10,6 +10,7 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.agent.BoardMode
 import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
 import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
+import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import com.deadshot.ai.core.brain.DataSensitivity
 import java.util.concurrent.TimeUnit
 
@@ -35,10 +36,9 @@ class SkillWorkerGateway(context: Context) {
         }
         // A caller cannot accidentally turn approval into a prompt-injection-controlled flag.
         require(!ownerApproved || requiresApproval) { "Approval can only be attached to a task that explicitly requires it." }
-        require(
-            if (boardMode == BoardMode.NORMAL) isNormalBoardSkillAllowed(skillId)
-            else isDarkBoardSkillAllowed(skillId)
-        ) { "Skill '$skillId' is not permitted on the $boardMode board." }
+        require(SkillBoardPermissionPolicy.isAllowed(boardMode.name, skillId)) {
+            "Skill '$skillId' is not permitted on the $boardMode board."
+        }
 
         val data = Data.Builder()
             .putString(SkillExecutionWorker.KEY_TASK_ID, taskId)
