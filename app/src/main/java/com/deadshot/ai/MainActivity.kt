@@ -355,6 +355,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
                     onMcpSettings = { nav.navigate("mcp-tools") },
+                    onExecutionMetrics = onExecutionMetrics,
+                    onSpecialistReadiness = onSpecialistReadiness,
                     onConnectYoutube = onConnectYoutube
                 )
             }
@@ -388,6 +390,8 @@ private fun SecurityScreen(
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
     onMcpSettings: () -> Unit,
+    onExecutionMetrics: () -> Unit,
+    onSpecialistReadiness: () -> Unit,
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
