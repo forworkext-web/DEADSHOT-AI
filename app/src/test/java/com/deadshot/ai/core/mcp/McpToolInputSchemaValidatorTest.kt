@@ -81,6 +81,24 @@ class McpToolInputSchemaValidatorTest {
         }.isFailure)
     }
 
+    @Test fun rejectsMalformedSchemaKeywordShapes() {
+        val malformed = listOf(
+            JSONObject("""{"type":42}"""),
+            JSONObject("""{"type":"object","required":"query"}"""),
+            JSONObject("""{"type":"object","properties":[]}"""),
+            JSONObject("""{"type":"object","additionalProperties":"yes"}"""),
+            JSONObject("""{"type":"object","items":"string"}"""),
+            JSONObject("""{"type":"object","anyOf":{}}"""),
+            JSONObject("""{"type":"object","enum":[]}"""),
+            JSONObject("""{"type":"object","minProperties":3,"maxProperties":1}""")
+        )
+        malformed.forEach { schema ->
+            assertTrue(schema.toString(), runCatching {
+                McpToolInputSchemaValidator.validate(schema, JSONObject())
+            }.isFailure)
+        }
+    }
+
     @Test fun rejectsUnsupportedOrPathologicallyDeepSchemas() {
         val unsupported = JSONObject("""{
           "type":"object",
