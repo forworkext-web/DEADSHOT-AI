@@ -61,5 +61,5 @@ object FastDecisionEngine {
     }
 
     private fun matches(value: String, vararg phrases: String): Boolean =
-        phrases.any { value == it || value.startsWith("$it ") }
+        phrases.any { value == it }
 }
