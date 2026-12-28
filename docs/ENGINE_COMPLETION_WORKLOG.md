@@ -96,3 +96,10 @@ This document separates implemented code from remaining production and device ac
 - The private YouTube publish skill now detects a journal state of UPLOADED_PRIVATE and returns the already-confirmed YouTube video ID as a read-only host proof instead of queueing a redundant WorkManager upload. It does not require a still-live upload approval to report a previously completed upload; no new side effect is performed in that branch.
 - New or pending uploads still require a fresh approval bound to the exact video and metadata. The worker independently hashes the MP4 before transfer and resumes only server-confirmed byte offsets.
 - No build or tests were run.
+
+
+## 2026-12-28 — Legacy numeric IP parsing hardening
+
+- Shared network address validation now rejects non-canonical dotted IPv4, octal/leading-zero, single-integer and hexadecimal IPv4 host spellings, including mixed hexadecimal dotted forms. Browser URL and MCP endpoint validation both use this shared check before DNS resolution.
+- Added regression coverage for decimal-integer, hex, mixed-hex, octal, leading-zero and out-of-range forms. Not executed under the no-build/no-CLI gate.
+- DNS answer-to-socket pinning remains an explicit release blocker; this change only closes parser differential bypasses.
