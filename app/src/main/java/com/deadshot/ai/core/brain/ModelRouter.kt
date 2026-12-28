@@ -3,10 +3,10 @@ package com.deadshot.ai.core.brain
 /**
  * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
  *
- * AUTO is strictly device-local and uses Qwen only. Cloud providers are considered only
- * when the owner explicitly selects CLOUD_ONLY; sensitivity policy still blocks confidential
- * data and requires the cloud provider to support personal data for PERSONAL requests.
- * This keeps Qwen as Master Brain without silently exporting private conversation data.
+ * AUTO is local-first: Qwen remains the Master Brain and is attempted first. A verified
+ * online provider is a bounded fallback only when the request's sensitivity and modality
+ * policy allows it. Confidential data never leaves the device; personal data requires
+ * the provider's explicit owner-consent capability.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -34,7 +34,7 @@ class ModelRouter(
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    ProviderMode.AUTO -> provider.isLocal
+                    ProviderMode.AUTO -> true
                 } &&
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
@@ -43,8 +43,8 @@ class ModelRouter(
                 }
         }
 
-        // AUTO never includes a cloud candidate. Latency cannot move cloud ahead of Qwen
-        // or silently turn an offline/local chat into an online request.
+        // AUTO always tries a ready local Master Brain first. A permitted online provider
+        // is retained as a fallback; it can never overtake Qwen due to a lower latency score.
         return eligible.sortedWith(
             compareBy<ModelProvider> { if (request.providerMode == ProviderMode.AUTO && it.isLocal) 0 else 1 }
                 .thenBy { runCatching { latencyMillis(it.id) }.getOrNull()?.takeIf { value -> value > 0L } ?: Long.MAX_VALUE }

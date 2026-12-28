@@ -29,7 +29,7 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("public hello", sensitivity = DataSensitivity.PUBLIC))
         )
     }
@@ -46,11 +46,11 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoNeverUsesCloudEvenWhenProviderSupportsPersonalData() {
+    fun autoUsesConsentedCloudAsSecondaryForPersonalRequests() {
         val router = ModelRouter(providers = listOf(local, cloud), networkAvailable = { true })
 
         assertEquals(
-            listOf(local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("personal chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
@@ -84,7 +84,7 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun publicAutoDoesNotFallbackToCloudWhenQwenIsNotReady() {
+    fun publicAutoUsesCloudWhenQwenIsNotReady() {
         val unavailableLocal = FakeProvider(local.id, isLocal = true, isReady = false)
         val router = ModelRouter(
             providers = listOf(unavailableLocal, cloud),
@@ -92,8 +92,40 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            emptyList<FakeProvider>(),
+            listOf(cloud),
             router.candidates(ModelRequest("public request", sensitivity = DataSensitivity.PUBLIC))
+        )
+    }
+
+    @Test
+    fun autoKeepsPersonalDataLocalWithoutExplicitProviderConsent() {
+        val noConsent = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(providers = listOf(local, noConsent), networkAvailable = { true })
+
+        assertEquals(
+            listOf(local),
+            router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
+        )
+    }
+
+    @Test
+    fun autoSelectsImageCapableCloudWhenLocalBrainCannotProcessImages() {
+        val visionCloud = FakeProvider(
+            "google-gemini-vision",
+            isLocal = false,
+            supportsImages = true
+        )
+        val router = ModelRouter(providers = listOf(local, visionCloud), networkAvailable = { true })
+
+        assertEquals(
+            listOf(visionCloud),
+            router.candidates(
+                ModelRequest(
+                    "describe image",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+                )
+            )
         )
     }
 

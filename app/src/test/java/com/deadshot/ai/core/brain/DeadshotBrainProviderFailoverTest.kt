@@ -19,7 +19,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun autoDoesNotRetryGeminiAfterQwenFailure() = runBlocking {
+    fun autoFallsBackToGeminiAfterPublicQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -49,11 +49,12 @@ class DeadshotBrainProviderFailoverTest {
         )
 
         val result = brain.generateTextOnly(
-            ModelRequest("Hi", sensitivity = DataSensitivity.PERSONAL, providerMode = ProviderMode.AUTO)
+            ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals("Hello from fallback", result.getOrThrow().text)
+        assertEquals(listOf(local.id, cloud.id), attempted)
     }
 
     @Test
@@ -92,7 +93,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun aHangingQwenIsCancelledWithoutImplicitCloudFallback() = runBlocking {
+    fun aHangingQwenIsCancelledBeforePermittedCloudFallback() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -126,14 +127,14 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(local.id, cloud.id), attempted)
         assertTrue("The timed-out local provider must receive cancellation.", localCancelled)
     }
 
 
     @Test
-    fun providerInternalInferenceTimeoutIsRecoverableWithoutCloudFallback() = runBlocking {
+    fun providerInternalInferenceTimeoutFallsBackToEligibleCloud() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -167,8 +168,8 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(local.id, cloud.id), attempted)
         assertTrue("The internally timed-out local provider must receive cancellation.", localCancelled)
     }
 
