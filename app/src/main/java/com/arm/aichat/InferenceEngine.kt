@@ -16,7 +16,7 @@ interface InferenceEngine {
     /**
      * Load a model from the given path.
      *
-     * @throws UnsupportedArchitectureException if model architecture not supported
+     * @throws NativeModelLoadException when the native GGUF loader cannot load the model
      */
     suspend fun loadModel(pathToModel: String)
 
@@ -86,4 +86,7 @@ val State.isModelLoaded: Boolean
         this is State.ProcessingUserPrompt ||
         this is State.Generating
 
-class UnsupportedArchitectureException : Exception()
+class NativeModelLoadException(val nativeCode: Int) : Exception(
+    "llama.cpp could not load this GGUF model (native load code $nativeCode). " +
+        "The code alone does not prove an unsupported architecture; the native loader may have rejected the file or failed to allocate model resources."
+)
