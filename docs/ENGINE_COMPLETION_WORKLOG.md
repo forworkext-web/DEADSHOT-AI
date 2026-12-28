@@ -30,12 +30,12 @@ This document separates implemented code from remaining production and device ac
 - Narration can be mixed with optional owner-reviewed music, ambience and sound-effect WAV stems. Each stem must match a private project path, byte size and SHA-256 and include an owner-entered rights basis/reference. The master WAV receives a hash receipt and is used by the review renderer.
 - NOT COMPLETE: no automatic licensed music/SFX acquisition, independent licence verification, professional LUFS/true-peak mastering, generative footage/advanced character animation or full chart/map data renderer is provided.
 
-### Live Screen Sharing and Multimodal Vision
-- Removed One Shot Vision Card and its single-frame capture service.
-- Added an Android MediaProjection foreground service with an always-visible notification and Stop action, 2-second bounded frame cadence, JPEG size/dimension limits, in-memory-only retention and stop cleanup.
-- Chat runs Bengali/English OCR locally. Qwen3 remains the sole Master Brain and receives OCR text; it does not receive raw images.
-- The owner may enable Gemini visual analysis per screen-share session. Qwen can invoke the registered Multimodal Superpower, whose host adapter accepts only `deadshot://live-screen`, rechecks active session and explicit consent, sends a single current frame to Gemini in CLOUD_ONLY mode, and wipes the copied bytes.
-- NOT COMPLETE: this is turn-based latest-frame visual analysis rather than continuous cloud video streaming. Gemini and the provider's personal-data setting must be configured; exact-head CI and Infinix HOT 11S MediaProjection, lifecycle, memory, battery and thermal acceptance are still required.
+### Live Screen Sharing and Changed-frame Intelligence
+- Removed the obsolete background Gemini Vision screen-share analyzer and its stale test. Gemini is not a screen-analysis fallback.
+- Added an Android MediaProjection foreground service with an always-visible notification and Stop action, two-second bounded capture cadence, JPEG size/dimension limits, in-memory-only retention and stop cleanup.
+- A 64-bit difference-hash gate suppresses similar frames. A bounded latest-frame-wins coordinator serializes local Bengali/English Tesseract OCR and discards stale OCR results when a newer changed frame arrives.
+- Voice screen questions use completed OCR from the active share and local-only Qwen reasoning. Chat screen analysis uses the same local OCR engine and LOCAL_ONLY text reasoning. Raw screen pixels and OCR text are not sent to Gemini or another cloud provider.
+- NOT COMPLETE: OCR is text-centric and does not identify arbitrary icons, photographs or non-text visuals. Infinix HOT 11S MediaProjection lifecycle, OCR accuracy/latency, permission denial, process death, memory, battery and thermal acceptance remain required.
 
 ### Voice Intelligence
 - CI restores pinned Tiny-Swara and Mithi Tiny model assets and writes an integrity manifest; gzip asset names are kept AAPT-safe.
