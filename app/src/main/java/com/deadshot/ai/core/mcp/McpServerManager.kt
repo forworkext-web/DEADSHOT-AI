@@ -444,7 +444,7 @@ class McpReadOnlyToolSkill(manager: McpServerManager) : McpToolSkillBase(manager
     override val displayName = "MCP Read-only Tool"
     override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
     override val description: String
-        get() = "Call an MCP tool only when its latest tools/list marks annotations.readOnlyHint=true. " +
+        get() = "Call a discovered MCP tool that the server labels read-only, but require owner approval for every external call. " +
             "Available read-only tools: " + manager.servers().flatMap { server ->
                 manager.cachedTools(server.id).filter { it.readOnly }
                     .map { server.name + "/" + it.name + " schema=" + it.inputSchemaJson.take(900) }
