@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ConditionalActionProofSkill
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,6 +36,27 @@ class ActionProofVerifierTest {
         assertEquals(
             ActionVerification.UNVERIFIED,
             ActionProofVerifier.verify(task, ProofSkill(null), "Verified: completed.")
+        )
+    }
+
+    private class ReadOnlyBrowserCommandSkill : DeadshotSkill, ProofAwareDeadshotSkill, ConditionalActionProofSkill {
+        override val id = "browser_skill"
+        override val displayName = "Browser Skill"
+        override suspend fun execute(task: BrainTask) = Result.success("Page snapshot.")
+        override fun requiresExecutionProof(task: BrainTask) = false
+        override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? = null
+    }
+
+    @Test fun mixedSkillCanMarkItsReadOnlyCommandAsNotRequiringProof() {
+        val task = BrainTask(
+            id = "browser-snapshot-01",
+            instruction = "snapshot current page",
+            skillId = "browser_skill",
+            actionKind = ActionKind.NAVIGATE_UI
+        )
+        assertEquals(
+            ActionVerification.NOT_REQUIRED,
+            ActionProofVerifier.verify(task, ReadOnlyBrowserCommandSkill(), "Page snapshot.")
         )
     }
 
