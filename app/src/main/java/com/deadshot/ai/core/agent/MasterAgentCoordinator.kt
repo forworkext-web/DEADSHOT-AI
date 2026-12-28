@@ -330,7 +330,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine("ROLE MISSION: ${agent.mission}")
                 if (mode == BoardMode.NORMAL) {
                     val capabilities = brain.skillRegistry.all().joinToString { "${it.id} (${it.displayName})" }
-                    appendLine("SHARED SKILL REGISTRY: You may use any installed adapter, not only your role specialties. Available now: $capabilities")
+                    appendLine("SHARED SKILL REGISTRY: Your assigned related skill set is ${agent.skillIds.joinToString()}. Installed adapters are filtered by this role and the task objective.")
                     appendLine("ROLE SPECIALTIES ARE PREFERENCES, NOT ACCESS RESTRICTIONS: ${agent.skillIds.joinToString()}")
                 } else {
                     appendLine("DARK BOARD SHARED SKILL SET: Every Dark agent can use the three registered local defensive adapters (threat-indicator extraction, static source/configuration review, and incident-evidence triage). Agent specialities determine focus, not a one-agent-per-skill restriction. Use only owner-supplied text; no live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
@@ -345,75 +345,100 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine()
                 appendLine("RULES: Do not invent research, tool execution, files, tests, permissions or completion. Distinguish verified outputs, assumptions and recommendations. Avoid duplicating earlier work. Do not claim an external action was performed.")
                 if (mode == BoardMode.DARK) {
-                    appendLine("DARK BOARD SCOPE: Defensive analysis only. Work only from user-provided evidence or explicitly authorized lab scope. No live scanning, exploitation, credential theft, persistence, evasion, malware deployment or destructive action. This profile has no live cyber tool adapter in this build.")
+                    appendLine("DARK BOARD SCOPE: Use only the registered local defensive evidence adapters on user-supplied text or explicitly authorized lab scope. No live scanning, exploitation, credential theft, persistence, evasion, malware deployment or destructive action.")
                 } else {
                     appendLine("NORMAL BOARD SCOPE: Use only registered local skill adapters. Do not send messages, publish, purchase, change accounts, grant permissions or delete data.")
                 }
                 appendLine("Return a concise actionable contribution with: findings, work completed, handoff, blockers.")
             }.take(MAX_AGENT_INSTRUCTION_CHARS)
 
-            val skillIds = when (mode) {
+            val savedSkillIds = previous?.optJSONArray("skill_ids")
+            val skillIds = if (savedSkillIds != null && savedSkillIds.length() > 0) {
+                List(savedSkillIds.length()) { savedSkillIds.optString(it) }.filter(String::isNotBlank)
+            } else when (mode) {
                 BoardMode.NORMAL -> chooseRegisteredSkills(agent, objective)
                 BoardMode.DARK -> chooseDarkBoardSkills(agent)
             }
-            val report = if (skillIds.isNotEmpty()) {
-                // One agent owns a related skill set and emits one report with per-skill receipts.
-                val skillReports = skillIds.map { skillId ->
-                    val selectedSkill = brain.skillRegistry.find(skillId)
-                    val result = brain.taskOrchestrator.execute(
-                        BrainTask(
-                            id = "$taskId-${agent.id.lowercase(Locale.ROOT)}-$skillId",
-                            instruction = if (mode == BoardMode.DARK) {
-                                "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
-                            } else instruction,
-                            skillId = skillId,
-                            actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
-                            requiresApproval = false,
-                            boardMode = mode.name,
-                            sensitivity = when {
-                                mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
-                                skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
-                                else -> DataSensitivity.PERSONAL
-                            }
-                        )
+            val priorSkillReports = previous?.optJSONArray("skill_reports") ?: JSONArray()
+            val skillReports = MutableList(priorSkillReports.length()) { index ->
+                JSONObject(priorSkillReports.optJSONObject(index)?.toString() ?: "{}")
+            }
+            val completedSkillIds = skillReports.filter {
+                it.optString("status") in setOf("SUCCEEDED", "ANALYSIS_ONLY")
+            }.map { it.optString("skill_id") }.toSet()
+            for (skillId in skillIds.filterNot { it in completedSkillIds }) {
+                val selectedSkill = brain.skillRegistry.find(skillId)
+                val result = brain.taskOrchestrator.execute(
+                    BrainTask(
+                        id = "$taskId-\${agent.id.lowercase(Locale.ROOT)}-$skillId",
+                        instruction = if (mode == BoardMode.DARK) {
+                            "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
+                        } else instruction,
+                        skillId = skillId,
+                        actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
+                        requiresApproval = false,
+                        boardMode = mode.name,
+                        sensitivity = when {
+                            mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
+                            skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
+                            else -> DataSensitivity.PERSONAL
+                        }
                     )
-                    retryableAgentSkillFailure(agent.id, skillId, result)?.let { throw it }
-                    val modelOnly = selectedSkill is ModelAssistedSpecialistSkill
-                    val status = when {
-                        result.status.name != "SUCCEEDED" -> result.status.name
-                        modelOnly -> "ANALYSIS_ONLY"
-                        else -> "SUCCEEDED"
-                    }
-                    JSONObject()
-                        .put("skill_id", skillId)
-                        .put("execution", if (modelOnly) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
-                        .put("status", status)
-                        .put("output", result.message.take(MAX_REPORT_CHARS))
-                }
-                val skillStatuses = skillReports.map { it.optString("status") }
-                val aggregateStatus = when {
-                    "FAILED" in skillStatuses -> "FAILED"
-                    "BLOCKED" in skillStatuses -> "BLOCKED"
-                    "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
-                    "ANALYSIS_ONLY" in skillStatuses -> "ANALYSIS_ONLY"
+                )
+                retryableAgentSkillFailure(agent.id, skillId, result)?.let { throw it }
+                val modelOnly = selectedSkill is ModelAssistedSpecialistSkill
+                val status = when {
+                    result.status.name != "SUCCEEDED" -> result.status.name
+                    modelOnly -> "ANALYSIS_ONLY"
                     else -> "SUCCEEDED"
                 }
-                val aggregateExecution = if (skillReports.all {
-                    it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
-                }) "REGISTERED_SKILL_ADAPTER" else "MODEL_ASSISTED_ANALYSIS_ONLY"
-                val combinedOutput = skillReports.joinToString("\n\n") {
-                    "[${it.optString("skill_id")} · ${it.optString("status")}]\n${it.optString("output")}"
+                skillReports.removeAll { it.optString("skill_id") == skillId }
+                skillReports += JSONObject()
+                    .put("skill_id", skillId)
+                    .put("execution", if (modelOnly) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
+                    .put("status", status)
+                    .put("output", result.message.take(MAX_REPORT_CHARS))
+                val partialOutput = skillReports.joinToString("\n\n") {
+                    "[\${it.optString("skill_id")} · \${it.optString("status")}]\n\${it.optString("output")}"
                 }.take(MAX_REPORT_CHARS)
-                JSONObject()
+                val partial = JSONObject()
                     .put("agent_id", agent.id)
                     .put("agent_name", agent.name)
                     .put("skill_id", skillIds.joinToString(","))
                     .put("skill_ids", JSONArray(skillIds))
                     .put("skill_reports", JSONArray(skillReports))
-                    .put("execution", aggregateExecution)
-                    .put("status", aggregateStatus)
-                    .put("output", combinedOutput)
-            } else {
+                    .put("execution", "SKILL_SET_IN_PROGRESS")
+                    .put("status", "RUNNING")
+                    .put("output", partialOutput)
+                reports.removeAll { it.optString("agent_id") == agent.id }
+                reports += partial
+                persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
+            }
+            val skillStatuses = skillReports.map { it.optString("status") }
+            val aggregateStatus = when {
+                "FAILED" in skillStatuses -> "FAILED"
+                "BLOCKED" in skillStatuses -> "BLOCKED"
+                "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
+                "ANALYSIS_ONLY" in skillStatuses -> "ANALYSIS_ONLY"
+                skillStatuses.isNotEmpty() -> "SUCCEEDED"
+                else -> "FAILED"
+            }
+            val aggregateExecution = if (skillReports.all {
+                it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
+            }) "REGISTERED_SKILL_ADAPTER" else "MODEL_ASSISTED_ANALYSIS_ONLY"
+            val combinedOutput = skillReports.joinToString("\n\n") {
+                "[\${it.optString("skill_id")} · \${it.optString("status")}]\n\${it.optString("output")}"
+            }.take(MAX_REPORT_CHARS)
+            val report = if (skillIds.isNotEmpty()) JSONObject()
+                .put("agent_id", agent.id)
+                .put("agent_name", agent.name)
+                .put("skill_id", skillIds.joinToString(","))
+                .put("skill_ids", JSONArray(skillIds))
+                .put("skill_reports", JSONArray(skillReports))
+                .put("execution", aggregateExecution)
+                .put("status", aggregateStatus)
+                .put("output", combinedOutput)
+            else {
                 val request = ModelRequest(
                     prompt = instruction,
                     sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL,
