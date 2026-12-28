@@ -623,9 +623,14 @@ fun AssistantChatScreen(
                     } else null
                     val directSkillResult = if (
                         characterTransition == null && debateControl == null && debateTopic == null &&
-                        !runtime.masterAgentCoordinator.isMeetingActive() &&
+                        !boardroom.isMeetingActive() &&
                         !brain.modelRouter.hasReadyProvider()
-                    ) brain.executeDirectVoiceSkillCommand(result.text) else null
+                    ) brain.executeDirectVoiceSkillCommand(
+                        result.text,
+                        boardroom.activeMeetingBoardName()
+                            ?: com.deadshot.ai.core.character.CharacterModeController.mode.value
+                                .takeIf { it == com.deadshot.ai.core.character.CharacterMode.DARK }?.name
+                    ) else null
                     if (directSkillResult != null) {
                         lines += ChatLine(nextId++, true, result.text)
                         val receipt = "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message

@@ -245,6 +245,7 @@ class DeadshotAudioSessionFactory(
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
     private val boardroom: MasterAgentCoordinator,
+    private val activeCharacterMode: () -> String = { "NORMAL" },
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         // All voice model weights are bundled in the APK. First activation copies
@@ -327,7 +328,10 @@ class DeadshotAudioSessionFactory(
                 debateControl == null && debateTopic == null && deviceCommand == null &&
                 !brain.modelRouter.hasReadyProvider()
             ) {
-                brain.executeDirectVoiceSkillCommand(transcription.text, boardroom.activeMeetingBoardName())
+                brain.executeDirectVoiceSkillCommand(
+                    transcription.text,
+                    boardroom.activeMeetingBoardName() ?: activeCharacterMode().takeIf { it == "DARK" }
+                )
             } else null
             val responseText = if (boardResponse != null) boardResponse
             else if (directSkillResult != null) {

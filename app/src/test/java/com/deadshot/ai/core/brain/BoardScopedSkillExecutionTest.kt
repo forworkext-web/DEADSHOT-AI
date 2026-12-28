@@ -24,13 +24,13 @@ class BoardScopedSkillExecutionTest {
     }
 
     @Test fun darkBoardCanInvokeSharedNormalPublishingSkill() = runBlocking {
-        val registry = SkillRegistry().apply { register(TestSkill("youtube_channel_analyst")) }
+        val registry = SkillRegistry().apply { register(TestSkill("intelligent_data_analyst")) }
         val result = TaskOrchestrator(registry).execute(
-            BrainTask("dark-test", "Review channel metrics", "youtube_channel_analyst",
+            BrainTask("dark-test", "Review channel metrics", "intelligent_data_analyst",
                 actionKind = ActionKind.READ_LOCAL_FILE, boardMode = "DARK")
         )
         assertEquals(TaskStatus.SUCCEEDED, result.status)
-        assertEquals("executed:youtube_channel_analyst", result.message)
+        assertEquals("executed:intelligent_data_analyst", result.message)
     }
 
     @Test fun allowedDarkEvidenceSkillCanExecuteOnDarkBoard() = runBlocking {
