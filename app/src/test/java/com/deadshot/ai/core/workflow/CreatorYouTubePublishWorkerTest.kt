@@ -33,5 +33,49 @@ class CreatorYouTubePublishWorkerTest {
             RuntimeException("middle", IOException("timeout"))
         )
         assertTrue(failure.hasIoCause())
+    
+    @Test
+    fun uploadRetriesOnlyWhenTheSameSessionWasPersisted() {
+        assertTrue(canRetryYouTubeOperation(
+            "UPLOAD_PRIVATE",
+            CreatorYouTubeJobState.UPLOAD_PENDING,
+            hasUploadSession = true,
+            hasUploadedVideo = false,
+            visibility = CreatorYouTubeVisibility.PRIVATE
+        ))
+        assertFalse(canRetryYouTubeOperation(
+            "UPLOAD_PRIVATE",
+            CreatorYouTubeJobState.UPLOAD_PENDING,
+            hasUploadSession = false,
+            hasUploadedVideo = false,
+            visibility = CreatorYouTubeVisibility.PRIVATE
+        ))
     }
+
+    @Test
+    fun visibilityRetryRequiresAnExistingVideoAndNonPrivateApprovedState() {
+        assertTrue(canRetryYouTubeOperation(
+            "PUBLISH_VISIBILITY",
+            CreatorYouTubeJobState.APPROVED,
+            hasUploadSession = false,
+            hasUploadedVideo = true,
+            visibility = CreatorYouTubeVisibility.PUBLIC
+        ))
+        assertFalse(canRetryYouTubeOperation(
+            "PUBLISH_VISIBILITY",
+            CreatorYouTubeJobState.APPROVED,
+            hasUploadSession = false,
+            hasUploadedVideo = false,
+            visibility = CreatorYouTubeVisibility.PUBLIC
+        ))
+        assertFalse(canRetryYouTubeOperation(
+            "PUBLISH_VISIBILITY",
+            CreatorYouTubeJobState.APPROVED,
+            hasUploadSession = false,
+            hasUploadedVideo = true,
+            visibility = CreatorYouTubeVisibility.PRIVATE
+        ))
+    }
+
+}
 }
