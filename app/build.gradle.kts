@@ -147,6 +147,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    // Real Git clone support for the command-based Repository Console.
+    implementation("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
