@@ -28,6 +28,10 @@ import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.BrowserAutomationSkill
 import com.deadshot.ai.core.browser.AndroidBrowserAutomationEngine
+import com.deadshot.ai.core.mcp.McpClientManager
+import com.deadshot.ai.core.mcp.EncryptedMcpServerStore
+import com.deadshot.ai.core.skills.McpToolDiscoverySkill
+import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -164,6 +168,7 @@ class DeadshotRuntime(context: Context) {
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
     val githubRepositoryInspector = GitHubRepositoryInspector()
+    val mcpClientManager = McpClientManager(EncryptedMcpServerStore(context.applicationContext))
     val photoProcessingEngine = LocalPhotoProcessingEngine(context.applicationContext)
     private val qwenSpecialistInferenceMutex = Mutex()
     private val scholarlyResearchRepository = OpenScholarlyResearchRepository()
@@ -310,6 +315,8 @@ class DeadshotRuntime(context: Context) {
         )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
         skillRegistry.register(BrowserAutomationSkill(AndroidBrowserAutomationEngine(context.applicationContext)))
+        skillRegistry.register(McpToolDiscoverySkill(mcpClientManager))
+        skillRegistry.register(McpToolGatewaySkill(mcpClientManager))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
