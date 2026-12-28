@@ -180,8 +180,12 @@ internal class InferenceEngineImpl private constructor(
                         throw NativeModelLoadException(it, diagnostic)
                     }
                 }
+                clearNativeDiagnostic()
                 prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                    if (it != 0) {
+                        val diagnostic = runCatching { lastNativeDiagnostic() }.getOrDefault("").take(1_200)
+                        throw NativeModelPrepareException(it, diagnostic)
+                    }
                 }
                 Log.i(TAG, "Model loaded!")
                 _readyForSystemPrompt = true
