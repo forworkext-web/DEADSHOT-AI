@@ -28,7 +28,7 @@ class ScreenFrameChangeDetector(
     }
 
     @Synchronized
-    fun evaluate(jpeg: ByteArray, nowElapsedMillis: Long = android.os.SystemClock.elapsedRealtime()): ScreenFrameChangeDecision {
+    fun evaluate(jpeg: ByteArray, nowElapsedMillis: Long = (System.nanoTime() / 1_000_000L)): ScreenFrameChangeDecision {
         require(jpeg.isNotEmpty() && jpeg.size <= MAX_FRAME_BYTES) {
             "Screen frame is empty or exceeds the 2 MiB limit."
         }

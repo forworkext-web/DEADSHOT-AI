@@ -58,7 +58,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun confidentialRequestFallsBackToConfiguredCloudAfterQwenFailure() = runBlocking {
+    fun confidentialRequestNeverFallsBackToCloudAfterQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -88,9 +88,8 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("password reset code", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("Configured cloud fallback", result.getOrThrow().text)
-        assertEquals(listOf(local.id, cloud.id), attempted)
+        assertTrue(result.isFailure)
+        assertEquals(listOf(local.id), attempted)
     }
 
     @Test

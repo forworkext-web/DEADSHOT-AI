@@ -397,7 +397,7 @@ class BrainSkillToolDispatchTest {
         val result = brain.generate(
             ModelRequest(
                 "Review these security indicators.",
-                sensitivity = DataSensitivity.CONFIDENTIAL,
+                sensitivity = DataSensitivity.PUBLIC,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
         ).getOrThrow()

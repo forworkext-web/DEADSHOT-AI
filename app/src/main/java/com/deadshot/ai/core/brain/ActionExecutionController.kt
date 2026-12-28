@@ -90,7 +90,7 @@ object ActionProofVerifier {
             when {
                 proof == null -> ActionVerification.UNVERIFIED
                 proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name -> ActionVerification.UNVERIFIED
-                !proof.evidenceReference.matches(Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")) -> ActionVerification.UNVERIFIED
+                !proof.evidenceReference.matches(Regex("^(android-accessibility|android-browser):[A-Za-z0-9._:-]{8,180}$")) -> ActionVerification.UNVERIFIED
                 else -> ActionVerification.VERIFIED
             }
         }

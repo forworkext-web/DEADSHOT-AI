@@ -121,7 +121,7 @@ import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 enum class DeepSeekConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
-/** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+/** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini/DeepSeek Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
     private companion object {
@@ -586,7 +586,7 @@ class DeadshotRuntime(context: Context) {
                 // exactly one active non-archived/non-deleted project exists.
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
-            // A verified Gemini connection enables automatic cloud fallback for private and confidential requests.
+            // A verified Gemini or DeepSeek connection enables eligible PERSONAL-data cloud workflows. CONFIDENTIAL data remains local-only.
             cloudDataTransferAllowed = { brain.modelRouter.hasReadyOnlineProvider() }
         )
         SuperpowerId.entries.forEach { engineId ->

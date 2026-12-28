@@ -321,7 +321,7 @@ class AgentSwarmEngine(private val agents: List<SpecialistAgent>) : SuperpowerEn
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No specialist agents are connected.")
         }
         val selected = agents.take(context.maxParallelAgents.coerceIn(1, 8))
-        if (selected.any { it.remoteOnly } && request.privateDataIncluded && !context.cloudDataTransferAllowed) {
+        if (selected.any { it.remoteOnly } && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) {
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private project data cannot be sent to a remote agent because no verified online provider is available.")
         }
 
@@ -387,7 +387,7 @@ class CyberGuardianEngine : SuperpowerEngine {
         val blocks = mutableListOf<String>()
         val approvals = mutableListOf<String>()
         if (request.arbitraryCodeExecutionRequested) blocks += "Arbitrary code execution is not supported."
-        if (request.dataTransferRequested && request.privateDataIncluded && !context.cloudDataTransferAllowed) blocks += "Private data transfer is unavailable until an online provider is verified."
+        if (request.dataTransferRequested && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) blocks += "Private data transfer is unavailable until an online provider is verified."
         if (request.destructiveActionRequested &&
             (!context.ownerApproved || request.requestId !in context.approvedActionIds)
         ) approvals += "Destructive action requires exact owner approval."
@@ -432,7 +432,7 @@ class MultimodalUnderstandingEngine(private val analyzer: MultimodalAnalyzer?) :
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val adapter = analyzer ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No image/audio/video/screen understanding adapter is connected.")
         if (request.mediaReferences.isEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "No media references supplied.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Remote screen analysis requires an active owner-started MediaProjection session and a verified Gemini provider.")
+        if (adapter.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Remote screen analysis requires an active owner-started MediaProjection session and a verified Gemini provider.")
         val result = adapter.analyze(request.mediaReferences, request.text)
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, result.summary, result.modalityNotes)
     }
@@ -448,7 +448,7 @@ class UniversalLanguageEngine(private val provider: TranslationProvider?) : Supe
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val adapter = provider ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No translation provider is connected.")
         if (request.text.isBlank() || request.targetLanguage.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Text and target language are required.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private text transfer to a remote translator is unavailable until an online provider is verified.")
+        if (adapter.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private text transfer to a remote translator is unavailable until an online provider is verified.")
         val translated = adapter.translate(request.text, request.sourceLanguage, request.targetLanguage)
         if (translated.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.FAILED, "Translation provider returned an empty result.")
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, "Translation completed; meaning and named entities still require review.", mapOf("translation" to translated))
@@ -466,7 +466,7 @@ class ScientificDiscoveryEngine(private val provider: ScientificResearchProvider
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val adapter = provider ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No scientific literature/search adapter is connected.")
         if (!context.networkValidated) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Validated network is required for this configured research adapter.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private research context cannot be sent to a remote provider because no verified online provider is available.")
+        if (adapter.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private research context cannot be sent to a remote provider because no verified online provider is available.")
         val query = request.researchQuery.ifBlank { request.text }
         if (query.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Research question is empty.")
         val findings = adapter.search(query).take(100)
@@ -520,7 +520,7 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val connector = connectors.firstOrNull { it.id == request.connectorId && it.isConnected }
             ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Requested connector is not connected.")
-        if (connector.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private data transfer to this remote connector is unavailable until an online provider is verified.")
+        if (connector.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private data transfer to this remote connector is unavailable until an online provider is verified.")
         val missing = connector.requiredCapabilities - context.grantedCapabilities
         if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Connector scopes missing: ${missing.sorted().joinToString()}.")
         if (request.connectorAction.isBlank() || request.connectorPayload.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Connector action and payload are required.")
@@ -851,7 +851,7 @@ class ControlledSelfEvolutionEngine(
         }
         val adapter = applier
             ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No repository patch-application adapter is connected.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) {
+        if (adapter.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) {
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private source code cannot be sent to a remote repository adapter because no verified online provider is available.")
         }
         val receipt = adapter.apply(p)

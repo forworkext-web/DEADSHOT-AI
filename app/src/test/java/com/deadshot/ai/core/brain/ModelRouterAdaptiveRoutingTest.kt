@@ -67,7 +67,7 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun confidentialRequestsUseVerifiedCloudFallbackWhenConfigured() {
+    fun confidentialRequestsRemainLocalEvenWhenCloudIsVerified() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
@@ -77,36 +77,32 @@ class ModelRouterAdaptiveRoutingTest {
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
-        assertEquals(listOf(local, cloud), candidates)
-        assertTrue(candidates.first().isLocal)
+        assertEquals(listOf(local), candidates)
+        assertTrue(candidates.single().isLocal)
     }
 
     @Test
-    fun cloudOnlyConfidentialRequestUsesConnectedProvider() {
+    fun cloudOnlyConfidentialRequestIsRejected() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
         )
 
-        assertEquals(
-            listOf(cloud),
-            router.candidates(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY))
-        )
-        val available = router.route(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY)) as ModelRouteResult.Available
-        assertEquals(cloud, available.provider)
+        assertTrue(router.candidates(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY)).isEmpty())
+        assertTrue(router.route(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY)) is ModelRouteResult.Unavailable)
     }
 
     @Test
-    fun confidentialAutoUsesCloudWhenLocalResourcesAreDeferred() {
+    fun confidentialAutoFailsClosedWhenLocalResourcesAreDeferred() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true },
             localInferenceAdmitted = { false }
         )
-        val available = router.route(
+        val unavailable = router.route(
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
-        ) as ModelRouteResult.Available
-        assertEquals(cloud, available.provider)
+        )
+        assertTrue(unavailable is ModelRouteResult.Unavailable)
     }
 
     @Test
@@ -168,7 +164,7 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoSelectsImageCapableCloudWhenLocalBrainCannotProcessImages() {
+    fun imageCapableCloudIsSelectedOnlyForExplicitCloudOnlyImageRequests() {
         val visionCloud = FakeProvider(
             "google-gemini-vision",
             isLocal = false,
@@ -182,6 +178,7 @@ class ModelRouterAdaptiveRoutingTest {
                 ModelRequest(
                     "describe image",
                     sensitivity = DataSensitivity.PUBLIC,
+                    providerMode = ProviderMode.CLOUD_ONLY,
                     image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
                 )
             )

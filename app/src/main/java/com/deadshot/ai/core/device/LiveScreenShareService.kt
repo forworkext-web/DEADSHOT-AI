@@ -73,7 +73,7 @@ object LiveScreenShareSession {
     }
 
     fun publishFrame(jpeg: ByteArray) {
-        val observationStartedAt = android.os.SystemClock.elapsedRealtime()
+        val observationStartedAt = (System.nanoTime() / 1_000_000L)
         if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
             jpeg.fill(0)
             return
@@ -83,7 +83,7 @@ object LiveScreenShareSession {
             if (!previous.active) {
                 null
             } else {
-                val decision = changeDetector.evaluate(jpeg, android.os.SystemClock.elapsedRealtime())
+                val decision = changeDetector.evaluate(jpeg, (System.nanoTime() / 1_000_000L))
                 if (!decision.changed) {
                     false
                 } else {
@@ -102,7 +102,7 @@ object LiveScreenShareSession {
         }
         ExecutionTelemetry.record(
             ExecutionClockStage.OBSERVATION,
-            android.os.SystemClock.elapsedRealtime() - observationStartedAt
+            (System.nanoTime() / 1_000_000L) - observationStartedAt
         )
         if (accepted != true) {
             jpeg.fill(0)
@@ -281,7 +281,7 @@ class LiveScreenShareService : Service() {
         activeProjection.registerCallback(callback, worker)
 
         reader.setOnImageAvailableListener({ source ->
-            val now = android.os.SystemClock.elapsedRealtime()
+            val now = (System.nanoTime() / 1_000_000L)
             if (now - lastFrameAt < FRAME_INTERVAL_MS || sessionFinished) return@setOnImageAvailableListener
             val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             lastFrameAt = now

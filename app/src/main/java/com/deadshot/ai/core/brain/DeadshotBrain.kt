@@ -35,7 +35,7 @@ data class BrainCallableTool(
  * reads are never reclassified as public merely because the user's original prompt was public.
  */
 internal fun cloudToolResultMayBeShared(skillId: String, sensitivity: DataSensitivity): Boolean =
-    sensitivity != DataSensitivity.PUBLIC || PublicOnlySkillPolicy.requiresPublicData(skillId)
+    sensitivity == DataSensitivity.PUBLIC && PublicOnlySkillPolicy.requiresPublicData(skillId)
 
 /** All receipts in a local synthesis must be independently eligible for cloud disclosure. */
 internal fun mayShareToolResultsWithCloud(skillIds: List<String>, sensitivity: DataSensitivity): Boolean =
