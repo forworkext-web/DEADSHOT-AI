@@ -38,6 +38,14 @@ class MasterAgentCoordinatorTest {
     }
 
     @Test
+    fun retryableMasterBrainTransportFailureIsPropagatedButValidationIsTerminal() {
+        val io = IllegalStateException("provider request", java.io.IOException("connection reset"))
+        val invalid = IllegalArgumentException("unsupported prompt")
+        assertEquals(true, retryableAgentModelFailure("N2", io) is java.io.IOException)
+        assertEquals(null, retryableAgentModelFailure("N2", invalid))
+    }
+
+    @Test
     fun runtimeRetryTelemetryIsNotCountedAsAgentContribution() {
         val reports = listOf(
             JSONObject().put("agent_id", "N1").put("output", "research complete"),
