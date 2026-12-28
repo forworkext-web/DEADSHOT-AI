@@ -291,6 +291,22 @@ class WorkflowOrchestrator(
             }
 
             val dependencyResults = step.dependsOn.mapNotNull { results[it] }
+            val pendingDependency = dependencyResults.firstOrNull {
+                it.status in setOf(
+                    WorkflowStepStatus.QUEUED,
+                    WorkflowStepStatus.PENDING,
+                    WorkflowStepStatus.RUNNING
+                )
+            }
+            if (pendingDependency != null) {
+                val pending = WorkflowStepResult(
+                    step.id, step.skillId, WorkflowStepStatus.PENDING,
+                    "Waiting for prerequisite background work to complete: ${pendingDependency.stepId}."
+                )
+                results[step.id] = pending
+                onStep(pending)
+                continue
+            }
             val failedDependency = dependencyResults.firstOrNull { it.status != WorkflowStepStatus.SUCCEEDED }
             if (failedDependency != null) {
                 val skipped = WorkflowStepResult(
