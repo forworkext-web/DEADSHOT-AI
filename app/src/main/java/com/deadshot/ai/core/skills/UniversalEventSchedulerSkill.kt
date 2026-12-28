@@ -119,7 +119,7 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact one-time schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: ONCE\\n" +
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: ONCE\n" +
                             "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "SCHEDULE_DAILY" -> {
@@ -130,7 +130,7 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact daily schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: DAILY\\n" +
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: DAILY\n" +
                             "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "SCHEDULE_WEEKLY" -> {
@@ -144,14 +144,14 @@ class UniversalEventSchedulerSkill(
                         check(scheduler.hasScheduledRequest(projectId, requestId)) {
                             "WorkManager did not confirm the exact weekly schedule request."
                         }
-                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: WEEKLY\\n" +
+                        "[BACKGROUND SCHEDULE VERIFIED]\nProject: $projectId\nCadence: WEEKLY\n" +
                             "WORKMANAGER REQUEST: $requestId\nPERSISTED READ-BACK: true"
                     }
                     "CANCEL" -> {
                         check(scheduler.cancelAndVerify(projectId)) {
                             "WorkManager still reports active project work after cancellation."
                         }
-                        "[BACKGROUND SCHEDULE CANCELLATION VERIFIED]\nProject: $projectId\\n" +
+                        "[BACKGROUND SCHEDULE CANCELLATION VERIFIED]\nProject: $projectId\n" +
                             "NO ACTIVE PROJECT WORK: true"
                     }
                     else -> throw IllegalArgumentException("Unsupported scheduler action: $action.")
