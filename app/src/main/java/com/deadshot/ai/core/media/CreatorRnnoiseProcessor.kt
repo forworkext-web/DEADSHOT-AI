@@ -53,7 +53,7 @@ fun interface CreatorSpeechDenoiser {
  */
 class CreatorRnnoiseProcessor internal constructor(
     private val native: CreatorRnnoiseEngine = CreatorRnnoiseNative()
-) : CreatorSpeechDenoiser
+) : CreatorSpeechDenoiser {
     override fun process(
         source: File,
         destination: File,
