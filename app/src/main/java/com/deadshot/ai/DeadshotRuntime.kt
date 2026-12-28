@@ -3,6 +3,7 @@ package com.deadshot.ai
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.deadshot.ai.core.brain.ActionExecutionMode
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
@@ -279,7 +280,14 @@ class DeadshotRuntime(context: Context) {
         },
         professionalSkillProfiles = professionalSkillProfiles,
         executionMetrics = executionMetrics
-    )
+    ).apply {
+        val savedMode = context.applicationContext
+            .getSharedPreferences("deadshot_execution_preferences", Context.MODE_PRIVATE)
+            .getString("action_mode", ActionExecutionMode.ASSISTED.name)
+        actionExecutionMode = runCatching {
+            ActionExecutionMode.valueOf(savedMode ?: ActionExecutionMode.ASSISTED.name)
+        }.getOrDefault(ActionExecutionMode.ASSISTED)
+    }
 
     val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
 

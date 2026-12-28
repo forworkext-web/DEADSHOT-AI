@@ -2760,6 +2760,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             onClick = {
                                 selectedActionMode = mode
                                 runtime.brain.actionExecutionMode = mode
+                                context.getSharedPreferences("deadshot_execution_preferences", Context.MODE_PRIVATE)
+                                    .edit().putString("action_mode", mode.name).apply()
                             }
                         )
                         Column(Modifier.weight(1f)) {

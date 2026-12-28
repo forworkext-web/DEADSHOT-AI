@@ -52,6 +52,50 @@ class ActionExecutionControllerTest {
     }
 
 
+    @Test fun dryRunPerformsHostPreflightWithoutCallingTheSkill() = runBlocking {
+        var invoked = false
+        val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "dry_run_skill"
+            override val displayName = "Dry run skill"
+            override val actionKind = ActionKind.OPEN_APP
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("opened")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(skill) }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("dry-run-001", "inspect only", skill.id, skill.actionKind),
+            mode = ActionExecutionMode.DRY_RUN
+        )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertTrue(result.message.contains("DRY_RUN passed preflight"))
+        assertTrue(result.message.contains("Dry run skill"))
+        assertTrue(result.message.contains("No skill code"))
+        assertFalse(invoked)
+    }
+
+    @Test fun guideModeExplainsThePlannedActionWithoutDispatch() = runBlocking {
+        var invoked = false
+        val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "guide_mode_skill"
+            override val displayName = "Guide mode skill"
+            override val actionKind = ActionKind.OPEN_APP
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("opened")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(skill) }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("guide-001", "explain only", skill.id, skill.actionKind),
+            mode = ActionExecutionMode.GUIDE
+        )
+        assertEquals(TaskStatus.NEEDS_APPROVAL, result.status)
+        assertTrue(result.message.contains("GUIDE mode"))
+        assertFalse(invoked)
+    }
+
     @Test fun taskOrchestratorUsesTheSelectedDefaultExecutionMode() = runBlocking {
         var invoked = false
         val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {

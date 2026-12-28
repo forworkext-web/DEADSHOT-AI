@@ -31,8 +31,45 @@ class TaskOrchestrator(
         task: BrainTask,
         ownerApproved: Boolean = false,
         mode: ActionExecutionMode = defaultMode
-    ): BrainTaskResult = actionController.execute(task, mode, ownerApproved) {
-        executeValidated(task, ownerApproved)
+    ): BrainTaskResult {
+        if (mode == ActionExecutionMode.DRY_RUN || mode == ActionExecutionMode.GUIDE) {
+            return inspectWithoutDispatch(task, mode)
+        }
+        return actionController.execute(task, mode, ownerApproved) {
+            executeValidated(task, ownerApproved)
+        }
+    }
+
+    private fun inspectWithoutDispatch(task: BrainTask, mode: ActionExecutionMode): BrainTaskResult {
+        if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
+        if (task.instruction.isBlank() || task.instruction.length > MAX_INSTRUCTION_CHARS) {
+            return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty or exceeds the supported size limit.")
+        }
+        val skill = skills.find(task.skillId)
+            ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
+        task.boardMode?.let { board ->
+            if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {
+                return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill ${task.skillId} is not permitted on the ${board} Board.")
+            }
+        }
+        val skillApproval = try {
+            (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(task) ?: false
+        } catch (error: Exception) {
+            return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill preflight failed closed: ${error.message ?: "invalid request"}.")
+        }
+        val risk = ActionRiskPolicy.decision(task.actionKind)
+        val approvalNeeded = task.requiresApproval || risk.required || skillApproval
+        val detail = buildString {
+            append("Skill: ${skill.displayName}. Action: ${task.actionKind}. ")
+            append("Risk policy: ${risk.reason}. ")
+            append(if (approvalNeeded) "Owner approval would be required. " else "No additional approval is indicated by the current host policy. ")
+            append("No skill code, device action or external write was executed.")
+        }
+        return if (mode == ActionExecutionMode.DRY_RUN) {
+            BrainTaskResult(task.id, TaskStatus.BLOCKED, "DRY_RUN passed preflight. $detail")
+        } else {
+            BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "GUIDE mode. $detail")
+        }
     }
 
     private suspend fun executeValidated(task: BrainTask, ownerApproved: Boolean): BrainTaskResult {
