@@ -9,6 +9,8 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.SkillRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
@@ -127,6 +129,45 @@ class SuperpowerSkillAdapterTest {
         assertEquals(
             ActionVerification.UNVERIFIED,
             ActionProofVerifier.verify(proofTask, skill, "[SUPERPOWER EXECUTION RECEIPT]\\nStatus: COMPLETED")
+        )
+    }
+
+    @Test
+    fun projectMemoryDeleteProofRequiresAConfirmedDeletion() {
+        val store = object : ProjectMemoryStore {
+            override fun save(note: ProjectMemoryNote) = note
+            override fun search(projectId: String, query: String, tags: Set<String>, limit: Int, offset: Int) =
+                emptyList<ProjectMemoryNote>()
+            override fun delete(projectId: String, noteId: String) = false
+        }
+        val skill = adapter(SuperpowerId.PROJECT_MEMORY, SuperpowerEngineHub.standard(memoryStore = store))
+        val task = BrainTask(
+            id = "memory-delete-proof",
+            instruction = """{"memory_operation":"DELETE","memory_query":"missing"}""",
+            skillId = skill.id,
+            actionKind = ActionKind.CREATE_LOCAL_DRAFT
+        )
+        assertTrue(skill.requiresExecutionProof(task))
+        val notDeleted = """
+            [SUPERPOWER EXECUTION RECEIPT]
+            Engine: infinite_project_memory
+            Status: COMPLETED
+            Request: memory-delete-proof
+            Memory not found.
+            deleted: false
+        """.trimIndent()
+        assertNull(skill.executionProof(task, notDeleted))
+        assertEquals(
+            ActionVerification.UNVERIFIED,
+            ActionProofVerifier.verify(task, skill, notDeleted)
+        )
+
+        val deleted = notDeleted.replace("Memory not found.", "Memory deleted.")
+            .replace("deleted: false", "deleted: true")
+        assertNotNull(skill.executionProof(task, deleted))
+        assertEquals(
+            ActionVerification.VERIFIED,
+            ActionProofVerifier.verify(task, skill, deleted)
         )
     }
 
