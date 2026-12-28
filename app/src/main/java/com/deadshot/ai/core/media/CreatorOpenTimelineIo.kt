@@ -46,6 +46,7 @@ object CreatorOpenTimelineIo {
                 .put("kind", if (trackType.isAudio) "Audio" else "Video")
                 .put("enabled", true)
                 .put("children", children)
+                .put("source_range", JSONObject.NULL)
                 .put("effects", JSONArray())
                 .put("markers", JSONArray())
                 .put("metadata", JSONObject().put(DEADSHOT_METADATA, JSONObject().put("track", trackType.name))))
