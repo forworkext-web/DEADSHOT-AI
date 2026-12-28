@@ -17,13 +17,14 @@ object McpToolInputSchemaValidator {
         require(typeNames(schema.opt("type")).let { it.isEmpty() || "object" in it }) {
             "MCP tool input schema must describe a JSON object."
         }
+        ensureSupportedSchema(schema, "$", depth = 0)
+        validateCompositions(schema, input, "$", depth = 0)
         validateObject(schema, input, "$", depth = 0)
     }
 
     private fun validateObject(schema: JSONObject, value: JSONObject, path: String, depth: Int) {
         checkDepth(depth)
         rejectUnsupportedKeywords(schema, path)
-        validateCompositions(schema, value, path, depth)
 
         val required = schema.optJSONArray("required") ?: JSONArray()
         require(required.length() <= MAX_PROPERTIES) { "MCP schema '$path' declares too many required properties." }
@@ -59,7 +60,6 @@ object McpToolInputSchemaValidator {
     private fun validateValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
         checkDepth(depth)
         rejectUnsupportedKeywords(schema, path)
-        validateCompositions(schema, value, path, depth)
 
         val expectedTypes = typeNames(schema.opt("type"))
         if (expectedTypes.isNotEmpty()) {
@@ -118,8 +118,8 @@ object McpToolInputSchemaValidator {
         }
         if (schema.has("pattern")) {
             val pattern = schema.optString("pattern")
-            require(pattern.length in 1..MAX_PATTERN_LENGTH) {
-                "MCP schema '$path' has an empty or oversized string pattern."
+            require(pattern.length in 1..MAX_PATTERN_LENGTH && '(' !in pattern && ')' !in pattern) {
+                "MCP schema '$path' has an empty, oversized or unsupported string pattern."
             }
             val regex = runCatching { Regex(pattern) }.getOrElse {
                 throw IllegalArgumentException("MCP schema '$path' contains an invalid string pattern.")
@@ -183,11 +183,6 @@ object McpToolInputSchemaValidator {
             }
             require(matches == 1) { "MCP input '$path' must match exactly one schema branch." }
         }
-        schema.optJSONObject("not")?.let { branch ->
-            require(runCatching { validateValue(branch, value, path, depth + 1) }.isFailure) {
-                "MCP input '$path' matches a forbidden schema."
-            }
-        }
     }
 
     private fun typeNames(raw: Any?): List<String> = when (raw) {
@@ -223,6 +218,41 @@ object McpToolInputSchemaValidator {
         else -> value.toString()
     }
 
+    private fun ensureSupportedSchema(schema: JSONObject, path: String, depth: Int) {
+        checkDepth(depth)
+        rejectUnsupportedKeywords(schema, path)
+
+        schema.optJSONObject("properties")?.let { properties ->
+            require(properties.length() <= MAX_PROPERTIES) {
+                "MCP schema '$path' declares too many properties."
+            }
+            for (key in properties.keys()) {
+                val child = properties.optJSONObject(key)
+                    ?: throw IllegalArgumentException("MCP schema '$path$key' is not an object.")
+                ensureSupportedSchema(child, "$path$key.", depth + 1)
+            }
+        }
+
+        (schema.opt("additionalProperties") as? JSONObject)?.let {
+            ensureSupportedSchema(it, "$path*", depth + 1)
+        }
+        (schema.opt("items") as? JSONObject)?.let {
+            ensureSupportedSchema(it, "$path[]", depth + 1)
+        }
+        for (composition in listOf("allOf", "anyOf", "oneOf")) {
+            schema.optJSONArray(composition)?.let { branches ->
+                require(branches.length() in 1..MAX_SCHEMA_BRANCHES) {
+                    "MCP schema '$path' has an invalid $composition list."
+                }
+                for (index in 0 until branches.length()) {
+                    val branch = branches.optJSONObject(index)
+                        ?: throw IllegalArgumentException("MCP schema '$path' contains an invalid $composition branch.")
+                    ensureSupportedSchema(branch, "$path$composition[$index].", depth + 1)
+                }
+            }
+        }
+    }
+
     private fun rejectUnsupportedKeywords(schema: JSONObject, path: String) {
         val unsupported = UNSUPPORTED_KEYWORDS.firstOrNull { schema.has(it) }
         require(unsupported == null) {
@@ -240,7 +270,7 @@ object McpToolInputSchemaValidator {
     private val UNSUPPORTED_KEYWORDS = setOf(
         "prefixItems", "patternProperties", "dependentSchemas", "contains",
         "propertyNames", "unevaluatedProperties", "unevaluatedItems",
-        "if", "then", "else"
+        "if", "then", "else", "not"
     )
     private const val MAX_ARRAY_ITEMS = 500
     private const val MAX_PROPERTIES = 250
