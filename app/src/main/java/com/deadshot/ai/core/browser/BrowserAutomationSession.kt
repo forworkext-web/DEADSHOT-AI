@@ -7,9 +7,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
-import com.deadshot.ai.core.network.PublicNetworkAddressPolicy
-import java.net.URI
-import java.util.Locale
+import com.deadshot.ai.core.network.PublicHttpsUrlPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,12 +53,12 @@ object BrowserAutomationSession {
         view.webChromeClient = WebChromeClient()
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                !isAllowedUrlSyntax(request.url.toString())
+                !PublicHttpsUrlPolicy.isSyntacticallyAllowed(request.url.toString())
 
             // WebView invokes this callback off the UI thread. Re-resolve every main-frame
             // and subresource URL so redirects and embedded resources cannot target LAN hosts.
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (isAllowedUrl(request.url.toString())) return null
+                if (PublicHttpsUrlPolicy.isAllowed(request.url.toString())) return null
                 return WebResourceResponse(
                     "text/plain",
                     "utf-8",
@@ -108,7 +106,7 @@ object BrowserAutomationSession {
     }
 
     suspend fun navigate(rawUrl: String): String {
-        val safeUrl = withContext(Dispatchers.IO) { normalizeAndValidateUrl(rawUrl) }
+        val safeUrl = withContext(Dispatchers.IO) { PublicHttpsUrlPolicy.normalizeAndValidate(rawUrl) }
         val view = requireView()
         withContext(Dispatchers.Main.immediate) {
             mutableState.value = mutableState.value.copy(loading = true, error = "")
@@ -269,32 +267,6 @@ object BrowserAutomationSession {
                 }
             }
         }
-
-    private fun normalizeAndValidateUrl(value: String): String {
-        val trimmed = value.trim()
-        val candidate = if (trimmed.contains("://")) trimmed else "https://$trimmed"
-        require(isAllowedUrl(candidate)) { "Only public HTTPS webpages are allowed in DEADSHOT Browser." }
-        return candidate
-    }
-
-    private fun isAllowedUrlSyntax(value: String): Boolean = runCatching {
-        val uri = URI(value)
-        val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']')?.trimEnd('.') ?: return false
-        if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null ||
-            host.isBlank() || uri.port !in setOf(-1, 443)
-        ) return false
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-            host.endsWith(".internal") || host.endsWith(".lan")
-        ) return false
-        val isIpLiteral = host.contains(":") || host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))
-        !isIpLiteral || PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
-    }.getOrDefault(false)
-
-    private fun isAllowedUrl(value: String): Boolean = runCatching {
-        if (!isAllowedUrlSyntax(value)) return false
-        val host = URI(value).host?.trim('[', ']') ?: return false
-        PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
-    }.getOrDefault(false)
 
     private fun isSensitiveLabel(value: String): Boolean = SENSITIVE_LABELS.containsMatchIn(value)
 
