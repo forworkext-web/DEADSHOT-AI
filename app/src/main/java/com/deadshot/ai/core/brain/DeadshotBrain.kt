@@ -552,15 +552,17 @@ class DeadshotBrain(
             val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
             ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
             if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
-            // Qwen3Runtime also owns an inference timeout. Treat that provider-local
-            // timeout as a recoverable provider failure, but never swallow cancellation
-            // of the user's outer chat job.
             currentCoroutineContext().ensureActive()
             runCatching { provider.cancelCurrentGeneration() }
             throw IllegalStateException(
                 "${provider.id} hit its own inference timeout; trying the next eligible provider.",
                 timeout
             )
+        } catch (error: Exception) {
+            val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
+            ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
+            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
+            throw error
         }
         val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
         if (result == null) {
@@ -571,7 +573,13 @@ class DeadshotBrain(
                 "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
             )
         }
-        val response = result.getOrThrow()
+        val response = try {
+            result.getOrThrow()
+        } catch (error: Exception) {
+            ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
+            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
+            throw error
+        }
         ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, true)
         if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, true)
         return response
