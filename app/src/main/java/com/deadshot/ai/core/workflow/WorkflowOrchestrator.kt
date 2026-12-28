@@ -31,8 +31,8 @@ data class WorkflowPlan(
     val steps: List<WorkflowStepSpec>
 )
 
-enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
-enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
+enum class WorkflowStepStatus { PENDING, RUNNING, QUEUED, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
+enum class WorkflowStatus { IN_PROGRESS, COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
 
 data class WorkflowStepResult(
     val stepId: String,
@@ -54,13 +54,14 @@ data class WorkflowExecutionResult(
         val blocked = steps.count { it.status == WorkflowStepStatus.BLOCKED }
         val approval = steps.count { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         val skipped = steps.count { it.status == WorkflowStepStatus.SKIPPED }
+        val queued = steps.count { it.status == WorkflowStepStatus.QUEUED }
         val statusLabel = when (status) {
             WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS ->
                 "TEXT/PLANNING STAGES COMPLETE · NOT FINAL MEDIA PRODUCTION"
             else -> status.name.replace('_', ' ')
         }
         return "WORKFLOW $statusLabel · $title · ${steps.size} processed steps: " +
-            "$completed completed, $failed failed, $blocked blocked, " +
+            "$completed completed, $queued queued/in progress, $failed failed, $blocked blocked, " +
             "$approval awaiting owner approval, $skipped skipped. " +
             "A text-only workflow result does not mean a documentary video, Shorts or thumbnails were rendered."
     }
@@ -366,6 +367,7 @@ class WorkflowOrchestrator(
             }
             val status = when (taskResult.status) {
                 TaskStatus.SUCCEEDED -> WorkflowStepStatus.SUCCEEDED
+                TaskStatus.QUEUED -> WorkflowStepStatus.QUEUED
                 TaskStatus.FAILED -> WorkflowStepStatus.FAILED
                 TaskStatus.BLOCKED -> WorkflowStepStatus.BLOCKED
                 TaskStatus.NEEDS_APPROVAL -> WorkflowStepStatus.NEEDS_APPROVAL
@@ -402,6 +404,8 @@ class WorkflowOrchestrator(
 
         val finalSteps = order.mapNotNull { results[it.id] }
         val workflowStatus = when {
+            finalSteps.any { it.status == WorkflowStepStatus.QUEUED } ->
+                WorkflowStatus.IN_PROGRESS
             finalSteps.any { it.status == WorkflowStepStatus.NEEDS_APPROVAL } ->
                 WorkflowStatus.PAUSED_FOR_APPROVAL
             finalSteps.any { it.status == WorkflowStepStatus.FAILED } ->
