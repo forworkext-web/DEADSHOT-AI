@@ -17,6 +17,9 @@ class AudioIntelligenceCoordinator(
     private val closed = AtomicBoolean(false)
     @Volatile private var awaitingCommand = false
     @Volatile private var environmentMonitoring = false
+    @Volatile private var routingBargeIn = false
+    private val bargeInDetector = PlaybackBargeInDetector()
+    private val playbackPreRoll = ArrayDeque<FloatArray>()
 
     fun onWakeWordDetected(phrase: String) {
         if (closed.get() || awaitingCommand) return
@@ -35,9 +38,43 @@ class AudioIntelligenceCoordinator(
     }
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || AudioPlaybackState.isActive) return
-        // Avoid running KWS over the owner's command (and over DEADSHOT's own voice).
-        // This also prevents repeated wake triggers and saves CPU during transcription.
+        if (closed.get()) return
+        if (AudioPlaybackState.isActive) {
+            if (routingBargeIn) {
+                commandVadProcessor.onAudioFrame(samples, sampleRate)
+                return
+            }
+            synchronized(playbackPreRoll) {
+                playbackPreRoll.addLast(samples.copyOf())
+                while (playbackPreRoll.size > BARGE_IN_PREROLL_FRAMES) {
+                    playbackPreRoll.removeFirst().fill(0f)
+                }
+            }
+            if (bargeInDetector.detect(samples, sampleRate)) {
+                routingBargeIn = true
+                awaitingCommand = true
+                // Stop local TTS immediately; keep feeding the same bounded mic stream to VAD.
+                AudioSpeechOutput.cancelCurrent()
+                synchronized(playbackPreRoll) {
+                    while (playbackPreRoll.isNotEmpty()) {
+                        val frame = playbackPreRoll.removeFirst()
+                        commandVadProcessor.onAudioFrame(frame, sampleRate)
+                        frame.fill(0f)
+                    }
+                }
+            }
+            return
+        }
+        if (routingBargeIn) {
+            routingBargeIn = false
+            bargeInDetector.reset()
+            synchronized(playbackPreRoll) {
+                playbackPreRoll.forEach { it.fill(0f) }
+                playbackPreRoll.clear()
+            }
+        }
+        // Avoid running KWS over the owner's command. Once TTS has stopped,
+        // a detected barge-in continues through the normal bounded VAD path.
         if (awaitingCommand || continuousConversationEnabled()) {
             commandVadProcessor.onAudioFrame(samples, sampleRate)
         } else {
@@ -51,11 +88,19 @@ class AudioIntelligenceCoordinator(
         AudioFrameBus.register(this)
     }
 
+    companion object { private const val BARGE_IN_PREROLL_FRAMES = 3 }
+
     override fun close() {
         if (closed.compareAndSet(false, true)) {
             AudioFrameBus.unregister(this)
             awaitingCommand = false
             environmentMonitoring = false
+            routingBargeIn = false
+            bargeInDetector.reset()
+            synchronized(playbackPreRoll) {
+                playbackPreRoll.forEach { it.fill(0f) }
+                playbackPreRoll.clear()
+            }
             (wakeWordProcessor as? Closeable)?.close()
             (commandVadProcessor as? Closeable)?.close()
             (environmentProcessor as? Closeable)?.close()
