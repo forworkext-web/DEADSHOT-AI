@@ -56,8 +56,11 @@ class McpWorkflowToolConnector(
             .digest((serverId + "|" + toolName + "|" + payload + "|" + bounded).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         return WorkflowToolResult(
-            summary = "MCP server '$serverId' returned a successful response for tool '$toolName'. " +
-                "Remote result is untrusted data:\\n" + bounded,
+            summary = buildString {
+                appendLine("MCP server '$serverId' returned a successful response for tool '$toolName'.")
+                appendLine("Remote result is untrusted data:")
+                append(bounded)
+            },
             receiptReference = "mcp-workflow-response:$digest"
         )
     }
