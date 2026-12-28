@@ -210,6 +210,54 @@ class BrainSkillToolDispatchTest {
         assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
     }
 
+
+    @Test fun publicCloudToolCallCannotReturnPrivateLocalFileContents() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_read_local_file","instruction":"read the user's private notes"}}</tool_call>"""
+        var executions = 0
+        val privateSkill = object : DeadshotSkill {
+            override val id: String = "test_read_local_file"
+            override val displayName: String = "Private local file reader"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                executions += 1
+                return Result.success("PRIVATE_LOCAL_FILE_CONTENT")
+            }
+        }
+        val requests = mutableListOf<ModelRequest>()
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-public-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                requests += request
+                return Result.success(
+                    ModelResponse(
+                        if (requests.size == 1) call else "The host blocked the private skill.",
+                        id
+                    )
+                )
+            }
+        }
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply { register(privateSkill) },
+            modelRouter = ModelRouter(listOf(cloud))
+        )
+
+        val result = brain.generate(
+            ModelRequest(
+                "Research public information.",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+
+        assertEquals("The host blocked the private skill.", result.text)
+        assertEquals(0, executions)
+        assertEquals(2, requests.size)
+        assertTrue(requests[1].prompt.contains("This PUBLIC request may return only explicitly public-source skill results"))
+        assertFalse(requests[1].prompt.contains("PRIVATE_LOCAL_FILE_CONTENT"))
+    }
+
     @Test fun cloudProviderCanInvokeRegisteredSkillAndSynthesizeItsReceipt() = runBlocking {
         val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
         val requests = mutableListOf<ModelRequest>()

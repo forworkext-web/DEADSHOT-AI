@@ -60,7 +60,7 @@ Implemented foundations:
 - Qwen3-1.7B Q4_K_M is the only active local model. A host policy rejects any second local model or a non-Qwen local provider; optional Gemini remains cloud-only.
 - Qwen's callable tool inventory comes from the live SkillRegistry. The host rejects missing/disabled tools, oversized inputs and privacy violations, and enforces action-risk approval.
 - The workflow orchestrator validates known specialist IDs, dependencies, cycles, step order, bounded inputs and checkpoints. It executes registered skills sequentially and blocks absent adapters.
-- The Qwen tool-call loop is bounded and returns tool results to the same local model.
+- The Qwen tool-call loop is bounded and returns local tool results to local Qwen for synthesis. A cloud provider may receive a tool receipt only for a PUBLIC-classified request and an explicitly public-source skill; PUBLIC requests cannot return local-file or connected-account results to remote synthesis. PERSONAL/CONFIDENTIAL tool receipts are governed by the saved, live-verified Gemini sensitive-cloud route.
 
 Still incomplete:
 - Several registered specialists remain model-assisted text/planning adapters, not production engines.
