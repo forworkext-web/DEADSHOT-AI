@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 data class CreatorTesseractOcrResult(val text: String, val meanConfidence: Int, val language: String, val imageSha256: String)
 
-/** App-private Tesseract 5 data manager. Language packs are imported only from an owner-selected stream. */
+/** App-private Tesseract 5 data manager. English/Bengali packs are pinned downloads; other language packs can be imported from an owner-selected stream. */
 class CreatorTesseractDataStore(context: Context) {
     private val app = context.applicationContext
     val root: File = File(app.filesDir, "tesseract")
@@ -38,7 +38,16 @@ class CreatorTesseractDataStore(context: Context) {
     suspend fun ensureLanguagesAvailable(language: String) = withContext(Dispatchers.IO) {
         validateLanguage(language)
         language.split('+').forEach { code ->
-            if (!isLanguageInstalled(code)) downloadOfficialLanguage(code)
+            val official = OFFICIAL_FAST_PACKS[code]
+            val installed = File(tessdata, "${code}.traineddata")
+            val trustedOfficial = official != null && installed.isFile &&
+                installed.length() == official.sizeBytes &&
+                gitBlobSha1(installed).equals(official.gitBlobSha1, ignoreCase = true)
+            if (official != null && !trustedOfficial) {
+                downloadOfficialLanguage(code)
+            } else if (official == null && !isLanguageInstalled(code)) {
+                throw IllegalArgumentException("No automatic pack is configured for '$code'. Import its v4 traineddata file first.")
+            }
         }
     }
 
