@@ -11,6 +11,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 /**
  * Real local PCM sound-design stage.
@@ -27,7 +30,9 @@ class CreatorSoundDesignerSkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
-    override suspend fun execute(task: BrainTask): Result<String> = try {
+    override suspend fun execute(task: BrainTask): Result<String> {
+        var stagingDirectory: File? = null
+        return try {
         val executionContext = currentCoroutineContext()
         val checkActive = { executionContext.ensureActive() }
         require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
@@ -50,15 +55,20 @@ class CreatorSoundDesignerSkill(
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private sound-design output directory.")
         }
+        // Stage every intermediate in a private per-run directory. Cancellation or failure
+        // removes the whole staging tree and never exposes a half-finished master as final.
+        val runDirectory = File(outputDirectory, ".sound-design-" + UUID.randomUUID().toString())
+        require(runDirectory.mkdir()) { "Could not create isolated sound-design staging directory." }
+        stagingDirectory = runDirectory
         // Apply a bounded level-based gate to each verified narration chunk before mixing.
         // This is not RNNoise; the report names the limited processing honestly.
         val noiseGate = CreatorPcmNoiseGate()
         val gatedTracks = manifest.chunks.mapIndexed { index, track ->
             checkActive()
-            val gatedFile = File(outputDirectory, "narration-gated-" + (index + 1).toString().padStart(3, '0') + ".wav")
+            val gatedFile = File(runDirectory, "narration-gated-" + (index + 1).toString().padStart(3, '0') + ".wav")
             noiseGate.process(track.file, gatedFile, checkActive = checkActive).let { track.copy(file = it.output) }
         }
-        val output = File(outputDirectory, "narration-mix.wav")
+        val output = File(runDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
             tracks = gatedTracks,
             destination = output,
@@ -69,7 +79,7 @@ class CreatorSoundDesignerSkill(
         require(result.output.isFile && result.output.length() >= 44L + result.dataBytes) {
             "PCM mixer did not produce a complete WAV file."
         }
-        val masteredOutput = File(outputDirectory, "narration-master.wav")
+        val masteredOutput = File(runDirectory, "narration-master.wav")
         val mastering = CreatorPcmPeakMaster().normalizeToWav(
             source = result.output,
             destination = masteredOutput,
@@ -81,17 +91,22 @@ class CreatorSoundDesignerSkill(
         require(analysis.clippedSampleCount == 0L) {
             "Peak-mastered narration contains clipped PCM samples."
         }
-        val digest = sha256(masteredOutput)
+        val digest = sha256(masteredOutput, checkActive)
+        checkActive()
+        val committedMix = File(outputDirectory, "narration-mix.wav")
+        val committedMaster = File(outputDirectory, "narration-master.wav")
+        moveCompletedFile(output, committedMix)
+        moveCompletedFile(masteredOutput, committedMaster)
         Result.success(
             buildString {
                 appendLine("[REAL LOCAL PCM SOUND MIX GENERATED]")
                 appendLine("Project: $projectId")
-                appendLine("Mix stem: ${result.output.absolutePath}")
-                appendLine("Peak-mastered output: ${masteredOutput.absolutePath}")
+                appendLine("Mix stem: ${committedMix.absolutePath}")
+                appendLine("Peak-mastered output: ${committedMaster.absolutePath}")
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
                 appendLine("Duration: ${result.durationMillis} ms")
                 appendLine("Frames: ${result.frameCount}")
-                appendLine("Bytes: ${masteredOutput.length()}")
+                appendLine("Bytes: ${committedMaster.length()}")
                 appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
@@ -103,16 +118,29 @@ class CreatorSoundDesignerSkill(
                 append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
             }
         )
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        } finally {
+            stagingDirectory?.deleteRecursively()
+        }
     }
 
-    private fun sha256(file: File): String = file.inputStream().use { input ->
+    private fun moveCompletedFile(source: File, destination: File) {
+        require(source.isFile && source.length() >= 44L) { "A complete staged PCM WAV is required before publishing sound output." }
+        try {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun sha256(file: File, checkActive: () -> Unit): String = file.inputStream().use { input ->
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(128 * 1024)
         while (true) {
+            checkActive()
             val read = input.read(buffer)
             if (read < 0) break
             digest.update(buffer, 0, read)
