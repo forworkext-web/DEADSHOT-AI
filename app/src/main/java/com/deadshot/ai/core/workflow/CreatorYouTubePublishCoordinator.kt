@@ -93,6 +93,9 @@ class CreatorYouTubePublishCoordinator(
             "A saved private-upload approval is required before background upload."
         }
         val receipt = draft.approval ?: throw IllegalStateException("Owner approval is missing from the encrypted job.")
+        require(receipt.matches(draft.videoSha256, draft.metadataSha256, CreatorYouTubeVisibility.PRIVATE, now())) {
+            "Private upload approval expired; obtain a fresh owner approval before enqueueing."
+        }
         val file = File(draft.videoPath).canonicalFile
         require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
         require(withContext(Dispatchers.IO) { sha256(file) }.equals(draft.videoSha256, ignoreCase = true)) {
@@ -196,6 +199,9 @@ class CreatorYouTubePublishCoordinator(
             "A saved public/unlisted visibility approval is required before background publication."
         }
         val approval = job.approval ?: throw IllegalStateException("Fresh visibility approval is missing from the encrypted job.")
+        require(approval.matches(job.videoSha256, job.metadataSha256, job.visibility, now())) {
+            "Visibility approval expired; obtain a fresh owner approval before enqueueing."
+        }
         val videoId = job.youtubeVideoId ?: throw IllegalStateException("A private YouTube upload must complete first.")
         require(CreatorYouTubeCapability.CHANGE_VISIBILITY in channel.grantedCapabilities()) {
             "Google/YouTube visibility-management permission is not granted."
