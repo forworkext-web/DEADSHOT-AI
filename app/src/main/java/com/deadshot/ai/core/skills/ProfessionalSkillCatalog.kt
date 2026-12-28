@@ -204,9 +204,9 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
-            "Build and verify a narration-only PCM mix from real WAV chunks, with timeline offsets, fades, peak mastering and measured RMS/clipping. Licensed music, ambience, SFX sourcing, LUFS mastering and noise repair are not yet implemented.",
-            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer"),
-            listOf("narration master WAV", "measured peak/RMS/clipping report"),
+            "Apply the pinned Xiph RNNoise model to verified narration WAV chunks, mix the denoised audio, peak-master and measure EBU R128 integrated LUFS. This remains a narration-only foundation: licensed music, ambience, SFX acquisition, true-peak oversampling and full multistem soundtrack production are not implemented.",
+            listOf("rnnoise_jni", "pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer", "ebu_r128_lufs"),
+            listOf("RNNoise-denoised narration WAV", "stereo narration master WAV", "measured peak/RMS/LUFS/clipping report"),
             listOf(
                 g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
                 g("mix_balance", "Narration tracks use validated offsets and fades."),
