@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.agent
 
+import com.deadshot.ai.core.brain.BrainTaskResult
+import com.deadshot.ai.core.brain.TaskStatus
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -23,6 +25,16 @@ class MasterAgentCoordinatorTest {
         assertThrows(IllegalArgumentException::class.java) {
             validateAgentAssignment(setOf("N1", "N2", "N3"), setOf("D1"))
         }
+    }
+
+    @Test
+    fun retryableSkillFailureIsPropagatedToTheDurableWorker() {
+        val retryable = BrainTaskResult("task", TaskStatus.FAILED, "socket timeout", retryable = true)
+        val terminal = BrainTaskResult("task", TaskStatus.FAILED, "invalid input", retryable = false)
+
+        val retrySignal = retryableAgentSkillFailure("N1", "research_verification", retryable)
+        assertEquals(true, retrySignal is java.io.IOException)
+        assertEquals(null, retryableAgentSkillFailure("N1", "research_verification", terminal))
     }
 
     @Test
