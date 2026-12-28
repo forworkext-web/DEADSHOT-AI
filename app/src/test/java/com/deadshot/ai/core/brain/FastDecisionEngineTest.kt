@@ -36,6 +36,14 @@ class FastDecisionEngineTest {
             FastDecisionAction.NEEDS_PLANNER,
             FastDecisionEngine.classify("resume work on the draft").action
         )
+        assertEquals(
+            FastDecisionAction.NEEDS_PLANNER,
+            FastDecisionEngine.classify("cancel task").action
+        )
+        assertEquals(
+            FastDecisionAction.NEEDS_PLANNER,
+            FastDecisionEngine.classify("pause current task").action
+        )
     }
 
     @Test fun ordinaryQuestionsAreDelegatedToTheMasterBrain() {
