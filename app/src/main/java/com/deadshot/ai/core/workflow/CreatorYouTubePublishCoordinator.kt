@@ -90,6 +90,13 @@ class CreatorYouTubePublishCoordinator(
     /** Executes a previously approved private upload; safe to enqueue using only the encrypted job ID. */
     suspend fun uploadApprovedPrivately(jobId: String): CreatorYouTubeVideoSummary {
         val draft = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        if ((draft.state == CreatorYouTubeJobState.UPLOADED_PRIVATE || draft.state == CreatorYouTubeJobState.PUBLISHED) &&
+            !draft.youtubeVideoId.isNullOrBlank()) {
+            return CreatorYouTubeVideoSummary(
+                draft.youtubeVideoId, draft.metadata.title, draft.metadata.description,
+                draft.visibility, null, null, null, null, null
+            )
+        }
         require(
             (draft.state == CreatorYouTubeJobState.APPROVED || draft.state == CreatorYouTubeJobState.UPLOAD_PENDING) &&
                 draft.visibility == CreatorYouTubeVisibility.PRIVATE
@@ -206,6 +213,14 @@ class CreatorYouTubePublishCoordinator(
     /** Executes a previously approved visibility change; safe to enqueue using only the encrypted job ID. */
     suspend fun publishApprovedVisibility(jobId: String): CreatorYouTubePublishResult {
         val job = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        if (job.state == CreatorYouTubeJobState.PUBLISHED && !job.youtubeVideoId.isNullOrBlank()) {
+            return CreatorYouTubePublishResult(
+                videoId = job.youtubeVideoId,
+                watchUrl = "https://www.youtube.com/watch?v=${job.youtubeVideoId}",
+                uploadedAtEpochMillis = now(),
+                visibility = job.visibility
+            )
+        }
         require(job.state == CreatorYouTubeJobState.APPROVED && job.visibility != CreatorYouTubeVisibility.PRIVATE) {
             "A saved public/unlisted visibility approval is required before background publication."
         }
