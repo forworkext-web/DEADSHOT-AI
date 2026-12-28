@@ -488,6 +488,7 @@ class DeadshotRuntime(context: Context) {
                 remote = LiveScreenShareGeminiAnalyzer(
                     latestFrame = { LiveScreenShareSession.latestFrameCopy() },
                     isSharing = { LiveScreenShareSession.state.value.active },
+                    cloudConsent = { LiveScreenShareSession.isCloudVisionConsentGranted },
                     generate = { request -> brain.generateTextOnly(request) },
                     frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
                 ),
@@ -548,10 +549,11 @@ class DeadshotRuntime(context: Context) {
                 // exactly one active non-archived/non-deleted project exists.
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
-            // A verified Gemini connection enables automatic cloud processing; no separate
-            // per-request personal-data checkbox is required. Live screen capture still
-            // requires an active Android MediaProjection session.
-            cloudDataTransferAllowed = { brain.modelRouter.hasReadyOnlineProvider() }
+            cloudDataTransferAllowed = { request ->
+                request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
+                    request.privateDataIncluded &&
+                    LiveScreenShareSession.isCloudVisionConsentGranted
+            }
         )
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
