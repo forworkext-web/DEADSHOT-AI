@@ -30,6 +30,7 @@ import kotlin.math.max
 data class LiveScreenShareSnapshot(
     val active: Boolean = false,
     val frameCount: Long = 0,
+    val changedFrameCount: Long = 0,
     val lastOcrText: String = "",
     val status: String = "Screen sharing is off.",
     val lastFrameAtEpochMillis: Long? = null
@@ -46,6 +47,7 @@ object LiveScreenShareSession {
 
     private val lock = Any()
     private var latestFrame: ByteArray? = null
+    private var lastAnalyzedSignature: IntArray? = null
     @Volatile private var frameConsumer: ((ByteArray) -> Unit)? = null
     /** True only while the owner-started Android MediaProjection session is active. */
     val isActive: Boolean
@@ -59,6 +61,7 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            lastAnalyzedSignature = null
             mutableState.value = LiveScreenShareSnapshot(
                 active = true,
                 status = "Screen sharing is active. Frames stay on-device; OCR runs when requested."
@@ -66,7 +69,12 @@ object LiveScreenShareSession {
         }
     }
 
-    fun publishFrame(jpeg: ByteArray) {
+    /**
+     * Every captured frame refreshes the in-memory current image, but local OCR is
+     * dispatched only when the sampled visual signature crosses the change threshold.
+     * A null signature deliberately fails open to analysis rather than suppressing frames.
+     */
+    fun publishFrame(jpeg: ByteArray, signature: IntArray? = null) {
         if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
             jpeg.fill(0)
             return
@@ -76,14 +84,22 @@ object LiveScreenShareSession {
             if (!previous.active) {
                 null
             } else {
+                val changed = signature == null ||
+                    FrameChangeDetector.hasSignificantChange(lastAnalyzedSignature, signature)
                 latestFrame?.fill(0)
                 latestFrame = jpeg.copyOf()
+                if (changed && signature != null) lastAnalyzedSignature = signature.copyOf()
                 mutableState.value = previous.copy(
                     frameCount = previous.frameCount + 1,
-                    status = "Live screen connected · latest frame stored locally.",
+                    changedFrameCount = previous.changedFrameCount + if (changed) 1 else 0,
+                    status = if (changed) {
+                        "Screen changed · new frame stored locally for analysis."
+                    } else {
+                        "Screen unchanged · redundant OCR analysis skipped."
+                    },
                     lastFrameAtEpochMillis = System.currentTimeMillis()
                 )
-                frameConsumer
+                if (changed) frameConsumer else null
             }
         }
         if (consumer == null) {
@@ -129,6 +145,7 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            lastAnalyzedSignature = null
             mutableState.value = LiveScreenShareSnapshot(
                 status = "Screen sharing stopped: " + message.take(240)
             )
@@ -139,6 +156,7 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            lastAnalyzedSignature = null
             mutableState.value = LiveScreenShareSnapshot(status = message)
         }
     }
@@ -260,6 +278,11 @@ class LiveScreenShareService : Service() {
             if (now - lastFrameAt < FRAME_INTERVAL_MS || sessionFinished) return@setOnImageAvailableListener
             val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             lastFrameAt = now
+            val signature = try {
+                frame.perceptualSignature()
+            } catch (_: Exception) {
+                null
+            }
             val jpeg = try {
                 frame.toBoundedJpeg()
             } catch (_: Exception) {
@@ -267,7 +290,7 @@ class LiveScreenShareService : Service() {
             } finally {
                 frame.close()
             }
-            if (jpeg != null) LiveScreenShareSession.publishFrame(jpeg)
+            if (jpeg != null) LiveScreenShareSession.publishFrame(jpeg, signature)
         }, worker)
 
         val display = activeProjection.createVirtualDisplay(
@@ -285,6 +308,34 @@ class LiveScreenShareService : Service() {
         resourcesReleased = false
         lastFrameAt = 0L
         LiveScreenShareSession.markStarted()
+    }
+
+    /** Samples a tiny grayscale grid directly from the RGBA Image plane. */
+    private fun Image.perceptualSignature(): IntArray {
+        val plane = planes.firstOrNull() ?: throw IOException("Screen frame has no pixel plane.")
+        val pixelStride = plane.pixelStride
+        require(pixelStride >= 4 && plane.rowStride >= width * pixelStride) {
+            "Screen frame has an invalid pixel layout for change detection."
+        }
+        val buffer = plane.buffer.duplicate()
+        val start = buffer.position()
+        val signature = IntArray(FrameChangeDetector.SAMPLE_COUNT)
+        var index = 0
+        for (gridY in 0 until FrameChangeDetector.GRID_SIZE) {
+            val y = ((gridY * 2 + 1) * height / (FrameChangeDetector.GRID_SIZE * 2)).coerceIn(0, height - 1)
+            for (gridX in 0 until FrameChangeDetector.GRID_SIZE) {
+                val x = ((gridX * 2 + 1) * width / (FrameChangeDetector.GRID_SIZE * 2)).coerceIn(0, width - 1)
+                val offset = start + y * plane.rowStride + x * pixelStride
+                require(offset >= start && offset + 2 < buffer.limit()) {
+                    "Screen frame sample falls outside the pixel buffer."
+                }
+                val red = buffer.get(offset).toInt() and 0xff
+                val green = buffer.get(offset + 1).toInt() and 0xff
+                val blue = buffer.get(offset + 2).toInt() and 0xff
+                signature[index++] = (red * 299 + green * 587 + blue * 114) / 1_000
+            }
+        }
+        return signature
     }
 
     private fun Image.toBoundedJpeg(): ByteArray {
