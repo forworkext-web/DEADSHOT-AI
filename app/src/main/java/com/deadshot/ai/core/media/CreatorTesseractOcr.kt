@@ -101,7 +101,7 @@ class CreatorTesseractDataStore(context: Context) {
 
     private fun gitBlobSha1(file: File): String {
         val digest = MessageDigest.getInstance("SHA-1")
-        digest.update(("blob " + file.length() + "\\u0000").toByteArray(Charsets.UTF_8))
+        digest.update(("blob " + file.length() + "\u0000").toByteArray(Charsets.UTF_8))
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
