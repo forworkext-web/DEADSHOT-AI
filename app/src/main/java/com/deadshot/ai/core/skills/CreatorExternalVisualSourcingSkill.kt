@@ -1,11 +1,14 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorAssetRights
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.media.WikimediaCommonsAssetSource
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Qwen-callable external visual sourcing. Search/download is read-only with
@@ -15,11 +18,33 @@ import java.io.File
 class CreatorExternalVisualSourcingSkill(
     private val projectsRootDirectory: File,
     private val source: WikimediaCommonsAssetSource = WikimediaCommonsAssetSource()
-) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ActionKindAwareDeadshotSkill, ProofAwareDeadshotSkill {
     override val id: String = "creator_external_visual_sourcing"
     override val displayName: String = "External Visual Asset Sourcing"
     override val description: String =
         "Search Wikimedia Commons for commercial-use-compatible image or video-footage candidates, download bounded originals into app-private storage, preserve attribution/licence provenance, and keep every imported asset blocked until exact owner rights approval."
+
+    override fun actionKindFor(task: BrainTask): ActionKind =
+        if (requiresOwnerApproval(task)) ActionKind.DELETE_OR_OVERWRITE_DATA
+        else ActionKind.CREATE_LOCAL_DRAFT
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        if (!output.startsWith("[EXACT EXTERNAL ASSET RIGHTS REVIEW RECORDED]")) return null
+        val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1) ?: return null
+        val assetId = ASSET_ID.find(task.instruction)?.groupValues?.get(1) ?: return null
+        val reportedSha = Regex("(?im)^SHA-256:[ \\t]*([a-f0-9]{64})[ \\t]*$")
+            .find(output)?.groupValues?.get(1) ?: return null
+        val record = runCatching {
+            CreatorTrustedAssetLibrary(projectAssetsRoot(projectId)).record(assetId)
+        }.getOrNull() ?: return null
+        if (record.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE ||
+            !record.sha256.equals(reportedSha, ignoreCase = true)
+        ) return null
+        val evidence = MessageDigest.getInstance("SHA-256")
+            .digest("$projectId\\u0000$assetId\\u0000${record.sha256}\\u0000${record.licenseEvidence}".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return SkillExecutionProof(task.id, "creator-rights:$evidence", javaClass.name)
+    }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)
