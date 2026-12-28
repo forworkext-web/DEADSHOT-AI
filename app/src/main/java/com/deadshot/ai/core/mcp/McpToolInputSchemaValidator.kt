@@ -275,6 +275,43 @@ object McpToolInputSchemaValidator {
         }
         integerKeyword(schema, "minProperties", 0)
         integerKeyword(schema, "maxProperties", MAX_PROPERTIES)
+        integerKeyword(schema, "minLength", 0)
+        integerKeyword(schema, "maxLength", MAX_STRING_LENGTH)
+        integerKeyword(schema, "minItems", 0)
+        integerKeyword(schema, "maxItems", MAX_ARRAY_ITEMS)
+
+        for (keyword in setOf("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf")) {
+            if (schema.has(keyword)) {
+                val raw = schema.opt(keyword)
+                require(raw is Number && raw.toDouble().isFinite()) {
+                    "MCP schema '$path' keyword '$keyword' must be a finite number."
+                }
+                if (keyword == "multipleOf") {
+                    require(raw.toDouble() > 0.0) { "MCP schema '$path' multipleOf must be positive." }
+                }
+            }
+        }
+        if (schema.has("pattern")) {
+            val pattern = schema.opt("pattern")
+            require(pattern is String && pattern.length in 1..MAX_PATTERN_LENGTH &&
+                '(' !in pattern && ')' !in pattern
+            ) {
+                "MCP schema '$path' pattern must be a bounded safe string."
+            }
+        }
+        if (schema.has("uniqueItems")) {
+            require(schema.opt("uniqueItems") is Boolean) {
+                "MCP schema '$path' uniqueItems must be a boolean."
+            }
+        }
+        schema.optJSONArray("required")?.let { required ->
+            val names = (0 until required.length()).map { required.opt(it) }
+            require(names.all { it is String && it.isNotBlank() } &&
+                names.distinct().size == names.size && names.size <= MAX_PROPERTIES
+            ) {
+                "MCP schema '$path' required must contain unique nonblank property names."
+            }
+        }
 
         schema.optJSONObject("properties")?.let { properties ->
             require(properties.length() <= MAX_PROPERTIES) {
