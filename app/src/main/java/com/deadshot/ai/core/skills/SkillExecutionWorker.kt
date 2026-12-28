@@ -9,8 +9,6 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.agent.BoardMode
-import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
-import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
