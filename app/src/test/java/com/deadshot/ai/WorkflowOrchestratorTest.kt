@@ -4,6 +4,9 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.ActionKindAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.DeferredExecutionAwareSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
@@ -45,6 +48,35 @@ class WorkflowOrchestratorTest {
         assertEquals(listOf("first", "second"), seen)
         assertEquals(WorkflowStatus.COMPLETED, result.status)
         assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.first { it.stepId == "second-step" }.status)
+    }
+
+    @Test
+    fun queuedExternalJobKeepsWorkflowInProgressAndIsNotCheckpointedAsComplete() = runBlocking {
+        val upload = object : DeadshotSkill, ActionKindAwareDeadshotSkill,
+            ApprovalAwareDeadshotSkill, DeferredExecutionAwareSkill {
+            override val id = "upload"
+            override val displayName = "Private upload"
+            override fun actionKindFor(task: BrainTask) = ActionKind.PUBLISH_CONTENT
+            override fun requiresOwnerApproval(task: BrainTask) = true
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.success("[UPLOAD QUEUED] Work ID: 12345678")
+            override suspend fun executeWithOwnerApproval(
+                task: BrainTask, ownerApproved: Boolean
+            ): Result<String> = if (ownerApproved) execute(task)
+                else Result.failure(IllegalStateException("approval required"))
+            override fun isDeferredExecution(task: BrainTask, output: String): Boolean =
+                output.startsWith("[UPLOAD QUEUED]") && output.contains("Work ID:")
+        }
+        val registry = SkillRegistry().apply { register(upload) }
+        val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList()).execute(
+            WorkflowPlan("queued-flow01", "Queued upload", listOf(
+                WorkflowStepSpec("upload-step", "upload", "Upload approved video")
+            )),
+            ownerApprovedStepIds = setOf("upload-step")
+        )
+        assertEquals(WorkflowStatus.IN_PROGRESS, result.status)
+        assertEquals(WorkflowStepStatus.QUEUED, result.steps.single().status)
+        assertTrue(result.steps.single().taskResult?.status == com.deadshot.ai.core.brain.TaskStatus.QUEUED)
     }
 
     @Test
