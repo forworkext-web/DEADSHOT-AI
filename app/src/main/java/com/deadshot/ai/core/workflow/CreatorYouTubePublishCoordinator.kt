@@ -90,10 +90,11 @@ class CreatorYouTubePublishCoordinator(
     /** Executes a previously approved private upload; safe to enqueue using only the encrypted job ID. */
     suspend fun uploadApprovedPrivately(jobId: String): CreatorYouTubeVideoSummary {
         val draft = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        val existingVideoId = draft.youtubeVideoId
         if ((draft.state == CreatorYouTubeJobState.UPLOADED_PRIVATE || draft.state == CreatorYouTubeJobState.PUBLISHED) &&
-            !draft.youtubeVideoId.isNullOrBlank()) {
+            !existingVideoId.isNullOrBlank()) {
             return CreatorYouTubeVideoSummary(
-                draft.youtubeVideoId, draft.metadata.title, draft.metadata.description,
+                existingVideoId, draft.metadata.title, draft.metadata.description,
                 draft.visibility, null, null, null, null, null
             )
         }
@@ -213,10 +214,11 @@ class CreatorYouTubePublishCoordinator(
     /** Executes a previously approved visibility change; safe to enqueue using only the encrypted job ID. */
     suspend fun publishApprovedVisibility(jobId: String): CreatorYouTubePublishResult {
         val job = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
-        if (job.state == CreatorYouTubeJobState.PUBLISHED && !job.youtubeVideoId.isNullOrBlank()) {
+        val existingVideoId = job.youtubeVideoId
+        if (job.state == CreatorYouTubeJobState.PUBLISHED && !existingVideoId.isNullOrBlank()) {
             return CreatorYouTubePublishResult(
-                videoId = job.youtubeVideoId,
-                watchUrl = "https://www.youtube.com/watch?v=${job.youtubeVideoId}",
+                videoId = existingVideoId,
+                watchUrl = "https://www.youtube.com/watch?v=$existingVideoId",
                 uploadedAtEpochMillis = now(),
                 visibility = job.visibility
             )
