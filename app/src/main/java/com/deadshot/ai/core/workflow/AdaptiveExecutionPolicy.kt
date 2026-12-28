@@ -5,6 +5,7 @@ import com.deadshot.ai.core.device.DeviceProfile
 data class AdaptiveExecutionProfile(
     val maxConcurrentAgents: Int,
     val minimumScreenAnalysisIntervalMillis: Long,
+    val allowForegroundModelInference: Boolean,
     val allowBackgroundModelInference: Boolean,
     val allowScreenFrameAnalysis: Boolean,
     val allowRealtimeVoiceVision: Boolean,
@@ -21,6 +22,9 @@ object AdaptiveExecutionPolicy {
         val constrained = lowMemoryDevice || available < MIN_INTERACTIVE_MEMORY_BYTES || freeRatio < 0.16
         val thermal = resources.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
         val lowBattery = resources.batteryPercent != null && resources.batteryPercent < 20 && !resources.isCharging
+        val foreground = available >= MIN_INTERACTIVE_MEMORY_BYTES &&
+            !resources.systemReportsLowMemory && freeRatio >= 0.12 &&
+            resources.thermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE
         val background = base == BackgroundResourceDecision.RUN && available >= MIN_BACKGROUND_MEMORY_BYTES && !thermal
         val frames = available >= MIN_SCREEN_MEMORY_BYTES && !resources.systemReportsLowMemory && !thermal
         val realtime = frames && networkAvailable && available >= MIN_REALTIME_MEMORY_BYTES &&
