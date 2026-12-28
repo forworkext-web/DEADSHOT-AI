@@ -126,9 +126,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 }
             }
 
+            val isPinnedQwen3 = copied in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES &&
+                CancellableFileDigest.sha256(temporaryFile).equals(QWEN_SHA256, ignoreCase = true)
             engineMutex.withLock {
                 if (engine.state.value.isModelLoaded) engine.cleanUp()
-                installModelFile(temporaryFile, "Imported GGUF model")
+                installModelFile(
+                    temporaryFile,
+                    if (isPinnedQwen3) "Qwen 3 1.7B Q4_K_M" else "Imported GGUF model",
+                    isPinnedQwen3
+                )
             }
         } catch (error: Throwable) {
             temporaryFile.delete()
@@ -399,7 +405,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     fun modelName(): String = selectedModelDisplayName
 
-    private fun installModelFile(source: File, displayName: String): File {
+    private fun installModelFile(source: File, displayName: String, isPinnedQwen3: Boolean = false): File {
         val destination = File(modelDirectory, MODEL_FILE_NAME)
         val backup = File(modelDirectory, "$MODEL_FILE_NAME.previous")
         if (backup.exists() && !backup.delete()) {
@@ -415,7 +421,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
         val saved = preferences.edit()
             .putString(KEY_MODEL_PATH, MODEL_FILE_NAME)
-            .putString(KEY_MODEL_ID, "imported")
+            .putString(KEY_MODEL_ID, if (isPinnedQwen3) MODEL_ID_QWEN3 else "imported")
             .putString(KEY_MODEL_DISPLAY_NAME, displayName)
             .commit()
         if (!saved) {
