@@ -7,6 +7,8 @@ import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorPcmNoiseGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
 
@@ -26,6 +28,8 @@ class CreatorSoundDesignerSkill(
     override val displayName: String = profile.displayName
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
+        val executionContext = currentCoroutineContext()
+        val checkActive = { executionContext.ensureActive() }
         require(task.skillId == id) { "Task skill ID does not match the sound-designer specialist." }
         val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("Creator workflow ID is missing from the sound-design task.")
@@ -50,15 +54,17 @@ class CreatorSoundDesignerSkill(
         // This is not RNNoise; the report names the limited processing honestly.
         val noiseGate = CreatorPcmNoiseGate()
         val gatedTracks = manifest.chunks.mapIndexed { index, track ->
+            checkActive()
             val gatedFile = File(outputDirectory, "narration-gated-" + (index + 1).toString().padStart(3, '0') + ".wav")
-            noiseGate.process(track.file, gatedFile).let { track.copy(file = it.output) }
+            noiseGate.process(track.file, gatedFile, checkActive = checkActive).let { track.copy(file = it.output) }
         }
         val output = File(outputDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
             tracks = gatedTracks,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
-            outputChannels = OUTPUT_CHANNELS
+            outputChannels = OUTPUT_CHANNELS,
+            checkActive = checkActive
         )
         require(result.output.isFile && result.output.length() >= 44L + result.dataBytes) {
             "PCM mixer did not produce a complete WAV file."
@@ -68,9 +74,10 @@ class CreatorSoundDesignerSkill(
             source = result.output,
             destination = masteredOutput,
             targetPeakDbfs = -1.0f,
-            maxGain = 4.0f
+            maxGain = 4.0f,
+            checkActive = checkActive
         )
-        val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
+        val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput, checkActive = checkActive)
         require(analysis.clippedSampleCount == 0L) {
             "Peak-mastered narration contains clipped PCM samples."
         }
