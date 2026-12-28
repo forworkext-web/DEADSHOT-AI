@@ -154,7 +154,7 @@ class DeadshotBrain(
     }
 
     private fun parseDirectVoiceSkillCommand(transcript: String): Pair<String, String>? {
-        val normalized = transcript.trim()
+        val normalized = FastDecisionEngine.classify(transcript).normalizedCommand
         val prefixes = listOf(
             "run skill ", "execute skill ", "start skill ", "use skill ",
             "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ",
