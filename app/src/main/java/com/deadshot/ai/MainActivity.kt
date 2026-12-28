@@ -237,7 +237,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // The Orb is visual feedback only; explicit Talk and History controls own navigation.
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤"),
         Triple("Browser", "browser", "◎"),
         Triple("History", "history", "▤"),
         Triple("Repository", "repository", "⌘"),
@@ -245,9 +244,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
-    val selectedRoute = when (currentRoute) {
-        "ai-provider", "offline-model" -> "security"
-        else -> if (currentRoute.startsWith("creator-preview/")) "history" else currentRoute
+    val selectedRoute = when {
+        currentRoute == "ai-provider" || currentRoute == "offline-model" -> "security"
+        currentRoute.startsWith("creator-preview/") -> "history"
         else -> currentRoute
     }
     var navigationMenuExpanded by remember { mutableStateOf(false) }
