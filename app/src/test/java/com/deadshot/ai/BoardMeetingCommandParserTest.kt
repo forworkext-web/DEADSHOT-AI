@@ -12,6 +12,10 @@ class BoardMeetingCommandParserTest {
         assertEquals(BoardMeetingCommand.START_NORMAL, BoardMeetingCommandParser.parse("Normal Board Meeting শুরু করো"))
         assertEquals(BoardMeetingCommand.START_DARK, BoardMeetingCommandParser.parse("ডার্ক বোর্ড মিটিং চালু করো"))
         assertEquals(BoardMeetingCommand.END, BoardMeetingCommandParser.parse("Deadshot, meeting শেষ করো"))
+        assertEquals(BoardMeetingCommand.PAUSE, BoardMeetingCommandParser.parse("Deadshot, pause board meeting"))
+        assertEquals(BoardMeetingCommand.PAUSE, BoardMeetingCommandParser.parse("মিটিং থামাও"))
+        assertEquals(BoardMeetingCommand.RESUME, BoardMeetingCommandParser.parse("resume meeting"))
+        assertEquals(BoardMeetingCommand.RESUME, BoardMeetingCommandParser.parse("মিটিং আবার শুরু করো"))
         assertEquals(BoardMeetingCommand.END, BoardMeetingCommandParser.parse("end meeting"))
     }
 
