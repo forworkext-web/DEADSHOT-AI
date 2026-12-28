@@ -18,6 +18,7 @@ import kotlin.coroutines.CoroutineContext
 data class ActionExecutionSnapshot(
     val activeTaskId: String? = null, val waitingCount: Int = 0,
     val lastCompletedTaskId: String? = null, val lastStatus: TaskStatus? = null,
+    val isPaused: Boolean = false,
     val lastUpdatedAtEpochMillis: Long = System.currentTimeMillis()
 )
 
