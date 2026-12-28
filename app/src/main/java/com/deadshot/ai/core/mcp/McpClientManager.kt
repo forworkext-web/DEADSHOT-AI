@@ -45,8 +45,13 @@ class EncryptedMcpServerStore(
 
     @Synchronized
     fun load(): List<McpServerConfig> {
-        if (!file.isFile) return emptyList()
-        val plain = protector.decrypt(atomicFile.openRead().use { it.readBytes() })
+        if (!file.isFile && !File(file.path + ".bak").isFile) return emptyList()
+        val encrypted = atomicFile.openRead().use { it.readBytes() }
+        val plain = try {
+            protector.decrypt(encrypted)
+        } finally {
+            encrypted.fill(0)
+        }
         return try {
             val array = JSONArray(String(plain, Charsets.UTF_8))
             (0 until array.length()).map { index ->
