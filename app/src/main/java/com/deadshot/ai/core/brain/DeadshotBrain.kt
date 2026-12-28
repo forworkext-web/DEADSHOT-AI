@@ -551,7 +551,6 @@ class DeadshotBrain(
         } catch (timeout: TimeoutCancellationException) {
             val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
             ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
-            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             currentCoroutineContext().ensureActive()
             runCatching { provider.cancelCurrentGeneration() }
             throw IllegalStateException(
@@ -561,13 +560,11 @@ class DeadshotBrain(
         } catch (error: Exception) {
             val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
             ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
-            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             throw error
         }
         val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
         if (result == null) {
             ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
-            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             runCatching { provider.cancelCurrentGeneration() }
             throw IllegalStateException(
                 "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
@@ -577,11 +574,9 @@ class DeadshotBrain(
             result.getOrThrow()
         } catch (error: Exception) {
             ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
-            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             throw error
         }
         ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, true)
-        if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, true)
         return response
     }
 
