@@ -13,7 +13,10 @@ data class CreatorShortsBatchPlan(
         require(id.matches(Regex("[A-Za-z0-9._-]{4,48}"))) { "Shorts batch ID is invalid." }
         require(documentaryTopic.isNotBlank() && documentaryTopic.length <= 180)
         require(plans.size == 3) { "A Shorts batch must contain exactly three workflows." }
-        require(plans.map { it.id }.distinct().size == 3) { "Each Short must have a unique workflow/project ID." }
+        val expectedIds = (1..3).map { "$id-short-$it" }.toSet()
+        require(plans.map { it.id }.toSet() == expectedIds) {
+            "Shorts workflow IDs must be the three reserved project IDs belonging to this batch."
+        }
         require(plans.all { plan ->
             plan.steps.any { it.id == "timeline" &&
                 it.instruction.contains("CANVAS_PROFILE: VERTICAL_1080X1920") }
