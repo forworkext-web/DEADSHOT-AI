@@ -30,6 +30,11 @@ interface ProofAwareDeadshotSkill : DeadshotSkill {
     fun executionProof(task: BrainTask, output: String): com.deadshot.ai.core.brain.SkillExecutionProof?
 }
 
+/** Allows read-only commands inside a mixed-capability skill to opt out of side-effect proof. */
+interface ConditionalActionProofSkill : DeadshotSkill {
+    fun requiresExecutionProof(task: BrainTask): Boolean
+}
+
 /**
  * Explicit opt-in contract for bounded automatic retries.
  *
