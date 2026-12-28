@@ -44,16 +44,28 @@ class McpToolDiscoverySkill(
 class McpToolExecutionSkill(
     private val servers: McpServerRegistry,
     private val client: McpStreamableHttpClient = McpStreamableHttpClient()
-) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ActionKindAwareDeadshotSkill {
     override val id = "mcp_tool_execution"
     override val displayName = "MCP Tool Execution"
     // MCP servers may advertise mutating tools. Treat generic calls as UNKNOWN so
     // a remote response is never promoted to a verified external side effect.
     override val actionKind = ActionKind.UNKNOWN
     override val description =
-        "Call one tool on an owner-configured MCP server. Exact command: 'call MCP tool: server_id | tool_name | {JSON arguments}'. Every tool call requires a separate owner approval. The endpoint and bearer token are taken only from encrypted host settings."
+        "Call one tool on an owner-configured MCP server. Exact command: 'call MCP tool: server_id | tool_name | {JSON arguments}'. Only exact owner-allowlisted read-only tool names can execute. Other tools are discoverable but are not dispatched without a dedicated host verifier. The endpoint and bearer token are taken only from encrypted host settings."
 
-    override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+    override fun actionKindFor(task: BrainTask): ActionKind {
+        val command = parseCommand(task.instruction)
+        return if (servers.isReadOnlyTool(command.serverId, command.toolName)) {
+            ActionKind.READ_CONNECTED_ACCOUNT
+        } else {
+            ActionKind.UNKNOWN
+        }
+    }
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean {
+        val command = parseCommand(task.instruction)
+        return !servers.isReadOnlyTool(command.serverId, command.toolName)
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> =
         executeWithOwnerApproval(task, ownerApproved = false)
@@ -70,7 +82,13 @@ class McpToolExecutionSkill(
         val serverId = fields[0].trim()
         val toolName = fields[1].trim()
         val arguments = JSONObject(fields[2].trim())
+        require(serverId.matches(Regex("^[a-z][a-z0-9_-]{1,39}$"))) { "MCP server ID is invalid." }
+        require(toolName.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) { "MCP tool name is invalid." }
         val config = servers.get(serverId) ?: throw IllegalArgumentException("MCP server '$serverId' is not configured.")
+        require(config.readOnlyToolNames.contains(toolName)) {
+            "MCP tool '$toolName' was not executed: it is not in this server's owner-reviewed read-only allowlist. " +
+                "A generic MCP response cannot prove a remote write; use a dedicated connector with postcondition verification."
+        }
         val advertised = client.listTools(config).singleOrNull { it.name == toolName }
             ?: throw IllegalArgumentException("MCP tool '$toolName' was not advertised by the selected server.")
         com.deadshot.ai.core.mcp.McpToolInputSchemaValidator.validate(advertised.inputSchema, arguments)
