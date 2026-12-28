@@ -195,6 +195,15 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                 }
         }
     }
+    LaunchedEffect(nav) {
+        com.deadshot.ai.core.audio.AudioUiStateStore.navigationRequests.collect { route ->
+            nav.navigate(route) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         val permissionGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
