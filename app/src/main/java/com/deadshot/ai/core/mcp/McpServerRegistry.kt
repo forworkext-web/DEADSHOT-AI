@@ -21,7 +21,7 @@ class McpServerRegistry(context: Context) {
     @Synchronized
     fun save(id: String, endpoint: String, bearerToken: String = "", allowLoopbackHttp: Boolean = false) {
         validateId(id)
-        val safeEndpoint = validateEndpoint(endpoint, allowLoopbackHttp)
+        val safeEndpoint = validateEndpoint(endpoint, allowLoopbackHttp, resolveHost = false)
         require(bearerToken.length <= MAX_TOKEN_CHARS) { "MCP bearer token is too long." }
         val vault = SecureVault(aliasFor(id))
         val sealed = if (bearerToken.isBlank()) null else vault.encrypt(bearerToken.toByteArray(Charsets.UTF_8))
@@ -47,7 +47,7 @@ class McpServerRegistry(context: Context) {
     fun get(id: String): McpServerConfig? {
         validateId(id)
         val item = readAll().optJSONObject(id) ?: return null
-        val endpoint = validateEndpoint(item.optString("endpoint"), item.optBoolean("allow_loopback_http", false))
+        val endpoint = validateEndpoint(item.optString("endpoint"), item.optBoolean("allow_loopback_http", false), resolveHost = false)
         val token = if (item.has("iv") && item.has("token")) {
             val sealed = SecureVault.SealedValue(
                 Base64.decode(item.getString("iv"), Base64.NO_WRAP),
@@ -84,7 +84,7 @@ class McpServerRegistry(context: Context) {
         private const val KEY_SERVERS = "servers"
         private const val MAX_TOKEN_CHARS = 4_096
 
-        fun validateEndpoint(endpoint: String, allowLoopbackHttp: Boolean = false): String {
+        fun validateEndpoint(endpoint: String, allowLoopbackHttp: Boolean = false, resolveHost: Boolean = true): String {
             require(endpoint.length in 12..2_048) { "MCP endpoint URL is empty or too long." }
             val uri = URI(endpoint.trim())
             val host = uri.host?.lowercase()?.trim('[', ']')?.trimEnd('.')
@@ -102,13 +102,15 @@ class McpServerRegistry(context: Context) {
             require(!host.endsWith(".local") && !host.endsWith(".lan") && !host.endsWith(".internal")) {
                 "Private-network MCP hostnames are blocked."
             }
-            val resolvedSafely = if (allowLoopbackHttp && uri.scheme == "http" && isLoopbackHost) {
-                PublicNetworkAddressPolicy.resolvesOnlyToLoopback(host)
-            } else {
-                PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
-            }
-            require(resolvedSafely) {
-                "MCP endpoint resolves to a private, local, reserved or special-purpose network address."
+            if (resolveHost) {
+                val resolvedSafely = if (allowLoopbackHttp && uri.scheme == "http" && isLoopbackHost) {
+                    PublicNetworkAddressPolicy.resolvesOnlyToLoopback(host)
+                } else {
+                    PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
+                }
+                require(resolvedSafely) {
+                    "MCP endpoint resolves to a private, local, reserved or special-purpose network address."
+                }
             }
             return uri.toASCIIString()
         }
