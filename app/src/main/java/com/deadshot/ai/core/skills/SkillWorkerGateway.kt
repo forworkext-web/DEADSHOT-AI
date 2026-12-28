@@ -25,7 +25,7 @@ class SkillWorkerGateway(context: Context) {
     ): java.util.UUID {
         require(taskId.matches(Regex("[A-Za-z0-9._-]{4,80}"))) { "Task ID must be 4–80 safe characters." }
         require(skillId.matches(Regex("[a-zA-Z0-9._-]{2,100}"))) { "Skill ID is invalid." }
-        require(instruction.isNotBlank() && instruction.length <= 8_000) { "Instruction must be 1–8,000 characters to fit WorkManager's bounded input Data." }
+        require(instruction.isNotBlank() && instruction.length <= MAX_INSTRUCTION_CHARS) { "Instruction must be 1–16,000 characters to fit the worker's bounded input Data." }
         require(actionKind != ActionKind.UNKNOWN || requiresApproval) {
             "Unknown actions must explicitly require owner approval."
         }
@@ -56,4 +56,7 @@ class SkillWorkerGateway(context: Context) {
         workManager.cancelUniqueWork("deadshot-skill-$taskId")
     }
 
+    private companion object {
+        const val MAX_INSTRUCTION_CHARS = 16_000
+    }
 }
