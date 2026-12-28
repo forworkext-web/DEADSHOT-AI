@@ -179,7 +179,9 @@ fun McpToolsScreen(
                                     "The selected MCP server is no longer configured."
                                 }
                                 val args = JSONObject(argumentsJson)
-                                McpToolInputSchemaValidator.validate(tool.inputSchema, args)
+                                val advertised = client.listTools(config).singleOrNull { it.name == tool.name }
+                                    ?: throw IllegalStateException("The selected tool is no longer advertised by this MCP server.")
+                                McpToolInputSchemaValidator.validate(advertised.inputSchema, args)
                                 val result = client.callTool(config, tool.name, args)
                                 output = result.text.take(8_000)
                                 status = if (result.isError) {
@@ -318,6 +320,8 @@ fun McpToolsScreen(
                                 refreshServers()
                                 if (selectedServerId == server.id) {
                                     tools = emptyList()
+                                    resources = emptyList()
+                                    prompts = emptyList()
                                     selectedTool = null
                                 }
                                 status = "Removed MCP server ${server.id}."
