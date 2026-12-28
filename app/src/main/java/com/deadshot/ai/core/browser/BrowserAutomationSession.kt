@@ -130,7 +130,12 @@ object BrowserAutomationSession {
         }
         val error = state.value.error
         check(error.isBlank()) { "Browser navigation failed: $error" }
-        return snapshot()
+        val page = snapshot()
+        val reachedUrl = state.value.currentUrl
+        check(reachedUrl.isNotBlank() && isAllowedUrl(reachedUrl)) {
+            "Browser did not reach a verified public HTTPS page."
+        }
+        return "Verified: browser reached $reachedUrl after page load.\\n$page"
     }
 
     suspend fun snapshot(): String {
@@ -159,6 +164,7 @@ object BrowserAutomationSession {
         val url = result.optString("url").take(2_000)
         mutableState.value = mutableState.value.copy(currentUrl = url, title = title, pageTextPreview = text.take(600))
         return buildString {
+            appendLine("Verified: read the current visible browser page state.")
             appendLine("BROWSER PAGE SNAPSHOT")
             appendLine("URL: $url")
             appendLine("TITLE: $title")
@@ -256,11 +262,20 @@ object BrowserAutomationSession {
         return "Verified: filled the empty field '$label'. The form was not submitted."
     }
 
-    suspend fun goBack(): Boolean = withContext(Dispatchers.Main.immediate) {
-        val view = webView ?: return@withContext false
-        if (!view.canGoBack()) return@withContext false
-        view.goBack()
-        true
+    suspend fun goBack(): Boolean {
+        val view = requireView()
+        val beforeUrl = state.value.currentUrl
+        val canGoBack = withContext(Dispatchers.Main.immediate) { view.canGoBack() }
+        if (!canGoBack) return false
+        withContext(Dispatchers.Main.immediate) {
+            mutableState.value = mutableState.value.copy(loading = true, error = "")
+            view.goBack()
+        }
+        withTimeout(PAGE_LOAD_TIMEOUT_MS) {
+            state.first { !it.loading && it.currentUrl.isNotBlank() && it.currentUrl != beforeUrl }
+        }
+        check(state.value.error.isBlank()) { "Browser back navigation failed: ${state.value.error}" }
+        return true
     }
 
     private fun requireView(): WebView = webView ?: error("Open the Browser tab before asking DEADSHOT to automate a webpage.")
