@@ -134,6 +134,7 @@ class McpStreamableHttpClient {
         payload: JSONObject,
         allowAccepted: Set<Int>
     ): HttpResponse {
+        McpServerRegistry.validateResolvedEndpoint(config.endpoint, config.allowLoopbackHttp)
         val connection = (URL(config.endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
