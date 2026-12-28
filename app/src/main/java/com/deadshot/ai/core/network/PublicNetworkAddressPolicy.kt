@@ -31,7 +31,7 @@ object PublicNetworkAddressPolicy {
                 val c = bytes[2].toInt() and 0xff
                 !(a == 0 || a == 10 || a == 100 && b in 64..127 || a == 127 ||
                     a == 169 && b == 254 || a == 172 && b in 16..31 ||
-                    a == 192 && (b == 0 || b == 168) ||
+                    a == 192 && (b == 0 || b == 88 && c == 99 || b == 168) ||
                     a == 198 && b in 18..19 ||
                     a == 198 && b == 51 && c == 100 ||
                     a == 203 && b == 0 && c == 113 || a >= 224)
@@ -39,13 +39,18 @@ object PublicNetworkAddressPolicy {
             is Inet6Address -> {
                 val first = bytes[0].toInt() and 0xff
                 val second = bytes[1].toInt() and 0xff
+                val third = bytes[2].toInt() and 0xff
+                val fourth = bytes[3].toInt() and 0xff
                 val mappedIpv4 = bytes.take(10).all { it.toInt() == 0 } &&
                     (bytes[10].toInt() and 0xff) == 0xff &&
                     (bytes[11].toInt() and 0xff) == 0xff
-                !mappedIpv4 && first != 0xfc && first != 0xfd &&
-                    !(first == 0x20 && second == 0x01 &&
-                        (bytes[2].toInt() and 0xff) == 0x0d &&
-                        (bytes[3].toInt() and 0xff) == 0xb8)
+                val globalUnicast = first in 0x20..0x3f // 2000::/3 only
+                val reserved2001Block = first == 0x20 && second == 0x01 && (third and 0xfe) == 0
+                val documentation = first == 0x20 && second == 0x01 && third == 0x0d && fourth == 0xb8
+                val deprecated6to4 = first == 0x20 && second == 0x02
+                val documentation3fff = first == 0x3f && second == 0xff && (third and 0xf0) == 0
+                globalUnicast && !mappedIpv4 && !reserved2001Block &&
+                    !documentation && !deprecated6to4 && !documentation3fff
             }
             else -> false
         }
