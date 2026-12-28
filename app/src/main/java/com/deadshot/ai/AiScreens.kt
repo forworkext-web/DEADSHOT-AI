@@ -393,11 +393,6 @@ fun AssistantChatScreen(
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
     var showScreenShareControls by remember { mutableStateOf(false) }
-    // Cloud chat is opt-in per owner selection; default remains local Qwen.
-    var cloudChatSelected by remember(context) {
-        mutableStateOf(context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
-            .getBoolean("online_chat_selected", false))
-    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -887,11 +882,9 @@ fun AssistantChatScreen(
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = when {
-                        screenShareActiveForTurn -> ProviderMode.AUTO
-                        cloudChatSelected -> ProviderMode.CLOUD_ONLY
-                        else -> ProviderMode.AUTO
-                    }
+                    // AUTO is always local-first: Qwen is attempted first, then verified
+                    // Gemini is used only when local inference cannot complete.
+                    val requestProviderMode = ProviderMode.AUTO
                     busy = true
                     streamingResponse = ""
                     AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
@@ -967,8 +960,8 @@ fun AssistantChatScreen(
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
                                 appendLine("You are DEADSHOT's conversation engine, coordinated by the single Qwen 3 1.7B Master Brain; Gemini is only an optional supplementary research provider and never a co-equal brain and registered specialist adapters. Normal/Dark Dual Character modes are separate presentation/personality layers and must never be treated as model-routing modes. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
-                                appendLine("For a single specialist task that is not dispatched directly by the local Qwen host tool bridge, return a one-step DEADSHOT_WORKFLOW_PLAN using an exact registered skill ID. Do not emit the retired capability-lookup tool syntax or invent any tool name. Cloud-provider output is never executed as a direct host command; it must use the validated workflow-plan protocol.")
-                                appendLine("QWEN HOST TOOL CALL CONTRACT: For one direct local action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
+                                appendLine("For a single specialist task, either local Qwen or verified Gemini may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
+                                appendLine("HOST TOOL CALL CONTRACT: For one direct action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
                                 appendLine("LIVE REGISTERED TOOLS (only these can execute): " + brain.availableCallableTools().joinToString(" | ") { "${it.skillId} · ${it.name} · ${it.readiness} · ${it.description}" })
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
@@ -1936,27 +1929,6 @@ fun AssistantChatScreen(
                         modifier = Modifier.weight(1f),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 1.dp)
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(
-                    onClick = {
-                        cloudChatSelected = !cloudChatSelected
-                        context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
-                            .edit().putBoolean("online_chat_selected", cloudChatSelected).apply()
-                    },
-                    enabled = cloudChatSelected || brain.modelRouter.hasReadyOnlineProvider()
-                ) {
-                    Text(
-                        if (cloudChatSelected) "ONLINE · GEMINI (NO CLOUD FAILOVER)" else "LOCAL · QWEN MASTER BRAIN",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (cloudChatSelected) Color(0xFF8ED6B1) else AiMuted
-                    )
                 }
             }
             if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
