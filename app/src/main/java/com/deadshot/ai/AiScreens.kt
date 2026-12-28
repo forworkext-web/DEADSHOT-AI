@@ -536,9 +536,30 @@ fun AssistantChatScreen(
             voiceStatus = "Android speech service transcribed the message. Review it before sending."
             AudioUiStateStore.idle("Android speech fallback transcript ready.")
             if (pendingFallbackAutoSubmit) {
+                val fastKind = com.deadshot.ai.core.brain.FastDecisionEngine.decide(recognized).kind
+                val mayRunFastCommand = fastKind == com.deadshot.ai.core.brain.FastDecisionKind.INTERRUPT ||
+                    !boardroom.isMeetingActive()
+                val directResult = if (mayRunFastCommand) {
+                    brain.executeDirectVoiceSkillCommand(
+                        recognized,
+                        boardroom.activeMeetingBoardName()
+                            ?: com.deadshot.ai.core.character.CharacterModeController.mode.value
+                                .takeIf { it == com.deadshot.ai.core.character.CharacterMode.DARK }?.name
+                    )
+                } else null
                 pendingFallbackAutoSubmit = false
-                speakNextResponse = true
-                submitRecognizedVoiceDraft = true
+                if (directResult != null) {
+                    lines += ChatLine(nextId++, true, recognized)
+                    val receipt = "Skill " + directResult.taskId + " · " +
+                        directResult.status.name + ": " + directResult.message
+                    lines += ChatLine(nextId++, false, receipt)
+                    voiceStatus = "Voice fast command completed."
+                    AudioUiStateStore.idle("Voice fast command completed.")
+                    speakResponse(receipt)
+                } else {
+                    speakNextResponse = true
+                    submitRecognizedVoiceDraft = true
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
