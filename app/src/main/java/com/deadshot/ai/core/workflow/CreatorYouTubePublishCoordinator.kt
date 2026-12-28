@@ -49,35 +49,64 @@ class CreatorYouTubePublishCoordinator(
         )
     }
 
-    /** Uploads privately; an uncertain HTTP result is journaled and never auto-retried. */
-    suspend fun uploadPrivately(
+    /** Stores a fresh, exact-content approval before any upload is enqueued. */
+    suspend fun approvePrivateUpload(
         jobId: String,
         approval: CreatorYouTubePublishApproval
-    ): CreatorYouTubeVideoSummary {
+    ): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
         val draft = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
         require(draft.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "The first YouTube upload must be private. Public/unlisted visibility needs a second approval."
         }
-        require(draft.state == CreatorYouTubeJobState.DRAFT || draft.state == CreatorYouTubeJobState.FAILED) {
+        require(draft.state == CreatorYouTubeJobState.DRAFT || draft.state == CreatorYouTubeJobState.FAILED ||
+            (draft.state == CreatorYouTubeJobState.APPROVED && draft.approval == approval)) {
             "This job has already started. Check its saved status before taking another action."
         }
         val file = File(draft.videoPath).canonicalFile
         require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
-        require(withContext(Dispatchers.IO) { sha256(file) }.equals(draft.videoSha256, ignoreCase = true)) {
+        require(sha256(file).equals(draft.videoSha256, ignoreCase = true)) {
             "Video file changed after the draft was created; create a new draft and approval."
         }
         require(draft.metadataSha256.equals(draft.metadata.sha256(), ignoreCase = true)) {
             "YouTube metadata changed after the draft was created."
         }
         require(draft.metadata.validate().isEmpty()) { draft.metadata.validate().joinToString(" ") }
+        jobs.approve(jobId, approval)
+    }
+
+    /** Convenience path for foreground execution: approve, then perform the private upload. */
+    suspend fun uploadPrivately(
+        jobId: String,
+        approval: CreatorYouTubePublishApproval
+    ): CreatorYouTubeVideoSummary {
+        approvePrivateUpload(jobId, approval)
+        return uploadApprovedPrivately(jobId)
+    }
+
+    /** Executes a previously approved private upload; safe to enqueue using only the encrypted job ID. */
+    suspend fun uploadApprovedPrivately(jobId: String): CreatorYouTubeVideoSummary {
+        val draft = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        require(draft.state == CreatorYouTubeJobState.APPROVED &&
+            draft.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "A saved private-upload approval is required before background upload."
+        }
+        val receipt = draft.approval ?: throw IllegalStateException("Owner approval is missing from the encrypted job.")
+        val file = File(draft.videoPath).canonicalFile
+        require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
+        require(withContext(Dispatchers.IO) { sha256(file) }.equals(draft.videoSha256, ignoreCase = true)) {
+            "Video file changed after approval; the upload is blocked."
+        }
+        require(draft.metadataSha256.equals(draft.metadata.sha256(), ignoreCase = true)) {
+            "YouTube metadata changed after approval."
+        }
+        require(draft.metadata.validate().isEmpty()) { draft.metadata.validate().joinToString(" ") }
         require(CreatorYouTubeCapability.UPLOAD_VIDEO in channel.grantedCapabilities()) {
             "Google/YouTube upload permission is not granted. Reconnect the account with YouTube upload access."
         }
 
-        jobs.approve(jobId, approval)
         jobs.beginUpload(jobId)
         val payloadHash = sha256("upload:${draft.videoSha256}:${draft.metadata.sha256()}:PRIVATE")
-        val actionApproval = approval.toChannelActionApproval(
+        val actionApproval = receipt.toChannelActionApproval(
             CreatorYouTubeActionKind.UPLOAD,
             draft.videoSha256,
             payloadHash
@@ -138,20 +167,37 @@ class CreatorYouTubePublishCoordinator(
         channel.uploadThumbnail(videoId, file, approval)
     }
 
-    /** Changes visibility only after a new approval bound to the uploaded video and metadata. */
+    /** Persists the fresh second-stage approval before visibility work is enqueued. */
+    fun approveVisibilityChange(
+        jobId: String,
+        approval: CreatorYouTubePublishApproval
+    ): CreatorYouTubePublishJob {
+        require(approval.visibility != CreatorYouTubeVisibility.PRIVATE) {
+            "Choose PUBLIC or UNLISTED for the visibility-change approval."
+        }
+        return jobs.approveVisibilityChange(jobId, approval)
+    }
+
+    /** Convenience path for foreground execution: persist approval, then apply visibility. */
     suspend fun publishWithFreshVisibilityApproval(
         jobId: String,
         approval: CreatorYouTubePublishApproval
     ): CreatorYouTubePublishResult {
+        approveVisibilityChange(jobId, approval)
+        return publishApprovedVisibility(jobId)
+    }
+
+    /** Executes a previously approved visibility change; safe to enqueue using only the encrypted job ID. */
+    suspend fun publishApprovedVisibility(jobId: String): CreatorYouTubePublishResult {
         val job = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        require(job.state == CreatorYouTubeJobState.APPROVED && job.visibility != CreatorYouTubeVisibility.PRIVATE) {
+            "A saved public/unlisted visibility approval is required before background publication."
+        }
+        val approval = job.approval ?: throw IllegalStateException("Fresh visibility approval is missing from the encrypted job.")
         val videoId = job.youtubeVideoId ?: throw IllegalStateException("A private YouTube upload must complete first.")
         require(CreatorYouTubeCapability.CHANGE_VISIBILITY in channel.grantedCapabilities()) {
             "Google/YouTube visibility-management permission is not granted."
         }
-        require(approval.visibility != CreatorYouTubeVisibility.PRIVATE) {
-            "Choose PUBLIC or UNLISTED for the visibility-change approval."
-        }
-        val approved = jobs.approveVisibilityChange(jobId, approval)
         val actionApproval = approval.toChannelActionApproval(
             CreatorYouTubeActionKind.CHANGE_VISIBILITY,
             videoId,
@@ -178,7 +224,7 @@ class CreatorYouTubePublishCoordinator(
             videoId = videoId,
             watchUrl = "https://www.youtube.com/watch?v=$videoId",
             uploadedAtEpochMillis = now(),
-            visibility = approved.visibility
+            visibility = approval.visibility
         )
     }
 
