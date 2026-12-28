@@ -1434,6 +1434,7 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
     var serverIds by remember { mutableStateOf(registry.listServerIds()) }
+    var connectorRevision by remember { mutableStateOf(0) }
     var addDialog by remember { mutableStateOf(false) }
     var serverId by remember { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("https://") }
@@ -1496,50 +1497,53 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
         OutlinedTextField(value = search, onValueChange = { search = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search connected connectors") }, singleLine = true)
         val visibleIds = serverIds.filter { search.isBlank() || it.contains(search.trim(), ignoreCase = true) }
         if (visibleIds.isEmpty()) Text("No custom MCP connectors connected. Add a custom connector to discover its tools.", color = Muted, fontSize = 11.sp)
-        visibleIds.forEach { id ->
-            val config = runCatching { registry.get(id) }.getOrNull()
-            if (config != null) {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+        key(connectorRevision) {
+            visibleIds.forEach { id ->
+                val config = runCatching { registry.get(id) }.getOrNull()
+                if (config != null) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+                                }
+                                Switch(checked = config.enabled, onCheckedChange = { enabled ->
+                                    runCatching { registry.setEnabled(id, enabled) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; status = if (enabled) "$id enabled." else "$id disabled." }
+                                        .onFailure { status = it.message ?: "Could not update connector." }
+                                })
                             }
-                            Switch(checked = config.enabled, onCheckedChange = { enabled ->
-                                runCatching { registry.setEnabled(id, enabled) }
-                                    .onSuccess { serverIds = registry.listServerIds(); status = if (enabled) "$id enabled." else "$id disabled." }
-                                    .onFailure { status = it.message ?: "Could not update connector." }
-                            })
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        busyServer = id
+                                        scope.launch {
+                                            val summary = runCatching {
+                                                require(config.enabled) { "Enable this connector before discovering its tools." }
+                                                val tools = client.listTools(config)
+                                                tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
+                                            }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
+                                            discoveredTools = discoveredTools + (id to summary)
+                                            busyServer = null
+                                        }
+                                    },
+                                    enabled = busyServer == null && config.enabled,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
+                                TextButton(onClick = {
+                                    runCatching { registry.remove(id) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; discoveredTools = discoveredTools - id; status = "Removed $id." }
+                                        .onFailure { status = it.message ?: "Could not remove connector." }
+                                }, enabled = busyServer == null) { Text("REMOVE") }
+                            }
+                            discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    busyServer = id
-                                    scope.launch {
-                                        val summary = runCatching {
-                                            require(config.enabled) { "Enable this connector before discovering its tools." }
-                                            val tools = client.listTools(config)
-                                            tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
-                                        }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
-                                        discoveredTools = discoveredTools + (id to summary)
-                                        busyServer = null
-                                    }
-                                },
-                                enabled = busyServer == null && config.enabled,
-                                modifier = Modifier.weight(1f)
-                            ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
-                            TextButton(onClick = {
-                                runCatching { registry.remove(id) }
-                                    .onSuccess { serverIds = registry.listServerIds(); discoveredTools = discoveredTools - id; status = "Removed $id." }
-                                    .onFailure { status = it.message ?: "Could not remove connector." }
-                            }, enabled = busyServer == null) { Text("REMOVE") }
-                        }
-                        discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
                     }
                 }
             }
         }
+
         if (status.isNotBlank() && !addDialog) Text(status, color = Muted, fontSize = 10.sp)
         Text("Every MCP call is re-discovered, schema-validated and gated by owner approval. Remote tool output is treated as untrusted data.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
     }
