@@ -89,3 +89,10 @@ This document separates implemented code from remaining production and device ac
 - Regression cases were added for those special-purpose ranges. They remain source-only and unexecuted under the no-CLI/no-build gate.
 - Residual release blocker: endpoint DNS answers are re-resolved before MCP requests and browser resource checks, but the current HttpURLConnection/WebView transports do not pin the validated address to the actual socket. DNS-rebinding TOCTOU is therefore not fully closed. Do not describe the current URL policy as complete SSRF protection until connection-level pinning or equivalent is implemented and tested.
 - No CLI, build or CI run was started.
+
+
+## 2026-12-28 — Creator upload idempotency
+
+- The private YouTube publish skill now detects a journal state of UPLOADED_PRIVATE and returns the already-confirmed YouTube video ID as a read-only host proof instead of queueing a redundant WorkManager upload. It does not require a still-live upload approval to report a previously completed upload; no new side effect is performed in that branch.
+- New or pending uploads still require a fresh approval bound to the exact video and metadata. The worker independently hashes the MP4 before transfer and resumes only server-confirmed byte offsets.
+- No build or tests were run.
