@@ -106,6 +106,36 @@ class CreatorYouTubePublishCoordinator(
         }
     }
 
+    /** Uploads the exact thumbnail declared in the metadata, with its own action-specific owner approval. */
+    suspend fun uploadApprovedThumbnail(
+        jobId: String,
+        thumbnailFile: File,
+        approval: CreatorYouTubeChannelActionApproval
+    ) {
+        val job = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
+        val videoId = job.youtubeVideoId ?: throw IllegalStateException("A private YouTube upload must complete first.")
+        require(job.state in setOf(
+            CreatorYouTubeJobState.UPLOADED_PRIVATE,
+            CreatorYouTubeJobState.APPROVED,
+            CreatorYouTubeJobState.PUBLISHED
+        )) { "Thumbnail upload is only available after the video upload completes." }
+        val declaredPath = job.metadata.thumbnailPath
+            ?: throw IllegalStateException("The approved metadata snapshot has no thumbnail path.")
+        val file = thumbnailFile.canonicalFile
+        require(file.isFile && file.canRead()) { "Thumbnail file is missing or unreadable." }
+        require(file.absolutePath == File(declaredPath).canonicalPath) {
+            "Thumbnail file does not match the path in the approved metadata snapshot."
+        }
+        require(CreatorYouTubeCapability.UPLOAD_THUMBNAIL in channel.grantedCapabilities()) {
+            "Google/YouTube thumbnail-management permission is not granted."
+        }
+        val digest = sha256(file)
+        require(approval.matches(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, digest, now())) {
+            "Fresh owner approval for this exact thumbnail is required."
+        }
+        channel.uploadThumbnail(videoId, file, approval)
+    }
+
     /** Changes visibility only after a new approval bound to the uploaded video and metadata. */
     suspend fun publishWithFreshVisibilityApproval(
         jobId: String,
