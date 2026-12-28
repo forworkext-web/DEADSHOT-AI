@@ -738,40 +738,6 @@ fun AssistantChatScreen(
                         return
                     }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
-                    val fastDecision = com.deadshot.ai.core.brain.FastDecisionEngine.classify(prompt)
-                    if (fastDecision.action in setOf(
-                            com.deadshot.ai.core.brain.FastDecisionAction.STOP,
-                            com.deadshot.ai.core.brain.FastDecisionAction.PAUSE,
-                            com.deadshot.ai.core.brain.FastDecisionAction.RESUME
-                        )
-                    ) {
-                        draft = ""
-                        if (!userMessageAlreadyAdded) {
-                            lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt)
-                        }
-                        scope.launch {
-                            val controlReply = runCatchingCancellable {
-                                boardroom.handleOwnerCommand(prompt)
-                            }.getOrElse { error ->
-                                "Immediate control command failed: ${error.message ?: error.javaClass.simpleName}"
-                            }
-                            lines += ChatLine(nextId++, false, controlReply, includeInModelContext = false)
-                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
-                                speakResponse(controlReply)
-                            }
-                        }
-                        return
-                    }
-                    if (busy) {
-                        val queuedId = nextId++
-                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
-                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
-                        pendingAttachmentContext = ""
-                        pendingAttachmentLabel = ""
-                        draft = ""
-                        voiceStatus = "Message queued and will be processed in order."
-                        return
-                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
@@ -804,6 +770,40 @@ fun AssistantChatScreen(
                         if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
                             AudioSpeechOutput.speak(context, acknowledgement)
                         }
+                        return
+                    }
+                    val fastDecision = com.deadshot.ai.core.brain.FastDecisionEngine.classify(prompt)
+                    if (fastDecision.action in setOf(
+                            com.deadshot.ai.core.brain.FastDecisionAction.STOP,
+                            com.deadshot.ai.core.brain.FastDecisionAction.PAUSE,
+                            com.deadshot.ai.core.brain.FastDecisionAction.RESUME
+                        )
+                    ) {
+                        draft = ""
+                        if (!userMessageAlreadyAdded) {
+                            lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt)
+                        }
+                        scope.launch {
+                            val controlReply = runCatchingCancellable {
+                                boardroom.handleOwnerCommand(prompt)
+                            }.getOrElse { error ->
+                                "Immediate control command failed: ${error.message ?: error.javaClass.simpleName}"
+                            }
+                            lines += ChatLine(nextId++, false, controlReply, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                speakResponse(controlReply)
+                            }
+                        }
+                        return
+                    }
+                    if (busy) {
+                        val queuedId = nextId++
+                        lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
+                        queuedPrompts += QueuedChatPrompt(prompt, queuedId)
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        draft = ""
+                        voiceStatus = "Message queued and will be processed in order."
                         return
                     }
                     draft = prompt
@@ -858,29 +858,36 @@ fun AssistantChatScreen(
                         return
                     }
                     if (fastDecision.action == com.deadshot.ai.core.brain.FastDecisionAction.DIRECT_SKILL) {
+                        busy = true
+                        AudioUiStateStore.thinking("Executing the explicitly named registered skill.")
                         scope.launch {
-                            val directResult = runCatchingCancellable {
-                                brain.executeDirectVoiceSkillCommand(prompt)
-                            }
-                            val skillReply = directResult.fold(
-                                onSuccess = { receipt ->
-                                    if (receipt == null) {
-                                        "No registered skill matched the explicit voice command."
-                                    } else {
-                                        "HOST SKILL RECEIPT\n" +
-                                            "TASK: ${receipt.taskId}\n" +
-                                            "STATUS: ${receipt.status}\n" +
-                                            "VERIFICATION: ${receipt.verification}\n" +
-                                            "RESULT: ${receipt.message}"
-                                    }
-                                },
-                                onFailure = { error ->
-                                    "Direct skill execution failed: ${error.message ?: error.javaClass.simpleName}"
+                            try {
+                                val directResult = runCatchingCancellable {
+                                    brain.executeDirectVoiceSkillCommand(prompt)
                                 }
-                            )
-                            lines += ChatLine(nextId++, false, skillReply, includeInModelContext = false)
-                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
-                                speakResponse(skillReply)
+                                val skillReply = directResult.fold(
+                                    onSuccess = { receipt ->
+                                        if (receipt == null) {
+                                            "No registered skill matched the explicit voice command."
+                                        } else {
+                                            "HOST SKILL RECEIPT\n" +
+                                                "TASK: ${receipt.taskId}\n" +
+                                                "STATUS: ${receipt.status}\n" +
+                                                "VERIFICATION: ${receipt.verification}\n" +
+                                                "RESULT: ${receipt.message}"
+                                        }
+                                    },
+                                    onFailure = { error ->
+                                        "Direct skill execution failed: ${error.message ?: error.javaClass.simpleName}"
+                                    }
+                                )
+                                lines += ChatLine(nextId++, false, skillReply, includeInModelContext = false)
+                                if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                    speakResponse(skillReply)
+                                }
+                            } finally {
+                                busy = false
+                                AudioUiStateStore.idle("Direct skill command finished or was stopped.")
                             }
                         }
                         return
