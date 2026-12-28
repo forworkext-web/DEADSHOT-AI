@@ -7,6 +7,9 @@ import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.ActionKindAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.DeferredExecutionAwareSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
@@ -61,6 +64,34 @@ class TaskOrchestratorTest {
         assertEquals("test-proof:12345678", result.proofReference)
         assertTrue(result.verifiedBy?.startsWith("com.deadshot.ai.TaskOrchestratorTest") == true)
         assertEquals("sent", result.message)
+    }
+
+    @Test
+    fun durableExternalWorkRemainsQueuedUntilTheHostReportsCompletion() = runBlocking {
+        val deferred = object : DeadshotSkill, ActionKindAwareDeadshotSkill,
+            ApprovalAwareDeadshotSkill, DeferredExecutionAwareSkill {
+            override val id = "upload"
+            override val displayName = "Private upload"
+            override fun actionKindFor(task: BrainTask) = ActionKind.PUBLISH_CONTENT
+            override fun requiresOwnerApproval(task: BrainTask) = true
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.success("[UPLOAD QUEUED] Work ID: 12345678")
+            override suspend fun executeWithOwnerApproval(
+                task: BrainTask,
+                ownerApproved: Boolean
+            ): Result<String> = if (ownerApproved) execute(task)
+                else Result.failure(IllegalStateException("fresh approval required"))
+            override fun isDeferredExecution(task: BrainTask, output: String): Boolean =
+                output.startsWith("[UPLOAD QUEUED]") && output.contains("Work ID:")
+        }
+        val registry = SkillRegistry().apply { register(deferred) }
+        val task = BrainTask("upload-task01", "queue job", "upload")
+        assertEquals(TaskStatus.NEEDS_APPROVAL, TaskOrchestrator(registry).execute(task).status)
+
+        val result = TaskOrchestrator(registry).execute(task, ownerApproved = true)
+        assertEquals(TaskStatus.QUEUED, result.status)
+        assertEquals(ActionVerification.UNVERIFIED, result.verification)
+        assertTrue(result.message.contains("[UPLOAD QUEUED]"))
     }
 
     @Test
