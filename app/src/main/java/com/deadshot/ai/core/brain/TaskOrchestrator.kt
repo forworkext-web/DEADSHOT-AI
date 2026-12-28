@@ -74,12 +74,25 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 }
                 execution.fold(
                     onSuccess = { output ->
-                        BrainTaskResult(
-                            task.id,
-                            TaskStatus.SUCCEEDED,
-                            output,
-                            verification = ActionProofVerifier.verify(task, skill, output)
-                        )
+                        val verification = ActionProofVerifier.verify(task, skill, output)
+                        if (verification == ActionVerification.UNVERIFIED &&
+                            ActionProofVerifier.requiresProof(task.actionKind)
+                        ) {
+                            BrainTaskResult(
+                                task.id,
+                                TaskStatus.BLOCKED,
+                                output + "\n\nACTION EXECUTED BUT NOT VERIFIED: the adapter returned without a valid host proof. " +
+                                    "The action may already have taken effect. Do not replay it automatically; inspect the target state first.",
+                                verification = verification
+                            )
+                        } else {
+                            BrainTaskResult(
+                                task.id,
+                                TaskStatus.SUCCEEDED,
+                                output,
+                                verification = verification
+                            )
+                        }
                     },
                     onFailure = { error ->
                         val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
