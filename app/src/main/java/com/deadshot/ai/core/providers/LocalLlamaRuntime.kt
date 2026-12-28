@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import com.arm.aichat.NativeModelLoadException
 import com.arm.aichat.isModelLoaded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -331,10 +332,19 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
-        // Release any previously loaded model before measuring free RAM; otherwise
-        // switching models can be blocked by RAM still held by the model being replaced.
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
+        // Release a loaded model before measuring free RAM. A failed native GGUF
+        // load leaves the engine in Error; reset that recoverable model-load error
+        // so the owner can retry without restarting the app. Initialization errors
+        // are not reset because the native backend may not have initialized.
+        when (val currentState = engine.state.value) {
+            is InferenceEngine.State.Error -> {
+                if (currentState.exception is NativeModelLoadException) {
+                    engine.cleanUp()
+                } else {
+                    throw IllegalStateException("Native llama.cpp initialization failed.", currentState.exception)
+                }
+            }
+            else -> if (currentState.isModelLoaded) engine.cleanUp()
         }
 
         // Load the text-only Master Brain first. Do not count or initialize the
