@@ -367,6 +367,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("mcp-tools") {
                 McpToolsScreen(runtime.mcpServerManager) { nav.popBackStack() }
             }
+            composable("execution-metrics") {
+                ExecutionMetricsScreen { nav.popBackStack() }
+            }
         }
     }
 }
@@ -636,6 +639,13 @@ private fun SecurityScreen(
             runtime.mcpServerManager.servers().size.toString() + " ENCRYPTED SERVER CONFIGURATIONS",
             "Connect external MCP tools using the current Streamable HTTP protocol. Read-only tools run without mutation approval; write tools require explicit confirmation.",
             onMcpSettings
+        )
+
+        SecurityStatusCard(
+            "EXECUTION PERFORMANCE",
+            "SIX-CLOCK LATENCY & FAILURE METRICS",
+            "Inspect observation, transport, inference, dispatch, app-response and feedback latency. Only bounded timing samples are retained in memory.",
+            { nav.navigate("execution-metrics") }
         )
 
         Card(
