@@ -109,6 +109,7 @@ import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.character.CharacterModeController
 import com.deadshot.ai.core.character.DualCharacterDebateIntent
 import com.deadshot.ai.core.character.DualCharacterDebateSessionController
@@ -360,6 +361,7 @@ private fun readChatTextAttachment(context: Context, uri: android.net.Uri): Stri
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
+    boardroom: MasterAgentCoordinator,
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
@@ -815,6 +817,15 @@ fun AssistantChatScreen(
                         return
                     }
                     CharacterModeController.applyAutomaticSelection(context, prompt)
+                    if (boardroom.recognizesOwnerCommand(prompt)) {
+                        scope.launch {
+                            val boardReply = runCatching { boardroom.handleOwnerCommand(prompt) }
+                                .getOrElse { "Board Meeting command failed: ${it.message ?: it.javaClass.simpleName}" }
+                            lines += ChatLine(id = nextId++, isUser = false, text = boardReply, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(boardReply)
+                        }
+                        return
+                    }
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         scope.launch {

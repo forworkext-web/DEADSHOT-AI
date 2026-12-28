@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import kotlinx.coroutines.CoroutineScope
@@ -239,6 +240,7 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
+    private val boardroom: MasterAgentCoordinator,
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         // All voice model weights are bundled in the APK. First activation copies
@@ -287,6 +289,7 @@ class DeadshotAudioSessionFactory(
         lateinit var coordinator: AudioIntelligenceCoordinator
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
+            val boardResponse = if (boardroom.recognizesOwnerCommand(transcription.text)) boardroom.handleOwnerCommand(transcription.text) else null
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
             val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
@@ -307,7 +310,7 @@ class DeadshotAudioSessionFactory(
             val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
-            val responseText = when (voiceModeCommand) {
+            val responseText = if (boardResponse != null) boardResponse else when (voiceModeCommand) {
                 VoiceConversationMode.Command.START ->
                     "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
                 VoiceConversationMode.Command.STOP ->
@@ -384,12 +387,14 @@ class DeadshotAudioSessionFactory(
                     }
                 }
             } else {
-                brain.generate(
-                    ModelRequest(
-                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
-                        sensitivity = DataSensitivity.PERSONAL,
-                    )
-                ).getOrThrow().text
+                PreBrainVoiceAssistant.reply(transcription.text) ?: runCatching {
+                    brain.generate(
+                        ModelRequest(
+                            prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
+                            sensitivity = DataSensitivity.PERSONAL,
+                        )
+                    ).getOrThrow().text
+                }.getOrElse { PreBrainVoiceAssistant.brainUnavailable(transcription.text) }
             }
             }
             AudioUiStateStore.response(interactionId, responseText)

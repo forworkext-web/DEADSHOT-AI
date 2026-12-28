@@ -11,7 +11,8 @@ data class BrainTask(
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
     val requiresApproval: Boolean = false,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    val boardMode: String? = null
 )
 
 data class BrainTaskResult(

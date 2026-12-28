@@ -104,6 +104,10 @@ import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
+import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
+import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
+import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -236,7 +240,12 @@ class DeadshotRuntime(context: Context) {
         professionalSkillProfiles = professionalSkillProfiles
     )
 
+    val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
+
     init {
+        skillRegistry.register(DefensiveThreatIntelligenceSkill())
+        skillRegistry.register(StaticSecurityReviewSkill())
+        skillRegistry.register(IncidentEvidenceTriageSkill())
         // Voice- and chat-callable debate and character-specific agent council tools.
         // Both use the one local Qwen Master Brain; no secondary LLM is created.
         skillRegistry.register(
@@ -329,6 +338,7 @@ class DeadshotRuntime(context: Context) {
             installer = audioModelInstaller,
             asr = offlineAsr,
             brain = brain,
+            boardroom = masterAgentCoordinator,
         )
         listOf(
             "documentary_story_architect",
