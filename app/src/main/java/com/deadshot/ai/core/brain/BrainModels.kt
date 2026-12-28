@@ -48,7 +48,9 @@ data class ModelRequest(
     val onToken: ((String) -> Unit)? = null,
     val onStreamReset: (() -> Unit)? = null,
     /** Board scope carried through every local Qwen host-tool invocation. */
-    val boardMode: String? = null
+    val boardMode: String? = null,
+    /** Pins explicit multimodal requests to one owner-selected provider. */
+    val requiredProviderId: String? = null
 )
 
 data class PendingSkillApproval(

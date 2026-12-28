@@ -133,7 +133,7 @@ class DeadshotBrain(
     }
     /**
      * Executes an explicitly named registered skill from a voice command.
-     * Deterministic adapters work without Qwen/Gemini; model-assisted skills still
+     * Deterministic adapters work without Qwen or a cloud provider; model-assisted skills still
      * report a provider-unavailable result when no reasoning brain is ready.
      */
     suspend fun executeDirectVoiceSkillCommand(
@@ -307,7 +307,7 @@ class DeadshotBrain(
                             append("RESULT: " + toolResult.message.take(MAX_TOOL_RESULT_CHARS))
                         }
                         runCatching { request.onToken?.invoke(receipt) }
-                        // Owner-authorized cloud routing permits Gemini to use the bounded
+                        // Owner-authorized cloud routing permits an eligible provider to use the bounded
                         // tool receipt to compose a final answer. The host still validates
                         // every skill call and this continuation cannot request another tool.
                         val continuation = ModelRequest(
@@ -496,7 +496,7 @@ class DeadshotBrain(
                                 } ?: ModelResponse(
                                     deterministicToolFallback(
                                         completedTools,
-                                        (error.message ?: "Local final synthesis failed") + "; Gemini fallback unavailable."
+                                        (error.message ?: "Local final synthesis failed") + "; cloud fallback unavailable."
                                     ),
                                     provider.id
                                 )

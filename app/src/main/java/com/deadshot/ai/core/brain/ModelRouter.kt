@@ -29,6 +29,7 @@ class ModelRouter(
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
             provider.isReady &&
+                (request.requiredProviderId == null || provider.id == request.requiredProviderId) &&
                 (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
@@ -67,6 +68,8 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.requiredProviderId != null && snapshot.none { it.id == request.requiredProviderId && it.isReady } ->
+                        "The explicitly selected provider is not configured and live-verified. Open Security settings and verify it before retrying."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "Optional cloud provider is not configured or ready. Add and verify a Gemini or DeepSeek API key in Security."

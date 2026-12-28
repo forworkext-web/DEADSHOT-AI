@@ -75,6 +75,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -404,14 +405,23 @@ fun AssistantChatScreen(
     var pendingAttachmentContext by remember { mutableStateOf("") }
     var pendingAttachmentLabel by remember { mutableStateOf("") }
     var attachmentBusy by remember { mutableStateOf(false) }
+    var pendingDeepSeekVisionImage by remember { mutableStateOf<ModelImage?>(null) }
+    var sendImageToDeepSeek by remember { mutableStateOf(false) }
     val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             attachmentBusy = true
             voiceStatus = "Reading image locally with Bengali/English OCR…"
+            var cloudVisionCopy: ByteArray? = null
+            var localJpeg: ByteArray? = null
             try {
-                val jpeg = withContext(Dispatchers.IO) { encodeChatImageForOcr(context, uri) }
-                val ocr = attachmentOcrEngine.recognize(jpeg)
+                localJpeg = withContext(Dispatchers.IO) { encodeChatImageForOcr(context, uri) }
+                cloudVisionCopy = localJpeg?.copyOf()
+                val ocr = attachmentOcrEngine.recognize(requireNotNull(localJpeg))
+                pendingDeepSeekVisionImage?.bytes?.fill(0)
+                pendingDeepSeekVisionImage = ModelImage("image/jpeg", requireNotNull(cloudVisionCopy))
+                cloudVisionCopy = null
+                sendImageToDeepSeek = false
                 pendingAttachmentContext = ocr.text.ifBlank {
                     "No readable text was detected in this image. Qwen3-1.7B cannot interpret raw pixels."
                 }
@@ -419,8 +429,15 @@ fun AssistantChatScreen(
                 voiceStatus = if (ocr.text.isBlank()) "No text was detected; Qwen3-1.7B is text-only."
                     else "Image text extracted locally and attached."
             } catch (error: Exception) {
+                cloudVisionCopy?.fill(0)
+                pendingDeepSeekVisionImage?.bytes?.fill(0)
+                pendingDeepSeekVisionImage = null
+                sendImageToDeepSeek = false
                 voiceStatus = "Image attachment failed: ${error.message ?: "local OCR error"}"
-            } finally { attachmentBusy = false }
+            } finally {
+                localJpeg?.fill(0)
+                attachmentBusy = false
+            }
         }
     }
     val documentAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -429,6 +446,9 @@ fun AssistantChatScreen(
             try {
                 val text = withContext(Dispatchers.IO) { readChatTextAttachment(context, uri) }
                 require(text.isNotBlank()) { "The selected document is empty." }
+                pendingDeepSeekVisionImage?.bytes?.fill(0)
+                pendingDeepSeekVisionImage = null
+                sendImageToDeepSeek = false
                 pendingAttachmentContext = text
                 pendingAttachmentLabel = "Text document"
                 voiceStatus = "Text document attached locally."
@@ -738,7 +758,14 @@ fun AssistantChatScreen(
                         return
                     }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
+                    if (busy && sendImageToDeepSeek) {
+                        voiceStatus = "Wait for the current request to finish before sending an image to DeepSeek."
+                        return
+                    }
                     if (busy) {
+                        pendingDeepSeekVisionImage?.bytes?.fill(0)
+                        pendingDeepSeekVisionImage = null
+                        sendImageToDeepSeek = false
                         val queuedId = nextId++
                         lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
                         queuedPrompts += QueuedChatPrompt(prompt, queuedId)
@@ -893,15 +920,32 @@ fun AssistantChatScreen(
                         }
                         return
                     }
-                    val screenCloudVisionEnabled =
-                        screenShareActiveForTurn &&
-                            brain.modelRouter.hasReadyOnlineProvider() &&
-                            !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // AUTO always tries Qwen first and uses a verified eligible cloud provider when local inference cannot complete.
-                    val requestProviderMode = ProviderMode.AUTO
+                    // Screen OCR is PERSONAL on-device content. Keep the entire turn local while sharing is active.
+                    if (sendImageToDeepSeek && screenShareActiveForTurn) {
+                        voiceStatus = "Disable live screen sharing before sending a separate image to DeepSeek. Screen-share turns stay local-only."
+                        return
+                    }
+                    val deepSeekVisionImageForTurn = if (sendImageToDeepSeek) pendingDeepSeekVisionImage else null
+                    if (sendImageToDeepSeek && deepSeekVisionImageForTurn == null) {
+                        voiceStatus = "The selected image is no longer available. Attach it again."
+                        return
+                    }
+                    if (deepSeekVisionImageForTurn == null) pendingDeepSeekVisionImage?.bytes?.fill(0)
+                    pendingDeepSeekVisionImage = null
+                    sendImageToDeepSeek = false
+                    val requestProviderMode = if (deepSeekVisionImageForTurn != null) {
+                        ProviderMode.CLOUD_ONLY
+                    } else {
+                        requestProviderModeForScreenShare(screenShareActiveForTurn)
+                    }
                     busy = true
                     streamingResponse = ""
-                    AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
+                    AudioUiStateStore.thinking(when {
+                        screenShareActiveForTurn -> "Screen sharing active · local-only Qwen analysis."
+                        deepSeekVisionImageForTurn != null -> "Owner-selected image · verified DeepSeek Vision cloud-only request."
+                        else -> "Adaptive Brain Router is selecting the fastest available provider."
+                    })
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -974,7 +1018,7 @@ fun AssistantChatScreen(
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
                                 appendLine("Qwen3-1.7B is DEADSHOT's sole local Master Brain. AUTO routing tries Qwen first and uses a verified eligible cloud text provider as fallback when local inference cannot complete. Registered skills execute only through Android host validation; Normal/Dark Dual Character modes are presentation/personality layers, not separate model brains. Answer in the owner's language, Bengali or English, and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
-                                appendLine("For a single specialist task, either local Qwen or verified Gemini may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
+                                appendLine("For a single specialist task, local Qwen or a verified eligible cloud provider may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
                                 appendLine("HOST TOOL CALL CONTRACT: For one direct action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
                                 appendLine("LIVE REGISTERED TOOLS (only these can execute): " + brain.availableCallableTools().joinToString(" | ") { "${it.skillId} · ${it.name} · ${it.readiness} · ${it.description}" })
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
@@ -986,10 +1030,8 @@ fun AssistantChatScreen(
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
                                 }
-                                if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner has started Android screen sharing. Local OCR runs first. When non-text visual reasoning is needed and a verified Gemini provider is connected, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host sends exactly one current in-memory frame after rechecking that MediaProjection is still active. This adapter accepts no other file or URI.""")
-                                } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active. Local OCR runs first; Gemini visual fallback is automatic when a verified provider is connected. If it is unavailable, answer only from OCR and explain visual limitations.")
+                                if (screenShareActiveForTurn) {
+                                    appendLine("The owner has started Android MediaProjection screen sharing. Changed-frame detection and Bengali/English OCR run locally; only the extracted visible text above is available to the model. Never request a frame upload or cloud visual fallback. Do not infer icons, objects, colours or layout from OCR text. If the requested detail is not present in readable text, state that this local OCR pipeline cannot identify it.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
@@ -1005,6 +1047,8 @@ fun AssistantChatScreen(
                                             prompt = contextualPrompt,
                                             sensitivity = requestSensitivity,
                                             providerMode = requestProviderMode,
+                                            image = deepSeekVisionImageForTurn,
+                                            requiredProviderId = if (deepSeekVisionImageForTurn != null) "deepseek-chat-completions" else null,
                                             onToken = streamToken,
                                             onStreamReset = resetStream
                                         )
@@ -1406,6 +1450,7 @@ fun AssistantChatScreen(
                             lines += ChatLine(nextId++, false, "Request failed: ${error.message ?: "unexpected processing error"}. You can retry this message.")
                             voiceStatus = "The request failed before a reply was delivered."
                         } finally {
+                            deepSeekVisionImageForTurn?.bytes?.fill(0)
                             streamingResponse = ""
                             busy = false
                             workflowProcessing = false
@@ -1626,7 +1671,7 @@ fun AssistantChatScreen(
     }
 
     // Do not initialize the native LLM as a side effect of opening Chat.
-    // Gemini remains usable immediately; Qwen3Provider loads the verified
+    // Verified cloud providers remain usable immediately; Qwen3Provider loads the verified
     // local model only when an eligible local request actually needs it.
 
     LaunchedEffect(showMemory) {
@@ -1687,7 +1732,7 @@ fun AssistantChatScreen(
                         }) { Text("▶") }
                     }
                     Text(
-                        "Local OCR first · Gemini visual fallback when connected",
+                        "Changed-frame detection · local Bengali/English OCR only",
                         color = AiMuted,
                         fontSize = 11.sp
                     )
@@ -1952,6 +1997,23 @@ fun AssistantChatScreen(
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
                 }
             }
+            if (pendingDeepSeekVisionImage != null && !attachmentBusy) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Checkbox(
+                        checked = sendImageToDeepSeek,
+                        onCheckedChange = { sendImageToDeepSeek = it }
+                    )
+                    Text(
+                        "Send non-confidential image to DeepSeek Vision (cloud upload; uses API quota)",
+                        color = AiMuted,
+                        fontSize = 10.sp
+                    )
+                }
+            }
             if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1967,6 +2029,9 @@ fun AssistantChatScreen(
                     TextButton(onClick = {
                         pendingAttachmentContext = ""
                         pendingAttachmentLabel = ""
+                        pendingDeepSeekVisionImage?.bytes?.fill(0)
+                        pendingDeepSeekVisionImage = null
+                        sendImageToDeepSeek = false
                         voiceStatus = "Attachment removed."
                     }, enabled = !attachmentBusy) { Text("REMOVE") }
                 }
@@ -2718,7 +2783,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Qwen3-1.7B is the local conversational Master Brain. Add only your Gemini API key; DEADSHOT discovers available models and verifies one automatically.", color = AiMuted, fontSize = 12.sp)
+        Text("Qwen3-1.7B is the local conversational Master Brain. Add a Gemini and/or DeepSeek API key to enable optional cloud text assistance; each provider is tested before routing.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -2740,7 +2805,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     singleLine = true
                 )
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Sensitive context may be sent to verified Gemini through AUTO fallback; LOCAL_ONLY requests stay on this device.",
+                    "Eligible PERSONAL conversation context may be sent to a verified Gemini provider through AUTO fallback. CONFIDENTIAL content always stays on this device; LOCAL_ONLY requests stay on-device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )
@@ -2789,7 +2854,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     fontSize = 10.sp
                 )
                 Text(
-                    "Optional DeepSeek-V4 Flash provider using the official Chat Completions API. The encrypted API key is tested live before routing. It supports reasoning, JPEG vision input, and built-in public web search/URL reading. Eligible PUBLIC and PERSONAL requests may use it; CONFIDENTIAL data stays local. AUTO never uploads images: image requests require an explicit CLOUD_ONLY route. The screen-share analyzer remains local OCR-only.",
+                    "Optional DeepSeek-V4.1 Flash provider (model ID: deepseek-flash) using the official Chat Completions API. The encrypted API key is tested live before routing. It supports reasoning, JPEG vision input, and built-in public web search/URL reading. Eligible PUBLIC and PERSONAL requests may use it; CONFIDENTIAL data stays local. Image attachments default to local OCR; the owner can explicitly select “Send image to DeepSeek Vision” to send the compressed JPEG through CLOUD_ONLY routing. The screen-share analyzer remains local OCR-only.",
                     color = AiMuted, fontSize = 12.sp
                 )
                 OutlinedTextField(
@@ -2839,3 +2904,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
+
+
+/** Screen OCR is PERSONAL device content and must never enter automatic cloud fallback. */
+internal fun requestProviderModeForScreenShare(screenShareActive: Boolean): ProviderMode =
+    if (screenShareActive) ProviderMode.LOCAL_ONLY else ProviderMode.AUTO

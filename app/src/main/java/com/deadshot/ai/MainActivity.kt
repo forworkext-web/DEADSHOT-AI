@@ -1510,7 +1510,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "DEADSHOT currently catalogs 17 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
+            "DEADSHOT currently catalogs 23 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
         )
         SecurityNote(
             "ANDROID SYSTEM VOICE OUTPUT",

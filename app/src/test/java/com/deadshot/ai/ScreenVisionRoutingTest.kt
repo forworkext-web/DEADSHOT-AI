@@ -75,6 +75,44 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
+    fun explicitDeepSeekVisionRequestPinsCloudRoutingToDeepSeek() {
+        val local = StubProvider("local-qwen3-1.7b", isLocal = true)
+        val gemini = StubProvider("gemini-online", supportsImages = true)
+        val deepSeek = StubProvider("deepseek-chat-completions", supportsImages = true)
+        val router = ModelRouter(listOf(local, gemini, deepSeek))
+        val request = ModelRequest(
+            prompt = "Describe this image",
+            sensitivity = DataSensitivity.PERSONAL,
+            image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+            providerMode = ProviderMode.CLOUD_ONLY,
+            requiredProviderId = "deepseek-chat-completions"
+        )
+
+        assertEquals(listOf(deepSeek), router.candidates(request))
+    }
+
+    @Test
+    fun explicitDeepSeekVisionRequestDoesNotSilentlyFallbackToGemini() {
+        val gemini = StubProvider("gemini-online", supportsImages = true)
+        val router = ModelRouter(listOf(gemini))
+        val request = ModelRequest(
+            prompt = "Describe this image",
+            sensitivity = DataSensitivity.PERSONAL,
+            image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+            providerMode = ProviderMode.CLOUD_ONLY,
+            requiredProviderId = "deepseek-chat-completions"
+        )
+
+        assertTrue(router.candidates(request).isEmpty())
+    }
+
+    @Test
+    fun activeScreenShareForcesLocalOnlyRoutingEvenWhenCloudIsReady() {
+        assertEquals(ProviderMode.LOCAL_ONLY, requestProviderModeForScreenShare(true))
+        assertEquals(ProviderMode.AUTO, requestProviderModeForScreenShare(false))
+    }
+
+    @Test
     fun ordinaryTextCanRouteToLocalQwen3_1_7B() {
         val local = StubProvider("local-qwen3-1.7b", isLocal = true)
         val cloud = StubProvider("gemini-online")
