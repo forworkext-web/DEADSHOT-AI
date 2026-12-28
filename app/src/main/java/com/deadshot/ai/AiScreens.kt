@@ -652,7 +652,7 @@ fun AssistantChatScreen(
                                     appendLine("- ${profile.id}: ${profile.displayName}. ${profile.mission.take(100)} Readiness=${profile.readiness}.")
                                 }
                                 val textAdapterIds = brain.skillRegistry.all()
-                                    .filterNot { it.id in setOf("voice_director", "creator_timeline_materializer", "professional_video_editor") }
+                                    .filterNot { it.id in setOf("voice_director", "creator_timeline_materializer", "professional_video_editor", "tesseract_ocr") }
                                     .joinToString { it.id }
                                 appendLine("REGISTERED TEXT/PLANNING ADAPTERS: " + textAdapterIds.ifBlank { "none" })
                                 appendLine("REAL LOCAL MEDIA ADAPTERS: voice_director creates SHA-256 verified offline Android TTS WAV chunks; creator_timeline_materializer creates and saves an editable, frame-accurate timeline from those verified chunks and storyboard notes; professional_video_editor renders and checksum-verifies a real 960p H.264/AAC review MP4 from the saved procedural timeline and narration.")
