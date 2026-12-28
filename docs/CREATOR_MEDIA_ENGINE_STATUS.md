@@ -1,6 +1,6 @@
 # Creator Media Engine — implementation status
 
-Reviewed: 2026-12-20
+Reviewed: 2026-12-28
 
 This status describes the implementation present in the Creator Media Engine feature branch. It does not imply that the latest branch has passed CI or that hardware behavior has been verified on the target handset.
 
@@ -47,3 +47,13 @@ This status describes the implementation present in the Creator Media Engine fea
 - Model archive: `rnnoise_data-0b50c45.tar.gz`, SHA-256 `4ac81c5c0884ec4bd5907026aaae16209b7b76cd9d7f71af582094a2f98f4b43`.
 - Upstream collaborator clarified in RNNoise issue #284 that the model data may be used under CC0 or BSD-3-Clause; DEADSHOT elects BSD-3-Clause and includes the copyright notice in app assets.
 - The manual Android workflow fetches the pinned source, downloads and verifies the model archive, then prepares `.ci/rnnoise` for the CMake build. The workflow has not been run; native compilation and handset DSP behavior are therefore still unverified.
+
+
+## Tesseract OCR adapter — source integrated, not device verified
+
+- Added the single-threaded Tesseract4Android 4.9.0 dependency (Tesseract 5.5.1) for the Android arm64 application.
+- Added a bounded bitmap decoder, app-private traineddata store, language-code validation, local OCR engine, SHA-256 input identity and UTF-8 result output.
+- Added `CreatorTesseractOcrWorker` for durable background OCR and `CreatorTesseractOcrSkill` in the shared SkillRegistry; OCR requests are routed by the Normal Board capability matcher.
+- Added runtime APIs to import an owner-selected traineddata document and queue an owner-selected image for OCR. The queued image is copied to private cache and deleted by the worker after completion/failure.
+- English and Bengali traineddata are not bundled. The owner must import compatible v4 `.traineddata` files (for example `eng` and `ben`) before requesting those languages. No image or OCR text is sent to a cloud provider.
+- Source tests cover accepted/rejected language identifiers. Build, dependency resolution, native library load, actual OCR accuracy, Bengali traineddata, WorkManager execution and target-device memory/performance remain unverified.
