@@ -5,6 +5,7 @@ import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
+import com.deadshot.ai.core.media.CreatorPcmNoiseGate
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
@@ -45,9 +46,16 @@ class CreatorSoundDesignerSkill(
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private sound-design output directory.")
         }
+        // Apply a bounded level-based gate to each verified narration chunk before mixing.
+        // This is not RNNoise; the report names the limited processing honestly.
+        val noiseGate = CreatorPcmNoiseGate()
+        val gatedTracks = manifest.chunks.mapIndexed { index, track ->
+            val gatedFile = File(outputDirectory, "narration-gated-" + (index + 1).toString().padStart(3, '0') + ".wav")
+            noiseGate.process(track.file, gatedFile).let { track.copy(file = it.output) }
+        }
         val output = File(outputDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
-            tracks = manifest.chunks,
+            tracks = gatedTracks,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
             outputChannels = OUTPUT_CHANNELS
@@ -80,6 +88,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
+                appendLine("Level-gated narration chunks: ${gatedTracks.size} (adaptive level gate; not RNNoise)")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
                 appendLine("Voice: ${manifest.voiceName}")
                 appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
