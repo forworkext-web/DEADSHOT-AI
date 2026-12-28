@@ -29,19 +29,24 @@ class UniversalEventSchedulerSkillTest {
         override fun scheduleOnce(projectId: String, runAtEpochMillis: Long, requiresNetwork: Boolean, unmetered: Boolean): String {
             lastCall = "once:$runAtEpochMillis"; lastProjectId = projectId
             network = requiresNetwork; this.unmetered = unmetered
-            return "once-request"
+            return "123e4567-e89b-12d3-a456-426614174000"
         }
         override fun scheduleDaily(projectId: String, hour: Int, minute: Int, requiresNetwork: Boolean, unmetered: Boolean): String {
             lastCall = "daily"; lastProjectId = projectId
             this.hour = hour; this.minute = minute; network = requiresNetwork; this.unmetered = unmetered
-            return "daily-request"
+            return "123e4567-e89b-12d3-a456-426614174001"
         }
         override fun scheduleWeekly(projectId: String, day: DayOfWeek, hour: Int, minute: Int, requiresNetwork: Boolean, unmetered: Boolean): String {
             lastCall = "weekly"; lastProjectId = projectId
             this.day = day; this.hour = hour; this.minute = minute; network = requiresNetwork; this.unmetered = unmetered
-            return "weekly-request"
+            return "123e4567-e89b-12d3-a456-426614174002"
         }
         override fun cancel(projectId: String) { lastCall = "cancel"; lastProjectId = projectId }
+        override fun hasScheduledRequest(projectId: String, requestId: String) = true
+        override fun cancelAndVerify(projectId: String): Boolean {
+            lastCall = "cancel"; lastProjectId = projectId
+            return true
+        }
     }
 
     private fun task(instruction: String) = BrainTask(
