@@ -115,6 +115,8 @@ import com.deadshot.ai.core.skills.BrowserPageReaderSkill
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpReadOnlyToolSkill
 import com.deadshot.ai.core.mcp.McpMutatingToolSkill
+import com.deadshot.ai.core.mcp.McpResourceReadSkill
+import com.deadshot.ai.core.mcp.McpPromptGetSkill
 import com.deadshot.ai.core.workflow.AdaptiveExecutionPolicy
 import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 
@@ -445,6 +447,8 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(BrowserPageReaderSkill())
         skillRegistry.register(McpReadOnlyToolSkill(mcpServerManager))
         skillRegistry.register(McpMutatingToolSkill(mcpServerManager))
+        skillRegistry.register(McpResourceReadSkill(mcpServerManager))
+        skillRegistry.register(McpPromptGetSkill(mcpServerManager))
         val qualityControllerSkill = CreatorQualityControllerSkill(
             projectsRootDirectory = creatorProjectsRootDirectory,
             previewArtifacts = previewArtifactStore,
