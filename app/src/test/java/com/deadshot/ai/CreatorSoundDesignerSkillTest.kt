@@ -68,6 +68,8 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(result.contains("Music / ambience / SFX: not attached"))
         assertTrue(result.contains("Peak-mastered output:"))
         assertTrue(result.contains("clipped samples: 0"))
+        assertTrue(result.contains("Integrated loudness:"))
+        assertTrue(result.contains("LUFS"))
         assertTrue(result.contains("SHA-256:"))
     }
 
