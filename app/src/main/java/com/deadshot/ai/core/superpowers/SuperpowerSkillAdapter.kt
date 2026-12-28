@@ -4,14 +4,18 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.SkillExecutionStatusException
 import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.skills.ActionKindAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
+import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStepSpec
 import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,12 +28,64 @@ class SuperpowerSkillAdapter(
     private val engineId: SuperpowerId,
     private val hub: SuperpowerEngineHub,
     private val contextFor: (SuperpowerRequest) -> SuperpowerContext
-) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ReadinessAwareDeadshotSkill, ApprovalAwareDeadshotSkill,
+    ActionKindAwareDeadshotSkill, ProofAwareDeadshotSkill {
     override val id: String = "superpower_${engineId.key}"
     override val displayName: String = engineId.key.split("_").joinToString(" ") {
         it.replaceFirstChar { character -> character.uppercase() }
     }
     override val actionKind: ActionKind = ActionKind.CREATE_LOCAL_DRAFT
+
+    override fun actionKindFor(task: BrainTask): ActionKind {
+        require(task.skillId == id) { "Task skill ID does not match the selected Superpower." }
+        val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+        return when (engineId) {
+            SuperpowerId.PROJECT_MEMORY -> when (request.memoryOperation) {
+                MemoryOperation.SEARCH -> ActionKind.READ_LOCAL_FILE
+                MemoryOperation.DELETE -> ActionKind.DELETE_OR_OVERWRITE_DATA
+                MemoryOperation.SAVE, null -> ActionKind.CREATE_LOCAL_DRAFT
+            }
+            SuperpowerId.WORKFLOW_BRIDGE ->
+                (hubActionKindFor(request))
+            SuperpowerId.SELF_EVOLUTION ->
+                if (request.codeProposal != null) ActionKind.INSTALL_CODE_OR_APP
+                else ActionKind.CREATE_LOCAL_DRAFT
+            // Mission steps run through the nested WorkflowOrchestrator, which applies
+            // this same host policy, controller and proof contract to every step.
+            else -> ActionKind.CREATE_LOCAL_DRAFT
+        }
+    }
+
+    private fun hubActionKindFor(request: SuperpowerRequest): ActionKind =
+        hub.workflowActionKind(request.connectorId, request.connectorAction)
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        if (engineId == SuperpowerId.PROJECT_MEMORY) {
+            val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+            if (request.memoryOperation != MemoryOperation.DELETE ||
+                !Regex("(?m)^deleted: true$").containsMatchIn(output)
+            ) return null
+            val digest = proofDigest(task.id, request.memoryQuery, "delete-confirmed")
+            return SkillExecutionProof(task.id, "superpower-memory:$digest", javaClass.name)
+        }
+        if (engineId != SuperpowerId.WORKFLOW_BRIDGE ||
+            !Regex("(?m)^state_verified: true$").containsMatchIn(output)
+        ) return null
+        val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+        if (hub.isReadOnlyWorkflowAction(request.connectorId, request.connectorAction)) return null
+        val receiptReference = Regex("(?m)^receipt_reference: ([^\\r\\n]{8,180})$")
+            .find(output)?.groupValues?.get(1) ?: return null
+        val digest = proofDigest(
+            task.id, request.connectorId, request.connectorAction, request.connectorPayload, receiptReference
+        )
+        return SkillExecutionProof(task.id, "superpower-connector:$digest", javaClass.name)
+    }
+
+    private fun proofDigest(vararg values: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(values.joinToString("\\u0000").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     override val executionReadiness: String get() = hub.readiness().getValue(engineId).name
     override val description: String
         get() = if (engineId == SuperpowerId.MULTIMODAL) {
