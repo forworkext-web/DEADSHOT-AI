@@ -72,7 +72,10 @@ class TaskOrchestratorTest {
             })
         }
         val result = TaskOrchestrator(registry).execute(
-            BrainTask("task-5", "Review supplied code", "defensive_static_security_review")
+            BrainTask(
+                "task-5", "Review supplied code", "defensive_static_security_review",
+                actionKind = ActionKind.CREATE_LOCAL_DRAFT
+            )
         )
         assertEquals(TaskStatus.BLOCKED, result.status)
         assertFalse(executed)
@@ -95,6 +98,7 @@ class TaskOrchestratorTest {
                 id = "task-6",
                 instruction = "Review owner-supplied code",
                 skillId = "defensive_static_security_review",
+                actionKind = ActionKind.CREATE_LOCAL_DRAFT,
                 sensitivity = DataSensitivity.CONFIDENTIAL,
                 boardMode = "DARK"
             )
