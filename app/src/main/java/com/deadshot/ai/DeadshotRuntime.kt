@@ -42,6 +42,8 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishWorker
+import com.deadshot.ai.core.workflow.WorkflowOrchestrator
+import com.deadshot.ai.core.workflow.CreatorShortsBatchRunner
 import java.util.UUID
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
@@ -197,6 +199,16 @@ class DeadshotRuntime(context: Context) {
             )
         )
     }
+
+    /** Backend-only dependency-aware workflow execution over the shared live SkillRegistry. */
+    val workflowOrchestrator = WorkflowOrchestrator(
+        taskOrchestrator = taskOrchestrator,
+        skillRegistry = skillRegistry,
+        profiles = professionalSkillProfiles
+    )
+
+    /** Executes exactly three independent vertical Shorts projects; no Studio UI is created. */
+    val shortsBatchRunner = CreatorShortsBatchRunner(workflowOrchestrator)
 
     fun configure(apiKeyInput: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
