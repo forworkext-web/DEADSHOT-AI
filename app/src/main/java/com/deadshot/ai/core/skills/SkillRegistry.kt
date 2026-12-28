@@ -22,6 +22,11 @@ interface ActionKindAwareDeadshotSkill : DeadshotSkill {
     fun actionKindFor(task: BrainTask): ActionKind
 }
 
+/** A trusted host adapter can explicitly report that work was durably queued but is not complete. */
+interface DeferredExecutionAwareSkill : DeadshotSkill {
+    fun isDeferredExecution(task: BrainTask, output: String): Boolean
+}
+
 /** Lets the host enforce skill-specific approval without accepting approval from model input. */
 interface ApprovalAwareDeadshotSkill : DeadshotSkill {
     fun requiresOwnerApproval(task: BrainTask): Boolean
