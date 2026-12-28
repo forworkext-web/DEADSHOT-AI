@@ -44,7 +44,8 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
                 KEY_IMAGE_SHA256 to result.imageSha256
             ))
         } catch (cancelled: CancellationException) {
-            if (deleteInput) runCatching { File(sourcePath).delete() }
+            // Preserve staged input: WorkManager may reschedule after a system stop.
+            // Cache eviction handles orphaned files after an explicit cancellation.
             throw cancelled
         } catch (error: Exception) {
             val retryableIo = generateSequence(error) { it.cause }.take(16).any { it is IOException }
