@@ -20,9 +20,10 @@ class CreatorTesseractOcrSkill(private val dataStore: CreatorTesseractDataStore)
                 ?: throw IllegalArgumentException("OCR task requires IMAGE_PATH: followed by an app-private image path.")
             val language = LANGUAGE.find(task.instruction)?.groupValues?.get(1) ?: "eng"
             val image = File(path).canonicalFile
-            val appFiles = dataStore.root.parentFile?.canonicalFile
-                ?: throw IllegalStateException("Invalid app-private Tesseract data root.")
-            require(image.path.startsWith(appFiles.path + File.separator)) { "OCR skill accepts only app-private files." }
+            val allowedRoots = listOf(dataStore.appFilesDirectory, dataStore.appCacheDirectory).map { it.canonicalFile }
+            require(allowedRoots.any { image.path.startsWith(it.path + File.separator) }) {
+                "OCR skill accepts only app-private files/cache entries."
+            }
             dataStore.ensureLanguagesAvailable(language)
             val result = CreatorTesseractOcrEngine(dataStore).recognize(image, language)
             Result.success("[TESSERACT 5 OCR COMPLETE]\nLanguage: " + result.language +
