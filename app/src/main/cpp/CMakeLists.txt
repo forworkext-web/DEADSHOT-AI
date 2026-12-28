@@ -91,6 +91,7 @@ target_include_directories(rnnoise PUBLIC
     "${RNNOISE_SRC}/include"
     "${RNNOISE_SRC}/src"
 )
+set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(rnnoise PRIVATE -O3 -fno-strict-aliasing)
 
 add_library(ai-chat SHARED ai_chat.cpp rnnoise_jni.cpp)
