@@ -108,7 +108,7 @@ fun McpToolsScreen(manager: McpServerManager, onBack: () -> Unit) {
     ) {
         Text("MCP TOOL CONNECTIONS", color = McpText, fontSize = 18.sp)
         Text(
-            "Connect an MCP Streamable HTTP server such as an HTTPS Obscura companion. Server endpoints and bearer tokens are encrypted with Android Keystore. Remote HTTP is blocked; use HTTPS.",
+            "Connect an MCP Streamable HTTP server such as an HTTPS Obscura companion. Server endpoints and bearer tokens are encrypted with Android Keystore. Tools, resources and prompts are discovered; every remote invocation requires owner approval.",
             color = McpMuted, fontSize = 11.sp
         )
         Card(colors = CardDefaults.cardColors(containerColor = McpPanel)) {
@@ -128,7 +128,10 @@ fun McpToolsScreen(manager: McpServerManager, onBack: () -> Unit) {
                                 servers = manager.servers()
                                 selectedServerId = saved.id
                                 tools = manager.refreshTools(saved.id)
-                                status = "Connected to " + saved.name + " · " + tools.size + " tools discovered."
+                                val resources = runCatching { manager.refreshResources(saved.id) }.getOrDefault(emptyList())
+                                val prompts = runCatching { manager.refreshPrompts(saved.id) }.getOrDefault(emptyList())
+                                status = "Connected to " + saved.name + " · " + tools.size + " tools, " +
+                                    resources.size + " resources and " + prompts.size + " prompts discovered."
                                 name = ""; endpoint = ""; token = ""
                             } catch (error: Exception) {
                                 status = "Connection failed: " + (error.message ?: "unknown error")
@@ -154,7 +157,10 @@ fun McpToolsScreen(manager: McpServerManager, onBack: () -> Unit) {
                                 busy = true
                                 try {
                                     tools = manager.refreshTools(server.id)
-                                    status = "Refreshed " + tools.size + " tools from " + server.name + "."
+                                    val resources = runCatching { manager.refreshResources(server.id) }.getOrDefault(emptyList())
+                                    val prompts = runCatching { manager.refreshPrompts(server.id) }.getOrDefault(emptyList())
+                                    status = "Refreshed " + tools.size + " tools, " + resources.size +
+                                        " resources and " + prompts.size + " prompts from " + server.name + "."
                                 } catch (error: Exception) {
                                     tools = emptyList()
                                     status = "Tool discovery failed: " + (error.message ?: "unknown error")
