@@ -216,7 +216,13 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         objective: String
     ): String = executionMutex.withLock {
         val available = agentsFor(mode)
-        val selected = available.filter { it.id in agentIds }.ifEmpty { available }
+        require(agentIds.isNotEmpty()) { "At least one valid agent ID must be assigned to a task." }
+        val availableIds = available.map { it.id }.toSet()
+        val unknownIds = agentIds - availableIds
+        require(unknownIds.isEmpty()) {
+            "Agent IDs ${unknownIds.sorted().joinToString()} are not available on the ${mode.label()} Board."
+        }
+        val selected = available.filter { it.id in agentIds }
         executeCollaboration(mode, selected, objective, taskId)
     }
 
@@ -269,7 +275,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             "Agent task is too long. Keep it below $MAX_OBJECTIVE_CHARS characters."
         }
         val startedAt = System.currentTimeMillis()
+        // SYSTEM retry/failure telemetry is task metadata, never an agent contribution.
+        // Excluding it lets a resumed task pass agent-only verification without trusting
+        // synthetic runtime records as if they were work completed by an agent.
         val reports = loadTaskReports(taskId)
+            .filterNot { it.optString("agent_id") == "SYSTEM" }
+            .toMutableList()
         persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
 
         for (agent in agents) {
