@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.mcp
 
+import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,41 @@ class McpServerRegistryPolicyTest {
                     McpServerRegistry.validateEndpoint("https://$host/mcp")
                 }.isFailure)
             }
+    }
+
+    @Test fun rejectsPublicDnsNamesThatResolveToPrivateAddresses() {
+        assertTrue(runCatching {
+            McpServerRegistry.validateResolvedEndpoint(
+                "https://mcp.example.com/mcp",
+                resolveHost = { arrayOf(InetAddress.getByAddress(byteArrayOf(10, 0, 0, 7))) }
+            )
+        }.isFailure)
+    }
+
+    @Test fun rejectsMixedPublicAndPrivateDnsAnswers() {
+        assertTrue(runCatching {
+            McpServerRegistry.validateResolvedEndpoint(
+                "https://mcp.example.com/mcp",
+                resolveHost = {
+                    arrayOf(
+                        InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
+                        InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 2))
+                    )
+                }
+            )
+        }.isFailure)
+    }
+
+    @Test fun acceptsPublicDnsAnswersAndExplicitLoopbackOnly() {
+        McpServerRegistry.validateResolvedEndpoint(
+            "https://mcp.example.com/mcp",
+            resolveHost = { arrayOf(InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1))) }
+        )
+        McpServerRegistry.validateResolvedEndpoint(
+            "http://127.0.0.1:8080/mcp",
+            allowLoopbackHttp = true,
+            resolveHost = { arrayOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+        )
     }
 
     @Test fun rejectsEmbeddedCredentialsAndPrivateNetworkSuffixes() {
