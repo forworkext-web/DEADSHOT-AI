@@ -2,6 +2,9 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
+import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorRnnoiseResult
+import com.deadshot.ai.core.media.CreatorSpeechDenoiser
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -47,7 +50,18 @@ class CreatorSoundDesignerSkillTest {
         File(runDirectory, "narration-manifest.json").writeText(manifest.toString(), Charsets.UTF_8)
 
         val profile = ProfessionalSkillCatalog.runtimeProfiles().single { it.id == "sound_designer" }
-        val skill = CreatorSoundDesignerSkill(profile, projectsRoot)
+        // Host-side JVM tests inject a deterministic PCM passthrough. Device builds use
+        // the real JNI-backed Xiph RNNoise implementation by default.
+        val testDenoiser = CreatorSpeechDenoiser { source, destination, checkActive ->
+            checkActive()
+            source.copyTo(destination, overwrite = true)
+            val format = CreatorPcmWavReader.inspect(destination)
+            CreatorRnnoiseResult(
+                destination, format.sampleRate, format.channels, format.frameCount,
+                format.frameCount * 1_000L / format.sampleRate
+            )
+        }
+        val skill = CreatorSoundDesignerSkill(profile, projectsRoot, speechDenoiser = testDenoiser)
         val result = skill.execute(
             BrainTask(
                 id = "sound-design-1",
