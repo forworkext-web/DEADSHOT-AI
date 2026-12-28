@@ -291,7 +291,8 @@ class DeadshotRuntime(context: Context) {
                     val toolResult = brain.executeSkillToolCall(
                         skillId = skillId,
                         instruction = instruction,
-                        sensitivity = DataSensitivity.PUBLIC
+                        sensitivity = DataSensitivity.PUBLIC,
+                        boardMode = if (com.deadshot.ai.core.skills.SkillBoardPermissionPolicy.isDarkBoardOnly(skillId)) "DARK" else null
                     )
                     "HOST_TOOL_RECEIPT\nSKILL_ID: $skillId\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }

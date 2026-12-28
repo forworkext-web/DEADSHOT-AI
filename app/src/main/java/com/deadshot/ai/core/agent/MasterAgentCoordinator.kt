@@ -364,6 +364,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         check(preferences.edit().putString(KEY_SESSION, current.toString()).commit()) {
             "Could not save the meeting end state."
         }
+        ProactiveAssistantScheduler.requestEvaluation(
+            appContext,
+            "board-meeting-ended:${current.optString("mode")}"
+        )
         return "${current.optString("mode")} Board Meeting ended. Assigned tasks are not cancelled; their results remain in Agent Task History."
     }
 
