@@ -2,6 +2,7 @@ package com.deadshot.ai.core.mcp
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +13,23 @@ class McpPolicyTest {
         assertFalse(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = false, ownerTrustsReadOnlyAnnotations = true))
         assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = false, destructiveHint = false))
         assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = true, ownerTrustsReadOnlyAnnotations = true))
+    }
+
+    @Test fun serverRegistrationRejectsPublicHttpAndPrivateNetworkEndpoints() {
+        val manager = McpClientManager()
+        assertTrue(runCatching {
+            manager.registerServer(McpServerConfig("public_http", "http://example.com/mcp"))
+        }.isFailure)
+        assertTrue(runCatching {
+            manager.registerServer(McpServerConfig("private_host", "https://192.168.1.10/mcp"))
+        }.isFailure)
+        assertTrue(runCatching {
+            manager.registerServer(McpServerConfig("bad_loopback", "http://127.0.0.1:8765/mcp", allowLoopback = true))
+        }.isFailure)
+        manager.registerServer(
+            McpServerConfig("local_sidecar", "http://localhost:8765/mcp", allowLoopback = true)
+        )
+        assertEquals(listOf("local_sidecar"), manager.registeredServerIds())
     }
 
     @Test fun schemaValidatorChecksRequiredFieldsAndTypes() {

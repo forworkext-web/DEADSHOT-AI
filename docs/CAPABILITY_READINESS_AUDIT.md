@@ -1,5 +1,7 @@
 # DEADSHOT AI — Capability Readiness Audit
 
+> Historical capability audit. For the current Freefall/Obscura Android implementation scope, phase gates and release status, see docs/ANDROID_EIGHT_PHASE_EXECUTION_PLAN.md. This document's original branch/PR references are not current release evidence.
+
 Active candidate: `feature/provider-independent-voice-dual-boardroom-2026-12-28`  
 Review target: Draft PR #73 into `integration/deadshot-openultron-superpowers-2026-12-27`  
 Release state: Not production-ready; exact-head CI and target-device acceptance remain incomplete.
@@ -91,13 +93,15 @@ Implemented: editable timeline materialization, procedural Canvas motion, import
 
 Boundaries: rendering is an owner-review preview, not an autonomous generative-video system. Advanced character/3D animation, motion capture, fully data-driven map/chart rendering and final production render optimization are incomplete. Structured chart/map clips must not be presented as real data graphics until their data exists.
 
-## Live Screen Sharing and Multimodal Vision
+## Live Screen Sharing and Changed-Frame Analysis
 
-Implemented on the active candidate branch for Draft PR #73: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
+The Android screen-share path is now local-first and change-gated. The owner starts MediaProjection through Android's system consent prompt; a non-exported foreground service displays an ongoing notification with an explicit Stop action. The capture service computes a small 8×8 perceptual signature and dispatches only materially changed frames to a bounded latest-only OCR worker. The latest JPEG is held in memory only, and frame buffers are wiped after processing or when the session stops.
 
-The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved live-screen reference, checks that the owner-started MediaProjection session is active, then sends one current frame to the verified Gemini Interactions provider using a CONFIDENTIAL, CLOUD_ONLY, stateless store=false request. No additional in-app visual-consent checkbox is required; the Android MediaProjection system prompt is required to start sharing. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
+The worker runs on-device Bengali/English OCR. The live-screen Q&A adapter accepts only the active owner-shared screen reference, checks frame freshness, then sends extracted OCR text to the local Qwen3-1.7B Master Brain using LOCAL_ONLY routing. Raw frames and OCR text from this screen-share path are not sent to Gemini or any other cloud provider. The background Gemini Vision screen-share analyzer is intentionally not part of this design.
 
-Still requires exact-head CI for PR #73, live Gemini account/provider verification, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
+This is changed-frame text extraction and local text reasoning. It does not identify non-text objects, understand arbitrary visual layouts beyond OCR, or provide full-duplex video understanding. A separate non-text vision feature would require a distinct explicit invocation and privacy gate; it must not be silently added to the background capture loop.
+
+Still requires latest-exact-head CI, Android 11 MediaProjection lifecycle tests, permission-denial/process-death handling, and battery/thermal acceptance on the Infinix HOT 11S. This is not full real-time semantic video understanding.
 
 ## Voice Intelligence
 
