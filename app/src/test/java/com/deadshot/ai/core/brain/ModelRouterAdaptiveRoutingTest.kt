@@ -63,12 +63,11 @@ class ModelRouterAdaptiveRoutingTest {
 
         val candidates = router.candidates(ModelRequest("hello", providerMode = ProviderMode.AUTO))
 
-        assertEquals(listOf(local), candidates)
-        assertTrue(candidates.all { it.isLocal })
+        assertEquals(listOf(local, cloud), candidates)
     }
 
     @Test
-    fun confidentialRequestsNeverIncludeCloudEvenWhenPersonalCloudIsEnabled() {
+    fun confidentialRequestsUseVerifiedCloudFallbackWhenConfigured() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
@@ -83,44 +82,31 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun cloudOnlyConfidentialRequestIsRejectedByRouting() {
+    fun cloudOnlyConfidentialRequestUsesConnectedProvider() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
         )
 
-        assertTrue(
-            router.candidates(
-                ModelRequest(
-                    "credential-like content",
-                    sensitivity = DataSensitivity.CONFIDENTIAL,
-                    providerMode = ProviderMode.CLOUD_ONLY
-                )
-            ).isEmpty()
+        assertEquals(
+            listOf(cloud),
+            router.candidates(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY))
         )
-        val unavailable = router.route(
-            ModelRequest(
-                "credential-like content",
-                sensitivity = DataSensitivity.CONFIDENTIAL,
-                providerMode = ProviderMode.CLOUD_ONLY
-            )
-        ) as ModelRouteResult.Unavailable
-        assertTrue(unavailable.reason.contains("local-only"))
+        val available = router.route(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY)) as ModelRouteResult.Available
+        assertEquals(cloud, available.provider)
     }
 
     @Test
-    fun confidentialAutoExplainsLocalResourceBlockWithoutSuggestingCloudFallback() {
+    fun confidentialAutoUsesCloudWhenLocalResourcesAreDeferred() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true },
             localInferenceAdmitted = { false }
         )
-        val unavailable = router.route(
+        val available = router.route(
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
-        ) as ModelRouteResult.Unavailable
-
-        assertTrue(unavailable.reason.contains("device-only"))
-        assertTrue(unavailable.reason.contains("cloud fallback is disabled"))
+        ) as ModelRouteResult.Available
+        assertEquals(cloud, available.provider)
     }
 
     @Test

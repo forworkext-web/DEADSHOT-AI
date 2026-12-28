@@ -38,7 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -442,17 +441,6 @@ fun AssistantChatScreen(
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
-    var allowGeminiScreenFrames by remember { mutableStateOf(false) }
-    LaunchedEffect(liveScreenShareState.active) {
-        if (!liveScreenShareState.active) {
-            allowGeminiScreenFrames = false
-            LiveScreenShareSession.setCloudVisionConsent(false)
-        } else {
-            // Keep the checkbox aligned with the active session if the screen
-            // composition is recreated while MediaProjection remains active.
-            allowGeminiScreenFrames = LiveScreenShareSession.isCloudVisionConsentGranted
-        }
-    }
     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
@@ -513,9 +501,7 @@ fun AssistantChatScreen(
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
     var speakNextResponse by remember { mutableStateOf(false) }
     var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
-    var showAsrFallbackConsent by remember { mutableStateOf(false) }
     var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
-    var asrFallbackFailure by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
@@ -553,10 +539,7 @@ fun AssistantChatScreen(
         isListening = false
     }
 
-    fun startAndroidSpeechFallback() {
-        // Transfer the one-shot auto-submit intent to the consent-gated fallback;
-        // never leave it armed for a later, unrelated voice recording.
-        autoSubmitNextVoiceResult = false
+    suspend fun startAndroidSpeechFallback() {
         val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
         if (AudioCaptureController.isActive) {
             restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
@@ -565,37 +548,34 @@ fun AssistantChatScreen(
         isListening = true
         voiceStatus = "Trying Android speech service (network may be used)..."
         AudioUiStateStore.listening()
-        scope.launch {
-            try {
-                val recognized = recognizeWithAndroidSpeechFallback(context)
-                draft = recognized
-                voiceStatus = "Android speech service transcribed the message. Review it before sending."
-                AudioUiStateStore.idle("Android speech fallback transcript ready.")
-                if (pendingFallbackAutoSubmit) {
-                    pendingFallbackAutoSubmit = false
-                    speakNextResponse = true
-                    submitRecognizedVoiceDraft = true
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
+        try {
+            val recognized = recognizeWithAndroidSpeechFallback(context)
+            draft = recognized
+            voiceStatus = "Android speech service transcribed the message. Review it before sending."
+            AudioUiStateStore.idle("Android speech fallback transcript ready.")
+            if (pendingFallbackAutoSubmit) {
                 pendingFallbackAutoSubmit = false
-                autoSubmitNextVoiceResult = false
-                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
-                AudioUiStateStore.error("Android speech fallback failed.")
-            } finally {
-                isListening = false
-                if (restoreAlwaysReadyAfterManual) {
-                    restoreAlwaysReadyAfterManual = false
-                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
-                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) runCatching { AudioCaptureController.start(context) }
-                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
-                }
+                speakNextResponse = true
+                submitRecognizedVoiceDraft = true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            pendingFallbackAutoSubmit = false
+            autoSubmitNextVoiceResult = false
+            voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
+            AudioUiStateStore.error("Android speech fallback failed.")
+        } finally {
+            isListening = false
+            if (restoreAlwaysReadyAfterManual) {
+                restoreAlwaysReadyAfterManual = false
+                if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                ) runCatching { AudioCaptureController.start(context) }
+                    .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
             }
         }
     }
-
     fun startVoiceInput() {
         if (AudioCaptureController.isActive) {
             val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
@@ -685,11 +665,10 @@ fun AssistantChatScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                asrFallbackFailure = error.message ?: "unknown offline Whisper error"
                 pendingFallbackAutoSubmit = autoSubmitNextVoiceResult
-                showAsrFallbackConsent = true
-                voiceStatus = "Whisper Tiny failed. An optional Android speech fallback is available with owner consent."
-                AudioUiStateStore.error("Offline Whisper failed. Waiting for fallback consent.")
+                voiceStatus = "Whisper Tiny failed; switching to Android speech fallback."
+                AudioUiStateStore.error("Offline Whisper failed. Starting Android speech fallback.")
+                startAndroidSpeechFallback()
             } finally {
                 isListening = false
                 offlineRecordingJob = null
@@ -897,18 +876,10 @@ fun AssistantChatScreen(
                     }
                     val screenCloudVisionEnabled =
                         screenShareActiveForTurn &&
-                            allowGeminiScreenFrames &&
-                            LiveScreenShareSession.isCloudVisionConsentGranted &&
                             brain.modelRouter.hasReadyOnlineProvider() &&
-                            requestSensitivity != DataSensitivity.CONFIDENTIAL &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    // Screen sharing is local-only by default. The one-frame Gemini bridge
-                    // has its own explicit consent gate and rechecks consent at dispatch.
-                    val requestProviderMode = if (screenShareActiveForTurn) {
-                        ProviderMode.LOCAL_ONLY
-                    } else {
-                        ProviderMode.AUTO
-                    }
+                    // AUTO always tries Qwen first and uses verified Gemini when local inference cannot complete.
+                    val requestProviderMode = ProviderMode.AUTO
                     busy = true
                     streamingResponse = ""
                     AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
@@ -997,9 +968,9 @@ fun AssistantChatScreen(
                                     appendLine(screenOcrForTurn)
                                 }
                                 if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner explicitly enabled Gemini visual understanding for this active screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking consent. Do not send any other file, URI or private data.""")
+                                    appendLine("""The owner has started Android screen sharing. Local OCR runs first. When non-text visual reasoning is needed and a verified Gemini provider is connected, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host sends exactly one current in-memory frame after rechecking that MediaProjection is still active. This adapter accepts no other file or URI.""")
                                 } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active, but visual cloud consent is OFF. Qwen3 is text-only; use only local OCR text for screen-specific answers and explain when a visual detail cannot be seen. Never request remote vision.")
+                                    appendLine("Live screen sharing is active. Local OCR runs first; Gemini visual fallback is automatic when a verified provider is connected. If it is unavailable, answer only from OCR and explain visual limitations.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
@@ -1649,36 +1620,6 @@ fun AssistantChatScreen(
         }
     }
 
-    if (showAsrFallbackConsent) {
-        AlertDialog(
-            onDismissRequest = {
-                showAsrFallbackConsent = false
-                pendingFallbackAutoSubmit = false
-                autoSubmitNextVoiceResult = false
-            },
-            title = { Text("Try Android speech fallback?") },
-            text = {
-                Text(
-                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service may process audio online. Android 11 cannot guarantee on-device recognition. Continue only if you approve sending this voice recording to the Android speech provider."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    startAndroidSpeechFallback()
-                }) { Text("CONTINUE") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    pendingFallbackAutoSubmit = false
-                    autoSubmitNextVoiceResult = false
-                    voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
-                }) { Text("CANCEL") }
-            }
-        )
-    }
-
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
@@ -1712,8 +1653,8 @@ fun AssistantChatScreen(
                         TextButton(onClick = {
                             context.stopService(Intent(context, LiveScreenShareService::class.java))
                             LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                            allowGeminiScreenFrames = false
-                            LiveScreenShareSession.setCloudVisionConsent(false)
+                            
+                            
                         }) { Text("■") }
                     } else {
                         TextButton(onClick = {
@@ -1726,17 +1667,11 @@ fun AssistantChatScreen(
                             }
                         }) { Text("▶") }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = allowGeminiScreenFrames,
-                            enabled = liveScreenShareState.active,
-                            onCheckedChange = {
-                                allowGeminiScreenFrames = it
-                                LiveScreenShareSession.setCloudVisionConsent(it)
-                            }
-                        )
-                        Text("Gemini visual access", color = AiText, fontSize = 11.sp)
-                    }
+                    Text(
+                        "Local OCR first · Gemini visual fallback when connected",
+                        color = AiMuted,
+                        fontSize = 11.sp
+                    )
                     if (liveScreenShareState.lastOcrText.isNotBlank()) {
                         Text(liveScreenShareState.lastOcrText.take(700), color = AiMuted, fontSize = 10.sp, maxLines = 8)
                     }
@@ -2765,7 +2700,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     singleLine = true
                 )
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    "Personal conversation context is sent to Gemini automatically when connected. Sensitive context may be sent to verified Gemini through AUTO fallback; LOCAL_ONLY requests stay on this device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )

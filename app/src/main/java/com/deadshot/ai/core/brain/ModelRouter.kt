@@ -5,8 +5,7 @@ package com.deadshot.ai.core.brain
  *
  * AUTO is local-first: Qwen remains the Master Brain and is attempted first. A verified
  * online provider is a bounded fallback when the key and model have passed a live probe,
- * the network is ready, and the provider supports the request modality. Ordinary PERSONAL
- * conversation context may use Gemini; CONFIDENTIAL content is always restricted to local providers.
+ * the network is ready, and the provider supports the request modality. PERSONAL and CONFIDENTIAL context may use a verified Gemini fallback when configured.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -41,9 +40,8 @@ class ModelRouter(
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
                     DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                    // Credential-like and explicitly local-only content must never
-                    // leave the device, even when a cloud key is configured.
-                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
+                    // Verified online providers may process confidential data when the owner configured an API key.
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal || provider.supportsPersonalData
                 }
         }
 
@@ -67,9 +65,6 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
-                    request.sensitivity == DataSensitivity.CONFIDENTIAL &&
-                        request.providerMode == ProviderMode.CLOUD_ONLY ->
-                        "Confidential content is local-only and cannot use a cloud provider."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "Optional cloud provider is not configured or ready. Add and verify a Gemini API key in Security."
@@ -82,8 +77,6 @@ class ModelRouter(
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen3 is not ready or current RAM/thermal/battery conditions do not admit inference. Install/load Qwen3 or release device resources and retry."
-                    request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Qwen3 or release device resources to allow local inference; cloud fallback is disabled."
                     request.providerMode == ProviderMode.AUTO && snapshot.any { it.isLocal && it.isReady } ->
                         "Qwen is temporarily deferred by device resource pressure and no verified online provider is ready."
                     request.providerMode == ProviderMode.AUTO ->

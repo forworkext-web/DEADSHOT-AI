@@ -4,7 +4,7 @@ on:
   push:
     # Main gets direct push builds. Feature branches are validated by their PR
     # event only, avoiding duplicate push + pull_request builds for one commit.
-    branches: [main]
+    branches: [main, feature/provider-independent-voice-dual-boardroom-2026-12-28]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -24,7 +24,7 @@ on:
       - '.github/workflows/android-build.yml'
   pull_request:
     # Also validate stacked implementation PRs targeting this integration branch.
-    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25, feature/dual-character-success-plan]
+    branches: [main, work/deadshot-unified-final-2026-12-24, integration/master-execution-2026-12-25, integration/deadshot-openultron-superpowers-2026-12-27, feature/dual-character-success-plan]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'

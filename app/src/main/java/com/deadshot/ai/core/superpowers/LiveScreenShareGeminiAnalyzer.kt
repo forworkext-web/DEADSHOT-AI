@@ -17,7 +17,6 @@ import com.deadshot.ai.core.brain.ProviderMode
 class LiveScreenShareGeminiAnalyzer(
     private val latestFrame: () -> ByteArray?,
     private val isSharing: () -> Boolean,
-    private val cloudConsent: () -> Boolean,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
     private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() }
 ) : MultimodalAnalyzer {
@@ -31,8 +30,6 @@ class LiveScreenShareGeminiAnalyzer(
             "A non-empty visual question of at most $MAX_PROMPT_CHARS characters is required."
         }
         check(isSharing()) { "The Android screen-sharing session is not active." }
-        check(cloudConsent()) { "The owner has not enabled Gemini visual understanding for this screen-sharing session." }
-
         val frameTimestamp = frameCapturedAtEpochMillis()
             ?: throw IllegalStateException("The live screen has not produced a frame yet. Wait for the first frame and retry.")
         val frameAgeMillis = System.currentTimeMillis() - frameTimestamp
@@ -45,9 +42,7 @@ class LiveScreenShareGeminiAnalyzer(
             require(frame.isNotEmpty() && frame.size <= ModelImage.MAX_BYTES) {
                 "The current screen frame is empty or exceeds the 2 MiB image limit."
             }
-            check(isSharing() && cloudConsent()) {
-                "Screen sharing or owner visual consent ended before the frame could be sent."
-            }
+            check(isSharing()) { "Screen sharing ended before the frame could be sent." }
             val request = ModelRequest(
                 prompt = buildString {
                     appendLine("Analyze the attached owner-shared Android screen image.")
@@ -55,7 +50,7 @@ class LiveScreenShareGeminiAnalyzer(
                     appendLine("Do not request or perform device actions; provide explanations and safe next-step suggestions only.")
                     appendLine("OWNER QUESTION: $prompt")
                 },
-                sensitivity = DataSensitivity.PERSONAL,
+                sensitivity = DataSensitivity.CONFIDENTIAL,
                 image = ModelImage("image/jpeg", frame),
                 providerMode = ProviderMode.CLOUD_ONLY
             )
@@ -66,7 +61,7 @@ class LiveScreenShareGeminiAnalyzer(
             return MultimodalAnalysis(
                 summary = response.text,
                 modalityNotes = mapOf(
-                    "source" to "Owner-consented live Android screen",
+                    "source" to "Owner-shared live Android screen",
                     "provider" to "Gemini cloud vision",
                     "capture" to "One current in-memory JPEG frame; no continuous cloud video stream",
                     "retention" to "Gemini Interactions request uses store=false"

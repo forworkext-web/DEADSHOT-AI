@@ -9,11 +9,11 @@ import org.junit.Test
 
 class GeminiInteractionsProviderSecurityTest {
     @Test
-    fun confidentialRequestIsRejectedBeforeAnyNetworkCallEvenWhenPersonalCloudIsEnabled() = runBlocking {
+    fun confidentialRequestPassesCloudPolicyBeforeInvalidModelConfigurationStopsIt() = runBlocking {
         val provider = GeminiInteractionsProvider(
             apiKey = { "test-api-key-never-used" },
             allowPersonalData = { true },
-            modelId = { GeminiConfigurationStore.DEFAULT_MODEL }
+            modelId = { "invalid model id" }
         )
 
         val result = provider.generate(
@@ -25,7 +25,7 @@ class GeminiInteractionsProviderSecurityTest {
 
         assertTrue(result.isFailure)
         assertEquals(
-            "Confidential requests must remain on-device and cannot be sent to Gemini.",
+            "Gemini model ID is invalid.",
             result.exceptionOrNull()?.message
         )
     }
