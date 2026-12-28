@@ -71,3 +71,7 @@ The following source changes were committed after the audit above; they are not 
 - Home now reports the actual Qwen 3 1.7B Master Brain state, and tapping the animated Orb no longer navigates into chat; the separate Talk control opens chat. The release checklist explicitly prohibits a user-facing Studio destination.
 
 These changes have commit evidence on `feature/master-agent-boardroom-voice`; they do not replace the required Android build, unit-test run, OAuth account test, or physical-device acceptance.
+
+
+- Added bounded OpenTimelineIO JSON export/import for DEADSHOT-authored projects: standard Timeline/Stack/Track/Clip/Gap structures, rational frame timing, and strict rejection of edited timing, unsupported effects/markers, or untrusted generic documents. Focused round-trip and tamper tests were added. This is not complete generic OTIO interchange.
+- Added streaming 48 kHz mono/stereo EBU R128 integrated LUFS analysis (K-weighting, 400 ms blocks, 75% overlap, absolute/relative gates) and surfaced the measurement in Sound Designer receipts. True-peak oversampling and full loudness-range analysis remain open. Focused synthetic WAV tests were added.
