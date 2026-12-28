@@ -247,7 +247,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         )
     }
     // One unified AI surface: all specialist and creator capabilities execute behind Chat.
-    // The Orb is visual feedback only; explicit Talk and History controls own navigation.
+    // The assistant Orb is interactive; secondary destinations live in the top menu.
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
@@ -314,7 +314,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                 }
             }
         }
-    )
     ) { padding ->
         NavHost(
             navController = nav,

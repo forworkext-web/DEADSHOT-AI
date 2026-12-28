@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1960,19 +1961,21 @@ fun AssistantChatScreen(
             }
             val hasConversation = lines.isNotEmpty() || streamingResponse.isNotBlank() || pendingApprovals.isNotEmpty()
             if (!hasConversation) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val denseLayout = maxHeight < 230.dp
+                    val orbSize = if (denseLayout) (maxHeight - 60.dp).coerceIn(96.dp, 174.dp) else 232.dp
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (denseLayout) 4.dp else 12.dp)) {
                         DeadshotOrb(
-                            state = assistantOrbState, compact = false,
+                            state = assistantOrbState, compact = false, modifier = Modifier.size(orbSize),
                             onClick = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
                                 else recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         )
-                        Text("DEADSHOT", color = AiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
-                        Text("Tap the core or say “Deadshot” to speak", color = AiMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                        Text(if (AudioCaptureController.isActive) "LOCAL WAKE WORD ACTIVE" else "TAP TO START A VOICE CONVERSATION", color = Color(0xFF64CFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, textAlign = TextAlign.Center)
-                        if (sharedAudioState.status.isNotBlank()) Text(sharedAudioState.status, color = AiMuted, fontSize = 10.sp, textAlign = TextAlign.Center)
+                        Text("DEADSHOT", color = AiText, fontSize = if (denseLayout) 15.sp else 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
+                        if (!denseLayout) Text("Tap the core or say “Deadshot” to speak", color = AiMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        Text(if (AudioCaptureController.isActive) "LOCAL WAKE WORD ACTIVE" else "TAP THE CORE TO TALK", color = Color(0xFF64CFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, textAlign = TextAlign.Center)
+                        if (!denseLayout && sharedAudioState.status.isNotBlank()) Text(sharedAudioState.status, color = AiMuted, fontSize = 10.sp, textAlign = TextAlign.Center)
                     }
                 }
             } else {
