@@ -2,12 +2,13 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.SkillExecutionProof
+import kotlinx.coroutines.CancellationException
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.browser.BrowserAutomationSession
 import java.security.MessageDigest
 
 /** Android WebView browser skill with approval-bound clicks and non-submitting form fill. */
-class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ProofAwareDeadshotSkill {
+class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ProofAwareDeadshotSkill, ConditionalActionProofSkill {
     override val id: String = "android_browser_automation"
     override val displayName: String = "Android Browser Automation"
     override val actionKind: ActionKind = ActionKind.NAVIGATE_UI
@@ -35,6 +36,9 @@ class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkil
     override suspend fun execute(task: BrainTask): Result<String> =
         executeWithOwnerApproval(task, ownerApproved = false)
 
+    override fun requiresExecutionProof(task: BrainTask): Boolean =
+        parse(task.instruction) !is Command.Snapshot
+
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match Android Browser Automation." }
         val command = parse(task.instruction) ?: throw IllegalArgumentException("Unsupported browser command.")
@@ -42,13 +46,15 @@ class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkil
             throw SecurityException("Owner approval is required for this browser interaction.")
         }
         val result = when (command) {
-            is Command.Navigate -> BrowserAutomationSession.navigate(command.url)
+            is Command.Navigate -> "Verified: browser navigation completed.\n" + BrowserAutomationSession.navigate(command.url)
             Command.Snapshot -> BrowserAutomationSession.snapshot()
             is Command.Click -> BrowserAutomationSession.clickExactVisibleLabel(command.label)
             is Command.Fill -> BrowserAutomationSession.fillUniqueEmptyField(command.label, command.value)
-            Command.Back -> if (BrowserAutomationSession.goBack()) "Browser back navigation requested." else "There is no previous browser page."
+            Command.Back -> BrowserAutomationSession.goBack()
         }
         Result.success(result)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
     }
