@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.io.IOException
 import java.util.UUID
 
 enum class BoardMode { NORMAL, DARK }
@@ -359,6 +360,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         }
                     )
                 )
+                if (result.retryable) {
+                    // Do not turn a transient registered-skill transport failure into a
+                    // terminal agent report. Let AgentTaskWorker persist RETRYING and resume
+                    // this same agent after the already-completed agents are skipped.
+                    throw IOException(
+                        "Agent ${agent.id} skill ${skillId} failed with a transient I/O error: ${result.message.take(500)}"
+                    )
+                }
                 val isModelOnlyAdapter = selectedSkill is ModelAssistedSpecialistSkill
                 val truthfulStatus = when {
                     result.status.name != "SUCCEEDED" -> result.status.name
