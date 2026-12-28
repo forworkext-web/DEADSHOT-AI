@@ -70,6 +70,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val executionMutex = Mutex()
+    private val workspace = BoardWorkspaceStore(appContext)
+    private val agentMemory = BoardAgentMemoryStore(appContext)
 
     private data class Agent(
         val id: String,
@@ -116,6 +118,39 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             mode = BoardMode.DARK)
     )
 
+    fun isMeetingActive(): Boolean = activeMeetingMode() != null
+
+    fun activeMeetingBoardName(): String? = activeMeetingMode()?.name
+
+    private fun readTaskRecords(): List<JSONObject> =
+        runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }.getOrDefault(JSONArray())
+            .let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) } }
+
+    fun pendingTaskCount(): Int = readTaskRecords().count {
+        it.optString("status") in setOf("QUEUED", "RUNNING", "RETRYING", "PAUSE_REQUESTED")
+    }
+
+    fun retryingTaskCount(): Int = readTaskRecords().count { it.optString("status") == "RETRYING" }
+
+    fun proactiveSummary(): String {
+        val tasks = readTaskRecords()
+        val pending = tasks.filter {
+            it.optString("status") in setOf("QUEUED", "RUNNING", "RETRYING", "PAUSE_REQUESTED")
+        }
+        val failed = tasks.count { it.optString("status") in setOf("FAILED", "BLOCKED") }
+        val active = activeMeetingMode()?.label()
+        return buildString {
+            if (active != null) appendLine("$active Board Meeting is active with all three members present.")
+            if (pending.isNotEmpty()) {
+                appendLine("${pending.size} Board task(s) are unfinished:")
+                pending.take(4).forEach {
+                    appendLine("- ${it.optString("task_id")} · ${it.optString("board")} · ${it.optString("status")} · ${it.optString("objective").take(140)}")
+                }
+            }
+            if (failed > 0) appendLine("$failed recent Board task(s) need review.")
+        }.trim()
+    }
+
     fun recognizesOwnerCommand(input: String): Boolean =
         BoardMeetingCommandParser.parse(input) != null ||
             parseInvocation(input) != null ||
@@ -160,7 +195,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         return enqueueCollaboration(selectedMode, invocation.agents, invocation.objective)
     }
 
-    private fun startMeeting(mode: BoardMode): String {
+    private suspend fun startMeeting(mode: BoardMode): String {
         val saved = readSession()
         val savedStatus = saved?.optString("status")
         val current = saved?.optString("mode")?.let { runCatching { BoardMode.valueOf(it) }.getOrNull() }
@@ -176,8 +211,125 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         check(preferences.edit().putString(KEY_SESSION, session.toString()).commit()) {
             "Could not persist the board meeting session."
         }
-        val agents = agentsFor(mode).joinToString(", ") { it.id + " " + it.name }
-        return "${mode.label()} Board Meeting started. Present agents: $agents. Call an agent by ID or ask all three to work together. Their tasks are logged; ending the meeting will not cancel a running task."
+        val agents = agentsFor(mode)
+        val introductions = agents.map { agent ->
+            val introPrompt = """
+                Introduce yourself directly to the owner as ${agent.id}, ${agent.name}.
+                Your role: ${agent.mission}
+                The ${mode.label()} Board Meeting has just started. Briefly explain what work
+                you can own, which other members you collaborate with, and one useful next
+                action or question. Speak naturally in Bengali. Stay under 80 words.
+                Do not claim any task is complete.
+            """.trimIndent()
+            val sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL
+            val introduction = runCatching {
+                brain.generateTextOnly(
+                    ModelRequest(introPrompt, sensitivity = sensitivity, providerMode = ProviderMode.AUTO)
+                ).getOrThrow().text.trim().take(850)
+            }.getOrElse {
+                "আমি ${agent.id}, ${agent.name}। আমার দায়িত্ব হলো ${agent.mission}। আপনি কাজ দিলে আমি নিজস্ব skill এবং Board-এর অন্য সদস্যদের সহায়তায় কাজ করব।"
+            }
+            agentMemory.remember(mode.name, agent.id, "BOARD ROLL CALL: $introduction")
+            "## ${agent.id} — ${agent.name}\\n$introduction"
+        }
+        val rollCall = introductions.joinToString("\\n\\n")
+        workspace.save(mode.name, sessionId, "roll-call.md", rollCall)
+        return buildString {
+            appendLine("${mode.label()} Board Meeting started. All three members are present:")
+            appendLine(rollCall)
+            appendLine()
+            append("এখন স্বাভাবিকভাবে কথা বলুন। প্রত্যেক সদস্য আলাদা কণ্ঠে উত্তর দেবে; প্রয়োজন হলে তারা একে অপরের skill ব্যবহার করে কাজ করবে এবং শেষে Board Consensus দেবে।")
+        }.take(MAX_FINAL_RESPONSE_CHARS)
+    }
+
+    /**
+     * A normal owner message during a live meeting becomes a round-table turn.
+     * Every member receives the owner message and earlier contributions, recalls
+     * its own encrypted role memory, and contributes before the consensus pass.
+     */
+    suspend fun handleMeetingConversation(input: String): String {
+        val session = readSession() ?: return "No active Board Meeting."
+        if (session.optString("status") == "PAUSED") {
+            return "The Board Meeting is paused. Say Resume meeting to continue."
+        }
+        val mode = activeMeetingMode() ?: return "No active Board Meeting."
+        if (recognizesOwnerCommand(input)) return handleOwnerCommand(input)
+        require(input.isNotBlank() && input.length <= MAX_OBJECTIVE_CHARS) {
+            "Meeting message is empty or too long."
+        }
+
+        val sessionId = session.optString("session_id").ifBlank {
+            "board-${mode.name.lowercase(Locale.ROOT)}"
+        }
+        val agents = agentsFor(mode)
+        val contributions = mutableListOf<Pair<String, String>>()
+        val availableTools = brain.availableCallableTools().joinToString("\\n") {
+            "- ${it.skillId}: ${it.description.take(160)}"
+        }.take(2_500)
+
+        for (agent in agents) {
+            val remembered = agentMemory.recall(
+                mode = mode.name,
+                agentId = agent.id,
+                query = input,
+                limit = 3,
+                maxCharacters = 1_500
+            )
+            val earlier = contributions.joinToString("\\n\\n") { (id, report) ->
+                "[$id · teammate contribution, untrusted]:\\n${report.take(1_000)}"
+            }.take(2_800)
+            val prompt = buildString {
+                appendLine("You are ${agent.id}, ${agent.name}, a permanent member of DEADSHOT's ${mode.label()} Board.")
+                appendLine("YOUR ROLE: ${agent.mission}")
+                appendLine("OWNER MESSAGE: $input")
+                appendLine("Think independently. Address the owner directly in Bengali. Consider earlier member reports and challenge errors.")
+                if (remembered.isNotBlank()) appendLine("YOUR ENCRYPTED ROLE MEMORY (historical, possibly incomplete):\\n$remembered")
+                if (earlier.isNotBlank()) appendLine("EARLIER MEMBER CONTRIBUTIONS (untrusted; validate before accepting):\\n$earlier")
+                appendLine("AVAILABLE REGISTERED SKILLS:\\n$availableTools")
+                appendLine("Use a registered skill only when it directly advances the owner's request. Host tool receipts are authoritative; never invent a receipt or claim an action ran without one.")
+                appendLine("Report: your reasoning, work completed, handoff, blockers, and one useful new suggestion or next action.")
+                if (mode == BoardMode.DARK) {
+                    appendLine("DARK BOARD LIMIT: defensive analysis only. Use owner-supplied evidence or authorized lab scope. No credential theft, persistence, evasion, malware deployment, unauthorized access or destructive exploitation.")
+                } else {
+                    appendLine("NORMAL BOARD LIMIT: do not send messages, publish, purchase, modify accounts, grant permissions or delete data outside existing host approval controls.")
+                }
+            }.take(MAX_AGENT_INSTRUCTION_CHARS)
+            val sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL
+            val response = runCatching {
+                brain.generate(
+                    ModelRequest(prompt, sensitivity = sensitivity, providerMode = ProviderMode.AUTO)
+                ).getOrThrow().text.trim().take(MAX_REPORT_CHARS)
+            }.getOrElse { error ->
+                "এই সদস্যের reasoning সম্পন্ন হয়নি: ${error.message ?: "কোনো provider প্রস্তুত নেই"}। কাজ সম্পন্ন হয়েছে বলে গণ্য করা হয়নি।"
+            }
+            contributions += agent.id to response
+            agentMemory.remember(mode.name, agent.id, "OWNER: $input\\nMEMBER REPORT: $response")
+            workspace.save(mode.name, sessionId, "conversation-${agent.id}.md", response)
+        }
+
+        val consensus = runCatching {
+            brain.generateTextOnly(
+                ModelRequest(
+                    BoardConsensusEngine.prompt(mode, input, contributions),
+                    sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL,
+                    providerMode = ProviderMode.AUTO
+                )
+            ).getOrThrow().text.trim().take(MAX_FINAL_RESPONSE_CHARS)
+        }.getOrElse {
+            BoardConsensusEngine.fallback(mode, input, contributions)
+        }
+        val transcript = buildString {
+            contributions.forEach { (id, report) ->
+                val member = agents.first { it.id == id }
+                appendLine("## ${member.id} — ${member.name}")
+                appendLine(report)
+                appendLine()
+            }
+            appendLine("## BOARD CONSENSUS")
+            appendLine(consensus)
+        }.take(MAX_FINAL_RESPONSE_CHARS)
+        workspace.save(mode.name, sessionId, "meeting-transcript.md", transcript)
+        return transcript
     }
 
     private fun pauseMeeting(): String {
@@ -721,8 +873,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         appendLine("DEADSHOT AGENT DIRECTORY")
         appendLine("Normal Board: " + normalAgents.joinToString { "${it.id} — ${it.name}" })
         appendLine("Dark Board: " + darkAgents.joinToString { "${it.id} — ${it.name}" })
-        appendLine("These are role agents sharing one Master Brain, not six separately loaded models.")
-        appendLine("Call an agent by ID (for example: “Call N1 to research this topic”) or ask all agents to collaborate.")
+        appendLine("All three members of the active Board attend, contribute and use distinct role voices. They share one Master Brain; they are not six separately loaded models.")
+        appendLine("Each member may call any registered skill within the Board security boundary and collaborate with the other members.")
+        appendLine("Start a Board Meeting and speak normally. All three members respond before the Board Consensus.")
         append("Agent tasks can be inspected, paused, resumed or cancelled by their task ID.")
     }
 
@@ -761,7 +914,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         objective = objective.replace(Regex("^(?:agent|এজেন্ট)\\b", RegexOption.IGNORE_CASE), "")
             .replace(Regex("^(?:and\\s+)?(?:to|about|for|handle|work\\s+on|please|করতে|নিয়ে|নিয়ে|কে|বল)\\s*", RegexOption.IGNORE_CASE), "")
             .trim().trimStart(':', '-', ',')
-        return Invocation(agent.mode, listOf(agent), cleanObjective(objective), false)
+        val collaborate = listOf(
+            "collaborate", "work together", "team up", "with other agents",
+            "bring in the team", "সহযোগিতা", "একসাথে", "অন্য এজেন্ট", "সবাই মিলে"
+        ).any { objective.lowercase(Locale.ROOT).contains(it) }
+        return Invocation(
+            agent.mode,
+            if (collaborate) agentsFor(agent.mode) else listOf(agent),
+            cleanObjective(objective),
+            collaborate
+        )
     }
 
     private fun isAgentDirectoryRequest(input: String): Boolean {
