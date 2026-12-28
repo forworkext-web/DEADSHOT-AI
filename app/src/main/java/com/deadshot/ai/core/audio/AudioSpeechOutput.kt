@@ -62,7 +62,7 @@ object AudioSpeechOutput {
                     val tts = awaitEngine(context.applicationContext)
                     for (segment in segments) {
                         if (run != generation) throw CancellationException("Voice response was interrupted.")
-                        speakSegment(tts, segment.text, languageTag, segment.mode)
+                        speakSegment(tts, segment.text, languageTag, segment.mode, segment.speakerId)
                     }
                     if (AudioCaptureController.isActive) AudioUiStateStore.armed()
                     else AudioUiStateStore.idle("Voice response finished.")
@@ -128,9 +128,10 @@ object AudioSpeechOutput {
         return withTimeout(ENGINE_INIT_TIMEOUT_MS) { engineReady.await() }
     }
 
-    private suspend fun speakSegment(tts: TextToSpeech, text: String, languageTag: String, mode: CharacterMode) {
+    private suspend fun speakSegment(tts: TextToSpeech, text: String, languageTag: String, mode: CharacterMode, speakerId: String? = null) {
         val locale = Locale.forLanguageTag(languageTag)
         val profile = mode.voicePlaybackProfile
+        val speakerProfile = agentVoiceProfile(speakerId, profile.speed, profile.pitch)
         val utteranceId = UUID.randomUUID().toString()
         val completion = CompletableDeferred<Unit>()
         utteranceWaiters[utteranceId] = completion
@@ -144,13 +145,13 @@ object AudioSpeechOutput {
             check(languageStatus >= TextToSpeech.LANG_AVAILABLE) {
                 "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
             }
-            val selected = selectVoice(tts, locale)
+            val selected = selectVoice(tts, locale, speakerProfile.voiceSlot)
                 ?: throw IllegalStateException("No matching offline Android TTS voice is installed for ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings.")
             check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
                 "The selected Android voice could not be activated."
             }
-            check(tts.setSpeechRate(profile.speed.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
-            check(tts.setPitch(profile.pitch.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
+            check(tts.setSpeechRate(speakerProfile.speed.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
+            check(tts.setPitch(speakerProfile.pitch.coerceIn(0.5f, 2.0f)) == TextToSpeech.SUCCESS)
             val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId)
             check(result == TextToSpeech.SUCCESS) { "Android TextToSpeech rejected the utterance." }
             AudioUiStateStore.speaking()
@@ -163,16 +164,32 @@ object AudioSpeechOutput {
     }
 
     /** Prefer the best installed offline voice, matching OpenUltron's phone voice policy. */
-    private fun selectVoice(tts: TextToSpeech, locale: Locale): Voice? {
+    private fun selectVoice(tts: TextToSpeech, locale: Locale, voiceSlot: Int = 0): Voice? {
         val candidates = tts.voices.orEmpty().filter { voice ->
             voice.locale.language.equals(locale.language, ignoreCase = true) &&
                 !voice.isNetworkConnectionRequired
         }
-        return candidates.sortedWith(
+        val ranked = candidates.sortedWith(
             compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
-        ).firstOrNull()
+        )
+        return ranked.getOrNull(voiceSlot.mod(ranked.size)) ?: ranked.firstOrNull()
+    }
+
+    private data class AgentVoiceProfile(val speed: Float, val pitch: Float, val voiceSlot: Int)
+
+    private fun agentVoiceProfile(speakerId: String?, defaultSpeed: Float, defaultPitch: Float): AgentVoiceProfile {
+        val profile = when (speakerId?.uppercase()) {
+            "N1" -> AgentVoiceProfile(0.98f, 1.08f, 0)
+            "N2" -> AgentVoiceProfile(1.06f, 1.19f, 1)
+            "N3" -> AgentVoiceProfile(1.02f, 0.94f, 2)
+            "D1" -> AgentVoiceProfile(0.94f, 0.78f, 3)
+            "D2" -> AgentVoiceProfile(1.00f, 0.88f, 4)
+            "D3" -> AgentVoiceProfile(0.90f, 0.70f, 5)
+            else -> null
+        }
+        return profile ?: AgentVoiceProfile(defaultSpeed, defaultPitch, 0)
     }
 
     fun cancelCurrent() {
