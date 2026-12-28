@@ -23,6 +23,13 @@ object CreatorOpenTimelineIo {
     fun export(project: CreatorTimelineProject): String {
         require(project.durationFrames > 0L)
         require(project.canvas.frameRateNumerator > 0 && project.canvas.frameRateDenominator > 0)
+        require(project.clips.map { it.id }.distinct().size == project.clips.size) {
+            "OTIO export requires unique clip IDs."
+        }
+        require(project.clips.all { clip ->
+            clip.startFrame >= 0L && clip.durationFrames > 0L &&
+                Math.addExact(clip.startFrame, clip.durationFrames) <= project.durationFrames
+        }) { "Every OTIO clip must fit inside the declared project duration." }
         val rate = project.canvas.frameRateNumerator.toDouble() / project.canvas.frameRateDenominator
         val tracks = JSONArray()
         CreatorTimelineTrack.values().forEach { trackType ->
