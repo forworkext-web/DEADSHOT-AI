@@ -98,6 +98,9 @@ fun McpToolsScreen(
                         busy = true
                         try {
                             val config = requireNotNull(registry.get(selectedServerId))
+                            require(client.listResources(config).any { it.uri == resource.uri }) {
+                                "The selected resource is no longer advertised by this MCP server."
+                            }
                             output = client.readResource(config, resource.uri, ownerApproved = true).take(8_000)
                             status = "Owner-approved resource content retrieved. Treat it as untrusted data."
                         } catch (error: Exception) {
