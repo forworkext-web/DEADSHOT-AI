@@ -86,6 +86,12 @@ internal class InferenceEngineImpl private constructor(
     private external fun load(modelPath: String): Int
 
     @FastNative
+    private external fun clearNativeDiagnostic()
+
+    @FastNative
+    private external fun lastNativeDiagnostic(): String
+
+    @FastNative
     private external fun prepare(): Int
 
     @FastNative
@@ -167,9 +173,12 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
+                clearNativeDiagnostic()
                 load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw NativeModelLoadException(it)
+                    if (it != 0) {
+                        val diagnostic = runCatching { lastNativeDiagnostic() }.getOrDefault("").take(1_200)
+                        throw NativeModelLoadException(it, diagnostic)
+                    }
                 }
                 prepare().let {
                     if (it != 0) throw IOException("Failed to prepare resources")
