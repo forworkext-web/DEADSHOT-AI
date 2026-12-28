@@ -100,7 +100,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                             taskId = task.id,
                             status = status,
                             message = error.message ?: "Skill execution failed.",
-                            safeRetryLimit = safeRetryLimit(skill, error, status)
+                            safeRetryLimit = safeRetryLimit(skill, error, status, task.actionKind)
                         )
                     }
                 )
@@ -121,8 +121,12 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
     private fun safeRetryLimit(
         skill: com.deadshot.ai.core.skills.DeadshotSkill,
         error: Throwable,
-        status: TaskStatus
+        status: TaskStatus,
+        actionKind: com.deadshot.ai.core.domain.ActionKind
     ): Int {
+        // A timeout/error cannot prove a non-repeatable action did not already happen.
+        // Never automatically replay proof-required UI, remote or destructive actions.
+        if (ActionProofVerifier.requiresProof(actionKind)) return 1
         if (status != TaskStatus.FAILED || error is SkillExecutionStatusException ||
             error is CancellationException
         ) return 1
