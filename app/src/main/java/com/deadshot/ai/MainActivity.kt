@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -349,7 +350,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                 RepositoryConsoleScreen()
             }
             composable("plugins") {
-                PluginMarketplaceScreen(runtime)
+                PluginMarketplaceScreen(runtime) { destination ->
+                    nav.navigate(destination) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
             }
             composable("history") {
                 ConversationHistoryScreen(
@@ -1587,7 +1594,7 @@ private fun SecurityScreen(
 }
 
 @Composable
-private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
+private fun PluginMarketplaceScreen(runtime: DeadshotRuntime, onOpenRoute: (String) -> Unit) {
     var search by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize()
@@ -1611,6 +1618,34 @@ private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
             placeholder = { Text("Search plugins and connected tools…") },
             leadingIcon = { Text("⌕", fontSize = 20.sp) }
         )
+        Text("DEADSHOT BUILT-IN CAPABILITIES", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        val builtIns = listOf(
+            Triple("Browser automation", "Navigate and interact with web pages through the built-in browser.", "browser"),
+            Triple("Repository Console", "Clone public GitHub repositories with a validated git clone command.", "repository"),
+            Triple("Android device controls", "Owner-approved local phone controls and accessibility actions.", "security"),
+            Triple("Voice and wake word", "Always-Ready listening, language and voice conversation controls.", "security"),
+            Triple("Creator workflows", "Run creator and specialist skills from the main conversation.", "chat")
+        )
+        builtIns.filter { search.isBlank() || it.first.contains(search, ignoreCase = true) }.forEach { (name, description, destination) ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(name, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(description, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    }
+                    OutlinedButton(onClick = { onOpenRoute(destination) }) { Text("OPEN", fontSize = 9.sp) }
+                }
+            }
+        }
+        Text("EXTERNAL MCP PLUGINS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(18.dp),
