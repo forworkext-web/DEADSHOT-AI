@@ -230,6 +230,18 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "tesseract_ocr", "Tesseract 5 Local OCR",
+            "Recognize text from owner-selected local images using Tesseract 5 and imported v4 traineddata packs. OCR remains local and does not upload images or recognized text.",
+            listOf("tesseract4android_5", "private_traineddata_store", "bounded_bitmap_decoder", "ocr_result_file"),
+            listOf("recognized UTF-8 text", "image SHA-256", "mean OCR confidence", "private result file"),
+            listOf(
+                g("traineddata_available", "Every requested language has an imported, readable traineddata pack."),
+                g("local_input", "Input images are confined to app-private files/cache storage."),
+                g("bounded_decode", "Image bytes and decoded pixel count remain within mobile safety limits."),
+                g("result_integrity", "Recognized text is saved locally and the source image hash is retained.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "creator_timeline_materializer", "Creator Timeline Materializer",
             "Convert the exact approved narration and cinematic storyboard into an editable frame-accurate timeline saved to encrypted local project storage.",
             listOf("offline_narration_manifest", "scene_plan_compiler", "timeline_validator", "encrypted_timeline_store"),
@@ -349,7 +361,7 @@ object ProfessionalSkillCatalog {
      *   but the installed voice and audio quality still require target-device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
-     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
+     * - tesseract_ocr uses the pinned Tesseract 5.5.1 Android adapter and a private traineddata store; it needs owner-imported language packs and target-device verification.\n     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
      *   final export still needs explicit owner approval and trusted claim/rights records.
      * - sound_designer runs pinned Xiph RNNoise through JNI, mixes a hash-verified
      *   stereo PCM narration master and measures integrated LUFS; native build/device
@@ -359,7 +371,7 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
+            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor", "tesseract_ocr" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             "sound_designer" ->
                 profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
