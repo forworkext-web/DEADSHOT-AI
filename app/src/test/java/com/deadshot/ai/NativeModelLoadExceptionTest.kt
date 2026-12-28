@@ -7,10 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeModelLoadExceptionTest {
-    @Test fun nativeLoadCodeIsPreservedWithoutClaimingArchitectureWasTheCause() {
-        val error = NativeModelLoadException(1)
+    @Test fun nativeLoadCodeAndCapturedDiagnosticArePreservedWithoutMislabelingCause() {
+        val error = NativeModelLoadException(1, "unknown tensor type")
         assertEquals(1, error.nativeCode)
         assertTrue(error.message.orEmpty().contains("native load code 1"))
+        assertTrue(error.message.orEmpty().contains("unknown tensor type"))
         assertFalse(error.message.orEmpty().contains("unsupported architecture"))
     }
 }
