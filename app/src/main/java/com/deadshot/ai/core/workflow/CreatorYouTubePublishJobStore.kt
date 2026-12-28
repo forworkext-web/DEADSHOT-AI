@@ -170,6 +170,27 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         ).also(::write)
     }
 
+    /** Clears an expired session only after the owner explicitly confirms no remote video exists. */
+    @Synchronized fun abandonUploadSession(
+        id: String,
+        ownerConfirmedNoRemoteVideo: Boolean
+    ): CreatorYouTubePublishJob {
+        require(ownerConfirmedNoRemoteVideo) {
+            "Owner confirmation that no remote video exists is required before abandoning an upload session."
+        }
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.uploadSessionUrl != null)
+        return job.copy(
+            state = CreatorYouTubeJobState.FAILED,
+            approval = null,
+            uploadSessionUrl = null,
+            uploadOffsetBytes = 0L,
+            uploadTotalBytes = 0L,
+            lastError = "OWNER CONFIRMED NO REMOTE VIDEO; previous resumable session abandoned.",
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
     /** Records an ambiguous network outcome without making an automatic duplicate upload retry possible. */
     @Synchronized fun recordUploadOutcomeUnknown(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
