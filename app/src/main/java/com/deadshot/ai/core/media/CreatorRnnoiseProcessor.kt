@@ -24,14 +24,14 @@ internal class CreatorRnnoiseNative : CreatorRnnoiseEngine {
     private external fun nativeProcessFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean
     private external fun nativeDestroy(handle: Long)
 
-    override fun create(): Long = nativeCreate()
+    override fun create(): Long {
+        // Load lazily so a missing optional native dependency cannot crash app startup.
+        System.loadLibrary("ai-chat")
+        return nativeCreate()
+    }
     override fun processFrame(handle: Long, input: FloatArray, output: FloatArray): Boolean =
         nativeProcessFrame(handle, input, output)
     override fun destroy(handle: Long) = nativeDestroy(handle)
-
-    companion object {
-        init { System.loadLibrary("ai-chat") }
-    }
 }
 
 data class CreatorRnnoiseResult(
