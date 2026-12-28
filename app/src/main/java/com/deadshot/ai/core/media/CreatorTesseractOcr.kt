@@ -9,6 +9,14 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 data class CreatorTesseractOcrResult(val text: String, val meanConfidence: Int, val language: String, val imageSha256: String)
 
@@ -23,6 +31,86 @@ class CreatorTesseractDataStore(context: Context) {
         return language.split('+').all { code ->
             File(tessdata, "${code}.traineddata").let { it.isFile && it.length() in MIN_PACK_BYTES..MAX_PACK_BYTES }
         }
+    }
+
+
+    /** Ensure requested languages exist. English and Bengali use pinned official tessdata_fast files. */
+    suspend fun ensureLanguagesAvailable(language: String) = withContext(Dispatchers.IO) {
+        validateLanguage(language)
+        language.split('+').forEach { code ->
+            if (!isLanguageInstalled(code)) downloadOfficialLanguage(code)
+        }
+    }
+
+    private suspend fun downloadOfficialLanguage(language: String) {
+        val spec = OFFICIAL_FAST_PACKS[language]
+            ?: throw IOException("No pinned automatic Tesseract pack exists for '$language'. Import its v4 traineddata file.")
+        if (!tessdata.exists() && !tessdata.mkdirs()) throw IOException("Could not create private Tesseract data directory.")
+        val destination = File(tessdata, "${language}.traineddata")
+        if (destination.isFile && destination.length() == spec.sizeBytes &&
+            gitBlobSha1(destination).equals(spec.gitBlobSha1, ignoreCase = true)
+        ) return
+
+        val temporary = File.createTempFile(".${language}.", ".download", tessdata)
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(OFFICIAL_FAST_BASE_URL + language + ".traineddata").openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                requestMethod = "GET"
+                setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
+            }
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) throw IOException("Official Tesseract data server returned HTTP $status.")
+            val declaredLength = connection.getHeaderFieldLong("Content-Length", -1L)
+            if (declaredLength >= 0L && declaredLength != spec.sizeBytes) {
+                throw IOException("Official Tesseract language pack size changed; refusing an unpinned file.")
+            }
+            var copied = 0L
+            val context = currentCoroutineContext()
+            connection.inputStream.buffered().use { input ->
+                FileOutputStream(temporary).buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        context.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= spec.sizeBytes) { "Tesseract language pack exceeded its pinned size." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                }
+            }
+            if (copied != spec.sizeBytes || !gitBlobSha1(temporary).equals(spec.gitBlobSha1, ignoreCase = true)) {
+                throw IOException("Official Tesseract language pack failed its pinned Git blob SHA-1 check.")
+            }
+            java.io.RandomAccessFile(temporary, "rw").use { it.fd.sync() }
+            try {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            connection?.disconnect()
+            temporary.delete()
+        }
+    }
+
+    private fun gitBlobSha1(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        digest.update(("blob " + file.length() + "\\u0000").toByteArray(Charsets.UTF_8))
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
     }
 
     fun importLanguage(source: java.io.InputStream, language: String): File {
@@ -56,6 +144,12 @@ class CreatorTesseractDataStore(context: Context) {
     companion object {
         private const val MIN_PACK_BYTES = 100_000L
         private const val MAX_PACK_BYTES = 80L * 1024L * 1024L
+        private const val OFFICIAL_FAST_BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/"
+        private data class LanguagePackSpec(val sizeBytes: Long, val gitBlobSha1: String)
+        private val OFFICIAL_FAST_PACKS = mapOf(
+            "eng" to LanguagePackSpec(4_113_088L, "bbef4675053b5b468cdb477053e28b1c698ba08e"),
+            "ben" to LanguagePackSpec(855_841L, "7e9054d1de309714009a85555f5276168d41af9c")
+        )
         internal fun validateLanguage(language: String) {
             require(language.matches(Regex("[a-z]{3}(\\+[a-z]{3})*"))) { "Use three-letter Tesseract language codes, e.g. eng or ben." }
         }
