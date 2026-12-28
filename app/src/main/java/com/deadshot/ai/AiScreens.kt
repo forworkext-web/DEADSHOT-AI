@@ -2339,7 +2339,8 @@ fun AssistantChatScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) { Text("➤", fontSize = 21.sp) }
                 }
-            }        }
+            }
+        }
     }
 }
 
