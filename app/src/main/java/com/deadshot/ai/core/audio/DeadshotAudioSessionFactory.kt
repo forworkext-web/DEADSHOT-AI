@@ -332,11 +332,23 @@ class DeadshotAudioSessionFactory(
             ) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
+            val directGitCloneResult = if (
+                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                debateControl == null && debateTopic == null && deviceCommand == null &&
+                transcription.text.trimStart().startsWith("git clone ", ignoreCase = true) &&
+                runCatching { com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(transcription.text) }.isSuccess
+            ) {
+                brain.executeSkillToolCall(
+                    skillId = "github_repository_clone",
+                    instruction = transcription.text,
+                    sensitivity = DataSensitivity.PERSONAL
+                )
+            } else null
             // Explicit skill invocations are deterministic owner intents, so resolve them
             // before normal meeting dialogue can consume the same transcript.
             val directSkillResult = if (
                 boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
-                debateControl == null && debateTopic == null && deviceCommand == null
+                debateControl == null && debateTopic == null && deviceCommand == null && directGitCloneResult == null
             ) {
                 brain.executeDirectVoiceSkillCommand(
                     transcription.text,
@@ -345,7 +357,7 @@ class DeadshotAudioSessionFactory(
             } else null
             val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
                 voiceModeCommand != null || characterTransition != null || debateControl != null ||
-                debateTopic != null || deviceCommand != null || directSkillResult != null
+                debateTopic != null || deviceCommand != null || directGitCloneResult != null || directSkillResult != null
             val meetingResponse = if (
                 shouldRouteVoiceInputToActiveMeeting(
                     higherPriorityCommandHandled = higherPriorityCommandHandled,
@@ -356,7 +368,9 @@ class DeadshotAudioSessionFactory(
             } else null
             val boardResponse = boardOwnerCommandResponse ?: meetingResponse
             val responseText = if (boardResponse != null) boardResponse
-            else if (directSkillResult != null) {
+            else if (directGitCloneResult != null) {
+                "GitHub repository · ${directGitCloneResult.status}: ${directGitCloneResult.message}"
+            } else if (directSkillResult != null) {
                 "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
             } else when (voiceModeCommand) {
                 VoiceConversationMode.Command.START ->

@@ -188,6 +188,7 @@ object AudioSpeechOutput {
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
         )
+        if (ranked.isEmpty()) return tts.defaultVoice
         return ranked.getOrNull(voiceSlot.mod(ranked.size))
     }
     private data class AgentVoiceProfile(val speed: Float, val pitch: Float, val voiceSlot: Int)

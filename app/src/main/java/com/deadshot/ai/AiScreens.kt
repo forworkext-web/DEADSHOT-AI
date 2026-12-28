@@ -1026,6 +1026,24 @@ fun AssistantChatScreen(
                         }
                         return
                     }
+                    val gitCloneTarget = if (prompt.trimStart().startsWith("git clone ", ignoreCase = true)) {
+                        runCatching { com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(prompt) }.getOrNull()
+                    } else null
+                    if (gitCloneTarget != null) {
+                        scope.launch {
+                            val resultText = runCatchingCancellable {
+                                val result = brain.executeSkillToolCall(
+                                    skillId = "github_repository_clone",
+                                    instruction = prompt,
+                                    sensitivity = DataSensitivity.PERSONAL
+                                )
+                                "GitHub repository · ${result.status}: ${result.message}"
+                            }.getOrElse { "GitHub clone failed: ${it.message ?: it.javaClass.simpleName}" }
+                            lines += ChatLine(nextId++, false, resultText, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(resultText)
+                        }
+                        return
+                    }
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         scope.launch {
