@@ -38,6 +38,31 @@ class ActionExecutionControllerTest {
         assertEquals(0, controller.activeTaskCount())
     }
 
+    @Test fun externalMutationsAreSerialized() = runBlocking {
+        val controller = ActionExecutionController()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val first = launch {
+            controller.execute("publish-1", ActionKind.PUBLISH_CONTENT) {
+                firstStarted.complete(Unit)
+                releaseFirst.await()
+            }
+        }
+        firstStarted.await()
+        val second = launch {
+            controller.execute("send-1", ActionKind.SEND_MESSAGE) {
+                secondStarted.complete(Unit)
+            }
+        }
+        assertFalse(secondStarted.isCompleted)
+        releaseFirst.complete(Unit)
+        first.join()
+        second.join()
+        assertTrue(secondStarted.isCompleted)
+        assertEquals(0, controller.activeTaskCount())
+    }
+
     @Test fun ownerCancellationCancelsTheTargetedAction() = runBlocking {
         val controller = ActionExecutionController()
         val started = CompletableDeferred<Unit>()
