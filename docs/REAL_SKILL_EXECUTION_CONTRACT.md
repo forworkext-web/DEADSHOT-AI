@@ -164,3 +164,10 @@ A planned capability may be visible in the catalogue, but must be disabled with 
 - The narration PCM sound pipeline propagates WorkManager cancellation through the streaming level gate, mixer, peak master and analyzer. Partial gate output is deleted on cancellation before it can be mistaken for a completed stem. The Sound Designer stages all intermediate WAVs in a per-run private directory and promotes only completed mix/master files; cancellation/failure removes the staging directory.
 
 All listed changes have source commits and focused unit tests, but none are claimed as passing until the Android unit-test/build workflow is actually run.
+
+
+## New media implementation slice — 2026-12-28
+
+- `CreatorOpenTimelineIo` now exports DEADSHOT timelines as OTIO JSON `Timeline.1` / `Stack.1` / `Track.1` / `Clip.2` / `Gap.1` structures with rational frame-rate timing, asset identifier references, and DEADSHOT evidence/narrator metadata. Its import path accepts this DEADSHOT-authored interchange, checks track/clip/gap timing against the embedded project contract, and rejects unsupported effects/markers or generic OTIO lacking trusted DEADSHOT metadata. This is a bounded round-trip interchange slice, **not** a complete generic OTIO implementation.
+- PCM analysis now calculates streaming K-weighted EBU R128 / BS.1770 integrated loudness for 48 kHz mono/stereo sources using 400 ms blocks, 75% overlap, absolute and relative gating. The Sound Designer report includes the LUFS measurement when a full block exists. It still does not implement true-peak oversampling, loudness-range analysis, RNNoise, or licensed music/ambience/SFX stem ingestion.
+- Added focused OTIO round-trip/tamper tests and LUFS sample-rate/duration tests. These tests are committed but have not been executed in this session.
