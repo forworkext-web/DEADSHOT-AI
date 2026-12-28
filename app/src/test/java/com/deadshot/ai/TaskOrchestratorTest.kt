@@ -38,6 +38,33 @@ class TaskOrchestratorTest {
     }
 
     @Test
+    fun hostVerifiedReceiptAllowsSensitiveActionSuccess() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill,
+                com.deadshot.ai.core.skills.ProofAwareDeadshotSkill {
+                override val id = "verified-test"
+                override val displayName = "Verified test skill"
+                override suspend fun execute(task: BrainTask): Result<String> = Result.success("sent")
+                override fun executionProof(
+                    task: BrainTask,
+                    output: String
+                ): com.deadshot.ai.core.brain.SkillExecutionProof =
+                    com.deadshot.ai.core.brain.SkillExecutionProof(
+                        taskId = task.id,
+                        evidenceReference = "test-proof:12345678",
+                        verifiedBy = javaClass.name
+                    )
+            })
+        }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("task-verified", "Send a message", "verified-test", ActionKind.SEND_MESSAGE),
+            ownerApproved = true
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(com.deadshot.ai.core.brain.ActionVerification.VERIFIED, result.verification)
+    }
+
+    @Test
     fun everySensitiveAndUnknownActionRequiresHostProof() = runBlocking {
         val riskyKinds = listOf(
             ActionKind.CHANGE_ACCOUNT_SECURITY,
