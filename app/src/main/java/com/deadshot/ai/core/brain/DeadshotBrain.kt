@@ -26,6 +26,15 @@ data class BrainCallableTool(
 )
 
 /** Shared composition root for chat, skills and task orchestration. */
+
+/**
+ * A PUBLIC request may return a tool result to a remote model only when the skill is
+ * explicitly classified as a public-source connector. Local files and connected-account
+ * reads are never reclassified as public merely because the user's original prompt was public.
+ */
+internal fun cloudToolResultMayBeShared(skillId: String, sensitivity: DataSensitivity): Boolean =
+    sensitivity != DataSensitivity.PUBLIC || PublicOnlySkillPolicy.requiresPublicData(skillId)
+
 class DeadshotBrain(
     val skillRegistry: SkillRegistry = SkillRegistry(),
     val modelRouter: ModelRouter = ModelRouter(),
@@ -263,12 +272,20 @@ class DeadshotBrain(
                 if (allowToolCalls && !provider.isLocal) {
                     val cloudToolCall = Qwen3OutputAdapter.parseSkillToolCall(response.text)
                     if (cloudToolCall != null) {
-                        activeToolExecutionCount.incrementAndGet()
-                        mutableToolExecutionActive.value = true
-                        val toolResult = try {
-                            dispatchSkillToolCall(cloudToolCall, request)
-                        } finally {
-                            mutableToolExecutionActive.value = activeToolExecutionCount.decrementAndGet() > 0
+                        val toolResult = if (!cloudToolResultMayBeShared(cloudToolCall.skillId, request.sensitivity)) {
+                            BrainTaskResult(
+                                taskId = "cloud-tool-policy",
+                                status = TaskStatus.BLOCKED,
+                                message = "This PUBLIC request may return only explicitly public-source skill results to a cloud provider. Local-file and connected-account results remain on-device."
+                            )
+                        } else {
+                            activeToolExecutionCount.incrementAndGet()
+                            mutableToolExecutionActive.value = true
+                            try {
+                                dispatchSkillToolCall(cloudToolCall, request)
+                            } finally {
+                                mutableToolExecutionActive.value = activeToolExecutionCount.decrementAndGet() > 0
+                            }
                         }
                         val completed = ToolExecutionSummary(
                             skillId = cloudToolCall.skillId,

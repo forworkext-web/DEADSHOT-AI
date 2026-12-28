@@ -201,6 +201,15 @@ class BrainSkillToolDispatchTest {
         assertFalse(provider.requests[4].prompt.contains("must-not-run"))
     }
 
+    @Test fun publicCloudRequestsCannotReadPrivateLocalOrConnectedData() {
+        assertFalse(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PUBLIC))
+        assertFalse(cloudToolResultMayBeShared("youtube_channel_analyst", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("research_verification", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("github_repository_intelligence", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PERSONAL))
+        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
+    }
+
     @Test fun cloudProviderCanInvokeRegisteredSkillAndSynthesizeItsReceipt() = runBlocking {
         val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
         val requests = mutableListOf<ModelRequest>()
