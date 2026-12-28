@@ -41,7 +41,17 @@ object CreatorSubtitleValidator {
                 while (cursor < lines.size && lines[cursor].isNotBlank()) cursor++
                 continue
             }
-            if (lines[cursor].trim().matches(Regex("\\d+"))) cursor++
+            val currentLine = lines[cursor].trim()
+            val currentIsTiming = full.matches(currentLine) ||
+                (format == CreatorSubtitleFormat.WEBVTT && short.matches(currentLine))
+            val nextLine = lines.getOrNull(cursor + 1)?.trim().orEmpty()
+            val nextIsTiming = full.matches(nextLine) ||
+                (format == CreatorSubtitleFormat.WEBVTT && short.matches(nextLine))
+            // SRT commonly uses numeric cue indexes; WebVTT permits any cue identifier.
+            // Skip an identifier only when the following line is a valid timestamp.
+            if (currentLine.matches(Regex("\\d+")) ||
+                (format == CreatorSubtitleFormat.WEBVTT && !currentIsTiming && nextIsTiming)
+            ) cursor++
             if (cursor >= lines.size) { issue("CUE_TIMING_MISSING", index + 1, "Cue has no timing line."); break }
             val line = lines[cursor].trim()
             val m = full.matchEntire(line)
