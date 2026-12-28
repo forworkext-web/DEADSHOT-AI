@@ -29,22 +29,24 @@ class ProfessionalSkillCatalogTest {
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(16, profiles.size)
+        assertEquals(17, profiles.size)
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
         val editor = profiles.single { it.id == "professional_video_editor" }
         val sound = profiles.single { it.id == "sound_designer" }
+        val ocr = profiles.single { it.id == "tesseract_ocr" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
         assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, ocr.readiness)
         assertEquals(11, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
             it.id in setOf(
                 "research_verification", "voice_director", "creator_timeline_materializer",
-                "professional_video_editor", "sound_designer"
+                "professional_video_editor", "sound_designer", "tesseract_ocr"
             )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
