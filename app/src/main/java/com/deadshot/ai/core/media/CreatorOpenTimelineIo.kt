@@ -58,6 +58,7 @@ object CreatorOpenTimelineIo {
                 .put(OTIO_SCHEMA, "Stack.1")
                 .put("name", "tracks")
                 .put("children", tracks)
+                .put("source_range", JSONObject.NULL)
                 .put("metadata", JSONObject()))
             .put("metadata", JSONObject().put(DEADSHOT_METADATA, JSONObject()
                 .put("format_version", FORMAT_VERSION)
@@ -72,7 +73,7 @@ object CreatorOpenTimelineIo {
      * unsupported application-specific fields; the standard track/clip structure is checked
      * against it so hand-edited timing cannot silently disagree with the saved project.
      */
-    fun import(source: String): CreatorTimelineProject {
+    fun importDocument(source: String): CreatorTimelineProject {
         require(source.isNotBlank() && source.length <= MAX_DOCUMENT_CHARS) {
             "OTIO document is empty or exceeds the 2 MB interchange limit."
         }
