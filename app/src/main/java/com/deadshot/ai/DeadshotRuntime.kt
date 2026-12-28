@@ -131,7 +131,9 @@ class DeadshotRuntime(context: Context) {
         onResult = { capturedAt, result ->
             val current = LiveScreenShareSession.state.value
             if (current.active && current.lastChangedFrameAtEpochMillis == capturedAt) {
-                LiveScreenShareSession.publishOcr(result.text)
+                LiveScreenShareSession.publishOcr(
+                    result.text, result.meanConfidencePercent, result.language, capturedAt
+                )
             }
         },
         onError = { capturedAt, message ->
@@ -542,9 +544,30 @@ class DeadshotRuntime(context: Context) {
                 isSharing = { LiveScreenShareSession.state.value.active },
                 recognize = { frame -> localScreenOcrEngine.recognize(frame) },
                 generate = { request -> brain.generateTextOnly(request) },
-                publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
+                publishOcr = { result, capturedAt ->
+                    LiveScreenShareSession.publishOcr(
+                        result.text, result.meanConfidencePercent, result.language, capturedAt
+                    )
+                },
                 publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
-                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis },
+                latestOcrResult = {
+                    LiveScreenShareSession.state.value.let { state ->
+                        state.lastOcrFrameAtEpochMillis?.let {
+                            com.deadshot.ai.core.device.LocalScreenOcrResult(
+                                state.lastOcrText,
+                                state.lastOcrConfidencePercent ?: 0,
+                                state.lastOcrLanguage ?: "ben+eng"
+                            )
+                        }
+                    }
+                },
+                latestOcrFrameCapturedAtEpochMillis = {
+                    LiveScreenShareSession.state.value.lastOcrFrameAtEpochMillis
+                },
+                lastChangedFrameCapturedAtEpochMillis = {
+                    LiveScreenShareSession.state.value.lastChangedFrameAtEpochMillis
+                }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)

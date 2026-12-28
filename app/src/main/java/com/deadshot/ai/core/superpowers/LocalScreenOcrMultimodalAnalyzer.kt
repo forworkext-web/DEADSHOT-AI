@@ -7,18 +7,21 @@ import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.device.LocalScreenOcrResult
 
 /**
- * Local-only one-shot screen understanding. The Android MediaProjection frame
- * is OCR'd on-device, then only extracted text is passed to the local Qwen brain.
- * The raw frame is never attached to a model request or sent to a cloud provider.
+ * Local-only screen understanding. Reuses the OCR result already produced by the
+ * changed-frame worker when it matches the latest changed frame; otherwise it
+ * OCRs one fresh in-memory frame. Only extracted text reaches local Qwen.
  */
 class LocalScreenOcrMultimodalAnalyzer(
     private val latestFrame: () -> ByteArray?,
     private val isSharing: () -> Boolean,
     private val recognize: suspend (ByteArray) -> LocalScreenOcrResult,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
-    private val publishOcr: (String) -> Unit = {},
+    private val publishOcr: (LocalScreenOcrResult, Long) -> Unit = { _, _ -> },
     private val publishOcrError: (String) -> Unit = {},
-    private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() }
+    private val frameCapturedAtEpochMillis: () -> Long? = { System.currentTimeMillis() },
+    private val latestOcrResult: () -> LocalScreenOcrResult? = { null },
+    private val latestOcrFrameCapturedAtEpochMillis: () -> Long? = { null },
+    private val lastChangedFrameCapturedAtEpochMillis: () -> Long? = { null }
 ) : MultimodalAnalyzer {
     override val remoteOnly: Boolean = false
 
@@ -36,22 +39,34 @@ class LocalScreenOcrMultimodalAnalyzer(
         check(ageMillis in 0L..MAX_FRAME_AGE_MILLIS) {
             "The latest screen frame is stale. Wait for a fresh frame before local OCR."
         }
-        val frame = latestFrame()
-            ?: throw IllegalStateException("No live screen frame is available yet. Start screen sharing and retry.")
+        val changedAt = lastChangedFrameCapturedAtEpochMillis() ?: capturedAt
+        val cached = latestOcrResult()
+        val cachedAt = latestOcrFrameCapturedAtEpochMillis()
+        val useCachedOcr = cached != null && cachedAt != null && cachedAt == changedAt
+        var frame: ByteArray? = null
         try {
-            require(frame.isNotEmpty() && frame.size <= MAX_FRAME_BYTES) {
-                "The current screen frame is empty or exceeds the 2 MiB local OCR limit."
-            }
-            check(isSharing()) { "Screen sharing ended before local OCR could begin." }
-            val ocr = try {
-                recognize(frame)
-            } catch (error: Exception) {
-                if (isSharing()) publishOcrError(error.message ?: "Local screen OCR failed.")
-                throw error
+            val ocr = if (useCachedOcr) {
+                cached!!
+            } else {
+                frame = latestFrame()
+                    ?: throw IllegalStateException("No live screen frame is available yet. Start screen sharing and retry.")
+                require(frame!!.isNotEmpty() && frame!!.size <= MAX_FRAME_BYTES) {
+                    "The current screen frame is empty or exceeds the 2 MiB local OCR limit."
+                }
+                check(isSharing()) { "Screen sharing ended before local OCR could begin." }
+                try {
+                    recognize(frame!!)
+                } catch (error: Exception) {
+                    if (isSharing()) publishOcrError(error.message ?: "Local screen OCR failed.")
+                    throw error
+                }
             }
             check(isSharing()) { "Screen sharing ended while local OCR was running." }
+            check(lastChangedFrameCapturedAtEpochMillis()?.let { it == changedAt } ?: true) {
+                "The screen changed while OCR was running. Ask again against the newest frame."
+            }
             val extractedText = ocr.text.trim().take(MAX_OCR_CHARS)
-            publishOcr(extractedText)
+            if (!useCachedOcr) publishOcr(ocr, changedAt)
             if (extractedText.isBlank()) {
                 return MultimodalAnalysis(
                     summary = "No readable Bengali or English text was detected in the current screen frame. This local OCR tool does not infer non-text objects.",
@@ -64,6 +79,9 @@ class LocalScreenOcrMultimodalAnalyzer(
                 )
             }
             check(isSharing()) { "Screen sharing ended before the local analysis request." }
+            check(lastChangedFrameCapturedAtEpochMillis()?.let { it == changedAt } ?: true) {
+                "The screen changed before local reasoning began. Ask again against the newest frame."
+            }
             val request = ModelRequest(
                 prompt = buildString {
                     appendLine("Analyze the following text extracted locally from the owner's current Android screen.")
@@ -90,11 +108,12 @@ class LocalScreenOcrMultimodalAnalyzer(
                     "vision" to "On-device Tesseract Bengali+English OCR",
                     "inference" to "Qwen3-1.7B local-only text reasoning",
                     "network" to "No screen frame or OCR text was sent to a cloud provider",
-                    "ocr_confidence_percent" to ocr.meanConfidencePercent.toString()
+                    "ocr_confidence_percent" to ocr.meanConfidencePercent.toString(),
+                    "ocr_reuse" to if (useCachedOcr) "changed-frame cache" else "fresh local OCR"
                 )
             )
         } finally {
-            frame.fill(0)
+            frame?.fill(0)
         }
     }
 

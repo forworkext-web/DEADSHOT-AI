@@ -17,6 +17,7 @@ class LocalScreenOcrMultimodalAnalyzerTest {
         val frame = byteArrayOf(4, 5, 6)
         var capturedRequest: ModelRequest? = null
         var publishedText = ""
+        val capturedAt = System.currentTimeMillis()
         val analyzer = LocalScreenOcrMultimodalAnalyzer(
             latestFrame = { frame },
             isSharing = { true },
@@ -25,8 +26,9 @@ class LocalScreenOcrMultimodalAnalyzerTest {
                 capturedRequest = request
                 Result.success(ModelResponse("Local screen summary", LOCAL_PROVIDER))
             },
-            publishOcr = { publishedText = it },
-            frameCapturedAtEpochMillis = { System.currentTimeMillis() }
+            publishOcr = { result, _ -> publishedText = result.text },
+            frameCapturedAtEpochMillis = { capturedAt },
+            lastChangedFrameCapturedAtEpochMillis = { capturedAt }
         )
 
         assertFalse(analyzer.remoteOnly)
@@ -41,6 +43,43 @@ class LocalScreenOcrMultimodalAnalyzerTest {
         assertEquals(DataSensitivity.PERSONAL, capturedRequest?.sensitivity)
         assertNull(capturedRequest?.image)
         assertArrayEquals(byteArrayOf(0, 0, 0), frame)
+    }
+
+    @Test fun changedFrameWorkerOcrIsReusedWithoutDecodingTheFrameAgain() = kotlinx.coroutines.runBlocking {
+        val capturedAt = System.currentTimeMillis()
+        var recognizedAgain = false
+        var frameRequested = false
+        var capturedRequest: ModelRequest? = null
+        val analyzer = LocalScreenOcrMultimodalAnalyzer(
+            latestFrame = {
+                frameRequested = true
+                null
+            },
+            isSharing = { true },
+            recognize = {
+                recognizedAgain = true
+                LocalScreenOcrResult("should not be used", 0, "ben+eng")
+            },
+            generate = { request ->
+                capturedRequest = request
+                Result.success(ModelResponse("Cached OCR summary", LOCAL_PROVIDER))
+            },
+            frameCapturedAtEpochMillis = { capturedAt },
+            latestOcrResult = { LocalScreenOcrResult("cached changed-frame text", 91, "ben+eng") },
+            latestOcrFrameCapturedAtEpochMillis = { capturedAt },
+            lastChangedFrameCapturedAtEpochMillis = { capturedAt }
+        )
+
+        val result = analyzer.analyze(
+            listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE),
+            "Summarize this screen"
+        )
+
+        assertEquals("Cached OCR summary", result.summary)
+        assertTrue(result.modalityNotes["ocr_reuse"] == "changed-frame cache")
+        assertTrue(capturedRequest?.prompt?.contains("cached changed-frame text") == true)
+        assertFalse(recognizedAgain)
+        assertFalse(frameRequested)
     }
 
     @Test fun nonTextScreenDoesNotSendAnEmptyRequestToAnyModel() = kotlinx.coroutines.runBlocking {

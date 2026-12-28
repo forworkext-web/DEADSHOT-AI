@@ -34,7 +34,10 @@ data class LiveScreenShareSnapshot(
     val lastOcrText: String = "",
     val status: String = "Screen sharing is off.",
     val lastFrameAtEpochMillis: Long? = null,
-    val lastChangedFrameAtEpochMillis: Long? = null
+    val lastChangedFrameAtEpochMillis: Long? = null,
+    val lastOcrFrameAtEpochMillis: Long? = null,
+    val lastOcrConfidencePercent: Int? = null,
+    val lastOcrLanguage: String? = null
 )
 
 /**
@@ -109,12 +112,20 @@ object LiveScreenShareSession {
         if (mutableState.value.active) latestFrame?.copyOf() else null
     }
 
-    fun publishOcr(text: String) {
+    fun publishOcr(
+        text: String,
+        confidencePercent: Int? = null,
+        language: String? = null,
+        capturedAtEpochMillis: Long? = null
+    ) {
         synchronized(lock) {
             val current = mutableState.value
             if (!current.active) return
             mutableState.value = current.copy(
                 lastOcrText = text.take(MAX_OCR_CHARS),
+                lastOcrFrameAtEpochMillis = capturedAtEpochMillis ?: current.lastChangedFrameAtEpochMillis,
+                lastOcrConfidencePercent = confidencePercent,
+                lastOcrLanguage = language,
                 status = if (text.isBlank()) {
                     "Screen is shared. No readable text in the latest frame."
                 } else {
