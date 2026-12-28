@@ -26,6 +26,8 @@ import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.max
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 
 data class LiveScreenShareSnapshot(
     val active: Boolean = false,
@@ -71,6 +73,7 @@ object LiveScreenShareSession {
     }
 
     fun publishFrame(jpeg: ByteArray) {
+        val observationStartedAt = android.os.SystemClock.elapsedRealtime()
         if (jpeg.isEmpty() || jpeg.size > MAX_FRAME_BYTES) {
             jpeg.fill(0)
             return
@@ -97,6 +100,10 @@ object LiveScreenShareSession {
                 }
             }
         }
+        ExecutionTelemetry.record(
+            ExecutionClockStage.OBSERVATION,
+            android.os.SystemClock.elapsedRealtime() - observationStartedAt
+        )
         if (accepted != true) {
             jpeg.fill(0)
             return

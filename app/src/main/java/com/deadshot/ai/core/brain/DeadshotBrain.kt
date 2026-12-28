@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicInteger
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 
 data class BrainCallableTool(
     val skillId: String,
@@ -538,29 +540,34 @@ class DeadshotBrain(
      * External coroutine cancellation is still propagated by withTimeoutOrNull.
      */
     private suspend fun invokeProvider(provider: ModelProvider, request: ModelRequest): ModelResponse {
-        val timeoutMs = runCatching { providerTimeoutMillis(provider) }
-            .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
-            .coerceAtLeast(1L)
-        val result = try {
-            withTimeoutOrNull(timeoutMs) { provider.generate(request) }
-        } catch (timeout: TimeoutCancellationException) {
-            // Qwen3Runtime also owns an inference timeout. Treat that provider-local
-            // timeout as a recoverable provider failure, but never swallow cancellation
-            // of the user's outer chat job.
-            currentCoroutineContext().ensureActive()
-            runCatching { provider.cancelCurrentGeneration() }
-            throw IllegalStateException(
-                "${provider.id} hit its own inference timeout; trying the next eligible provider.",
-                timeout
+        val inferenceStartedAt = System.nanoTime()
+        try {
+            val timeoutMs = runCatching { providerTimeoutMillis(provider) }
+                .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
+                .coerceAtLeast(1L)
+            val result = try {
+                withTimeoutOrNull(timeoutMs) { provider.generate(request) }
+            } catch (timeout: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                runCatching { provider.cancelCurrentGeneration() }
+                throw IllegalStateException(
+                    "${provider.id} hit its own inference timeout; trying the next eligible provider.",
+                    timeout
+                )
+            }
+            if (result == null) {
+                runCatching { provider.cancelCurrentGeneration() }
+                throw IllegalStateException(
+                    "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
+                )
+            }
+            return result.getOrThrow()
+        } finally {
+            ExecutionTelemetry.record(
+                ExecutionClockStage.INFERENCE,
+                ((System.nanoTime() - inferenceStartedAt) / 1_000_000L).coerceAtLeast(0L)
             )
         }
-        if (result == null) {
-            runCatching { provider.cancelCurrentGeneration() }
-            throw IllegalStateException(
-                "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
-            )
-        }
-        return result.getOrThrow()
     }
 
     private data class ToolExecutionSummary(

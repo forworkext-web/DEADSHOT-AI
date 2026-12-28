@@ -123,6 +123,8 @@ class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
+    val mcpServerRegistry = McpServerRegistry(context.applicationContext)
+    private val mcpStreamableHttpClient = McpStreamableHttpClient()
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         when {
             !configuration.hasApiKey() -> GeminiConnectionStatus.NOT_CONFIGURED
@@ -252,6 +254,10 @@ class DeadshotRuntime(context: Context) {
     val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
 
     init {
+        ExecutionTelemetry.configure(context.applicationContext)
+        skillRegistry.register(com.deadshot.ai.core.skills.BrowserAutomationSkill())
+        skillRegistry.register(McpToolDiscoverySkill(mcpServerRegistry, mcpStreamableHttpClient))
+        skillRegistry.register(McpToolExecutionSkill(mcpServerRegistry, mcpStreamableHttpClient))
         skillRegistry.register(DefensiveThreatIntelligenceSkill())
         skillRegistry.register(StaticSecurityReviewSkill())
         skillRegistry.register(IncidentEvidenceTriageSkill())

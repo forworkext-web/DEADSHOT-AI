@@ -12,6 +12,8 @@ import com.deadshot.ai.core.audio.BoardMeetingCommandParser
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.FastDecisionEngine
+import com.deadshot.ai.core.brain.FastDecisionAction
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.RequestSensitivityClassifier
@@ -192,7 +194,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     }
 
     fun recognizesOwnerCommand(input: String): Boolean =
-        BoardMeetingCommandParser.parse(input) != null ||
+        FastDecisionEngine.classify(input).action in setOf(
+            FastDecisionAction.STOP, FastDecisionAction.PAUSE, FastDecisionAction.RESUME
+        ) ||
+            BoardMeetingCommandParser.parse(input) != null ||
             parseInvocation(input) != null ||
             isAgentDirectoryRequest(input) ||
             isTaskHistoryRequest(input) ||
@@ -200,6 +205,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             parseTaskDetailCommand(input) != null
 
     suspend fun handleOwnerCommand(input: String): String {
+        // A task-ID scoped command must be handled before the global fast STOP path.
+        parseTaskControlCommand(input)?.let { return controlTask(it.first, it.second) }
+        when (FastDecisionEngine.classify(input).action) {
+            FastDecisionAction.STOP -> return stopActiveWork()
+            FastDecisionAction.PAUSE -> return pauseMeeting()
+            FastDecisionAction.RESUME -> return resumeMeeting()
+            else -> Unit
+        }
         when (BoardMeetingCommandParser.parse(input)) {
             BoardMeetingCommand.START_NORMAL -> return startMeeting(BoardMode.NORMAL)
             BoardMeetingCommand.START_DARK -> return startMeeting(BoardMode.DARK)
@@ -396,6 +409,25 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         }.take(MAX_FINAL_RESPONSE_CHARS)
         workspace.save(mode.name, sessionId, "meeting-transcript.md", transcript)
         return transcript
+    }
+
+    private fun stopActiveWork(): String {
+        brain.cancelCurrentGeneration()
+        val active = readTaskRecords().filter {
+            it.optString("status") in setOf("QUEUED", "RUNNING", "RETRYING", "PAUSE_REQUESTED")
+        }
+        active.forEach { record ->
+            val taskId = record.optString("task_id")
+            if (taskId.isNotBlank()) updateTaskRecord(taskId) {
+                it.put("control", "CANCEL").put("status", "CANCEL_REQUESTED")
+            }
+        }
+        val count = active.size
+        return if (count == 0) {
+            "DEADSHOT stopped the active model generation and any in-process device action. No background Board task was queued."
+        } else {
+            "Stop requested. The active model generation was cancelled and $count background Board task(s) were marked for cancellation. A running agent step may finish before its worker reaches the next safe checkpoint."
+        }
     }
 
     private fun pauseMeeting(): String {

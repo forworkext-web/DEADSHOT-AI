@@ -12,6 +12,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 
 /**
  * Owner-enabled bridge for supported, no-root Android accessibility actions.
@@ -106,6 +108,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                     "This control is protected. DEADSHOT will not automate payment, account-security or destructive actions."
                 }
                 val service = activeService ?: error("DEADSHOT Accessibility service is unavailable.")
+                val appResponseStartedAt = System.nanoTime()
                 val before = inspectVisibleScreenText(context).orEmpty()
                 check(before.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT")) {
                     "The foreground window does not expose verifiable text; the tap was not executed."
@@ -149,6 +152,10 @@ class DeadshotAccessibilityService : AccessibilityService() {
                     check(after.startsWith("OWNER-REQUESTED FOREGROUND SCREEN TEXT") && after != before) {
                         "Android accepted the tap, but no foreground screen change could be verified. No follow-up action was run."
                     }
+                    ExecutionTelemetry.record(
+                        ExecutionClockStage.APP_RESPONSE,
+                        ((System.nanoTime() - appResponseStartedAt) / 1_000_000L).coerceAtLeast(0L)
+                    )
                     "Verified: tapped the unique visible control '$exactLabel'; foreground screen content changed."
                 } catch (error: Throwable) {
                     runCatching { root.recycle() }

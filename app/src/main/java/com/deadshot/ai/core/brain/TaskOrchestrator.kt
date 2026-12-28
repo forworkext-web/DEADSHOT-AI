@@ -6,6 +6,8 @@ import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 
 /** Typed non-success result returned by a skill which has a host-defined execution status. */
 class SkillExecutionStatusException(
@@ -55,7 +57,12 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
 
+        val dispatchRequestedAt = System.nanoTime()
         return actionController.execute(task.id, task.actionKind) {
+            ExecutionTelemetry.record(
+                ExecutionClockStage.DISPATCH,
+                ((System.nanoTime() - dispatchRequestedAt) / 1_000_000L).coerceAtLeast(0L)
+            )
             try {
                 val execution = if (skill is ApprovalAwareDeadshotSkill) {
                     skill.executeWithOwnerApproval(task, ownerApproved)

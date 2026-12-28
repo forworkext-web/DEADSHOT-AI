@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -168,6 +170,7 @@ class GeminiInteractionsProvider(
 
     /** REST Server-Sent Events path for Gemini Interactions API. */
     private fun executeStreamingRequest(secret: String, model: String, request: ModelRequest): ModelResponse {
+        val transportStartedAt = System.nanoTime()
         val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -187,6 +190,10 @@ class GeminiInteractionsProvider(
                 stream.flush()
             }
             val status = connection.responseCode
+            ExecutionTelemetry.record(
+                ExecutionClockStage.TRANSPORT,
+                ((System.nanoTime() - transportStartedAt) / 1_000_000L).coerceAtLeast(0L)
+            )
             if (status !in 200..299) {
                 val body = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
                 val message = runCatching {

@@ -9,6 +9,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 
 /**
  * Serializes foreground Android UI actions, tracks active task jobs and supports
@@ -71,7 +73,8 @@ data class SkillExecutionProof(
 /** Host-owned proof adapter; model-generated prose cannot implement this contract. */
 object ActionProofVerifier {
     fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
-        if (task.actionKind !in setOf(
+        val startedAt = System.nanoTime()
+        val result = if (task.actionKind !in setOf(
                 ActionKind.OPEN_APP,
                 ActionKind.NAVIGATE_UI,
                 ActionKind.INTERACT_WITH_UI,
@@ -80,14 +83,22 @@ object ActionProofVerifier {
                 ActionKind.PURCHASE_OR_TRANSFER,
                 ActionKind.DELETE_OR_OVERWRITE_DATA
             )
-        ) return ActionVerification.NOT_REQUIRED
-
-        val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
-            ?: return ActionVerification.UNVERIFIED
-        if (proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name) return ActionVerification.UNVERIFIED
-        if (!proof.evidenceReference.matches(Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$"))) {
-            return ActionVerification.UNVERIFIED
+        ) {
+            ActionVerification.NOT_REQUIRED
+        } else {
+            val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
+            when {
+                proof == null -> ActionVerification.UNVERIFIED
+                proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name -> ActionVerification.UNVERIFIED
+                !proof.evidenceReference.matches(Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")) -> ActionVerification.UNVERIFIED
+                else -> ActionVerification.VERIFIED
+            }
         }
-        return ActionVerification.VERIFIED
+        ExecutionTelemetry.record(
+            ExecutionClockStage.FEEDBACK,
+            ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
+        )
+        return result
     }
+}
 }
