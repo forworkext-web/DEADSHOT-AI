@@ -62,5 +62,7 @@ The following source changes were committed after the audit above; they are not 
 - YouTube background publishing classifies wrapped transport/file I/O failures and retries the same persisted resumable session up to three times with exponential backoff. API/permission/metadata validation failures remain terminal. Unit tests cover retry classification.
 - The skill task result now preserves whether a failed registered skill has an I/O cause, allowing the WorkManager skill gateway to retry transient failures instead of losing the cause inside TaskOrchestrator. Unit tests cover wrapped I/O versus validation failures.
 - Agent Boardroom assignment rejects empty and cross-board agent IDs instead of widening invalid requests to every agent. Runtime SYSTEM retry telemetry is excluded from agent-only report verification so a resumed task is not incorrectly blocked. Unit tests cover both boundaries.
+- The narration PCM sound pipeline now propagates WorkManager cancellation through the level gate, mixer, peak master and analyzer; partial gate output is removed before cancellation returns. A focused cleanup test was added.
+- Home now reports the actual Qwen 3 1.7B Master Brain state, and tapping the animated Orb no longer navigates into chat; the separate Talk control opens chat. The release checklist explicitly prohibits a user-facing Studio destination.
 
 These changes have commit evidence on `feature/master-agent-boardroom-voice`; they do not replace the required Android build, unit-test run, OAuth account test, or physical-device acceptance.
