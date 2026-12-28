@@ -1,11 +1,11 @@
 package com.deadshot.ai.core.brain
 
 /**
- * Local-first routing across the Qwen Master Brain and the explicitly enabled Gemini provider.
+ * Local-first routing across the Qwen Master Brain and explicitly enabled, verified Gemini/DeepSeek cloud providers.
  *
  * AUTO is local-first: Qwen remains the Master Brain and is attempted first. A verified
  * online provider is a bounded fallback when the key and model have passed a live probe,
- * the network is ready, and the provider supports the request modality. PERSONAL and CONFIDENTIAL context may use a verified Gemini fallback when configured.
+ * the network is ready, and the provider supports the request modality. PUBLIC and PERSONAL context may use a verified cloud fallback when configured; CONFIDENTIAL context remains local-only.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -69,7 +69,7 @@ class ModelRouter(
                 when {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "Optional cloud provider is not configured or ready. Add and verify a Gemini API key in Security."
+                        "Optional cloud provider is not configured or ready. Add and verify a Gemini or DeepSeek API key in Security."
                     request.image != null && request.providerMode != ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && !it.isLocal && it.supportsImages } ->
                         "No ready image-capable provider is available. Qwen3-1.7B is text-only."
@@ -84,7 +84,7 @@ class ModelRouter(
                     request.providerMode == ProviderMode.AUTO ->
                         "No eligible provider is ready. Load Qwen3-1.7B or connect a verified online provider."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load Qwen3-1.7B or configure optional Gemini or DeepSeek cloud support."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }

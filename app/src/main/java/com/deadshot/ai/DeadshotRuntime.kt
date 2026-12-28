@@ -21,6 +21,8 @@ import com.deadshot.ai.core.providers.ActiveLocalModelPolicy
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.GeminiModelDiscovery
+import com.deadshot.ai.core.providers.DeepSeekConfigurationStore
+import com.deadshot.ai.core.providers.DeepSeekChatCompletionsProvider
 import com.deadshot.ai.core.providers.Qwen3Provider
 import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.providers.Qwen3ModelSpec
@@ -117,6 +119,7 @@ import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
 import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
+enum class DeepSeekConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
@@ -126,6 +129,14 @@ class DeadshotRuntime(context: Context) {
     }
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val deepSeekConfiguration = DeepSeekConfigurationStore(context.applicationContext)
+    val deepSeekConnectionStatus = androidx.compose.runtime.mutableStateOf(
+        when {
+            !deepSeekConfiguration.hasApiKey() -> DeepSeekConnectionStatus.NOT_CONFIGURED
+            deepSeekConfiguration.verifiedModelId() != null -> DeepSeekConnectionStatus.VERIFIED
+            else -> DeepSeekConnectionStatus.NOT_TESTED
+        }
+    )
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(context.applicationContext)
@@ -211,6 +222,20 @@ class DeadshotRuntime(context: Context) {
     private val localModelProvider = KnowledgeAugmentingProvider(
         qwenLocalProvider, localKnowledge
     )
+    private val deepSeekProvider = KnowledgeAugmentingProvider(
+        DeepSeekChatCompletionsProvider(
+            apiKey = deepSeekConfiguration::readApiKey,
+            modelId = { deepSeekConfiguration.verifiedModelId() ?: DeepSeekConfigurationStore.DEFAULT_MODEL },
+            onInferenceMeasured = { elapsedMillis ->
+                providerPerformanceStore.recordFirstSuccessfulMeasurement(
+                    providerId = "deepseek-chat-completions",
+                    modelFingerprint = deepSeekConfiguration.verifiedModelId() ?: DeepSeekConfigurationStore.DEFAULT_MODEL,
+                    measuredLatencyMillis = elapsedMillis
+                )
+            }
+        ),
+        localKnowledge
+    )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
@@ -246,6 +271,10 @@ class DeadshotRuntime(context: Context) {
             when (providerId) {
                 qwenLocalProvider.id -> qwenLocalProvider.cachedResponseLatencyMillis()
                     ?: providerPerformanceStore.latencyMillis(qwenLocalProvider.id, Qwen3ModelSpec.SHA256)
+                "deepseek-chat-completions" -> providerPerformanceStore.latencyMillis(
+                    providerId,
+                    deepSeekConfiguration.verifiedModelId() ?: DeepSeekConfigurationStore.DEFAULT_MODEL
+                ) ?: deepSeekConfiguration.lastProbeLatencyMillis()
                 "google-gemini-interactions" -> providerPerformanceStore.latencyMillis(
                     providerId,
                     configuration.verifiedModelId() ?: configuration.modelId()
@@ -830,6 +859,62 @@ class DeadshotRuntime(context: Context) {
         if (modelId.isNotBlank()) configuration.setModelId(modelId)
     }
 
+    fun configureDeepSeek(apiKeyInput: String) {
+        deepSeekConfiguration.saveApiKey(apiKeyInput)
+        deepSeekConnectionStatus.value = if (deepSeekConfiguration.verifiedModelId() != null) {
+            DeepSeekConnectionStatus.VERIFIED
+        } else {
+            DeepSeekConnectionStatus.NOT_TESTED
+        }
+        refreshProviders()
+    }
+
+    suspend fun testDeepSeekConnection(): String {
+        val secret = deepSeekConfiguration.readApiKey()
+            ?: throw IllegalStateException("DeepSeek API key is not configured.")
+        deepSeekConnectionStatus.value = DeepSeekConnectionStatus.TESTING
+        try {
+            val provider = DeepSeekChatCompletionsProvider(
+                apiKey = { secret },
+                modelId = { DeepSeekConfigurationStore.DEFAULT_MODEL }
+            )
+            val startedAt = System.nanoTime()
+            val response = provider.generate(
+                ModelRequest(
+                    prompt = "Reply with exactly: DEADSHOT_DEEPSEEK_CONNECTION_OK",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    providerMode = ProviderMode.CLOUD_ONLY
+                )
+            ).getOrThrow()
+            require(response.text.contains("DEADSHOT_DEEPSEEK_CONNECTION_OK", ignoreCase = true)) {
+                "DeepSeek responded, but the connection probe could not be verified."
+            }
+            val latency = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
+            deepSeekConfiguration.recordVerifiedModel(DeepSeekConfigurationStore.DEFAULT_MODEL, latency)
+            deepSeekConnectionStatus.value = DeepSeekConnectionStatus.VERIFIED
+            refreshProviders()
+            return "DeepSeek " + DeepSeekConfigurationStore.DEFAULT_MODEL + " verified in " + latency + " ms."
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            deepSeekConnectionStatus.value = if (deepSeekConfiguration.verifiedModelId() != null) {
+                DeepSeekConnectionStatus.VERIFIED
+            } else {
+                DeepSeekConnectionStatus.NOT_TESTED
+            }
+            throw cancelled
+        } catch (error: Exception) {
+            deepSeekConfiguration.clearVerification()
+            deepSeekConnectionStatus.value = DeepSeekConnectionStatus.FAILED
+            refreshProviders()
+            throw error
+        }
+    }
+
+    fun clearDeepSeekProvider() {
+        deepSeekConfiguration.clearApiKey()
+        deepSeekConnectionStatus.value = DeepSeekConnectionStatus.NOT_CONFIGURED
+        refreshProviders()
+    }
+
     @Deprecated("Personal chat routing is automatic when Gemini is connected.")
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         configure(apiKeyInput, modelId)
@@ -853,5 +938,6 @@ class DeadshotRuntime(context: Context) {
             // A cloud provider enters normal routing only after its key and model pass a live probe.
             add(localModelProvider)
             if (configuration.hasApiKey() && configuration.verifiedModelId() != null) add(geminiProvider)
+            if (deepSeekConfiguration.hasApiKey() && deepSeekConfiguration.verifiedModelId() != null) add(deepSeekProvider)
         })
 }

@@ -897,7 +897,7 @@ fun AssistantChatScreen(
                         screenShareActiveForTurn &&
                             brain.modelRouter.hasReadyOnlineProvider() &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    // AUTO always tries Qwen first and uses verified Gemini when local inference cannot complete.
+                    // AUTO always tries Qwen first and uses a verified eligible cloud provider when local inference cannot complete.
                     val requestProviderMode = ProviderMode.AUTO
                     busy = true
                     streamingResponse = ""
@@ -972,7 +972,7 @@ fun AssistantChatScreen(
                             val proactiveContext = ProactiveIntelligenceEngine.toPromptContext(proactiveInsights)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
-                                appendLine("Qwen3-1.7B is DEADSHOT's sole local Master Brain. AUTO routing tries Qwen first and uses a verified Gemini provider as the online fallback when local inference cannot complete. Registered skills execute only through Android host validation; Normal/Dark Dual Character modes are presentation/personality layers, not separate model brains. Answer in the owner's language, Bengali or English, and never claim an action ran without a verified result.")
+                                appendLine("Qwen3-1.7B is DEADSHOT's sole local Master Brain. AUTO routing tries Qwen first and uses a verified eligible cloud text provider as fallback when local inference cannot complete. Registered skills execute only through Android host validation; Normal/Dark Dual Character modes are presentation/personality layers, not separate model brains. Answer in the owner's language, Bengali or English, and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("For a single specialist task, either local Qwen or verified Gemini may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
                                 appendLine("HOST TOOL CALL CONTRACT: For one direct action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
@@ -2675,6 +2675,27 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var deepSeekApiKey by remember { mutableStateOf("") }
+    var deepSeekStatus by remember { mutableStateOf("") }
+    var hasDeepSeekKey by remember { mutableStateOf(runtime.deepSeekConfiguration.hasApiKey()) }
+    var testingDeepSeek by remember { mutableStateOf(false) }
+
+    fun runDeepSeekConnectionTest() {
+        scope.launch {
+            testingDeepSeek = true
+            deepSeekStatus = "Testing DeepSeek with a live cloud-only request…"
+            try {
+                val result = runCatchingCancellable { runtime.testDeepSeekConnection() }
+                deepSeekStatus = result.fold(
+                    onSuccess = { "DEEPSEEK CONNECTION VERIFIED · " + it.take(160) },
+                    onFailure = { "DEEPSEEK CONNECTION FAILED · " + (it.message ?: "Unknown API or network error") }
+                )
+                hasDeepSeekKey = runtime.deepSeekConfiguration.hasApiKey()
+            } finally {
+                testingDeepSeek = false
+            }
+        }
+    }
 
     fun runGeminiConnectionTest() {
         scope.launch {
@@ -2760,7 +2781,61 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen3 inference.", color = AiMuted, fontSize = 11.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    if (hasDeepSeekKey) "DEEPSEEK API KEY SAVED ENCRYPTED" else "DEEPSEEK NOT CONFIGURED",
+                    color = if (hasDeepSeekKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp
+                )
+                Text(
+                    "Optional DeepSeek-V4 Flash provider using the official Chat Completions API. The encrypted API key is tested live before routing. It supports reasoning, JPEG vision input, and built-in public web search/URL reading. Eligible PUBLIC and PERSONAL requests may use it; CONFIDENTIAL data stays local. AUTO never uploads images: image requests require an explicit CLOUD_ONLY route. The screen-share analyzer remains local OCR-only.",
+                    color = AiMuted, fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = deepSeekApiKey,
+                    onValueChange = { deepSeekApiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (hasDeepSeekKey) "Replace DeepSeek API key (optional)" else "DeepSeek API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
+                    singleLine = true
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !testingDeepSeek && deepSeekApiKey.isNotBlank(),
+                    onClick = {
+                        val saved = runCatching { runtime.configureDeepSeek(deepSeekApiKey) }
+                        saved.fold(
+                            onSuccess = {
+                                deepSeekApiKey = ""
+                                hasDeepSeekKey = runtime.deepSeekConfiguration.hasApiKey()
+                                runDeepSeekConnectionTest()
+                            },
+                            onFailure = { deepSeekStatus = it.message ?: "Could not save DeepSeek settings." }
+                        )
+                    }
+                ) { Text(if (testingDeepSeek) "TESTING DEEPSEEK…" else "SAVE & TEST DEEPSEEK") }
+                if (hasDeepSeekKey) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !testingDeepSeek,
+                        onClick = { runDeepSeekConnectionTest() }
+                    ) { Text(if (testingDeepSeek) "TESTING DEEPSEEK…" else "RETEST DEEPSEEK CONNECTION") }
+                    TextButton(onClick = {
+                        deepSeekStatus = runCatching {
+                            runtime.clearDeepSeekProvider()
+                            hasDeepSeekKey = false
+                            deepSeekApiKey = ""
+                            "DeepSeek API key removed."
+                        }.getOrElse { it.message ?: "Could not remove the DeepSeek API key." }
+                    }) { Text("REMOVE SAVED DEEPSEEK API KEY") }
+                }
+                Text("Status: " + runtime.deepSeekConnectionStatus.value.name.replace('_', ' '), color = AiMuted, fontSize = 10.sp)
+                if (deepSeekStatus.isNotBlank()) Text(deepSeekStatus, color = AiText, fontSize = 12.sp)
+            }
+        }
+        Text("Model access, quotas and pricing depend on the connected provider account. No cloud account is required for local Qwen3 inference.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }

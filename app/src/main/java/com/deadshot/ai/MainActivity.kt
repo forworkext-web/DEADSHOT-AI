@@ -595,11 +595,14 @@ private fun SecurityScreen(
         else -> "LOCAL MODEL NOT INSTALLED"
     }
     val onlineStatus = when {
-        !health.optionalOnlineModelReady -> "GEMINI NOT CONFIGURED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED &&
+            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED -> "GEMINI + DEEPSEEK VERIFIED"
+        runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED -> "DEEPSEEK CONNECTION VERIFIED"
         runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED -> "GEMINI CONNECTION VERIFIED"
-        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.FAILED -> "GEMINI KEY SAVED · CONNECTION FAILED"
+        runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.TESTING -> "DEEPSEEK CONNECTION TESTING"
         runtime.geminiConnectionStatus.value == GeminiConnectionStatus.TESTING -> "GEMINI CONNECTION TESTING"
-        else -> "GEMINI KEY SAVED · TEST REQUIRED"
+        !health.optionalOnlineModelReady -> "NO CLOUD PROVIDER VERIFIED"
+        else -> "CLOUD PROVIDER SAVED · TEST REQUIRED"
     }
     val providerStatus = "$localStatus · $onlineStatus"
     val gb = 1024.0 * 1024.0 * 1024.0
@@ -626,7 +629,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Connect Gemini for adaptive online/offline routing and automatic performance-based provider selection.",
+            "Connect Gemini or DeepSeek for adaptive online/offline routing. Qwen3 remains the local Master Brain; cloud providers enter routing only after a live connection test.",
             onProviderSettings
         )
 
@@ -700,16 +703,20 @@ private fun SecurityScreen(
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("ADAPTIVE PROVIDER ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED)
+                    if (health.optionalOnlineModelReady &&
+                        (runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED ||
+                            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED))
                         "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
                     else
-                        "LOCAL QWEN FALLBACK · GEMINI CONNECTION REQUIRED",
-                    color = if (health.optionalOnlineModelReady && runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED) Color(0xFF75D49B) else Color(0xFFFFC36D),
+                        "LOCAL QWEN FALLBACK · VERIFY A CLOUD PROVIDER",
+                    color = if (health.optionalOnlineModelReady &&
+                        (runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED ||
+                            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED)) Color(0xFF75D49B) else Color(0xFFFFC36D),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Qwen 3 1.7B remains the local Master Brain. If the owner configures Gemini, eligible non-sensitive online requests may use that provider; offline requests and provider failures return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
+                    "Qwen3-1.7B remains the local Master Brain. Verified Gemini and DeepSeek text providers are eligible for cloud fallback according to request sensitivity, modality, network state and measured latency. Offline requests return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp

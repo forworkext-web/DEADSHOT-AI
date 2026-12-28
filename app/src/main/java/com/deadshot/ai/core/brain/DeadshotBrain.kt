@@ -442,7 +442,7 @@ class DeadshotBrain(
                             } ?: ModelResponse(
                                 deterministicToolFallback(
                                     completedTools,
-                                    (error.message ?: "Local synthesis failed") + "; Gemini fallback unavailable."
+                                    (error.message ?: "Local synthesis failed") + "; no verified cloud fallback is available."
                                 ),
                                 provider.id
                             )
