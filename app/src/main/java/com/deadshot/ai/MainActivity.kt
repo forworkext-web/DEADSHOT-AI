@@ -230,7 +230,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Chat", "chat", "◉"),
         Triple("Browser", "browser", "◎"),
         Triple("History", "history", "▤"),
-        Triple("Plugins", "plugins", "⌘"),
+        Triple("Repository", "repository", "⌘"),
+        Triple("Plugins", "plugins", "◇"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -334,6 +335,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
             composable("browser") {
                 BrowserAutomationScreen()
+            }
+            composable("repository") {
+                RepositoryConsoleScreen()
             }
             composable("plugins") {
                 PluginMarketplaceScreen(runtime)
