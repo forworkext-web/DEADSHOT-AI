@@ -203,6 +203,9 @@ class DeadshotBrain(
         activeProviders.forEach { provider ->
             runCatching { provider.cancelCurrentGeneration() }
         }
+
+    fun pauseTaskExecution(): Boolean = taskOrchestrator.pauseActiveExecution()
+    fun resumeTaskExecution(): Boolean = taskOrchestrator.resumeActiveExecution()
     }
 
     private fun registerActiveProvider(provider: ModelProvider) {
