@@ -180,3 +180,10 @@ All listed changes have source commits and focused unit tests, but none are clai
 - The Sound Designer's production default is the JNI RNNoise processor. Host JVM tests inject a deterministic PCM test engine; this verifies Kotlin framing/resampling/cancellation logic, not the compiled native model's acoustic quality.
 - `CreatorOpenTimelineIo` exports/imports DEADSHOT-authored OTIO JSON using standard Timeline/Stack/Track/Clip/Gap structures and rational frame timing. Generic third-party OTIO import, effects/transitions and arbitrary source relinking remain unsupported.
 - Integrated LUFS is measured for 48 kHz mono/stereo PCM. True-peak oversampling remains outstanding.
+
+
+## Three-Short batch orchestration — 2026-12-28
+
+- `CreatorWorkflowPlanFactory.createThreeShortsBatch` accepts exactly three distinct story angles and creates three independent YouTube Shorts workflow/project IDs, each with its own vertical 1080x1920 timeline, narration, preview and QA plan.
+- `CreatorShortsBatchRunner` executes the three plans sequentially through the live `WorkflowOrchestrator` and shared `SkillRegistry`. One Short's failure does not discard the other Shorts' results. The host receives a completion callback after each Short and may supply verified successful-step results when resuming.
+- The batch runner is now exposed by `DeadshotRuntime`; it is backend-only and creates no Studio UI. Host-owned durable checkpoint persistence and a WorkManager batch worker are still required before claiming background-resumable batch production. The full production steps still depend on the actual skill readiness states and owner approvals.
