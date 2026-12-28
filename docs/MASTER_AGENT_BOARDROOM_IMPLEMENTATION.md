@@ -12,7 +12,8 @@ These are six logical skill profiles, not six concurrently loaded LLMs. The owne
 
 ## Runtime
 - Meeting modes NORMAL and DARK with isolated tool/permission scopes.
-- Lifecycle: CREATED, ACTIVE, PAUSED, ENDING, ENDED, FAILED.
+- Lifecycle: CREATED, ACTIVE, PAUSED, ENDING, ENDED, FAILED. Meeting pause/resume is voice/text controlled and persisted; pausing blocks new assignments but does not cancel already-running durable tasks. A paused meeting must be resumed or ended before another board meeting can start.
+- Agent task history persists WorkManager retry attempts and the latest retry reason as `RETRYING`; terminal failures are recorded separately from retry state.
 - Queue user-facing speech turns serially; permit bounded parallel internal analysis.
 - Parse exact voice/text commands before ordinary Master Brain chat.
 - Persist tasks with owner, objective, acceptance criteria, state, dependencies, logs, artifacts, approvals and verification evidence.
