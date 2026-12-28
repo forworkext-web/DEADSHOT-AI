@@ -89,9 +89,19 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             return@withContext current
         }
         check(scopes.isNotEmpty()) { "Connect your Google/YouTube account in DEADSHOT Security settings first." }
-        val result = Tasks.await(Identity.getAuthorizationClient(appContext).authorize(buildRequest()))
-        check(!result.hasResolution()) {
-            "Google needs renewed consent. Open DEADSHOT Security and reconnect YouTube."
+        val result = try {
+            Tasks.await(Identity.getAuthorizationClient(appContext).authorize(buildRequest()))
+        } catch (error: Exception) {
+            connected = false
+            connectedState.value = false
+            statusState.value = "GOOGLE TOKEN REFRESH FAILED: ${error.message ?: "Reconnect YouTube."}"
+            throw IllegalStateException("Google could not refresh YouTube authorization. Reconnect from DEADSHOT Security settings.", error)
+        }
+        if (result.hasResolution()) {
+            connected = false
+            connectedState.value = false
+            statusState.value = "YOUTUBE REAUTHORIZATION REQUIRED"
+            throw IllegalStateException("Google needs renewed consent. Open DEADSHOT Security and reconnect YouTube.")
         }
         accept(result.accessToken, result.grantedScopes)
         token?.takeIf(String::isNotBlank)
