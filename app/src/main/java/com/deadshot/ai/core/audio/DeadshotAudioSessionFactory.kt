@@ -343,7 +343,7 @@ class DeadshotAudioSessionFactory(
                 brain.executeSkillToolCall(
                     skillId = "github_repository_clone",
                     instruction = transcription.text,
-                    sensitivity = DataSensitivity.PERSONAL
+                    sensitivity = DataSensitivity.PUBLIC
                 )
             } else null
             // Explicit skill invocations are deterministic owner intents, so resolve them
