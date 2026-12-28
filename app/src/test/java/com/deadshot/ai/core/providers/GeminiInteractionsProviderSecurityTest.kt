@@ -29,4 +29,27 @@ class GeminiInteractionsProviderSecurityTest {
             result.exceptionOrNull()?.message
         )
     }
+
+    @Test
+    fun confidentialRequestIsRejectedWhenSensitiveCloudPolicyIsDisabled() = runBlocking {
+        val provider = GeminiInteractionsProvider(
+            apiKey = { "test-api-key-never-used" },
+            allowPersonalData = { false },
+            modelId = { "invalid model id" }
+        )
+
+        val result = provider.generate(
+            ModelRequest(
+                prompt = "private user content",
+                sensitivity = DataSensitivity.CONFIDENTIAL
+            )
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(
+            "A configured Gemini API key is required for sensitive cloud requests.",
+            result.exceptionOrNull()?.message
+        )
+    }
+
 }

@@ -1,7 +1,7 @@
 # DEADSHOT AI — Capability Readiness Audit
 
-Active candidate: `integration/deadshot-openultron-superpowers-2026-12-27`  
-Review target: Draft PR #66 into main  
+Active candidate: `feature/provider-independent-voice-dual-boardroom-2026-12-28`  
+Review target: Draft PR #73 into `integration/deadshot-openultron-superpowers-2026-12-27`  
 Release state: Not production-ready; exact-head CI and target-device acceptance remain incomplete.
 
 A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
@@ -47,7 +47,7 @@ The retrieved approved 42-Superpower blueprint explicitly identifies entries 28�
 | 36 | Real-time Editing Copilot | Registered encrypted/reversible timeline editor supports project listing/validation/undo and bounded GRAPHICS-clip move, trim, text and motion edits; it does not edit live playback or narration timing. | PARTIALLY_IMPLEMENTED |
 | 37 | Social Media Command Center | YouTube Data/Analytics API foundations exist; other social platforms and cross-platform command orchestration are absent. | PARTIALLY_IMPLEMENTED |
 | 38 | Community Intelligence | Bounded YouTube comment reading and approval-based replies exist; cross-platform community intelligence is absent. | PARTIALLY_IMPLEMENTED |
-| 39 | Real-time Voice Intelligence | Offline Whisper/wake-word foundations remain; Android SpeechRecognizer provides the explicitly consented foreground fallback, and Android TextToSpeech is now the only speech-output engine. No separate neural TTS model is bundled. | PARTIALLY_IMPLEMENTED |
+| 39 | Real-time Voice Intelligence | Offline Whisper/wake-word foundations remain; Android SpeechRecognizer is the automatic foreground Talk fallback when local ASR is unavailable/fails, and Android TextToSpeech is the only speech-output engine. Android/system online-processing behavior may apply. No separate neural TTS model is bundled. | PARTIALLY_IMPLEMENTED |
 | 40 | Screen & UI Operator | Android Accessibility, MediaProjection and local OCR exist; bounded exact-label taps and focused-field text entry require per-action owner approval and foreground verification. Financial, credential and destructive actions fail closed; target-device acceptance remains pending. | PARTIALLY_IMPLEMENTED |
 | 41 | Universal Event Scheduler | Owner-approved WorkManager one-time/daily/weekly scheduling and cancellation for existing saved Creator workflow checkpoints; best-effort timing, not an exact alarm or general external-calendar/event trigger. | PARTIALLY_IMPLEMENTED |
 | 42 | Intelligent Data Analyst | Deterministic local bounded CSV descriptive analysis is implemented and unit-tested; broader analytics and device acceptance are not established. | IMPLEMENTED (BOUNDED SCOPE) |
@@ -95,13 +95,13 @@ Boundaries: rendering is an owner-review preview, not an autonomous generative-v
 
 Implemented on the integration branch: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
 
-The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved `deadshot://live-screen` reference, checks the active share and exact per-session cloud-consent flag, then sends one current frame to the optional Gemini Interactions provider using a stateless `store=false` request. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
+The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved live-screen reference, checks that the owner-started MediaProjection session is active, then sends one current frame to the verified Gemini Interactions provider using a CONFIDENTIAL, CLOUD_ONLY, stateless store=false request. No additional in-app visual-consent checkbox is required; the Android MediaProjection system prompt is required to start sharing. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
 
 Still requires exact-head CI, Gemini personal-data setting, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
 
 ## Voice Intelligence
 
-Implemented in source: offline wake-word/Whisper ASR asset installation paths; a reusable Android SpeechRecognizer foreground fallback with bounded service-disconnect recovery and explicit Android 11 online-processing consent; Android TextToSpeech for chat playback and app-private WAV narration; offline-only voice selection, language routing, interruption and Normal/Dark prosody controls.
+Implemented in source: offline wake-word/Whisper ASR asset installation paths; a reusable Android SpeechRecognizer automatic foreground Talk fallback when local ASR is unavailable or fails; Android TextToSpeech for chat playback and app-private WAV narration; offline-only voice selection, language routing, interruption and Normal/Dark prosody controls. Android/system online-processing behavior may apply.
 
 Removed: Tiny-Swara, Mithi Tiny, their model weights, phonemizers, inference adapters, eSpeak native build, ONNX TTS runtime and related CI asset pipeline. Bengali speech output depends on an offline Bengali voice being installed in Android's system Text-to-speech settings. Actual Bengali/English intelligibility, voice latency, wake-word accuracy, battery and sustained playback still require HOT 11S device acceptance.
 
@@ -150,8 +150,15 @@ This entry records source changes only. It does not claim JVM tests, Android bui
 - Board coroutine cancellation is propagated rather than converted into fallback text. WorkManager interruption now persists Board task state as resumable PAUSED unless the owner explicitly requested CANCEL; the Creator workflow worker similarly preserves its last encrypted checkpoint and avoids stale RUNNING state. Regression tests were added but remain unexecuted until CI.
 - PUBLIC Board requests use the conservative request-sensitivity classifier and do not inherit stored agent memory or older personal task reports. Dark Board remains CONFIDENTIAL. This is a source-level boundary, not a substitute for target-device or cloud-provider acceptance.
 - Board Meeting and Proactive Assistant suspend calls now propagate coroutine cancellation.
-- Current provider policy permits a verified Gemini provider to receive CONFIDENTIAL requests through AUTO/CLOUD_ONLY. Live screen sharing can send one current in-memory frame to Gemini while an Android projection session is active. This matches the current no-extra-consent routing requirement; exclude credentials, tokens, passwords and private account secrets from prompts.
+- Current provider policy permits a saved, verified Gemini key to receive PERSONAL and CONFIDENTIAL requests through AUTO fallback when local inference cannot complete, or through CLOUD_ONLY. The explicit LOCAL_ONLY route stays on-device. The Android Settings screen discloses that sensitive context may be sent to Gemini. Live screen sharing can send one current in-memory frame when the owner has started MediaProjection and Qwen invokes the visual tool; there is no extra in-app checkbox. This is an external cloud-processing boundary: do not include passwords, API tokens or production credentials unless cloud transfer is deliberately intended.
 - The Android workflow's PR target filter includes the active integration base. Feature pushes are excluded so a PR update runs one validation workflow rather than duplicate push and PR workflows.
 - No CI run is started during source preparation. Hosted tests/build remain deferred until the consolidated source and tests are ready.
 
 Release blockers remain: approved 1–27 Superpower source reconciliation, PDF/Office mixed-file intelligence, end-to-end Qwen-driven coding repair/PR workflow, full Engine Forge sandbox/build/attestation/rollback, cross-platform social adapters, final audio mastering/rights validation, broader photo restoration/generative editing, physical Android 11 acceptance and signed-release upgrade validation.
+
+
+### Provider wiring and documentation alignment
+
+- The actual Gemini provider guard is aligned with ModelRouter: CONFIDENTIAL requests can now pass the provider-level policy when the connected-key sensitive-cloud policy is enabled. Provider tests verify both allowed and disabled sensitive-cloud policy cases.
+- ModelRouter tests now assert offline AUTO excludes cloud providers and configured sensitive-cloud routing retains Qwen-first fallback order. These source tests are pending the consolidated CI run.
+- README, live screen-share guide, Android 11 device acceptance plan and runtime status document the same Gemini/voice/screen-sharing behavior. The old explicit in-app screen-vision checkbox and explicit SpeechRecognizer consent-gate descriptions were removed.

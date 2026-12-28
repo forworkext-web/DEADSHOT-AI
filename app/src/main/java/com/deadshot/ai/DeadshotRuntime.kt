@@ -731,8 +731,8 @@ class DeadshotRuntime(context: Context) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
         // A saved key is not connected until a live model probe succeeds. Once verified,
-        // AUTO may send ordinary PERSONAL conversation context to Gemini; CONFIDENTIAL
-        // requests remain local-only. LOCAL_ONLY remains an explicit hard boundary.
+        // AUTO may send PERSONAL and CONFIDENTIAL context to Gemini when local inference
+        // cannot complete. LOCAL_ONLY remains an explicit hard on-device boundary.
         geminiConnectionStatus.value = if (configuration.verifiedModelId() != null) {
             GeminiConnectionStatus.VERIFIED
         } else {

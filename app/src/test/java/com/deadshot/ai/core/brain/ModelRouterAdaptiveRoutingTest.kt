@@ -63,7 +63,7 @@ class ModelRouterAdaptiveRoutingTest {
 
         val candidates = router.candidates(ModelRequest("hello", providerMode = ProviderMode.AUTO))
 
-        assertEquals(listOf(local, cloud), candidates)
+        assertEquals(listOf(local), candidates)
     }
 
     @Test
@@ -77,8 +77,8 @@ class ModelRouterAdaptiveRoutingTest {
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
-        assertEquals(listOf(local), candidates)
-        assertTrue(candidates.all { it.isLocal })
+        assertEquals(listOf(local, cloud), candidates)
+        assertTrue(candidates.first().isLocal)
     }
 
     @Test
@@ -206,4 +206,21 @@ class ModelRouterAdaptiveRoutingTest {
             )
         )
     }
+
+    @Test
+    fun confidentialAutoStaysLocalWhenTheConfiguredCloudPolicyIsDisabled() {
+        val restrictedCloud = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(
+            providers = listOf(local, restrictedCloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(local),
+            router.candidates(
+                ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
+            )
+        )
+    }
+
 }

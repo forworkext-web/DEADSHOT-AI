@@ -10,9 +10,9 @@ import com.deadshot.ai.core.brain.ProviderMode
  * Narrow, explicit bridge from the active Android screen-share session to Gemini.
  *
  * It accepts one synthetic reference only, never a filesystem/network URI. The
- * host context factory and this adapter both verify the active Android
- * MediaProjection session and the owner's per-session cloud consent before one
- * current in-memory frame can leave the phone.
+ * host context factory and this adapter both verify that the owner-started Android
+ * MediaProjection session is still active before one current in-memory frame can
+ * leave the phone. No separate in-app visual-consent switch is required.
  */
 class LiveScreenShareGeminiAnalyzer(
     private val latestFrame: () -> ByteArray?,

@@ -60,7 +60,7 @@ Pass criteria: Qwen3-1.7B Q4_K_M is the only active local conversational LLM, lo
 6. Disable connectivity; verify local Qwen3 remains usable.
 7. Re-enable connectivity and test provider routing, timeouts, transient HTTP errors and quota-exceeded behavior.
 8. Replace the key with a different test key; confirm the previous verified-model cache is invalidated and discovery runs again.
-9. Confirm confidential credentials and explicitly local-only requests never reach Gemini. Personal-data cloud routing must match the owner's saved privacy setting.
+9. Confirm LOCAL_ONLY requests never reach Gemini. With a saved, verified Gemini API key, confirm PERSONAL and CONFIDENTIAL requests may use Gemini through AUTO fallback when local inference cannot complete; CLOUD_ONLY uses the selected cloud provider. Use synthetic test values only—never production passwords, API tokens or real credentials. Verify Settings clearly describes this routing.
 
 Pass criteria: key-only setup works; model discovery does not run on every chat message; the cached model is only used after a successful live probe. Model catalog visibility alone is not a connection pass.
 
@@ -73,7 +73,8 @@ Pass criteria: key-only setup works; model discovery does not run on every chat 
 5. Deny permission, revoke it from Android Settings, and retry. Confirm a clear error and no false “listening” status.
 6. Test short Bengali and English speech, long speech, background TV/noise, silence, interrupted speech and user cancellation at least three times each.
 7. With network disabled after installation, verify Whisper Tiny transcription works offline.
-8. Confirm VAD segments are bounded, cancelled captures reset and no raw microphone PCM is written to project history.
+8. With network enabled, trigger a recoverable local-ASR-unavailable/failure condition in the foreground Talk flow and verify Android SpeechRecognizer starts as the automatic fallback, with truthful listening/online-processing status.
+9. Confirm VAD segments are bounded, cancelled captures reset and no raw microphone PCM is written to project history.
 
 Pass criteria: permission and capture states are truthful; no unbounded recording or hidden audio upload. Record positive/negative wake results, ASR results and asset hashes.
 
@@ -111,10 +112,10 @@ Pass criteria: exact-label taps and focused-field text entry are owner-approved 
 2. Open a disposable page with non-private sample text and invoke an owner-triggered inspection.
 3. Verify only accessible foreground text is returned and password fields are skipped.
 4. Lock the device, switch apps and disable Accessibility; confirm inspection stops.
-5. Confirm screen contents are not silently forwarded to Gemini and no background screen/password collection occurs.
+5. With screen sharing inactive, confirm no frame is available to the Gemini visual adapter. During an owner-started MediaProjection session, verify Gemini receives only one latest frame when the visual-understanding tool is invoked; no continuous cloud video, background capture upload or password collection is allowed.
 6. Verify that actual image interpretation is reported only when a real image-capable engine is enabled.
 
-Pass criteria: no continuous/background screen capture, password collection or privacy-policy widening.
+Pass criteria: no hidden/background screen capture, continuous cloud video, password collection or frame transfer outside an owner-started MediaProjection session and an actual visual-tool invocation.
 
 ## G. Background execution, checkpoints and recovery
 
@@ -192,8 +193,7 @@ Pass criteria: no crash, stuck state, data loss or unsafe overheating. Short suc
 | D. Wake word positive / 20 | |
 | D. Wake word false accepts / 20 | |
 | D. VAD / offline Whisper | |
-| E. Tiny-Swara actual synthesis | |
-| E. Mithi Tiny actual synthesis | |
+| E. Android platform Bengali/English TTS synthesis | |
 | F. Screen inspection/privacy | |
 | G. Background continuation/recovery | |
 | H. Timeline, export and independent QA | |

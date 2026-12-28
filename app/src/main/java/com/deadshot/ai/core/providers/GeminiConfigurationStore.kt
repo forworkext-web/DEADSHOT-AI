@@ -115,9 +115,8 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     /**
-     * A connected Gemini key enables normal conversation context without a second
-     * per-category opt-in. Credential-like requests are still classified CONFIDENTIAL
-     * and are kept on-device by ModelRouter and GeminiInteractionsProvider.
+     * A connected Gemini key enables normal conversation and sensitive-context routing
+     * without a second per-category opt-in. LOCAL_ONLY remains the explicit on-device route.
      */
     fun allowPersonalData(): Boolean = hasApiKey()
 
