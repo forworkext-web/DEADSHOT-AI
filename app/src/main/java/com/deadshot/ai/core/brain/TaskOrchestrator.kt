@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
@@ -47,6 +48,9 @@ class TaskOrchestrator(
         }
         val skill = skills.find(task.skillId)
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
+        readinessBlockReason(skill)?.let {
+            return BrainTaskResult(task.id, TaskStatus.BLOCKED, it)
+        }
         task.boardMode?.let { board ->
             if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {
                 return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill ${task.skillId} is not permitted on the ${board} Board.")
@@ -72,6 +76,21 @@ class TaskOrchestrator(
         }
     }
 
+    private fun readinessBlockReason(skill: com.deadshot.ai.core.skills.DeadshotSkill): String? {
+        val readiness = try {
+            (skill as? ReadinessAwareDeadshotSkill)?.executionReadiness
+        } catch (error: Exception) {
+            return "Skill readiness could not be evaluated safely: ${error.message ?: "unknown error"}."
+        } ?: return null
+        val blocked = setOf(
+            "SPECIFIED_ONLY", "DISABLED", "ENGINE_INTEGRATION_IN_PROGRESS",
+            "NEEDS_PROVIDER", "NEEDS_SETUP", "BLOCKED", "NOT_READY"
+        )
+        return readiness.takeIf { it.uppercase() in blocked }?.let {
+            "Skill execution is blocked because its live adapter readiness is $it."
+        }
+    }
+
     private suspend fun executeValidated(task: BrainTask, ownerApproved: Boolean): BrainTaskResult {
         if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
         if (task.instruction.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty.")
@@ -81,6 +100,9 @@ class TaskOrchestrator(
 
         val skill = skills.find(task.skillId)
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
+        readinessBlockReason(skill)?.let {
+            return BrainTaskResult(task.id, TaskStatus.BLOCKED, it)
+        }
 
         task.boardMode?.let { board ->
             if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {

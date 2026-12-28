@@ -52,6 +52,32 @@ class ActionExecutionControllerTest {
     }
 
 
+    @Test fun dynamicAdapterReadinessBlocksExecutionBeforeDispatch() = runBlocking {
+        var invoked = false
+        val skill = object : com.deadshot.ai.core.skills.DeadshotSkill,
+            com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill {
+            override val id = "not_ready_skill"
+            override val displayName = "Not ready skill"
+            override val actionKind = ActionKind.OPEN_APP
+            override val executionReadiness = "NEEDS_SETUP"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                invoked = true
+                return Result.success("should not execute")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(skill) }
+        val request = BrainTask(
+            id = "readiness-001",
+            instruction = "test readiness",
+            skillId = skill.id,
+            actionKind = ActionKind.OPEN_APP
+        )
+        val result = TaskOrchestrator(registry).execute(request)
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertTrue(result.message.contains("live adapter readiness is NEEDS_SETUP"))
+        assertFalse(invoked)
+    }
+
     @Test fun dryRunPerformsHostPreflightWithoutCallingTheSkill() = runBlocking {
         var invoked = false
         val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {
