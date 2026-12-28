@@ -31,6 +31,19 @@ internal fun isNormalBoardSkillAllowed(skillId: String): Boolean =
 internal fun isDarkBoardSkillAllowed(skillId: String): Boolean =
     SkillBoardPermissionPolicy.isAllowed(SkillBoardPermissionPolicy.DARK_BOARD, skillId)
 
+/** Reject empty or cross-board agent assignments instead of silently widening them to all agents. */
+internal fun validateAgentAssignment(availableAgentIds: Set<String>, requestedAgentIds: Set<String>) {
+    require(requestedAgentIds.isNotEmpty()) { "At least one valid agent ID must be assigned to a task." }
+    val unknownIds = requestedAgentIds - availableAgentIds
+    require(unknownIds.isEmpty()) {
+        "Agent IDs ${unknownIds.sorted().joinToString()} are not available on this Board."
+    }
+}
+
+/** Runtime telemetry is not a human/agent contribution and must not enter team verification. */
+internal fun agentContributionReports(reports: List<JSONObject>): MutableList<JSONObject> =
+    reports.filterNot { it.optString("agent_id") == "SYSTEM" }.toMutableList()
+
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
  * Master Brain. Normal agents dispatch registered skills. Dark Board uses isolated,
@@ -216,12 +229,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         objective: String
     ): String = executionMutex.withLock {
         val available = agentsFor(mode)
-        require(agentIds.isNotEmpty()) { "At least one valid agent ID must be assigned to a task." }
-        val availableIds = available.map { it.id }.toSet()
-        val unknownIds = agentIds - availableIds
-        require(unknownIds.isEmpty()) {
-            "Agent IDs ${unknownIds.sorted().joinToString()} are not available on the ${mode.label()} Board."
-        }
+        validateAgentAssignment(available.map { it.id }.toSet(), agentIds)
         val selected = available.filter { it.id in agentIds }
         executeCollaboration(mode, selected, objective, taskId)
     }
@@ -278,9 +286,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         // SYSTEM retry/failure telemetry is task metadata, never an agent contribution.
         // Excluding it lets a resumed task pass agent-only verification without trusting
         // synthetic runtime records as if they were work completed by an agent.
-        val reports = loadTaskReports(taskId)
-            .filterNot { it.optString("agent_id") == "SYSTEM" }
-            .toMutableList()
+        val reports = agentContributionReports(loadTaskReports(taskId))
         persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
 
         for (agent in agents) {
