@@ -36,6 +36,8 @@ import com.deadshot.ai.core.mcp.McpResourceDescriptor
 import com.deadshot.ai.core.mcp.McpPromptDescriptor
 import com.deadshot.ai.core.mcp.McpToolInputSchemaValidator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
 
@@ -256,7 +258,7 @@ fun McpToolsScreen(
                             busy = true
                             status = "Validating the endpoint and saving encrypted credentials…"
                             try {
-                                registry.save(serverId, endpoint, bearerToken, allowLoopbackHttp)
+                                withContext(Dispatchers.IO) { registry.save(serverId, endpoint, bearerToken, allowLoopbackHttp) }
                                 refreshServers()
                                 selectedServerId = serverId
                                 bearerToken = ""
