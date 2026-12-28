@@ -131,7 +131,7 @@ class CreatorYouTubePublishCoordinator(
         require(CreatorYouTubeCapability.UPLOAD_THUMBNAIL in channel.grantedCapabilities()) {
             "Google/YouTube thumbnail-management permission is not granted."
         }
-        val digest = withContext(Dispatchers.IO) { sha256(file) }
+        val digest = withContext(Dispatchers.IO) { sha256("thumbnail:$videoId:${sha256(file)}") }
         require(approval.matches(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, digest, now())) {
             "Fresh owner approval for this exact thumbnail is required."
         }
