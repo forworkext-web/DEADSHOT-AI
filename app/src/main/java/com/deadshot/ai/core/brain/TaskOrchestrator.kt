@@ -6,6 +6,8 @@ import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
+import com.deadshot.ai.core.workflow.ExecutionClock
+import com.deadshot.ai.core.workflow.ExecutionMetricsStore
 
 /** Typed non-success result returned by a skill which has a host-defined execution status. */
 class SkillExecutionStatusException(
@@ -73,11 +75,24 @@ class TaskOrchestrator(
             }
             execution.fold(
                 onSuccess = { output ->
+                    val feedbackStartedAt = System.nanoTime()
                     val proof = ActionProofChecker.verify(task, skill, output)
-                        ?: return@fold BrainTaskResult(
-                            task.id, TaskStatus.FAILED,
-                            "The skill returned an empty, oversized or unverifiable execution receipt."
-                        )
+                        ?: run {
+                            ExecutionMetricsStore.record(
+                                ExecutionClock.FEEDBACK,
+                                (System.nanoTime() - feedbackStartedAt) / 1_000_000L,
+                                false
+                            )
+                            return@fold BrainTaskResult(
+                                task.id, TaskStatus.FAILED,
+                                "The skill returned an empty, oversized or unverifiable execution receipt."
+                            )
+                        }
+                    ExecutionMetricsStore.record(
+                        ExecutionClock.FEEDBACK,
+                        (System.nanoTime() - feedbackStartedAt) / 1_000_000L,
+                        true
+                    )
                     BrainTaskResult(task.id, TaskStatus.SUCCEEDED, output, executionProof = proof)
                 },
                 onFailure = { error ->
