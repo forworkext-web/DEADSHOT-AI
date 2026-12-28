@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import com.deadshot.ai.core.workflow.ExecutionClock
+import com.deadshot.ai.core.workflow.ExecutionMetricsStore
 
 data class ActionExecutionSnapshot(
     val activeTaskId: String? = null, val waitingCount: Int = 0,
@@ -46,6 +48,7 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
                 FastDecisionDisposition.EXECUTE -> operation()
             }
         }
+        val queuedAtNanos = System.nanoTime()
         val depth = waiting.incrementAndGet()
         publishSnapshot()
         val decision = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, depth, maxQueuedTasks))
@@ -61,16 +64,30 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
                 waiting.decrementAndGet()
                 released = true
                 awaitIfResumed()
+                val dispatchMillis = (System.nanoTime() - queuedAtNanos) / 1_000_000L
+                ExecutionMetricsStore.record(ExecutionClock.DISPATCH, dispatchMillis, true)
                 val job = currentCoroutineContext()[Job]
                 activeTask.set(task.id)
                 activeJob.set(job)
                 publishSnapshot()
+                val appResponseStartedAt = System.nanoTime()
                 try {
                     val result = withContext(Owner(this)) { operation() }
+                    ExecutionMetricsStore.record(
+                        ExecutionClock.APP_RESPONSE,
+                        (System.nanoTime() - appResponseStartedAt) / 1_000_000L,
+                        result.status == TaskStatus.SUCCEEDED
+                    )
                     recordCompletion(result)
                     result
-                }
-                finally {
+                } catch (error: Exception) {
+                    ExecutionMetricsStore.record(
+                        ExecutionClock.APP_RESPONSE,
+                        (System.nanoTime() - appResponseStartedAt) / 1_000_000L,
+                        false
+                    )
+                    throw error
+                } finally {
                     activeTask.compareAndSet(task.id, null)
                     activeJob.compareAndSet(job, null)
                     publishSnapshot()
