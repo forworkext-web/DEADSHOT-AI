@@ -86,7 +86,16 @@ val State.isModelLoaded: Boolean
         this is State.ProcessingUserPrompt ||
         this is State.Generating
 
-class NativeModelLoadException(val nativeCode: Int) : Exception(
-    "llama.cpp could not load this GGUF model (native load code $nativeCode). " +
-        "The code alone does not prove an unsupported architecture; the native loader may have rejected the file or failed to allocate model resources."
+class NativeModelLoadException(
+    val nativeCode: Int,
+    diagnostic: String = ""
+) : Exception(
+    buildString {
+        append("llama.cpp could not load this GGUF model (native load code $nativeCode). ")
+        append("The code alone does not prove an unsupported architecture; the native loader may have rejected the file or failed to allocate model resources.")
+        diagnostic.trim().takeIf { it.isNotBlank() }?.let {
+            append(" Native diagnostic: ")
+            append(it.take(1_200))
+        }
+    }
 )
