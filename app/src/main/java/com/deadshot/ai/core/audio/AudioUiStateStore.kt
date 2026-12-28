@@ -147,7 +147,7 @@ object AudioUiStateStore {
         id
     }
 
-    fun response(id: Long, text: String) = synchronized(eventLock) {
+    fun response(id: Long, text: String, spokenBySystemTts: Boolean = false) = synchronized(eventLock) {
         if (id <= 0L) return@synchronized
         val source = sourceByInteraction.remove(id)
             ?: if (mutable.value.interactionId == id) mutable.value.source else "voice"
@@ -159,6 +159,7 @@ object AudioUiStateStore {
                 interactionId = id,
                 source = source,
                 text = text,
+                spokenBySystemTts = spokenBySystemTts,
             )
         )
 
