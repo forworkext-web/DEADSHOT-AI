@@ -25,7 +25,7 @@ class CreatorExternalVisualSourcingSkill(
         "Search Wikimedia Commons for commercial-use-compatible image or video-footage candidates, download bounded originals into app-private storage, preserve attribution/licence provenance, and keep every imported asset blocked until exact owner rights approval."
 
     override fun actionKindFor(task: BrainTask): ActionKind =
-        if (requiresOwnerApproval(task)) ActionKind.DELETE_OR_OVERWRITE_DATA
+        if (requiresOwnerApproval(task)) ActionKind.UNKNOWN
         else ActionKind.CREATE_LOCAL_DRAFT
 
     override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
