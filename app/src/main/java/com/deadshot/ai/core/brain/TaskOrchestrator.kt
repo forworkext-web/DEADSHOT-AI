@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.skills.ActionKindAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -36,6 +37,18 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         val skill = skills.find(task.skillId)
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
+        val executionTask = try {
+            val hostActionKind = (skill as? ActionKindAwareDeadshotSkill)?.actionKindFor(task)
+                ?: task.actionKind
+            task.copy(actionKind = hostActionKind)
+        } catch (error: Exception) {
+            return BrainTaskResult(
+                task.id,
+                TaskStatus.BLOCKED,
+                "The host could not safely classify this action: ${error.message ?: "invalid task"}"
+            )
+        }
+
         task.boardMode?.let { board ->
             if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {
                 return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill ${task.skillId} is not permitted on the ${board} Board.")
@@ -43,40 +56,40 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         }
 
         val skillApprovalRequired = try {
-            (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(task) ?: false
+            (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(executionTask) ?: false
         } catch (error: Exception) {
             return BrainTaskResult(
                 task.id, TaskStatus.BLOCKED,
                 "The skill's host approval policy could not be evaluated safely: ${error.message ?: "invalid task"}"
             )
         }
-        val approvalRequired = task.requiresApproval ||
-            ActionRiskPolicy.decision(task.actionKind).required ||
+        val approvalRequired = executionTask.requiresApproval ||
+            ActionRiskPolicy.decision(executionTask.actionKind).required ||
             skillApprovalRequired
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
 
         val dispatchRequestedAt = System.nanoTime()
-        return actionController.execute(task.id, task.actionKind) {
+        return actionController.execute(executionTask.id, executionTask.actionKind) {
             ExecutionTelemetry.record(
                 ExecutionClockStage.DISPATCH,
                 ((System.nanoTime() - dispatchRequestedAt) / 1_000_000L).coerceAtLeast(0L)
             )
             try {
                 val execution = if (skill is ApprovalAwareDeadshotSkill) {
-                    skill.executeWithOwnerApproval(task, ownerApproved)
+                    skill.executeWithOwnerApproval(executionTask, ownerApproved)
                 } else {
-                    skill.execute(task)
+                    skill.execute(executionTask)
                 }
                 execution.exceptionOrNull()?.let { error ->
                     if (error is CancellationException) throw error
                 }
                 execution.fold(
                     onSuccess = { output ->
-                        val verification = ActionProofVerifier.verify(task, skill, output)
+                        val verification = ActionProofVerifier.verify(executionTask, skill, output)
                         if (verification == ActionVerification.UNVERIFIED &&
-                            ActionProofVerifier.requiresProof(task.actionKind)
+                            ActionProofVerifier.requiresProof(executionTask.actionKind)
                         ) {
                             BrainTaskResult(
                                 task.id,
@@ -100,7 +113,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                             taskId = task.id,
                             status = status,
                             message = error.message ?: "Skill execution failed.",
-                            safeRetryLimit = safeRetryLimit(skill, error, status, task.actionKind)
+                            safeRetryLimit = safeRetryLimit(skill, error, status, executionTask.actionKind)
                         )
                     }
                 )
@@ -112,7 +125,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                     taskId = task.id,
                     status = status,
                     message = error.message ?: "Unexpected skill error.",
-                    safeRetryLimit = safeRetryLimit(skill, error, status)
+                    safeRetryLimit = safeRetryLimit(skill, error, status, executionTask.actionKind)
                 )
             }
         }
