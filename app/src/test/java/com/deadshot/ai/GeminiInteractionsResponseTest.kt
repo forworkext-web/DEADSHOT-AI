@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.providers.extractGeminiOutputText
+import com.deadshot.ai.core.providers.selectLowCostGeminiModels
+import com.deadshot.ai.core.providers.shouldFallbackGeminiModel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -28,6 +30,41 @@ class GeminiInteractionsResponseTest {
         )
 
         assertEquals("Hello from Gemini.", extractGeminiOutputText(response))
+    }
+
+
+    @Test
+    fun discoversOnlyAllowedLowCostFlashModelsInPreferredOrder() {
+        val catalogue = JSONObject(
+            """
+            {
+              "models": [
+                {"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-4-carbon","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash-lite-image","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash","supportedGenerationMethods":["countTokens"]}
+              ]
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(
+            listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"),
+            selectLowCostGeminiModels(catalogue)
+        )
+    }
+
+    @Test
+    fun modelFallbackIsLimitedToModelAvailabilityAndTransientServerErrors() {
+        assertEquals(true, shouldFallbackGeminiModel(404, "model not found"))
+        assertEquals(true, shouldFallbackGeminiModel(429, "quota exceeded"))
+        assertEquals(true, shouldFallbackGeminiModel(503, "temporarily unavailable"))
+        assertEquals(true, shouldFallbackGeminiModel(400, "unsupported model"))
+        assertEquals(false, shouldFallbackGeminiModel(401, "invalid API key"))
+        assertEquals(false, shouldFallbackGeminiModel(403, "permission denied"))
+        assertEquals(false, shouldFallbackGeminiModel(400, "invalid prompt payload"))
     }
 
     @Test
