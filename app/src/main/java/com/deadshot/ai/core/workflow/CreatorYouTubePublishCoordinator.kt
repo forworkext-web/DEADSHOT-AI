@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /**
  * Two-stage, journal-backed publisher.
@@ -89,6 +90,11 @@ class CreatorYouTubePublishCoordinator(
             require(uploaded.videoId.matches(YOUTUBE_VIDEO_ID)) { "YouTube returned an invalid video ID." }
             jobs.markUploadedPrivate(jobId, uploaded.videoId)
             uploaded
+        } catch (cancelled: CancellationException) {
+            runCatching {
+                jobs.recordUploadOutcomeUnknown(jobId, "Coroutine cancelled during upload; remote outcome may be unknown.")
+            }
+            throw cancelled
         } catch (error: Exception) {
             runCatching {
                 jobs.recordUploadOutcomeUnknown(jobId, error.message ?: error.javaClass.simpleName)
@@ -121,6 +127,11 @@ class CreatorYouTubePublishCoordinator(
         )
         try {
             channel.changeVideoVisibility(videoId, approval.visibility, actionApproval)
+        } catch (cancelled: CancellationException) {
+            runCatching {
+                jobs.recordVisibilityChangeError(jobId, "Coroutine cancelled during visibility change; remote outcome may be unknown.")
+            }
+            throw cancelled
         } catch (error: Exception) {
             runCatching {
                 jobs.recordVisibilityChangeError(jobId, error.message ?: error.javaClass.simpleName)
