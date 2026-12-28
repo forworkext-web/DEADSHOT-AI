@@ -189,7 +189,10 @@ class SuperpowerSkillAdapterTest {
         }
         val skill = adapter(SuperpowerId.MULTIMODAL, SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer))
         assertTrue(skill.description.contains("deadshot://live-screen"))
-        assertTrue(skill.description.contains("local Qwen Master Brain only"))
-        assertTrue(skill.description.contains("does not upload the screen frame"))
+        assertTrue(skill.description.contains("local-only"))
+        assertTrue(skill.description.contains("local Qwen3 Master Brain"))
+        assertTrue(skill.description.contains("raw frame is never attached"))
+        assertTrue(skill.description.contains("neither the frame nor OCR text is sent to Gemini"))
+        assertFalse(skill.description.contains("may be sent automatically to Gemini"))
     }
 }

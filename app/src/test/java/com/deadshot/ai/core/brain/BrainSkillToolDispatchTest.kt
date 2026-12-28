@@ -201,25 +201,209 @@ class BrainSkillToolDispatchTest {
         assertFalse(provider.requests[4].prompt.contains("must-not-run"))
     }
 
-    @Test fun cloudProviderToolMarkupIsNeverDispatchedByTheHost() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"must-not-run"}}</tool_call>"""
+    @Test fun publicCloudRequestsCannotReadPrivateLocalOrConnectedData() {
+        assertFalse(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PUBLIC))
+        assertFalse(cloudToolResultMayBeShared("youtube_channel_analyst", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("research_verification", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("github_repository_intelligence", DataSensitivity.PUBLIC))
+        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PERSONAL))
+        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
+        assertFalse(mayShareToolResultsWithCloud(
+            listOf("research_verification", "test_read_local_file"),
+            DataSensitivity.PUBLIC
+        ))
+        assertTrue(mayShareToolResultsWithCloud(
+            listOf("research_verification"),
+            DataSensitivity.PUBLIC
+        ))
+        assertTrue(mayShareToolResultsWithCloud(
+            listOf("test_read_local_file"),
+            DataSensitivity.PERSONAL
+        ))
+    }
+
+
+    @Test fun publicCloudToolCallCannotReturnPrivateLocalFileContents() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_read_local_file","instruction":"read the user's private notes"}}</tool_call>"""
+        var executions = 0
+        val privateSkill = object : DeadshotSkill {
+            override val id: String = "test_read_local_file"
+            override val displayName: String = "Private local file reader"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                executions += 1
+                return Result.success("PRIVATE_LOCAL_FILE_CONTENT")
+            }
+        }
+        val requests = mutableListOf<ModelRequest>()
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-public-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                requests += request
+                return Result.success(
+                    ModelResponse(
+                        if (requests.size == 1) call else "The host blocked the private skill.",
+                        id
+                    )
+                )
+            }
+        }
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply { register(privateSkill) },
+            modelRouter = ModelRouter(listOf(cloud))
+        )
+
+        val result = brain.generate(
+            ModelRequest(
+                "Research public information.",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+
+        assertEquals("The host blocked the private skill.", result.text)
+        assertEquals(0, executions)
+        assertEquals(2, requests.size)
+        assertTrue(requests[1].prompt.contains("This PUBLIC request may return only explicitly public-source skill results"))
+        assertFalse(requests[1].prompt.contains("PRIVATE_LOCAL_FILE_CONTENT"))
+    }
+
+    @Test fun cloudProviderCanInvokeRegisteredSkillAndSynthesizeItsReceipt() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val requests = mutableListOf<ModelRequest>()
         val cloud = object : ModelProvider {
             override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
             override val supportsPersonalData: Boolean = true
-            override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
-                Result.success(ModelResponse(call, id))
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                requests += request
+                val response = if (requests.size == 1) call else "Gemini synthesized the skill result: echo:hello"
+                return Result.success(ModelResponse(response, id))
+            }
         }
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
 
         val result = brain.generate(
             ModelRequest(
-                "Do not run a tool from cloud output.",
+                "Run the echo skill with hello.",
+                sensitivity = DataSensitivity.PERSONAL,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
         ).getOrThrow()
 
-        assertEquals(call, result.text)
+        assertEquals("Gemini synthesized the skill result: echo:hello", result.text)
+        assertEquals(2, requests.size)
+        assertTrue(requests[0].prompt.contains("test_echo_skill"))
+        assertTrue(requests[1].prompt.contains("echo:hello"))
+        assertEquals(ProviderMode.CLOUD_ONLY, requests[1].providerMode)
+    }
+
+    @Test
+    fun publicRequestNeverSendsPrivateLocalSkillReceiptToCloudAfterQwenSynthesisFails() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_read_local_file","instruction":"read private notes"}}</tool_call>"""
+        val local = ScriptedLocalProvider(listOf(call))
+        var cloudCalls = 0
+        val cloud = object : ModelProvider {
+            override val id: String = "google-gemini-interactions"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                cloudCalls++
+                return Result.success(ModelResponse("Cloud must not receive local private data.", id))
+            }
+        }
+        val privateSkill = object : DeadshotSkill {
+            override val id: String = "test_read_local_file"
+            override val displayName: String = "Private local file reader"
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.success("PRIVATE_LOCAL_FILE_CONTENT")
+        }
+        val brain = DeadshotBrain(
+            skillRegistry = SkillRegistry().apply { register(privateSkill) },
+            modelRouter = ModelRouter(listOf(local, cloud), networkAvailable = { true })
+        )
+
+        val result = brain.generate(
+            ModelRequest(
+                "Prepare a summary from public material.",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.AUTO
+            )
+        ).getOrThrow()
+
+        assertEquals(2, local.requests.size)
+        assertEquals(0, cloudCalls)
+        assertTrue(result.text.contains("PRIVATE_LOCAL_FILE_CONTENT"))
+        assertFalse(result.text.contains("Cloud must not receive local private data."))
+    }
+
+    @Test
+    fun qwenToolResultFallsBackToGeminiWhenLocalSynthesisFails() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val local = ScriptedLocalProvider(listOf(call))
+        val cloudRequests = mutableListOf<ModelRequest>()
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                cloudRequests += request
+                return Result.success(ModelResponse("Gemini completed the task: echo:hello", id))
+            }
+        }
+        val registry = SkillRegistry().apply { register(EchoSkill()) }
+        val brain = DeadshotBrain(
+            skillRegistry = registry,
+            modelRouter = ModelRouter(listOf(local, cloud))
+        )
+
+        val result = brain.generate(ModelRequest("Run the echo skill with hello.")).getOrThrow()
+
+        assertEquals("Gemini completed the task: echo:hello", result.text)
+        assertEquals(2, local.requests.size)
+        assertEquals(1, cloudRequests.size)
+        assertTrue(cloudRequests.single().prompt.contains("echo:hello"))
+        assertEquals(ProviderMode.CLOUD_ONLY, cloudRequests.single().providerMode)
+    }
+
+    @Test fun cloudProviderCannotInvokeDarkOnlySecuritySkillWithoutDarkBoardScope() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"defensive_threat_intelligence","instruction":"review supplied indicators"}}</tool_call>"""
+        var executions = 0
+        val darkSkill = object : DeadshotSkill {
+            override val id = "defensive_threat_intelligence"
+            override val displayName = "Defensive threat intelligence"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                executions++
+                return Result.success("indicator review complete")
+            }
+        }
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+                Result.success(ModelResponse(call, id))
+        }
+        val registry = SkillRegistry().apply { register(darkSkill) }
+        val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
+
+        val result = brain.generate(
+            ModelRequest(
+                "Review these security indicators.",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+
+        assertTrue(result.text.contains("BLOCKED"))
+        assertEquals(0, executions)
     }
 
     @Test fun hostDispatchUsesTheRegisteredSkillsDeclaredActionKind() = runBlocking {

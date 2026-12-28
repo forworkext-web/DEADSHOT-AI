@@ -10,7 +10,10 @@ data class DeviceHealthSnapshot(
     val accessibilityConnected: Boolean,
     val batteryPercent: Int? = null,
     val availableMemoryBytes: Long? = null,
-    val lowMemory: Boolean = false
+    val lowMemory: Boolean = false,
+    val pendingBoardTasks: Int = 0,
+    val retryingBoardTasks: Int = 0,
+    val activeBoardMode: String? = null
 )
 
 enum class ProactiveInsightPriority { HIGH, NORMAL, INFO }
@@ -24,7 +27,7 @@ data class ProactiveInsight(
 object ProactiveIntelligenceEngine {
     private const val LOW_BATTERY_PERCENT = 15
     private const val LOW_AVAILABLE_MEMORY_BYTES = 384L * 1024L * 1024L
-    private const val MAX_INSIGHTS = 4
+    private const val MAX_INSIGHTS = 7
     private const val MAX_CONTEXT_CHARS = 700
 
     fun evaluate(snapshot: DeviceHealthSnapshot): List<ProactiveInsight> = buildList {
@@ -49,6 +52,27 @@ object ProactiveIntelligenceEngine {
                 "low_battery",
                 ProactiveInsightPriority.NORMAL,
                 "Battery is low. Prefer short, foreground tasks and avoid unnecessary background processing."
+            ))
+        }
+        if (snapshot.retryingBoardTasks > 0) {
+            add(ProactiveInsight(
+                "retrying_board_tasks",
+                ProactiveInsightPriority.HIGH,
+                "${snapshot.retryingBoardTasks} Board task(s) are waiting for provider or network recovery. Check task reports and retry status."
+            ))
+        }
+        if (snapshot.pendingBoardTasks > 0) {
+            add(ProactiveInsight(
+                "pending_board_tasks",
+                ProactiveInsightPriority.NORMAL,
+                "${snapshot.pendingBoardTasks} Board task(s) are unfinished. Review their reports and issue the next owner instruction when ready."
+            ))
+        }
+        if (snapshot.activeBoardMode != null) {
+            add(ProactiveInsight(
+                "active_board_meeting",
+                ProactiveInsightPriority.INFO,
+                "${snapshot.activeBoardMode} Board Meeting is active. All three members can receive ordinary conversation turns."
             ))
         }
         if (!snapshot.accessibilityConnected) {

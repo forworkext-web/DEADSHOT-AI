@@ -26,19 +26,19 @@ class YouTubePrivateUploadWorker(
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(KEY_JOB_ID)
             ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
-            ?: return Result.failure(Data.Builder().putString("reason", "Missing or invalid YouTube job ID.").build())
+            ?: return Result.failure(Data.Builder().putString("reason_code", "INVALID_JOB_ID").build())
         val runtime = DeadshotRuntime(applicationContext)
         val job = runtime.youtubePublishJobStore.get(jobId)
-            ?: return Result.failure(Data.Builder().putString("reason", "Encrypted YouTube upload job was not found.").build())
+            ?: return Result.failure(Data.Builder().putString("reason_code", "JOB_NOT_FOUND").build())
         if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) return Result.success()
         if (job.state !in setOf(CreatorYouTubeJobState.APPROVED, CreatorYouTubeJobState.UPLOAD_PENDING) ||
             job.visibility != CreatorYouTubeVisibility.PRIVATE || job.approval == null
         ) {
-            return Result.failure(Data.Builder().putString("reason", "A fresh exact private-upload owner approval is required.").build())
+            return Result.failure(Data.Builder().putString("reason_code", "OWNER_APPROVAL_REQUIRED").build())
         }
         if (job.approval.matches(job.videoSha256, job.metadataSha256, job.visibility).not()) {
             return Result.failure(
-                Data.Builder().putString("reason", "Private-upload approval expired or no longer matches the exact video/metadata. Re-approve in Security before resuming.").build()
+                Data.Builder().putString("reason_code", "APPROVAL_EXPIRED").build()
             )
         }
 
@@ -49,14 +49,12 @@ class YouTubePrivateUploadWorker(
             )
             setProgress(
                 Data.Builder()
-                    .putString("video_id", result.videoId)
                     .putString("state", "UPLOADED_PRIVATE")
                     .build()
             )
             setForeground(foregroundInfo("Private YouTube upload complete", false))
             Result.success(
                 Data.Builder()
-                    .putString("video_id", result.videoId)
                     .putString("state", "UPLOADED_PRIVATE")
                     .build()
             )
@@ -71,14 +69,14 @@ class YouTubePrivateUploadWorker(
             ) == true
             if (!approvalStillValid) Result.failure(
                 Data.Builder()
-                    .putString("reason", "Upload approval expired or became invalid. The encrypted session and server-confirmed offset were preserved; re-approve before resuming.")
+                    .putString("reason_code", "APPROVAL_EXPIRED")
                     .putString("state", latest?.state?.name)
                     .build()
             )
             else if (runAttemptCount < MAX_RETRIES) Result.retry()
             else Result.failure(
                 Data.Builder()
-                    .putString("reason", error.message?.take(500) ?: "Private upload failed.")
+                    .putString("reason_code", "UPLOAD_FAILED")
                     .putString("state", runtime.youtubePublishJobStore.get(jobId)?.state?.name)
                     .build()
             )

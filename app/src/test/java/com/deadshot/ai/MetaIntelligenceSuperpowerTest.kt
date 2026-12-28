@@ -30,7 +30,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(SuperpowerReadiness.AVAILABLE, hub.readiness()[SuperpowerId.MULTIMODAL])
     }
 
-    @Test fun privateMultimodalRequestIsBlockedWithoutHostCloudTransferConsent() = runBlocking {
+    @Test fun privateMultimodalRequestIsBlockedWhenNoOnlineProviderIsAvailable() = runBlocking {
         var invoked = false
         val analyzer = object : MultimodalAnalyzer {
             override val remoteOnly = true
@@ -73,7 +73,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(SuperpowerStatus.COMPLETED, engine.execute(SuperpowerContext(ownerApproved = true, approvedActionIds = setOf("upload")), request).status)
     }
 
-    @Test fun cyberGuardianBlocksArbitraryCodeAndPrivateTransferWithoutConsent() = runBlocking {
+    @Test fun cyberGuardianBlocksArbitraryCodeAndPrivateTransferWithoutOnlineProvider() = runBlocking {
         val engine = CyberGuardianEngine()
         assertEquals(SuperpowerStatus.BLOCKED, engine.execute(SuperpowerContext(), SuperpowerRequest("cyber-code-1", arbitraryCodeExecutionRequested = true)).status)
         assertEquals(SuperpowerStatus.BLOCKED, engine.execute(SuperpowerContext(), SuperpowerRequest("cyber-data-1", dataTransferRequested = true, privateDataIncluded = true)).status)
@@ -100,7 +100,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals("true", safe.output["retry_recommended"])
     }
 
-    @Test fun resourcePlannerDoesNotUseCloudWithoutConsent() = runBlocking {
+    @Test fun resourcePlannerDoesNotUseCloudWithoutConnectedProvider() = runBlocking {
         val result = AdaptiveResourceIntelligenceEngine().execute(
             SuperpowerContext(resources = DeviceResourceSnapshot(6144, 300, 4096, 80, false, 0, true)),
             SuperpowerRequest("resource-001")
@@ -151,7 +151,7 @@ class MetaIntelligenceSuperpowerTest {
         assertEquals(1, calls)
     }
 
-    @Test fun privateMediaCannotReachRemoteAnalyzerWithoutConsent() = runBlocking {
+    @Test fun privateMediaCannotReachRemoteAnalyzerWithoutConnectedProvider() = runBlocking {
         var calls = 0
         val analyzer = object : MultimodalAnalyzer {
             override val remoteOnly = true
@@ -259,7 +259,7 @@ class MetaIntelligenceSuperpowerTest {
         assertTrue(notes.isEmpty())
     }
 
-    @Test fun languageEngineBlocksPrivateTextTransferWithoutConsent() = runBlocking {
+    @Test fun languageEngineBlocksPrivateTextTransferWithoutConnectedProvider() = runBlocking {
         var calls = 0
         val translator = object : TranslationProvider {
             override val remoteOnly = true
@@ -515,7 +515,7 @@ class MetaIntelligenceSuperpowerTest {
         )
 
         assertEquals(SuperpowerStatus.NEEDS_PROVIDER, result.status)
-        assertEquals("REMOTE_WITH_CONSENT", result.output["resource_mode"])
+        assertEquals("REMOTE_WITH_CONNECTED_PROVIDER", result.output["resource_mode"])
         assertFalse(localRendererRan)
     }
 

@@ -27,8 +27,14 @@ class ModelRouterIntegrationTest {
         router.replaceProviders(emptyList())
         assertTrue(router.route(request) is ModelRouteResult.Unavailable)
     }
-    @Test fun confidentialDataNeverRoutesToAnyCloudProvider() {
+    @Test fun confidentialDataUsesOnlyAProviderThatExplicitlySupportsIt() {
         val router = ModelRouter(listOf(StubProvider("cloud", supportsPersonalData = true)))
+        val result = router.route(ModelRequest("confidential content", DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY))
+        assertTrue(result is ModelRouteResult.Available)
+        assertEquals("cloud", (result as ModelRouteResult.Available).provider.id)
+    }
+    @Test fun confidentialCloudTasksRequireExplicitProviderCapability() {
+        val router = ModelRouter(listOf(StubProvider("public-only", supportsPersonalData = false)))
         val result = router.route(ModelRequest("confidential content", DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY))
         assertTrue(result is ModelRouteResult.Unavailable)
     }
@@ -45,11 +51,13 @@ class ModelRouterIntegrationTest {
         assertTrue(route is ModelRouteResult.Available)
         assertEquals("local", (route as ModelRouteResult.Available).provider.id)
     }
-    @Test fun autoChatNeverFallsBackToCloudWhenLocalMasterBrainIsNotReady() {
+    @Test fun autoChatFallsBackToVerifiedCloudWhenLocalMasterBrainIsNotReady() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, isReady = false)
         val cloud = StubProvider("cloud", supportsPersonalData = false)
         val router = ModelRouter(listOf(local, cloud))
-        assertTrue(router.route(ModelRequest("a public fact", DataSensitivity.PUBLIC)) is ModelRouteResult.Unavailable)
+        val automatic = router.route(ModelRequest("a public fact", DataSensitivity.PUBLIC))
+        assertTrue(automatic is ModelRouteResult.Available)
+        assertEquals("cloud", (automatic as ModelRouteResult.Available).provider.id)
         val explicitCloud = router.route(ModelRequest("a public research task", DataSensitivity.PUBLIC, providerMode = ProviderMode.CLOUD_ONLY))
         assertTrue(explicitCloud is ModelRouteResult.Available)
         assertEquals("cloud", (explicitCloud as ModelRouteResult.Available).provider.id)
@@ -61,11 +69,11 @@ class ModelRouterIntegrationTest {
         assertTrue(route is ModelRouteResult.Available)
         assertEquals("local", (route as ModelRouteResult.Available).provider.id)
     }
-    @Test fun autoRoutingNeverIncludesCloudEvenWhenCloudLatencyIsLower() {
+    @Test fun autoRoutingKeepsLocalMasterBrainFirstEvenWhenCloudLatencyIsLower() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val router = ModelRouter(listOf(local, cloud)) { providerId -> if (providerId == "cloud") 10L else 1_800L }
-        assertEquals(listOf("local"), router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC)).map { it.id })
+        assertEquals(listOf("local", "cloud"), router.candidates(ModelRequest("public task", DataSensitivity.PUBLIC)).map { it.id })
     }
     @Test fun explicitCloudOnlyRequestUsesOnlineProviderForSupplementaryPublicWork() {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
@@ -80,13 +88,14 @@ class ModelRouterIntegrationTest {
         assertEquals("local", response.providerId)
         assertEquals(0, cloud.generateCalls)
     }
-    @Test fun brainDoesNotFallbackToGeminiWhenLocalInferenceFailsForPublicData() = runBlocking {
+    @Test fun brainFallsBackToVerifiedGeminiWhenLocalInferenceFailsForPublicData() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed")
         val cloud = StubProvider("cloud", supportsPersonalData = false)
         val result = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud))).generate(ModelRequest("public request", DataSensitivity.PUBLIC))
-        assertTrue(result.isFailure)
+        assertTrue(result.isSuccess)
+        assertEquals("cloud", result.getOrThrow().providerId)
         assertEquals(1, local.generateCalls)
-        assertEquals(0, cloud.generateCalls)
+        assertEquals(1, cloud.generateCalls)
     }
     @Test fun brainUsesCloudOnlyWhenExplicitlyRequested() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
@@ -103,12 +112,13 @@ class ModelRouterIntegrationTest {
         assertTrue(result.isFailure)
         assertEquals(0, cloud.generateCalls)
     }
-    @Test fun failedLocalConfidentialRequestNeverFallsBackToCloud() = runBlocking {
+    @Test fun failedLocalConfidentialRequestUsesVerifiedGeminiFallback() = runBlocking {
         val local = StubProvider("local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed")
         val cloud = StubProvider("cloud", supportsPersonalData = true)
         val result = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud))).generate(ModelRequest("confidential request", DataSensitivity.CONFIDENTIAL))
-        assertTrue(result.isFailure)
-        assertEquals(0, cloud.generateCalls)
+        assertTrue(result.isSuccess)
+        assertEquals("cloud", result.getOrThrow().providerId)
+        assertEquals(1, cloud.generateCalls)
     }
     @Test fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()

@@ -1,7 +1,6 @@
 package com.deadshot.ai.core.brain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,28 +28,28 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            listOf(local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("public hello", sensitivity = DataSensitivity.PUBLIC))
         )
     }
 
     @Test
-    fun autoPersonalFallbackRequiresExistingExplicitConsent() {
-        val noConsent = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
-        val router = ModelRouter(providers = listOf(local, noConsent), networkAvailable = { true })
+    fun autoKeepsPersonalDataCloudFallbackWhenKeyIsConfigured() {
+        val connectedCloud = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = true)
+        val router = ModelRouter(providers = listOf(local, connectedCloud), networkAvailable = { true })
 
         assertEquals(
-            listOf(local),
+            listOf(local, connectedCloud),
             router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
 
     @Test
-    fun autoNeverUsesCloudEvenWhenProviderSupportsPersonalData() {
+    fun autoUsesConnectedCloudAsSecondaryForPersonalRequests() {
         val router = ModelRouter(providers = listOf(local, cloud), networkAvailable = { true })
 
         assertEquals(
-            listOf(local),
+            listOf(local, cloud),
             router.candidates(ModelRequest("personal chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
@@ -65,11 +64,10 @@ class ModelRouterAdaptiveRoutingTest {
         val candidates = router.candidates(ModelRequest("hello", providerMode = ProviderMode.AUTO))
 
         assertEquals(listOf(local), candidates)
-        assertTrue(candidates.all { it.isLocal })
     }
 
     @Test
-    fun confidentialRequestsNeverRouteToCloud() {
+    fun confidentialRequestsUseVerifiedCloudFallbackWhenConfigured() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
@@ -79,12 +77,40 @@ class ModelRouterAdaptiveRoutingTest {
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
-        assertEquals(listOf(local), candidates)
-        assertFalse(candidates.any { !it.isLocal })
+        assertEquals(listOf(local, cloud), candidates)
+        assertTrue(candidates.first().isLocal)
     }
 
     @Test
-    fun publicAutoDoesNotFallbackToCloudWhenQwenIsNotReady() {
+    fun cloudOnlyConfidentialRequestUsesConnectedProvider() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(cloud),
+            router.candidates(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY))
+        )
+        val available = router.route(ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL, providerMode = ProviderMode.CLOUD_ONLY)) as ModelRouteResult.Available
+        assertEquals(cloud, available.provider)
+    }
+
+    @Test
+    fun confidentialAutoUsesCloudWhenLocalResourcesAreDeferred() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        val available = router.route(
+            ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
+        ) as ModelRouteResult.Available
+        assertEquals(cloud, available.provider)
+    }
+
+    @Test
+    fun publicAutoUsesCloudWhenQwenIsNotReady() {
         val unavailableLocal = FakeProvider(local.id, isLocal = true, isReady = false)
         val router = ModelRouter(
             providers = listOf(unavailableLocal, cloud),
@@ -92,8 +118,73 @@ class ModelRouterAdaptiveRoutingTest {
         )
 
         assertEquals(
-            emptyList<FakeProvider>(),
+            listOf(cloud),
             router.candidates(ModelRequest("public request", sensitivity = DataSensitivity.PUBLIC))
+        )
+    }
+
+    @Test
+    fun autoKeepsPersonalDataLocalWhenOnlineProviderHasNoKey() {
+        val noKey = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(providers = listOf(local, noKey), networkAvailable = { true })
+
+        assertEquals(
+            listOf(local),
+            router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
+        )
+    }
+
+    @Test
+    fun resourcePressureUsesCloudAndDefersLocalInferenceForAuto() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        assertEquals(listOf(cloud), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+    }
+
+    @Test
+    fun explicitLocalOnlyDoesNotFallbackDuringResourcePressure() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        assertTrue(router.candidates(ModelRequest("hello", providerMode = ProviderMode.LOCAL_ONLY)).isEmpty())
+    }
+
+
+
+    @Test
+    fun resourceAdmittedLocalBrainRemainsAheadOfFasterCloud() {
+        val router = ModelRouter(
+            providers = listOf(cloud, local),
+            networkAvailable = { true },
+            localInferenceAdmitted = { true },
+            latencyMillis = { id -> if (id == local.id) 1_200L else 100L }
+        )
+        assertEquals(listOf(local, cloud), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+    }
+
+    @Test
+    fun autoSelectsImageCapableCloudWhenLocalBrainCannotProcessImages() {
+        val visionCloud = FakeProvider(
+            "google-gemini-vision",
+            isLocal = false,
+            supportsImages = true
+        )
+        val router = ModelRouter(providers = listOf(local, visionCloud), networkAvailable = { true })
+
+        assertEquals(
+            listOf(visionCloud),
+            router.candidates(
+                ModelRequest(
+                    "describe image",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+                )
+            )
         )
     }
 
@@ -115,4 +206,21 @@ class ModelRouterAdaptiveRoutingTest {
             )
         )
     }
+
+    @Test
+    fun confidentialAutoStaysLocalWhenTheConfiguredCloudPolicyIsDisabled() {
+        val restrictedCloud = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(
+            providers = listOf(local, restrictedCloud),
+            networkAvailable = { true }
+        )
+
+        assertEquals(
+            listOf(local),
+            router.candidates(
+                ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
+            )
+        )
+    }
+
 }

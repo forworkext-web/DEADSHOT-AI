@@ -104,6 +104,12 @@ import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
+import com.deadshot.ai.core.workflow.AndroidBackgroundResourceMonitor
+import com.deadshot.ai.core.workflow.BackgroundResourceDecision
+import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
+import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
+import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 
 enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIED, FAILED }
 
@@ -116,9 +122,13 @@ class DeadshotRuntime(context: Context) {
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
+    val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
-        if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
-        else GeminiConnectionStatus.NOT_CONFIGURED
+        when {
+            !configuration.hasApiKey() -> GeminiConnectionStatus.NOT_CONFIGURED
+            configuration.verifiedModelId() != null -> GeminiConnectionStatus.VERIFIED
+            else -> GeminiConnectionStatus.NOT_TESTED
+        }
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
@@ -221,6 +231,9 @@ class DeadshotRuntime(context: Context) {
                 val capabilities = manager?.getNetworkCapabilities(network)
                 capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            },
+            localInferenceAdmitted = {
+                backgroundResourceMonitor.decision() == BackgroundResourceDecision.RUN
             }
         ) { providerId ->
             when (providerId) {
@@ -236,7 +249,12 @@ class DeadshotRuntime(context: Context) {
         professionalSkillProfiles = professionalSkillProfiles
     )
 
+    val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
+
     init {
+        skillRegistry.register(DefensiveThreatIntelligenceSkill())
+        skillRegistry.register(StaticSecurityReviewSkill())
+        skillRegistry.register(IncidentEvidenceTriageSkill())
         // Voice- and chat-callable debate and character-specific agent council tools.
         // Both use the one local Qwen Master Brain; no secondary LLM is created.
         skillRegistry.register(
@@ -259,11 +277,16 @@ class DeadshotRuntime(context: Context) {
             com.deadshot.ai.core.character.CharacterAgentCouncilSkill(
                 generate = { request -> brain.generateTextOnly(request) },
                 activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
-                executeDarkCapability = { instruction ->
+                executeDarkCapability = { instruction, boardMode ->
+                    val selectedBoardMode = boardMode ?: if (
+                        com.deadshot.ai.core.character.CharacterModeController.mode.value ==
+                        com.deadshot.ai.core.character.CharacterMode.DARK
+                    ) "DARK" else null
                     val toolResult = brain.executeSkillToolCall(
                         skillId = "dark_capability_bridge",
                         instruction = instruction,
-                        sensitivity = DataSensitivity.PUBLIC
+                        sensitivity = DataSensitivity.PUBLIC,
+                        boardMode = selectedBoardMode
                     )
                     "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }
@@ -276,7 +299,8 @@ class DeadshotRuntime(context: Context) {
                     val toolResult = brain.executeSkillToolCall(
                         skillId = skillId,
                         instruction = instruction,
-                        sensitivity = DataSensitivity.PUBLIC
+                        sensitivity = DataSensitivity.PUBLIC,
+                        boardMode = if (com.deadshot.ai.core.skills.SkillBoardPermissionPolicy.isDarkBoardOnly(skillId)) "DARK" else null
                     )
                     "HOST_TOOL_RECEIPT\nSKILL_ID: $skillId\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }
@@ -329,6 +353,8 @@ class DeadshotRuntime(context: Context) {
             installer = audioModelInstaller,
             asr = offlineAsr,
             brain = brain,
+            boardroom = masterAgentCoordinator,
+            activeCharacterMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value.name }
         )
         listOf(
             "documentary_story_architect",
@@ -520,11 +546,8 @@ class DeadshotRuntime(context: Context) {
                 // exactly one active non-archived/non-deleted project exists.
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
-            cloudDataTransferAllowed = { request ->
-                request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
-                    request.privateDataIncluded &&
-                    LiveScreenShareSession.isCloudVisionConsentGranted
-            }
+            // A verified Gemini connection enables automatic cloud fallback for private and confidential requests.
+            cloudDataTransferAllowed = { brain.modelRouter.hasReadyOnlineProvider() }
         )
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
@@ -697,9 +720,14 @@ class DeadshotRuntime(context: Context) {
     fun configure(apiKeyInput: String) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the online conversation engine." }
-        // Adding an API key enables public-data tasks only. Personal content stays
-        // local until the owner explicitly opts in through the privacy setting.
-        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
+        // A saved key is not connected until a live model probe succeeds. Once verified,
+        // AUTO may send PERSONAL and CONFIDENTIAL context to Gemini when local inference
+        // cannot complete. LOCAL_ONLY remains an explicit hard on-device boundary.
+        geminiConnectionStatus.value = if (configuration.verifiedModelId() != null) {
+            GeminiConnectionStatus.VERIFIED
+        } else {
+            GeminiConnectionStatus.NOT_TESTED
+        }
         refreshProviders()
     }
 

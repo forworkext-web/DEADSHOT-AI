@@ -12,6 +12,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.deadshot.ai.DeadshotRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,14 +23,21 @@ import java.io.IOException
  * WorkManager stores only a project ID; no scripts, media, tokens or credentials
  * are copied into WorkManager's plaintext input Data.
  */
+
+/** Preserve resumable checkpoints on worker interruption without overwriting terminal results. */
+internal fun creatorWorkflowStatusAfterInterruption(currentStatus: String): String? = when {
+    currentStatus in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS", "BLOCKED", "FAILED", "CANCELLED") -> null
+    currentStatus.startsWith("PAUSED") -> currentStatus
+    else -> "PAUSED_INTERRUPTED"
+}
+
 class CreatorWorkflowWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val projectId = inputData.getString(KEY_PROJECT_ID)
-            ?: return Result.failure(Data.Builder().putString("reason", "Missing project ID").build())
+        val projectId = inputData.getString(KEY_PROJECT_ID) ?: return Result.failure()
         if (!projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) return Result.failure()
 
         val history = CreatorProjectHistoryStore(
@@ -138,23 +146,36 @@ class CreatorWorkflowWorker(
                     )
                 )
             }
-            setForeground(foregroundInfo(summary.take(140), 100, false))
+            setForeground(foregroundInfo("Workflow completed", 100, false))
             when (result.status) {
                 WorkflowStatus.COMPLETED,
                 WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS,
                 WorkflowStatus.PAUSED_FOR_APPROVAL -> Result.success()
                 WorkflowStatus.BLOCKED,
-                WorkflowStatus.FAILED -> Result.failure(Data.Builder().putString("summary", summary.take(500)).build())
+                WorkflowStatus.FAILED -> Result.failure()
             }
         } catch (cancelled: CancellationException) {
+            // Preserve the last encrypted checkpoint; a WorkManager stop must not leave RUNNING state.
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    history.get(projectId)?.let { current ->
+                        creatorWorkflowStatusAfterInterruption(current.status)?.let { nextStatus ->
+                            history.save(current.copy(
+                                status = nextStatus,
+                                content = (current.content + "\nWorkflow interrupted; the last verified checkpoint was retained.").takeLast(60_000)
+                            ))
+                        }
+                    }
+                }
+            }
             throw cancelled
         } catch (deferred: ResourceDeferredException) {
             Result.retry()
         } catch (error: IOException) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(Data.Builder().putString("reason", error.message?.take(400)).build())
+            else Result.failure()
         } catch (error: Exception) {
-            Result.failure(Data.Builder().putString("reason", error.message?.take(400) ?: error::class.simpleName).build())
+            Result.failure()
         }
     }
 

@@ -37,8 +37,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,9 +106,11 @@ import com.deadshot.ai.core.brain.DeviceHealthSnapshot
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
+import com.deadshot.ai.core.device.ScreenFrameChangeDetector
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.character.CharacterModeController
 import com.deadshot.ai.core.character.DualCharacterDebateIntent
 import com.deadshot.ai.core.character.DualCharacterDebateSessionController
@@ -360,6 +362,7 @@ private fun readChatTextAttachment(context: Context, uri: android.net.Uri): Stri
 @Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
+    boardroom: MasterAgentCoordinator,
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
@@ -391,11 +394,6 @@ fun AssistantChatScreen(
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(true) }
     var showScreenShareControls by remember { mutableStateOf(false) }
-    // Cloud chat is opt-in per owner selection; default remains local Qwen.
-    var cloudChatSelected by remember(context) {
-        mutableStateOf(context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
-            .getBoolean("online_chat_selected", false))
-    }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
@@ -444,10 +442,7 @@ fun AssistantChatScreen(
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
-    var allowGeminiScreenFrames by remember { mutableStateOf(false) }
-    LaunchedEffect(liveScreenShareState.active) {
-        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
-    }
+    val liveScreenFrameChangeDetector = remember { ScreenFrameChangeDetector() }
     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
@@ -459,6 +454,7 @@ fun AssistantChatScreen(
         if (result.resultCode != android.app.Activity.RESULT_OK || permissionData == null) {
             screenShareUiError = "Android screen-sharing permission was not granted."
         } else {
+            liveScreenFrameChangeDetector.reset()
             val serviceIntent = Intent(context, LiveScreenShareService::class.java).apply {
                 action = LiveScreenShareService.ACTION_START
                 putExtra(LiveScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
@@ -474,29 +470,39 @@ fun AssistantChatScreen(
     }
 
     DisposableEffect(context) {
+        liveScreenFrameChangeDetector.reset()
         LiveScreenShareSession.setFrameConsumer { frame ->
             if (!liveScreenFrameProcessing.compareAndSet(false, true)) {
                 frame.fill(0)
             } else {
-                scope.launch {
-                    try {
-                        val recognized = withContext(Dispatchers.IO) {
-                            liveScreenOcrEngine.recognize(frame)
+                val changed = runCatching {
+                    liveScreenFrameChangeDetector.shouldAnalyzeJpeg(frame)
+                }.getOrDefault(true)
+                if (!changed) {
+                    frame.fill(0)
+                    liveScreenFrameProcessing.set(false)
+                } else {
+                    scope.launch {
+                        try {
+                            val recognized = withContext(Dispatchers.IO) {
+                                liveScreenOcrEngine.recognize(frame)
+                            }
+                            LiveScreenShareSession.publishOcr(recognized.text)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
+                        } finally {
+                            frame.fill(0)
+                            liveScreenFrameProcessing.set(false)
                         }
-                        LiveScreenShareSession.publishOcr(recognized.text)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
-                    } finally {
-                        frame.fill(0)
-                        liveScreenFrameProcessing.set(false)
                     }
                 }
             }
         }
         onDispose {
             LiveScreenShareSession.setFrameConsumer(null)
+            liveScreenFrameChangeDetector.reset()
             context.stopService(Intent(context, LiveScreenShareService::class.java))
             LiveScreenShareSession.markStopped("Chat closed; live screen sharing was stopped and frame data was cleared.")
         }
@@ -508,9 +514,7 @@ fun AssistantChatScreen(
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
     var speakNextResponse by remember { mutableStateOf(false) }
     var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
-    var showAsrFallbackConsent by remember { mutableStateOf(false) }
     var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
-    var asrFallbackFailure by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
@@ -548,6 +552,43 @@ fun AssistantChatScreen(
         isListening = false
     }
 
+    suspend fun startAndroidSpeechFallback() {
+        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+        if (AudioCaptureController.isActive) {
+            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
+            AudioCaptureController.stop(context)
+        }
+        isListening = true
+        voiceStatus = "Trying Android speech service (network may be used)..."
+        AudioUiStateStore.listening()
+        try {
+            val recognized = recognizeWithAndroidSpeechFallback(context)
+            draft = recognized
+            voiceStatus = "Android speech service transcribed the message. Review it before sending."
+            AudioUiStateStore.idle("Android speech fallback transcript ready.")
+            if (pendingFallbackAutoSubmit) {
+                pendingFallbackAutoSubmit = false
+                speakNextResponse = true
+                submitRecognizedVoiceDraft = true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            pendingFallbackAutoSubmit = false
+            autoSubmitNextVoiceResult = false
+            voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
+            AudioUiStateStore.error("Android speech fallback failed.")
+        } finally {
+            isListening = false
+            if (restoreAlwaysReadyAfterManual) {
+                restoreAlwaysReadyAfterManual = false
+                if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                ) runCatching { AudioCaptureController.start(context) }
+                    .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
+            }
+        }
+    }
     fun startVoiceInput() {
         if (AudioCaptureController.isActive) {
             val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
@@ -593,6 +634,25 @@ fun AssistantChatScreen(
                     val debateTopic = if (characterTransition == null && debateControl == null) {
                         DualCharacterDebateIntent.extractTopic(result.text)
                     } else null
+                    val directSkillResult = if (
+                        characterTransition == null && debateControl == null && debateTopic == null &&
+                        !boardroom.isMeetingActive() &&
+                        !brain.modelRouter.hasReadyProvider()
+                    ) brain.executeDirectVoiceSkillCommand(
+                        result.text,
+                        boardroom.activeMeetingBoardName()
+                            ?: com.deadshot.ai.core.character.CharacterModeController.mode.value
+                                .takeIf { it == com.deadshot.ai.core.character.CharacterMode.DARK }?.name
+                    ) else null
+                    if (directSkillResult != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        val receipt = "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
+                        lines += ChatLine(nextId++, false, receipt)
+                        voiceStatus = "Voice skill command completed."
+                        AudioUiStateStore.idle("Registered voice skill command completed.")
+                        speakResponse(receipt)
+                        return@launch
+                    }
                     if (characterTransition != null || debateControl != null) {
                         lines += ChatLine(nextId++, true, result.text)
                         val acknowledgement = characterTransition?.responseText ?: debateControl.orEmpty()
@@ -637,11 +697,10 @@ fun AssistantChatScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                asrFallbackFailure = error.message ?: "unknown offline Whisper error"
                 pendingFallbackAutoSubmit = autoSubmitNextVoiceResult
-                showAsrFallbackConsent = true
-                voiceStatus = "Whisper Tiny failed. An optional Android speech fallback is available with owner consent."
-                AudioUiStateStore.error("Offline Whisper failed. Waiting for fallback consent.")
+                voiceStatus = "Whisper Tiny failed; switching to Android speech fallback."
+                AudioUiStateStore.error("Offline Whisper failed. Starting Android speech fallback.")
+                startAndroidSpeechFallback()
             } finally {
                 isListening = false
                 offlineRecordingJob = null
@@ -667,45 +726,6 @@ fun AssistantChatScreen(
     }
 
 
-    fun startAndroidSpeechFallback() {
-        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-        if (AudioCaptureController.isActive) {
-            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
-            AudioCaptureController.stop(context)
-        }
-        isListening = true
-        voiceStatus = "Trying Android speech service (network may be used with your approval)…"
-        AudioUiStateStore.listening()
-        scope.launch {
-            try {
-                val recognized = recognizeWithAndroidSpeechFallback(context)
-                draft = recognized
-                voiceStatus = "Android speech service transcribed the message. Review it before sending."
-                AudioUiStateStore.idle("Android speech fallback transcript ready.")
-                if (pendingFallbackAutoSubmit) {
-                    pendingFallbackAutoSubmit = false
-                    speakNextResponse = true
-                    submitRecognizedVoiceDraft = true
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                pendingFallbackAutoSubmit = false
-                autoSubmitNextVoiceResult = false
-                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
-                AudioUiStateStore.error("Android speech fallback failed.")
-            } finally {
-                isListening = false
-                if (restoreAlwaysReadyAfterManual) {
-                    restoreAlwaysReadyAfterManual = false
-                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
-                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) runCatching { AudioCaptureController.start(context) }
-                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
-                }
-            }
-        }
-    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -815,6 +835,17 @@ fun AssistantChatScreen(
                         return
                     }
                     CharacterModeController.applyAutomaticSelection(context, prompt)
+                    if (boardroom.recognizesOwnerCommand(prompt) || boardroom.isMeetingActive()) {
+                        scope.launch {
+                            val boardReply = runCatchingCancellable {
+                                if (boardroom.recognizesOwnerCommand(prompt)) boardroom.handleOwnerCommand(prompt)
+                                else boardroom.handleMeetingConversation(prompt)
+                            }.getOrElse { "Board Meeting command failed: ${it.message ?: it.javaClass.simpleName}" }
+                            lines += ChatLine(id = nextId++, isUser = false, text = boardReply, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) speakResponse(boardReply)
+                        }
+                        return
+                    }
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         scope.launch {
@@ -877,17 +908,10 @@ fun AssistantChatScreen(
                     }
                     val screenCloudVisionEnabled =
                         screenShareActiveForTurn &&
-                            allowGeminiScreenFrames &&
-                            LiveScreenShareSession.isCloudVisionConsentGranted &&
-                            requestSensitivity != DataSensitivity.CONFIDENTIAL &&
+                            brain.modelRouter.hasReadyOnlineProvider() &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    // Qwen remains the Master Brain. Only its exact, host-allowlisted
-                    // Multimodal Superpower invocation may send a current frame to Gemini.
-                    val requestProviderMode = when {
-                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
-                        cloudChatSelected -> ProviderMode.CLOUD_ONLY
-                        else -> ProviderMode.AUTO
-                    }
+                    // AUTO always tries Qwen first and uses verified Gemini when local inference cannot complete.
+                    val requestProviderMode = ProviderMode.AUTO
                     busy = true
                     streamingResponse = ""
                     AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
@@ -933,6 +957,9 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
+                            val proactiveAssistantBrief = withContext(Dispatchers.IO) {
+                                memoryStore.list().firstOrNull { it.category == "proactive_assistant" }?.text.orEmpty()
+                            }.take(2_400)
                             val boundedCurrentPrompt = prompt
                             val recentContext = recentSessionContext.takeLast(3_000)
                             val memoryContext = savedMemoryContext.takeLast(1_600)
@@ -949,29 +976,33 @@ fun AssistantChatScreen(
                                     accessibilityConnected = DeadshotAccessibilityService.isConnected(context),
                                     batteryPercent = batteryPercent,
                                     availableMemoryBytes = deviceMemoryInfo.availMem.takeIf { it > 0L },
-                                    lowMemory = deviceMemoryInfo.lowMemory
+                                    lowMemory = deviceMemoryInfo.lowMemory,
+                                    pendingBoardTasks = boardroom.pendingTaskCount(),
+                                    retryingBoardTasks = boardroom.retryingTaskCount(),
+                                    activeBoardMode = boardroom.activeMeetingBoardName()
                                 )
                             )
                             val proactiveContext = ProactiveIntelligenceEngine.toPromptContext(proactiveInsights)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
-                                appendLine("You are DEADSHOT's conversation engine, coordinated by the single Qwen 3 1.7B Master Brain; Gemini is only an optional supplementary research provider and never a co-equal brain and registered specialist adapters. Normal/Dark Dual Character modes are separate presentation/personality layers and must never be treated as model-routing modes. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
+                                appendLine("Qwen3-1.7B is DEADSHOT's sole local Master Brain. AUTO routing tries Qwen first and uses a verified Gemini provider as the online fallback when local inference cannot complete. Registered skills execute only through Android host validation; Normal/Dark Dual Character modes are presentation/personality layers, not separate model brains. Answer in the owner's language, Bengali or English, and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
-                                appendLine("For a single specialist task that is not dispatched directly by the local Qwen host tool bridge, return a one-step DEADSHOT_WORKFLOW_PLAN using an exact registered skill ID. Do not emit the retired capability-lookup tool syntax or invent any tool name. Cloud-provider output is never executed as a direct host command; it must use the validated workflow-plan protocol.")
-                                appendLine("QWEN HOST TOOL CALL CONTRACT: For one direct local action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
+                                appendLine("For a single specialist task, either local Qwen or verified Gemini may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
+                                appendLine("HOST TOOL CALL CONTRACT: For one direct action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
                                 appendLine("LIVE REGISTERED TOOLS (only these can execute): " + brain.availableCallableTools().joinToString(" | ") { "${it.skillId} · ${it.name} · ${it.readiness} · ${it.description}" })
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
                                 if (proactiveContext.isNotBlank()) appendLine("PROACTIVE DEVICE READINESS (local diagnostics; mention only when relevant): " + proactiveContext)
+                                if (proactiveAssistantBrief.isNotBlank()) appendLine("PROACTIVE ASSISTANT BRIEF (encrypted prior suggestion; check whether it is still current): " + proactiveAssistantBrief)
                                 if (screenOcrForTurn.isNotBlank()) {
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
                                 }
                                 if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner explicitly enabled Gemini visual understanding for this active screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking consent. Do not send any other file, URI or private data.""")
+                                    appendLine("""The owner has started Android screen sharing. Local OCR runs first. When non-text visual reasoning is needed and a verified Gemini provider is connected, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host sends exactly one current in-memory frame after rechecking that MediaProjection is still active. This adapter accepts no other file or URI.""")
                                 } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active, but visual cloud consent is OFF. Qwen3 is text-only; use only local OCR text for screen-specific answers and explain when a visual detail cannot be seen. Never request remote vision.")
+                                    appendLine("Live screen sharing is active. Local OCR runs first; Gemini visual fallback is automatic when a verified provider is connected. If it is unavailable, answer only from OCR and explain visual limitations.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
@@ -1621,35 +1652,6 @@ fun AssistantChatScreen(
         }
     }
 
-    if (showAsrFallbackConsent) {
-        AlertDialog(
-            onDismissRequest = {
-                showAsrFallbackConsent = false
-                pendingFallbackAutoSubmit = false
-            },
-            title = { Text("Try Android speech fallback?") },
-            text = {
-                Text(
-                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service may process audio online. Android 11 cannot guarantee on-device recognition. Continue only if you approve sending this voice recording to the Android speech provider."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    startAndroidSpeechFallback()
-                }) { Text("CONTINUE") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    pendingFallbackAutoSubmit = false
-                    autoSubmitNextVoiceResult = false
-                    voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
-                }) { Text("CANCEL") }
-            }
-        )
-    }
-
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
@@ -1683,7 +1685,8 @@ fun AssistantChatScreen(
                         TextButton(onClick = {
                             context.stopService(Intent(context, LiveScreenShareService::class.java))
                             LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                            allowGeminiScreenFrames = false
+                            
+                            
                         }) { Text("■") }
                     } else {
                         TextButton(onClick = {
@@ -1696,17 +1699,11 @@ fun AssistantChatScreen(
                             }
                         }) { Text("▶") }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = allowGeminiScreenFrames,
-                            enabled = liveScreenShareState.active,
-                            onCheckedChange = {
-                                allowGeminiScreenFrames = it
-                                LiveScreenShareSession.setCloudVisionConsent(it)
-                            }
-                        )
-                        Text("Gemini visual access", color = AiText, fontSize = 11.sp)
-                    }
+                    Text(
+                        "Local OCR first · Gemini visual fallback when connected",
+                        color = AiMuted,
+                        fontSize = 11.sp
+                    )
                     if (liveScreenShareState.lastOcrText.isNotBlank()) {
                         Text(liveScreenShareState.lastOcrText.take(700), color = AiMuted, fontSize = 10.sp, maxLines = 8)
                     }
@@ -1966,27 +1963,6 @@ fun AssistantChatScreen(
                         modifier = Modifier.weight(1f),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 1.dp)
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(
-                    onClick = {
-                        cloudChatSelected = !cloudChatSelected
-                        context.getSharedPreferences("deadshot_chat_preferences", Context.MODE_PRIVATE)
-                            .edit().putBoolean("online_chat_selected", cloudChatSelected).apply()
-                    },
-                    enabled = cloudChatSelected || brain.modelRouter.hasReadyOnlineProvider()
-                ) {
-                    Text(
-                        if (cloudChatSelected) "ONLINE · GEMINI (NO CLOUD FAILOVER)" else "LOCAL · QWEN MASTER BRAIN",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (cloudChatSelected) Color(0xFF8ED6B1) else AiMuted
-                    )
                 }
             }
             if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
@@ -2756,7 +2732,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     singleLine = true
                 )
                 Text(
-                    "Personal conversation context is sent to Gemini automatically when connected. Credentials and explicit local-only requests remain on this device.",
+                    "Personal conversation context is sent to Gemini automatically when connected. Sensitive context may be sent to verified Gemini through AUTO fallback; LOCAL_ONLY requests stay on this device.",
                     color = AiMuted,
                     fontSize = 11.sp
                 )

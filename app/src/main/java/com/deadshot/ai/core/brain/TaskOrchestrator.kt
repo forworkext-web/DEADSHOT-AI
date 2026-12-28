@@ -4,6 +4,7 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
 
 /** Typed non-success result returned by a skill which has a host-defined execution status. */
@@ -26,6 +27,12 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
 
         val skill = skills.find(task.skillId)
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
+
+        task.boardMode?.let { board ->
+            if (!SkillBoardPermissionPolicy.isAllowed(board, task.skillId)) {
+                return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Skill ${task.skillId} is not permitted on the ${board} Board.")
+            }
+        }
 
         val skillApprovalRequired = try {
             (skill as? ApprovalAwareDeadshotSkill)?.requiresOwnerApproval(task) ?: false

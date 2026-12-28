@@ -45,7 +45,7 @@ class GeminiConfigurationStore(context: Context) {
         val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         val editor = preferences.edit().putString(KEY_API_KEY, encoded)
         if (keyChanged) {
-            // A model and personal-data consent granted for a previous key/account
+            // A verified model and latency from a previous key/account
             // must not be reused for a different Google project or owner.
             editor.remove(KEY_MODEL_VERIFIED_AT)
                 .remove(KEY_MODEL_PROBE_LATENCY_MS)
@@ -115,9 +115,8 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     /**
-     * A connected Gemini key enables normal conversation context without a second
-     * per-category opt-in. Credential-like requests are still classified CONFIDENTIAL
-     * and are kept on-device by ModelRouter and GeminiInteractionsProvider.
+     * A connected Gemini key enables normal conversation and sensitive-context routing
+     * without a second per-category opt-in. LOCAL_ONLY remains the explicit on-device route.
      */
     fun allowPersonalData(): Boolean = hasApiKey()
 

@@ -8,6 +8,40 @@ import org.junit.Test
 
 class DarkCapabilityBridgeSkillTest {
     @Test
+    fun darkBoardScopeAllowsBridgeEvenWhenCharacterPresentationIsNormal() = runBlocking {
+        val skill = DarkCapabilityBridgeSkill(
+            activeMode = { CharacterMode.NORMAL },
+            delegate = { _, _ -> "dark-board authorized receipt" }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "dark-board-scope-test",
+                instruction = "CAPABILITY: REPOSITORY_AUDIT\nTARGET: owner/project",
+                skillId = skill.id,
+                boardMode = "DARK"
+            )
+        ).getOrThrow()
+        assertTrue(result.contains("dark-board authorized receipt"))
+    }
+
+    @Test
+    fun normalBoardScopeBlocksBridgeEvenWhenCharacterPresentationIsDark() = runBlocking {
+        val skill = DarkCapabilityBridgeSkill(
+            activeMode = { CharacterMode.DARK },
+            delegate = { _, _ -> error("Normal Board must not invoke Dark capability.") }
+        )
+        val result = skill.execute(
+            BrainTask(
+                id = "normal-board-scope-test",
+                instruction = "CAPABILITY: REPOSITORY_AUDIT\nTARGET: owner/project",
+                skillId = skill.id,
+                boardMode = "NORMAL"
+            )
+        )
+        assertTrue(result.isFailure)
+    }
+
+    @Test
     fun repositoryAuditDelegatesOnlyToExistingReadOnlyAdapterInDarkMode() = runBlocking {
         var delegatedId = ""
         var delegatedInstruction = ""

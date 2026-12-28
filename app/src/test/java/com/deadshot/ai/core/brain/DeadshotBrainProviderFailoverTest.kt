@@ -19,7 +19,7 @@ class DeadshotBrainProviderFailoverTest {
     }
 
     @Test
-    fun autoDoesNotRetryGeminiAfterQwenFailure() = runBlocking {
+    fun autoFallsBackToGeminiAfterPublicQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -49,15 +49,16 @@ class DeadshotBrainProviderFailoverTest {
         )
 
         val result = brain.generateTextOnly(
-            ModelRequest("Hi", sensitivity = DataSensitivity.PERSONAL, providerMode = ProviderMode.AUTO)
+            ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals("Hello from fallback", result.getOrThrow().text)
+        assertEquals(listOf(local.id, cloud.id), attempted)
     }
 
     @Test
-    fun confidentialRequestNeverAttemptsCloudAfterQwenFailure() = runBlocking {
+    fun confidentialRequestFallsBackToConfiguredCloudAfterQwenFailure() = runBlocking {
         val attempted = mutableListOf<String>()
         val local = object : ModelProvider {
             override val id = "local-qwen3-1.7b"
@@ -76,7 +77,7 @@ class DeadshotBrainProviderFailoverTest {
             override val isReady = true
             override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
                 attempted += id
-                return Result.success(ModelResponse("must not run", id))
+                return Result.success(ModelResponse("Configured cloud fallback", id))
             }
         }
         val brain = DeadshotBrain(
@@ -87,12 +88,48 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("password reset code", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
+        assertTrue(result.isSuccess)
+        assertEquals("Configured cloud fallback", result.getOrThrow().text)
+        assertEquals(listOf(local.id, cloud.id), attempted)
+    }
+
+    @Test
+    fun confidentialRequestDoesNotFallbackWhenSensitiveCloudPolicyIsDisabled() = runBlocking {
+        val attempted = mutableListOf<String>()
+        val local = object : ModelProvider {
+            override val id = "local-qwen3-1.7b"
+            override val isLocal = true
+            override val supportsPersonalData = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.failure(IllegalStateException("simulated Qwen inference failure"))
+            }
+        }
+        val cloud = object : ModelProvider {
+            override val id = "google-gemini-interactions"
+            override val isLocal = false
+            override val supportsPersonalData = false
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                attempted += id
+                return Result.success(ModelResponse("Policy-disabled fallback must not run", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(local, cloud), networkAvailable = { true })
+        )
+
+        val result = brain.generateTextOnly(
+            ModelRequest("private content", sensitivity = DataSensitivity.CONFIDENTIAL)
+        )
+
         assertTrue(result.isFailure)
         assertEquals(listOf(local.id), attempted)
     }
 
     @Test
-    fun aHangingQwenIsCancelledWithoutImplicitCloudFallback() = runBlocking {
+    fun aHangingQwenIsCancelledBeforePermittedCloudFallback() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -126,14 +163,14 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(local.id, cloud.id), attempted)
         assertTrue("The timed-out local provider must receive cancellation.", localCancelled)
     }
 
 
     @Test
-    fun providerInternalInferenceTimeoutIsRecoverableWithoutCloudFallback() = runBlocking {
+    fun providerInternalInferenceTimeoutFallsBackToEligibleCloud() = runBlocking {
         val attempted = mutableListOf<String>()
         var localCancelled = false
         val local = object : ModelProvider {
@@ -167,8 +204,8 @@ class DeadshotBrainProviderFailoverTest {
             ModelRequest("Hi", sensitivity = DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
         )
 
-        assertTrue(result.isFailure)
-        assertEquals(listOf(local.id), attempted)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(local.id, cloud.id), attempted)
         assertTrue("The internally timed-out local provider must receive cancellation.", localCancelled)
     }
 
