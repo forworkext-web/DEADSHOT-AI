@@ -24,6 +24,9 @@ class CreatorYouTubePublishCoordinatorTest {
         var visibility: CreatorYouTubeVisibility? = null
         var thumbnailUploaded = false
         var failUpload = false
+        var failAfterCheckpoint = false
+        var lastCheckpoint: CreatorYouTubeUploadCheckpoint? = null
+        var successfulUploadCalls = 0
 
         override suspend fun grantedCapabilities() = setOf(
             CreatorYouTubeCapability.UPLOAD_VIDEO,
@@ -43,7 +46,34 @@ class CreatorYouTubePublishCoordinatorTest {
             assertEquals(CreatorYouTubePublishCoordinatorTest.sha256("upload:${CreatorYouTubePublishCoordinatorTest.sha256(file)}:${metadata.sha256()}:PRIVATE"), approval.payloadSha256)
             assertTrue(approval.ownerConfirmed)
             uploaded = true
+            successfulUploadCalls += 1
             return CreatorYouTubeVideoSummary("video_12345", metadata.title, metadata.description, visibility, null, null, null, null, null)
+        }
+        override suspend fun uploadVideoResumable(
+            file: File,
+            metadata: CreatorYouTubeMetadata,
+            visibility: CreatorYouTubeVisibility,
+            approval: CreatorYouTubeChannelActionApproval,
+            checkpoint: CreatorYouTubeUploadCheckpoint?,
+            onCheckpoint: (CreatorYouTubeUploadCheckpoint) -> Unit
+        ): CreatorYouTubeVideoSummary {
+            if (failAfterCheckpoint && checkpoint == null) {
+                val session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=resume-session"
+                val initial = CreatorYouTubeUploadCheckpoint(session, 0L, file.length())
+                onCheckpoint(initial)
+                val partial = CreatorYouTubeUploadCheckpoint(session, file.length() / 2, file.length())
+                onCheckpoint(partial)
+                lastCheckpoint = partial
+                throw IOException("Simulated connection loss after server acknowledged a partial chunk.")
+            }
+            if (checkpoint != null) {
+                assertEquals(lastCheckpoint?.sessionUrl, checkpoint.sessionUrl)
+                assertEquals(lastCheckpoint?.nextOffsetBytes, checkpoint.nextOffsetBytes)
+                val complete = CreatorYouTubeUploadCheckpoint(checkpoint.sessionUrl, file.length(), file.length())
+                onCheckpoint(complete)
+                lastCheckpoint = complete
+            }
+            return uploadVideo(file, metadata, visibility, approval)
         }
         override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) {
             assertEquals(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, approval.action)
@@ -96,6 +126,38 @@ class CreatorYouTubePublishCoordinatorTest {
             job.videoSha256, job.metadataSha256, visibility,
             System.currentTimeMillis(), true
         )
+
+
+    @Test fun pendingUploadResumesTheSameEncryptedSessionAfterFreshOwnerApproval() {
+        val file = temporary.newFile("resumable.mp4").apply { writeBytes(ByteArray(1_024) { it.toByte() }) }
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        val channel = FakeChannel().apply { failAfterCheckpoint = true }
+        val coordinator = CreatorYouTubePublishCoordinator(channel, store)
+        val draft = kotlinx.coroutines.runBlocking {
+            coordinator.createDraft("venus-job-005", "venus-project", file, metadata())
+        }
+        try {
+            kotlinx.coroutines.runBlocking {
+                coordinator.uploadPrivately(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+            }
+            throw AssertionError("The simulated interrupted upload must be surfaced.")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message.orEmpty().contains("outcome is uncertain"))
+        }
+        val pending = store.get(draft.id)!!
+        assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, pending.state)
+        assertTrue(pending.uploadOffsetBytes > 0L)
+        assertEquals("resume-session", pending.uploadSessionUrl?.substringAfter("upload_id="))
+
+        channel.failAfterCheckpoint = false
+        kotlinx.coroutines.runBlocking {
+            coordinator.approvePrivateUpload(draft.id, approval(pending, CreatorYouTubeVisibility.PRIVATE))
+            coordinator.uploadApprovedPrivately(draft.id)
+        }
+        assertEquals(1, channel.successfulUploadCalls)
+        assertEquals(CreatorYouTubeJobState.UPLOADED_PRIVATE, store.get(draft.id)!!.state)
+        assertNull(store.get(draft.id)!!.uploadSessionUrl)
+    }
 
     @Test fun privateUploadAndPublicReleaseRequireTwoSeparateApprovals() {
         val file = temporary.newFile("final.mp4").apply { writeBytes(ByteArray(512) { it.toByte() }) }
