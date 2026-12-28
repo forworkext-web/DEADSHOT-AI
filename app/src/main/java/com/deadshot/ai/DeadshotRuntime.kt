@@ -31,6 +31,8 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.CreatorTesseractOcrSkill
+import com.deadshot.ai.core.media.CreatorTesseractDataStore
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -104,6 +106,7 @@ class DeadshotRuntime(context: Context) {
         .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
         .map { it.id }
         .toSet()
+    val tesseractDataStore = CreatorTesseractDataStore(context.applicationContext)
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
@@ -139,6 +142,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(DefensiveThreatIntelligenceSkill())
         skillRegistry.register(StaticSecurityReviewSkill())
         skillRegistry.register(IncidentEvidenceTriageSkill())
+        skillRegistry.register(CreatorTesseractOcrSkill(tesseractDataStore))
 
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
             installer = audioModelInstaller,
