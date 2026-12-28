@@ -1951,7 +1951,9 @@ fun AssistantChatScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Column(
-                Modifier.fillMaxWidth().animateContentSize().heightIn(min = if (lines.isEmpty()) 276.dp else 92.dp),
+                Modifier.fillMaxWidth().animateContentSize().then(
+                    if (lines.isEmpty()) Modifier.weight(1f) else Modifier.heightIn(min = 92.dp)
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -1979,16 +1981,15 @@ fun AssistantChatScreen(
                 Text("…", color = AiMuted, fontSize = 10.sp)
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = if (lines.isEmpty()) {
+                    Modifier.fillMaxWidth().height(0.dp)
+                } else {
+                    Modifier.weight(1f).fillMaxWidth()
+                },
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
             ) {
-                if (lines.isEmpty()) {
-                    item {
-                        Text("Your conversation will appear here. Type a message to start.", color = AiMuted, fontSize = 12.sp, lineHeight = 18.sp)
-                    }
-                }
                 items(lines, key = { it.id }) { line ->
                     Row(
                         Modifier.fillMaxWidth(),
