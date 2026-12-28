@@ -33,6 +33,39 @@ class LiveScreenShareSessionTest {
     }
 
     @Test
+    fun changedFramesAreDeliveredLocallyAndUnchangedFramesAreSkipped() {
+        LiveScreenShareSession.markStarted()
+        val delivered = mutableListOf<Long>()
+        LiveScreenShareSession.setFrameConsumer { bytes, capturedAt ->
+            delivered += capturedAt
+            bytes.fill(0)
+        }
+        val firstSignature = IntArray(64)
+        val first = byteArrayOf(1, 2, 3)
+        LiveScreenShareSession.publishFrame(first, firstSignature)
+        assertEquals(1, delivered.size)
+        assertTrue(first.all { it == 0.toByte() })
+        val firstChangedAt = LiveScreenShareSession.state.value.lastChangedFrameAtEpochMillis
+
+        val unchanged = byteArrayOf(4, 5, 6)
+        LiveScreenShareSession.publishFrame(unchanged, firstSignature.copyOf())
+        assertEquals(1, delivered.size)
+        assertTrue(unchanged.all { it == 0.toByte() })
+        assertEquals(firstChangedAt, LiveScreenShareSession.state.value.lastChangedFrameAtEpochMillis)
+
+        val changedSignature = firstSignature.copyOf()
+        repeat(7) { changedSignature[it] = 80 }
+        Thread.sleep(2)
+        val changed = byteArrayOf(7, 8, 9)
+        LiveScreenShareSession.publishFrame(changed, changedSignature)
+        assertEquals(2, delivered.size)
+        assertTrue(changed.all { it == 0.toByte() })
+        assertTrue(LiveScreenShareSession.state.value.lastChangedFrameAtEpochMillis!! >= firstChangedAt!!)
+        LiveScreenShareSession.setFrameConsumer(null)
+        LiveScreenShareSession.markStopped()
+    }
+
+    @Test
     fun delayedOcrCannotRestoreScreenTextAfterTheOwnerStopsSharing() {
         LiveScreenShareSession.markStarted()
         LiveScreenShareSession.publishOcr("Visible screen text")

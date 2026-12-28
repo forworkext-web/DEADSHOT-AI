@@ -111,6 +111,7 @@ import com.deadshot.ai.core.superpowers.CreatorLedgerClaimEvidenceVerifier
 import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.device.ChangedFrameAnalysisWorker
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.workflow.AndroidBackgroundResourceMonitor
 import com.deadshot.ai.core.workflow.BackgroundResourceDecision
@@ -123,6 +124,27 @@ enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIE
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
+    private val changedFrameAnalysisWorker = ChangedFrameAnalysisWorker(
+        recognize = { frame -> localScreenOcrEngine.recognize(frame) },
+        isSessionActive = { LiveScreenShareSession.isActive },
+        onResult = { capturedAt, result ->
+            val current = LiveScreenShareSession.state.value
+            if (current.active && current.lastChangedFrameAtEpochMillis == capturedAt) {
+                LiveScreenShareSession.publishOcr(result.text)
+            }
+        },
+        onError = { capturedAt, message ->
+            val current = LiveScreenShareSession.state.value
+            if (current.active && current.lastChangedFrameAtEpochMillis == capturedAt) {
+                LiveScreenShareSession.publishOcrError(message)
+            }
+        }
+    )
+    init {
+        LiveScreenShareSession.setFrameConsumer { frame, capturedAt ->
+            changedFrameAnalysisWorker.submit(frame, capturedAt)
+        }
+    }
     private companion object {
         const val MAX_MODEL_PROBES = 3
     }

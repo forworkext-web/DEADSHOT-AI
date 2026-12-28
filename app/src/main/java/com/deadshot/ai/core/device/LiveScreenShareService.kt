@@ -33,7 +33,8 @@ data class LiveScreenShareSnapshot(
     val changedFrameCount: Long = 0,
     val lastOcrText: String = "",
     val status: String = "Screen sharing is off.",
-    val lastFrameAtEpochMillis: Long? = null
+    val lastFrameAtEpochMillis: Long? = null,
+    val lastChangedFrameAtEpochMillis: Long? = null
 )
 
 /**
@@ -48,12 +49,12 @@ object LiveScreenShareSession {
     private val lock = Any()
     private var latestFrame: ByteArray? = null
     private var lastAnalyzedSignature: IntArray? = null
-    @Volatile private var frameConsumer: ((ByteArray) -> Unit)? = null
+    @Volatile private var frameConsumer: ((ByteArray, Long) -> Unit)? = null
     /** True only while the owner-started Android MediaProjection session is active. */
     val isActive: Boolean
         get() = mutableState.value.active
 
-    fun setFrameConsumer(consumer: ((ByteArray) -> Unit)?) {
+    fun setFrameConsumer(consumer: ((ByteArray, Long) -> Unit)?) {
         frameConsumer = consumer
     }
 
@@ -64,7 +65,7 @@ object LiveScreenShareSession {
             lastAnalyzedSignature = null
             mutableState.value = LiveScreenShareSnapshot(
                 active = true,
-                status = "Screen sharing is active. Frames stay on-device; OCR runs when requested."
+                status = "Screen sharing is active. Changed frames are analyzed locally; no screen frames are sent to Gemini."
             )
         }
     }
@@ -79,39 +80,31 @@ object LiveScreenShareSession {
             jpeg.fill(0)
             return
         }
-        val consumer = synchronized(lock) {
+        val delivery = synchronized(lock) {
             val previous = mutableState.value
-            if (!previous.active) {
-                null
-            } else {
-                val changed = signature == null ||
-                    FrameChangeDetector.hasSignificantChange(lastAnalyzedSignature, signature)
+            if (!previous.active) null else {
+                val capturedAt = System.currentTimeMillis()
+                val changed = signature == null || FrameChangeDetector.hasSignificantChange(lastAnalyzedSignature, signature)
                 latestFrame?.fill(0)
                 latestFrame = jpeg.copyOf()
                 if (changed && signature != null) lastAnalyzedSignature = signature.copyOf()
                 mutableState.value = previous.copy(
                     frameCount = previous.frameCount + 1,
                     changedFrameCount = previous.changedFrameCount + if (changed) 1 else 0,
-                    status = if (changed) {
-                        "Screen changed · new frame stored locally for analysis."
-                    } else {
-                        "Screen unchanged · redundant OCR analysis skipped."
-                    },
-                    lastFrameAtEpochMillis = System.currentTimeMillis()
+                    status = if (changed) "Screen changed · local OCR queued for the newest frame." else "Screen unchanged · redundant OCR analysis skipped.",
+                    lastFrameAtEpochMillis = capturedAt,
+                    lastChangedFrameAtEpochMillis = if (changed) capturedAt else previous.lastChangedFrameAtEpochMillis
                 )
-                if (changed) frameConsumer else null
+                if (changed) frameConsumer?.let { it to capturedAt } else null
             }
         }
-        if (consumer == null) {
-            jpeg.fill(0)
-        } else {
-            runCatching { consumer(jpeg) }.onFailure {
+        if (delivery == null) jpeg.fill(0) else {
+            runCatching { delivery.first(jpeg, delivery.second) }.onFailure {
                 jpeg.fill(0)
                 publishOcrError(it.message ?: "Screen frame processing failed.")
             }
         }
     }
-
     fun latestFrameCopy(): ByteArray? = synchronized(lock) {
         if (mutableState.value.active) latestFrame?.copyOf() else null
     }

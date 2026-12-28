@@ -115,7 +115,7 @@ interface BrowserAutomation {
     suspend fun navigate(url: String): String
     suspend fun snapshot(): String
     suspend fun clickExact(label: String): String
-    suspend fun fillEmptyField(label: String, value: String)
+    suspend fun fillEmptyField(label: String, value: String): String
     suspend fun close()
 }
 
