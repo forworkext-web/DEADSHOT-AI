@@ -26,6 +26,11 @@ import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.providers.Qwen3ModelSpec
 import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.mcp.McpServerRegistry
+import com.deadshot.ai.core.mcp.McpStreamableHttpClient
+import com.deadshot.ai.core.skills.McpToolDiscoverySkill
+import com.deadshot.ai.core.skills.McpToolExecutionSkill
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
