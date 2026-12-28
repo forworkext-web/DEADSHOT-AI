@@ -446,10 +446,6 @@ fun AssistantChatScreen(
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
     val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
-    var allowGeminiScreenFrames by remember { mutableStateOf(false) }
-    LaunchedEffect(liveScreenShareState.active) {
-        if (!liveScreenShareState.active) allowGeminiScreenFrames = false
-    }
     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
@@ -510,9 +506,7 @@ fun AssistantChatScreen(
     var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
     var speakNextResponse by remember { mutableStateOf(false) }
     var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
-    var showAsrFallbackConsent by remember { mutableStateOf(false) }
     var pendingFallbackAutoSubmit by remember { mutableStateOf(false) }
-    var asrFallbackFailure by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
@@ -639,11 +633,10 @@ fun AssistantChatScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                asrFallbackFailure = error.message ?: "unknown offline Whisper error"
                 pendingFallbackAutoSubmit = autoSubmitNextVoiceResult
-                showAsrFallbackConsent = true
-                voiceStatus = "Whisper Tiny failed. An optional Android speech fallback is available with owner consent."
-                AudioUiStateStore.error("Offline Whisper failed. Waiting for fallback consent.")
+                voiceStatus = "Offline Whisper failed; switching to Android speech recognition. The Android provider may use its network service."
+                AudioUiStateStore.error("Offline Whisper failed. Android speech fallback started.")
+                startAndroidSpeechFallback()
             } finally {
                 isListening = false
                 offlineRecordingJob = null
@@ -676,7 +669,7 @@ fun AssistantChatScreen(
             AudioCaptureController.stop(context)
         }
         isListening = true
-        voiceStatus = "Trying Android speech service (network may be used with your approval)…"
+        voiceStatus = "Trying Android speech service (network may be used)..."
         AudioUiStateStore.listening()
         scope.launch {
             try {
@@ -888,14 +881,12 @@ fun AssistantChatScreen(
                     }
                     val screenCloudVisionEnabled =
                         screenShareActiveForTurn &&
-                            allowGeminiScreenFrames &&
                             LiveScreenShareSession.isCloudVisionConsentGranted &&
-                            requestSensitivity != DataSensitivity.CONFIDENTIAL &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Qwen remains the Master Brain. Only its exact, host-allowlisted
                     // Multimodal Superpower invocation may send a current frame to Gemini.
                     val requestProviderMode = when {
-                        screenShareActiveForTurn -> ProviderMode.LOCAL_ONLY
+                        screenShareActiveForTurn -> ProviderMode.AUTO
                         cloudChatSelected -> ProviderMode.CLOUD_ONLY
                         else -> ProviderMode.AUTO
                     }
@@ -980,9 +971,9 @@ fun AssistantChatScreen(
                                     appendLine(screenOcrForTurn)
                                 }
                                 if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner explicitly enabled Gemini visual understanding for this active screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking consent. Do not send any other file, URI or private data.""")
+                                    appendLine("""The owner explicitly started the active Android screen-share session. Qwen3 remains the Master Brain. When a screen-specific answer requires non-text visual details, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host supplies exactly one current in-memory frame to Gemini after rechecking that the screen-share session is still active. Do not send any other file, URI or private data.""")
                                 } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active, but visual cloud consent is OFF. Qwen3 is text-only; use only local OCR text for screen-specific answers and explain when a visual detail cannot be seen. Never request remote vision.")
+                                    appendLine("Live screen sharing is active. If Qwen cannot complete a screen-specific visual request, use the registered Gemini visual adapter with only the latest active screen frame.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
@@ -1632,35 +1623,6 @@ fun AssistantChatScreen(
         }
     }
 
-    if (showAsrFallbackConsent) {
-        AlertDialog(
-            onDismissRequest = {
-                showAsrFallbackConsent = false
-                pendingFallbackAutoSubmit = false
-            },
-            title = { Text("Try Android speech fallback?") },
-            text = {
-                Text(
-                    "Whisper Tiny failed: ${asrFallbackFailure}. Android's built-in speech service may process audio online. Android 11 cannot guarantee on-device recognition. Continue only if you approve sending this voice recording to the Android speech provider."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    startAndroidSpeechFallback()
-                }) { Text("CONTINUE") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showAsrFallbackConsent = false
-                    pendingFallbackAutoSubmit = false
-                    autoSubmitNextVoiceResult = false
-                    voiceStatus = "Android speech fallback declined. Use the text composer or retry Whisper Tiny."
-                }) { Text("CANCEL") }
-            }
-        )
-    }
-
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
@@ -1694,7 +1656,6 @@ fun AssistantChatScreen(
                         TextButton(onClick = {
                             context.stopService(Intent(context, LiveScreenShareService::class.java))
                             LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                            allowGeminiScreenFrames = false
                         }) { Text("■") }
                     } else {
                         TextButton(onClick = {
@@ -1706,17 +1667,6 @@ fun AssistantChatScreen(
                                 screenShareUiError = "Android screen sharing is unavailable."
                             }
                         }) { Text("▶") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = allowGeminiScreenFrames,
-                            enabled = liveScreenShareState.active,
-                            onCheckedChange = {
-                                allowGeminiScreenFrames = it
-                                LiveScreenShareSession.setCloudVisionConsent(it)
-                            }
-                        )
-                        Text("Gemini visual access", color = AiText, fontSize = 11.sp)
                     }
                     if (liveScreenShareState.lastOcrText.isNotBlank()) {
                         Text(liveScreenShareState.lastOcrText.take(700), color = AiMuted, fontSize = 10.sp, maxLines = 8)

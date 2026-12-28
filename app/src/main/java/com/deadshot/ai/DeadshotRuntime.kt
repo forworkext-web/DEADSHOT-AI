@@ -105,6 +105,8 @@ import com.deadshot.ai.core.superpowers.LocalScreenOcrMultimodalAnalyzer
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
+import com.deadshot.ai.core.workflow.AndroidBackgroundResourceMonitor
+import com.deadshot.ai.core.workflow.BackgroundResourceDecision
 import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
 import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
 import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
@@ -120,6 +122,7 @@ class DeadshotRuntime(context: Context) {
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
+    val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
         else GeminiConnectionStatus.NOT_CONFIGURED
@@ -225,6 +228,9 @@ class DeadshotRuntime(context: Context) {
                 val capabilities = manager?.getNetworkCapabilities(network)
                 capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+            localInferenceAdmitted = {
+                backgroundResourceMonitor.decision() == BackgroundResourceDecision.RUN
             }
         ) { providerId ->
             when (providerId) {

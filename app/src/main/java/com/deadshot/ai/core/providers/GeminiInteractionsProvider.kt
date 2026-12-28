@@ -139,11 +139,8 @@ class GeminiInteractionsProvider(
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         val result = runCatching {
-            require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
-                "Confidential data is never sent to an online provider."
-            }
-            require(request.sensitivity != DataSensitivity.PERSONAL || allowPersonalData()) {
-                "Personal chat routing is enabled for the connected Gemini account; credential-like requests remain local."
+            require(request.sensitivity == DataSensitivity.PUBLIC || allowPersonalData()) {
+                "A configured Gemini API key is required for personal or confidential cloud requests."
             }
             val secret = apiKey()?.trim().orEmpty()
             require(secret.isNotEmpty()) { "Gemini API key is not configured." }

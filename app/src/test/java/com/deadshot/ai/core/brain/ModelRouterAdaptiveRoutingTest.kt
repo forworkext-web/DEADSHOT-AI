@@ -35,18 +35,18 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoPersonalFallbackRequiresExistingExplicitConsent() {
-        val noConsent = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
-        val router = ModelRouter(providers = listOf(local, noConsent), networkAvailable = { true })
+    fun autoKeepsPersonalDataCloudFallbackWhenKeyIsConfigured() {
+        val connectedCloud = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = true)
+        val router = ModelRouter(providers = listOf(local, connectedCloud), networkAvailable = { true })
 
         assertEquals(
-            listOf(local),
+            listOf(local, connectedCloud),
             router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
         )
     }
 
     @Test
-    fun autoUsesConsentedCloudAsSecondaryForPersonalRequests() {
+    fun autoUsesConnectedCloudAsSecondaryForPersonalRequests() {
         val router = ModelRouter(providers = listOf(local, cloud), networkAvailable = { true })
 
         assertEquals(
@@ -69,7 +69,7 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun confidentialRequestsNeverRouteToCloud() {
+    fun confidentialRequestsCanFallBackToCloudWhenOwnerConfiguredIt() {
         val router = ModelRouter(
             providers = listOf(local, cloud),
             networkAvailable = { true }
@@ -79,8 +79,8 @@ class ModelRouterAdaptiveRoutingTest {
             ModelRequest("credential-like content", sensitivity = DataSensitivity.CONFIDENTIAL)
         )
 
-        assertEquals(listOf(local), candidates)
-        assertFalse(candidates.any { !it.isLocal })
+        assertEquals(listOf(local, cloud), candidates)
+        assertTrue(candidates.any { !it.isLocal })
     }
 
     @Test
@@ -98,14 +98,34 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
-    fun autoKeepsPersonalDataLocalWithoutExplicitProviderConsent() {
-        val noConsent = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
-        val router = ModelRouter(providers = listOf(local, noConsent), networkAvailable = { true })
+    fun autoKeepsPersonalDataLocalWhenOnlineProviderHasNoKey() {
+        val noKey = FakeProvider(cloud.id, isLocal = false, supportsPersonalData = false)
+        val router = ModelRouter(providers = listOf(local, noKey), networkAvailable = { true })
 
         assertEquals(
             listOf(local),
             router.candidates(ModelRequest("private chat", sensitivity = DataSensitivity.PERSONAL))
         )
+    }
+
+    @Test
+    fun resourcePressureMovesCloudAheadOfLocalForAuto() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        assertEquals(listOf(cloud, local), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+    }
+
+    @Test
+    fun explicitLocalOnlyDoesNotFallbackDuringResourcePressure() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        assertEquals(listOf(local), router.candidates(ModelRequest("hello", providerMode = ProviderMode.LOCAL_ONLY)))
     }
 
     @Test
