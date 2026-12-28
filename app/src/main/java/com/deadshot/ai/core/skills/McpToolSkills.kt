@@ -47,7 +47,9 @@ class McpToolExecutionSkill(
 ) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
     override val id = "mcp_tool_execution"
     override val displayName = "MCP Tool Execution"
-    override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    // MCP servers may advertise mutating tools. Treat generic calls as UNKNOWN so
+    // a remote response is never promoted to a verified external side effect.
+    override val actionKind = ActionKind.UNKNOWN
     override val description =
         "Call one tool on an owner-configured MCP server. Exact command: 'call MCP tool: server_id | tool_name | {JSON arguments}'. Every tool call requires a separate owner approval. The endpoint and bearer token are taken only from encrypted host settings."
 
