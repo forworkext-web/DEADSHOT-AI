@@ -6,6 +6,7 @@
 #include <vector>
 #include <exception>
 #include <string>
+#include <mutex>
 #include <unistd.h>
 #include <sampling.h>
 
@@ -41,12 +42,27 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
+static std::mutex g_native_diagnostic_mutex;
+static std::string g_last_native_diagnostic;
+
+static void aichat_model_log_callback(enum ggml_log_level level, const char * text, void * user_data) {
+    aichat_android_log_callback(level, text, user_data);
+    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+        std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+        if (text != nullptr) {
+            g_last_native_diagnostic.append(text);
+            if (g_last_native_diagnostic.size() > 2048) {
+                g_last_native_diagnostic.erase(0, g_last_native_diagnostic.size() - 2048);
+            }
+        }
+    }
+}
 
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
-    // Set llama log handler to Android
-    llama_log_set(aichat_android_log_callback, nullptr);
+    // Capture only warning/error diagnostics for the next model-load attempt.
+    llama_log_set(aichat_model_log_callback, nullptr);
 
     // Loading all CPU backend variants
     const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
@@ -57,6 +73,20 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
     // Initialize backends
     llama_backend_init();
     LOGi("Backend initiated; Log handler set.");
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_clearNativeDiagnostic(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+    g_last_native_diagnostic.clear();
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_lastNativeDiagnostic(JNIEnv *env, jobject) {
+    std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
+    return env->NewStringUTF(g_last_native_diagnostic.c_str());
 }
 
 extern "C"
