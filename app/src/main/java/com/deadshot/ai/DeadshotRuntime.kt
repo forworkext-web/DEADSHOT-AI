@@ -75,6 +75,8 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    /** WorkManager bridge for durable execution of any real registered skill. */
+    val skillWorkerGateway = com.deadshot.ai.core.skills.SkillWorkerGateway(context.applicationContext)
     /** Qwen 3 1.7B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
