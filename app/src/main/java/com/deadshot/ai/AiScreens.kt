@@ -15,6 +15,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -962,7 +964,7 @@ fun AssistantChatScreen(
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn || sendImageToDeepSeek || deepSeekDocumentForTurn != null -> DataSensitivity.PERSONAL
+                        screenShareActiveForTurn || sendImageToDeepSeek || sendDocumentToDeepSeek -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
                     val deepSeekHistoryForTurn = when (requestSensitivity) {
@@ -1948,10 +1950,12 @@ fun AssistantChatScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 76.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+            Column(
+                Modifier.fillMaxWidth().animateContentSize().then(
+                    if (lines.isEmpty()) Modifier.weight(1f) else Modifier.heightIn(min = 92.dp)
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 DeadshotOrb(
                     state = when {
@@ -1962,31 +1966,38 @@ fun AssistantChatScreen(
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
                         else -> "IDLE"
                     },
-                    compact = true,
-                    onClick = { /* animation feedback only; no navigation or action */ }
+                    compact = false,
+                    modifier = Modifier.size(if (lines.isEmpty()) 220.dp else 92.dp),
+                    onClick = { /* Orb is a live status surface; microphone actions remain explicit. */ }
                 )
+                AnimatedVisibility(visible = lines.isEmpty()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("DEADSHOT AI", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                        Text("Your voice-first assistant", color = AiMuted, fontSize = 11.sp)
+                        Text("Say “Deadshot” or tap TALK to begin", color = AiMuted, fontSize = 10.sp)
+                    }
+                }
             }
             if (!historyRestored) {
                 Text("…", color = AiMuted, fontSize = 10.sp)
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = if (lines.isEmpty()) {
+                    Modifier.fillMaxWidth().height(0.dp)
+                } else {
+                    Modifier.weight(1f).fillMaxWidth()
+                },
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
             ) {
-                if (lines.isEmpty()) {
-                    item {
-                        Text("Your conversation will appear here. Type a message to start.", color = AiMuted, fontSize = 12.sp, lineHeight = 18.sp)
-                    }
-                }
                 items(lines, key = { it.id }) { line ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
                         Card(
-                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f),
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f).animateContentSize(),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (line.isUser) Color(0xFF20395E) else AiPanel
                             ),
@@ -2258,29 +2269,14 @@ fun AssistantChatScreen(
                     }, enabled = !attachmentBusy) { Text("REMOVE") }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = { imageAttachmentLauncher.launch("image/*") },
-                    enabled = historyRestored && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▧", fontSize = 18.sp) }
-                OutlinedButton(
-                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/epub+zip", "application/x-mobipocket-ebook")) },
-                    enabled = historyRestored && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▤", fontSize = 18.sp) }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
-                    // Keep the composer usable before a provider is configured.
-                    // Sending without a provider returns a clear routing error in chat.
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp, max = 124.dp),
                     enabled = historyRestored,
                     placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
                     minLines = 1,
@@ -2294,42 +2290,61 @@ fun AssistantChatScreen(
                     ),
                     keyboardActions = KeyboardActions(onSend = { submitPrompt() })
                 )
-                OutlinedButton(
-                    onClick = { showScreenShareControls = true },
-                    enabled = historyRestored && !busy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▣", fontSize = 18.sp) }
-                OutlinedButton(
-                    onClick = {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            startVoiceInput()
-                        } else {
-                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    enabled = !busy && !isListening && !isSpeaking,
-                    modifier = Modifier.height(52.dp)
-                ) { Text("TALK", fontSize = 9.sp, fontWeight = FontWeight.Bold) }
-                if (busy) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { imageAttachmentLauncher.launch("image/*") },
+                        enabled = historyRestored && !attachmentBusy,
+                        modifier = Modifier.size(46.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                    ) { Text("▧", fontSize = 18.sp) }
+                    OutlinedButton(
+                        onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/epub+zip", "application/x-mobipocket-ebook")) },
+                        enabled = historyRestored && !attachmentBusy,
+                        modifier = Modifier.size(46.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                    ) { Text("▤", fontSize = 18.sp) }
+                    OutlinedButton(
+                        onClick = { showScreenShareControls = true },
+                        enabled = historyRestored && !busy,
+                        modifier = Modifier.size(46.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                    ) { Text("▣", fontSize = 18.sp) }
                     OutlinedButton(
                         onClick = {
-                            brain.cancelCurrentGeneration()
-                            activePromptJob?.cancel(CancellationException("Stopped by owner."))
-                            speakNextResponse = false
-                            voiceStatus = "Stopping current request. Queued messages will continue in order."
-                            lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
+                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                startVoiceInput()
+                            } else {
+                                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         },
-                        modifier = Modifier.height(52.dp).widthIn(min = 42.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    ) { Text("■", fontSize = 18.sp) }
+                        enabled = !busy && !isListening && !isSpeaking,
+                        modifier = Modifier.height(46.dp).widthIn(min = 66.dp)
+                    ) { Text("TALK", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.weight(1f))
+                    if (busy) {
+                        OutlinedButton(
+                            onClick = {
+                                brain.cancelCurrentGeneration()
+                                activePromptJob?.cancel(CancellationException("Stopped by owner."))
+                                speakNextResponse = false
+                                voiceStatus = "Stopping current request. Queued messages will continue in order."
+                                lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
+                            },
+                            modifier = Modifier.size(46.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                        ) { Text("■", fontSize = 18.sp) }
+                    }
+                    Button(
+                        onClick = { submitPrompt() },
+                        enabled = historyRestored && (draft.isNotBlank() || pendingAttachmentContext.isNotBlank()) && !attachmentBusy,
+                        modifier = Modifier.height(46.dp).widthIn(min = 52.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) { Text("➤", fontSize = 21.sp) }
                 }
-                Button(
-                    onClick = { submitPrompt() },
-                    enabled = historyRestored && (draft.isNotBlank() || pendingAttachmentContext.isNotBlank()) && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 52.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) { Text("➤", fontSize = 22.sp) }
             }
         }
     }
