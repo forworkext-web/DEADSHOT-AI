@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,6 +27,7 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     private val waiting = AtomicInteger(0)
     private val activeTask = AtomicReference<String?>(null)
     private val activeJob = AtomicReference<Job?>(null)
+    private val paused = MutableStateFlow(false)
     private val mutableSnapshot = MutableStateFlow(ActionExecutionSnapshot())
     val snapshot: StateFlow<ActionExecutionSnapshot> = mutableSnapshot.asStateFlow()
     private class Owner(val controller: ActionExecutionController) : AbstractCoroutineContextElement(Key) {
@@ -33,7 +35,9 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     }
 
     suspend fun execute(task: BrainTask, ownerApproved: Boolean, operation: suspend () -> BrainTaskResult): BrainTaskResult {
+        awaitIfResumed()
         if (currentCoroutineContext()[Owner]?.controller === this) {
+            awaitIfResumed()
             val nested = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, waiting.get(), maxQueuedTasks))
             return when (nested.disposition) {
                 FastDecisionDisposition.BLOCKED -> BrainTaskResult(task.id, TaskStatus.BLOCKED, nested.reason)
@@ -55,11 +59,16 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
             return mutex.withLock {
                 waiting.decrementAndGet()
                 released = true
+                awaitIfResumed()
                 val job = currentCoroutineContext()[Job]
                 activeTask.set(task.id)
                 activeJob.set(job)
                 publishSnapshot()
-                try { withContext(Owner(this)) { operation() } }
+                try {
+                    val result = withContext(Owner(this)) { operation() }
+                    recordCompletion(result)
+                    result
+                }
                 finally {
                     activeTask.compareAndSet(task.id, null)
                     activeJob.compareAndSet(job, null)
@@ -72,6 +81,23 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
             if (!released) waiting.decrementAndGet()
             publishSnapshot()
         }
+    }
+
+    fun pauseActiveExecution(): Boolean {
+        paused.value = true
+        publishSnapshot()
+        return activeTask.get() != null || waiting.get() > 0
+    }
+
+    fun resumeActiveExecution(): Boolean {
+        val wasPaused = paused.value
+        paused.value = false
+        publishSnapshot()
+        return wasPaused
+    }
+
+    private suspend fun awaitIfResumed() {
+        paused.first { isPaused -> !isPaused }
     }
 
     fun cancelActiveExecution(): Boolean {
