@@ -30,6 +30,20 @@ class McpToolInputSchemaValidatorTest {
         }.isFailure)
     }
 
+    @Test fun rejectsExcessivelyDeepNestedSchemas() {
+        var schema = JSONObject().put("type", "string")
+        var input: Any = "value"
+        repeat(20) {
+            schema = JSONObject().put(
+                "type", "object"
+            ).put("properties", JSONObject().put("nested", schema))
+            input = JSONObject().put("nested", input)
+        }
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(schema, input as JSONObject)
+        }.isFailure)
+    }
+
     @Test fun rejectsWrongPropertyTypeAndOutOfRangeValues() {
         val schema = JSONObject("""{"type":"object","properties":{"count":{"type":"integer","minimum":1,"maximum":3}}}""")
         assertTrue(runCatching {
