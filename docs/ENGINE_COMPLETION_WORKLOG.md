@@ -109,3 +109,10 @@ This document separates implemented code from remaining production and device ac
 
 - MCP endpoint registration now rejects URL query strings in addition to userinfo/fragments, preventing common API-key/access-token query parameters from being persisted in plaintext endpoint metadata. Remote bearer credentials must use the separately encrypted host field.
 - Added a regression case for query-string credential rejection. No build or tests were run.
+
+
+## 2026-12-28 — Superpower proof integration
+
+- SuperpowerSkillAdapter now implements conditional host proof. Mutating/unknown Workflow Bridge actions, mission steps requiring approval, code self-evolution proposals and project-memory SAVE/DELETE operations require a valid receipt before TaskOrchestrator can report success. Host-classified read-only connector actions remain proof-exempt.
+- The receipt is bound to the exact task ID, engine ID and COMPLETED status. Project-memory SAVE additionally requires a returned memory ID; DELETE requires the host journal's `deleted: true`, so a missing record is no longer reported as a verified deletion.
+- Regression tests cover connector read/write proof classification and confirmed versus unconfirmed memory deletion. They remain unexecuted under the no-build/no-CLI gate.
