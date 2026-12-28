@@ -30,6 +30,80 @@ class McpToolInputSchemaValidatorTest {
         }.isFailure)
     }
 
+    @Test fun validatesStringPatternsAndArrayBounds() {
+        val schema = JSONObject("""{
+          "type":"object",
+          "properties":{
+            "code":{"type":"string","pattern":"^[A-Z]{2,4}$"},
+            "items":{"type":"array","minItems":2,"maxItems":3,"uniqueItems":true,"items":{"type":"integer"}}
+          }
+        }""")
+        McpToolInputSchemaValidator.validate(
+            schema,
+            JSONObject("""{"code":"AB12","items":[1,2]}""")
+        )
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(schema, JSONObject("""{"code":"ab12","items":[1,2]}"""))
+        }.isFailure)
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(schema, JSONObject("""{"code":"AB12","items":[1,1]}"""))
+        }.isFailure)
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(schema, JSONObject("""{"code":"AB12","items":[1]}"""))
+        }.isFailure)
+    }
+
+    @Test fun validatesAdditionalPropertySchemasAndSchemaCompositions() {
+        val schema = JSONObject("""{
+          "type":"object",
+          "properties":{"payload":{"type":"object","additionalProperties":{"type":"string","minLength":2}}},
+          "required":["payload"],
+          "anyOf":[
+            {"properties":{"mode":{"type":"string","const":"fast"}}},
+            {"properties":{"mode":{"type":"integer","minimum":1}}}
+          ]
+        }""")
+        McpToolInputSchemaValidator.validate(
+            schema,
+            JSONObject("""{"payload":{"note":"ok"},"mode":"fast"}""")
+        )
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(
+                schema,
+                JSONObject("""{"payload":{"note":"x"},"mode":"fast"}""")
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(
+                schema,
+                JSONObject("""{"payload":{"note":"ok"},"mode":false}""")
+            )
+        }.isFailure)
+    }
+
+    @Test fun rejectsUnsupportedOrPathologicallyDeepSchemas() {
+        val unsupported = JSONObject("""{
+          "type":"object",
+          "patternProperties":{"^secret":{"type":"string"}}
+        }""")
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(unsupported, JSONObject())
+        }.isFailure)
+
+        var nested = JSONObject("""{"type":"string"}""")
+        repeat(18) {
+            nested = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject().put("next", nested))
+        }
+        assertTrue(runCatching {
+            McpToolInputSchemaValidator.validate(
+                JSONObject().put("type", "object").put("properties", JSONObject().put("root", nested)),
+                JSONObject("""{"root":{}}""")
+            )
+        }.isFailure)
+    }
+
     @Test fun rejectsWrongPropertyTypeAndOutOfRangeValues() {
         val schema = JSONObject("""{"type":"object","properties":{"count":{"type":"integer","minimum":1,"maximum":3}}}""")
         assertTrue(runCatching {
