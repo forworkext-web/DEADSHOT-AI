@@ -54,6 +54,30 @@ class ActionExecutionControllerTest {
         assertEquals(0, controller.activeTaskCount())
     }
 
+    @Test fun stopAllCancelsEveryActiveExecution() = runBlocking {
+        val controller = ActionExecutionController()
+        val firstStarted = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val first = launch {
+            controller.execute("cancel-all-1", ActionKind.INTERACT_WITH_UI) {
+                firstStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val second = launch {
+            controller.execute("cancel-all-2", ActionKind.READ_LOCAL_FILE) {
+                secondStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        firstStarted.await()
+        secondStarted.await()
+        assertEquals(2, controller.cancelAll())
+        first.join()
+        second.join()
+        assertEquals(0, controller.activeTaskCount())
+    }
+
     @Test fun independentReadTasksAreNotGloballySerialized() = runBlocking {
         val controller = ActionExecutionController()
         val firstStarted = CompletableDeferred<Unit>()
