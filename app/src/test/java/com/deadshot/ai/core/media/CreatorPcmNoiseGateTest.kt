@@ -41,6 +41,34 @@ class CreatorPcmNoiseGateTest {
         }
     }
 
+
+    @Test
+    fun cancellationAfterLastBlockButBeforeCommitStillLeavesNoOutput() {
+        val directory = Files.createTempDirectory("deadshot-noise-gate-commit-test").toFile()
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "output.wav")
+            writeMonoPcmWav(source, frameCount = 8_192)
+            var checks = 0
+            val failure = runCatching {
+                CreatorPcmNoiseGate().process(
+                    source = source,
+                    destination = output,
+                    checkActive = {
+                        checks++
+                        if (checks == 3) throw CancellationException("cancel before commit")
+                    }
+                )
+            }
+            assertTrue(failure.exceptionOrNull() is CancellationException)
+            assertTrue(checks == 3)
+            assertFalse(output.exists())
+            assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".part") })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun writeMonoPcmWav(file: File, frameCount: Int) {
         val dataBytes = frameCount * 2
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
