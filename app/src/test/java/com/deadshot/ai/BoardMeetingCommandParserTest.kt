@@ -24,6 +24,7 @@ class BoardMeetingCommandParserTest {
             higherPriorityCommandHandled = false,
             meetingActive = true
         ))
+        // A recognised direct voice skill sets higherPriorityCommandHandled=true.
         assertEquals(false, shouldRouteVoiceInputToActiveMeeting(
             higherPriorityCommandHandled = true,
             meetingActive = true

@@ -332,9 +332,20 @@ class DeadshotAudioSessionFactory(
             ) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
+            // Explicit skill invocations are deterministic owner intents, so resolve them
+            // before normal meeting dialogue can consume the same transcript.
+            val directSkillResult = if (
+                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                debateControl == null && debateTopic == null && deviceCommand == null
+            ) {
+                brain.executeDirectVoiceSkillCommand(
+                    transcription.text,
+                    boardroom.activeMeetingBoardName() ?: activeCharacterMode().takeIf { it == "DARK" }
+                )
+            } else null
             val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
                 voiceModeCommand != null || characterTransition != null || debateControl != null ||
-                debateTopic != null || deviceCommand != null
+                debateTopic != null || deviceCommand != null || directSkillResult != null
             val meetingResponse = if (
                 shouldRouteVoiceInputToActiveMeeting(
                     higherPriorityCommandHandled = higherPriorityCommandHandled,
@@ -344,15 +355,6 @@ class DeadshotAudioSessionFactory(
                 boardroom.handleMeetingConversation(transcription.text)
             } else null
             val boardResponse = boardOwnerCommandResponse ?: meetingResponse
-            val directSkillResult = if (
-                boardResponse == null && voiceModeCommand == null && characterTransition == null &&
-                debateControl == null && debateTopic == null && deviceCommand == null
-            ) {
-                brain.executeDirectVoiceSkillCommand(
-                    transcription.text,
-                    boardroom.activeMeetingBoardName() ?: activeCharacterMode().takeIf { it == "DARK" }
-                )
-            } else null
             val responseText = if (boardResponse != null) boardResponse
             else if (directSkillResult != null) {
                 "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
