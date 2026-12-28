@@ -9,10 +9,11 @@ object McpToolInputSchemaValidator {
         require(schema.optString("type", "object") == "object") {
             "MCP tool input schema must describe a JSON object."
         }
-        validateObject(schema, input, "$")
+        validateObject(schema, input, "$", 0)
     }
 
-    private fun validateObject(schema: JSONObject, value: JSONObject, path: String) {
+    private fun validateObject(schema: JSONObject, value: JSONObject, path: String, depth: Int) {
+        require(depth <= MAX_SCHEMA_DEPTH) { "MCP input schema nesting exceeds the supported depth." }
         val required = schema.optJSONArray("required") ?: JSONArray()
         for (index in 0 until required.length()) {
             val name = required.optString(index)
@@ -27,11 +28,12 @@ object McpToolInputSchemaValidator {
                 require(allowAdditional) { "MCP input contains undeclared property '$path$key'." }
                 continue
             }
-            validateValue(propertySchema, value.opt(key), "$path$key")
+            validateValue(propertySchema, value.opt(key), "$path$key", depth + 1)
         }
     }
 
-    private fun validateValue(schema: JSONObject, value: Any?, path: String) {
+    private fun validateValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
+        require(depth <= MAX_SCHEMA_DEPTH) { "MCP input schema nesting exceeds the supported depth." }
         require(value != null && value !== JSONObject.NULL) { "MCP input property '$path' cannot be null." }
         val expected = schema.optString("type")
         when (expected) {
@@ -41,7 +43,7 @@ object McpToolInputSchemaValidator {
             "number" -> require(value is Number && value.toDouble().isFinite()) { "MCP input '$path' must be a finite number." }
             "object" -> {
                 require(value is JSONObject) { "MCP input '$path' must be an object." }
-                validateObject(schema, value, "$path.")
+                validateObject(schema, value, "$path.", depth + 1)
             }
             "array" -> {
                 require(value is JSONArray) { "MCP input '$path' must be an array." }
@@ -49,7 +51,7 @@ object McpToolInputSchemaValidator {
                 val itemSchema = schema.optJSONObject("items")
                 if (itemSchema != null) {
                     for (index in 0 until value.length()) {
-                        validateValue(itemSchema, value.opt(index), "$path[$index]")
+                        validateValue(itemSchema, value.opt(index), "$path[$index]", depth + 1)
                     }
                 }
             }
@@ -77,5 +79,6 @@ object McpToolInputSchemaValidator {
     }
 
     private const val MAX_ARRAY_ITEMS = 500
+    private const val MAX_SCHEMA_DEPTH = 16
     private const val MAX_STRING_LENGTH = 16_000
 }
