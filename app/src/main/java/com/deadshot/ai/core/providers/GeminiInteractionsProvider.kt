@@ -100,16 +100,7 @@ class GeminiInteractionsProvider(
                 )
             }
             val root = JSONObject(connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() })
-            val models = root.optJSONArray("models") ?: JSONArray()
-            val available = mutableSetOf<String>()
-            for (index in 0 until models.length()) {
-                val model = models.optJSONObject(index) ?: continue
-                val name = model.optString("name").removePrefix("models/")
-                val methods = model.optJSONArray("supportedGenerationMethods") ?: JSONArray()
-                val supportsGeneration = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
-                if (name in LOW_COST_FLASH_CANDIDATES && supportsGeneration) available += name
-            }
-            MODEL_PREFERENCE.filter { it in available }
+            selectLowCostGeminiModels(root)
         } finally {
             connection.disconnect()
         }
@@ -170,9 +161,7 @@ class GeminiInteractionsProvider(
     private fun isFallbackEligible(error: Exception): Boolean {
         if (error !is GeminiHttpException) return false
         if (error.status in setOf(404, 429, 500, 502, 503, 504)) return true
-        return error.status == 400 &&
-            (error.message.orEmpty().contains("model", ignoreCase = true) ||
-                error.message.orEmpty().contains("unsupported", ignoreCase = true))
+        return shouldFallbackGeminiModel(error.status, error.message.orEmpty())
     }
 
     private class GeminiHttpException(val status: Int, detail: String) :
@@ -186,16 +175,6 @@ class GeminiInteractionsProvider(
         const val MAX_PROMPT_CHARS = 60_000
         const val MAX_MODEL_ATTEMPTS = 3
         const val MODEL_CACHE_TTL_MS = 30L * 60L * 1000L
-        val LOW_COST_FLASH_CANDIDATES = setOf(
-            "gemini-3.5-flash-lite",
-            "gemini-3.8-flash",
-            "gemini-3.1-flash-lite"
-        )
-        val MODEL_PREFERENCE = listOf(
-            "gemini-3.5-flash-lite",
-            "gemini-3.8-flash",
-            "gemini-3.1-flash-lite"
-        )
     }
 }
 
@@ -210,6 +189,39 @@ internal fun extractGeminiOutputText(root: JSONObject): String {
     collectGeminiOutputText(output, chunks)
     return chunks.joinToString("\n").trim()
 }
+
+private val LOW_COST_FLASH_CANDIDATES = setOf(
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite"
+)
+private val GEMINI_MODEL_PREFERENCE = listOf(
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite"
+)
+
+/** Pure model-catalogue selection; metadata visibility is not treated as generation proof. */
+internal fun selectLowCostGeminiModels(root: JSONObject): List<String> {
+    val models = root.optJSONArray("models") ?: JSONArray()
+    val available = mutableSetOf<String>()
+    for (index in 0 until models.length()) {
+        val model = models.optJSONObject(index) ?: continue
+        val name = model.optString("name").removePrefix("models/")
+        val methods = model.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+        val supportsGeneration = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+        if (name in LOW_COST_FLASH_CANDIDATES && supportsGeneration) available += name
+    }
+    return GEMINI_MODEL_PREFERENCE.filter { it in available }
+}
+
+/** Retry only when a different discovered model may resolve the provider response. */
+internal fun shouldFallbackGeminiModel(status: Int, message: String): Boolean =
+    status in setOf(404, 429, 500, 502, 503, 504) ||
+        (status == 400 && (
+            message.contains("model", ignoreCase = true) ||
+                message.contains("unsupported", ignoreCase = true)
+            ))
 
 private fun collectGeminiOutputText(value: Any?, target: MutableList<String>) {
     when (value) {
