@@ -30,8 +30,7 @@ data class CreatorNarrationResult(
 
 /**
  * Generates real, app-private narration audio through an installed Android TTS voice.
- * Network-required voices are never silently selected. Tiny-Swara and Mithi bundled
- * weights are not used because their native inference adapters are not integrated yet.
+ * Network-required voices are never silently selected.
  */
 class AndroidPlatformNarrationEngine(context: Context) {
     private val appContext = context.applicationContext
