@@ -1,0 +1,95 @@
+package com.deadshot.ai.core.brain
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+data class ActionExecutionSnapshot(
+    val activeTaskId: String? = null, val waitingCount: Int = 0,
+    val lastCompletedTaskId: String? = null, val lastStatus: TaskStatus? = null,
+    val lastUpdatedAtEpochMillis: Long = System.currentTimeMillis()
+)
+
+/** Serializes side-effecting tasks and permits nested skills without mutex deadlock. */
+class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
+    private val mutex = Mutex()
+    private val waiting = AtomicInteger(0)
+    private val activeTask = AtomicReference<String?>(null)
+    private val activeJob = AtomicReference<Job?>(null)
+    private val mutableSnapshot = MutableStateFlow(ActionExecutionSnapshot())
+    val snapshot: StateFlow<ActionExecutionSnapshot> = mutableSnapshot.asStateFlow()
+    private class Owner(val controller: ActionExecutionController) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Owner>
+    }
+
+    suspend fun execute(task: BrainTask, ownerApproved: Boolean, operation: suspend () -> BrainTaskResult): BrainTaskResult {
+        if (currentCoroutineContext()[Owner]?.controller === this) {
+            val nested = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, waiting.get(), maxQueuedTasks))
+            return when (nested.disposition) {
+                FastDecisionDisposition.BLOCKED -> BrainTaskResult(task.id, TaskStatus.BLOCKED, nested.reason)
+                FastDecisionDisposition.NEEDS_APPROVAL -> BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, nested.reason)
+                FastDecisionDisposition.EXECUTE -> operation()
+            }
+        }
+        val depth = waiting.incrementAndGet()
+        publishSnapshot()
+        val decision = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, depth, maxQueuedTasks))
+        if (decision.disposition != FastDecisionDisposition.EXECUTE) {
+            waiting.decrementAndGet()
+            publishSnapshot()
+            val status = if (decision.disposition == FastDecisionDisposition.NEEDS_APPROVAL) TaskStatus.NEEDS_APPROVAL else TaskStatus.BLOCKED
+            return BrainTaskResult(task.id, status, decision.reason)
+        }
+        var released = false
+        try {
+            return mutex.withLock {
+                waiting.decrementAndGet()
+                released = true
+                val job = currentCoroutineContext()[Job]
+                activeTask.set(task.id)
+                activeJob.set(job)
+                publishSnapshot()
+                try { withContext(Owner(this)) { operation() } }
+                finally {
+                    activeTask.compareAndSet(task.id, null)
+                    activeJob.compareAndSet(job, null)
+                    publishSnapshot()
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } finally {
+            if (!released) waiting.decrementAndGet()
+            publishSnapshot()
+        }
+    }
+
+    fun cancelActiveExecution(): Boolean {
+        val job = activeJob.get() ?: return false
+        if (!job.isActive) return false
+        job.cancel(CancellationException("The owner stopped the active DEADSHOT action."))
+        return true
+    }
+    fun recordCompletion(result: BrainTaskResult) {
+        mutableSnapshot.value = mutableSnapshot.value.copy(
+            lastCompletedTaskId = result.taskId, lastStatus = result.status,
+            lastUpdatedAtEpochMillis = System.currentTimeMillis()
+        )
+    }
+    private fun publishSnapshot() {
+        mutableSnapshot.value = mutableSnapshot.value.copy(
+            activeTaskId = activeTask.get(), waitingCount = waiting.get().coerceAtLeast(0),
+            lastUpdatedAtEpochMillis = System.currentTimeMillis()
+        )
+    }
+}
