@@ -14,7 +14,7 @@ class CreatorPcmNoiseGateTest {
         try {
             val source = File(dir, "source.wav")
             val output = File(dir, "gated.wav")
-            writePcm16(source, sampleRate = 16_000, frames = 16_000, sample = 60)
+            writePcm16(source, sampleRate = 16_000, frames = 16_000, sample = 60.toShort())
             val before = CreatorPcmAudioAnalyzer().analyze(source)
             val result = CreatorPcmNoiseGate().process(source, output)
             val after = CreatorPcmAudioAnalyzer().analyze(output)
