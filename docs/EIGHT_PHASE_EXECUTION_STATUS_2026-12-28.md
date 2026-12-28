@@ -1,0 +1,45 @@
+# DEADSHOT AI — Eight-phase implementation status
+
+Working branch: feature/eight-phase-final-implementation-2026-12-28  
+Base: feature/eight-phase-android-execution-2026-12-28 / PR #75 head  
+Release status: implementation and source audit in progress. This is not a build-validated release.
+
+## Mandatory order
+
+1. Fast Decision Engine
+2. Unified Action Execution Controller
+3. Proof-based Execution and Recovery
+4. Android Browser Engine and Web Automation
+5. Universal MCP and Skill Ecosystem
+6. Freefall-style Realtime Voice and Changed-frame Screen Intelligence
+7. Performance, Privacy and Reliability
+8. Complete existing Superpowers and Creator Features
+
+Do not start the next phase until the current phase's implementation, integration, source audit and bug-fixes are complete.
+
+## Current source progress
+
+| Phase | Source progress | Remaining gate |
+|---|---|---|
+| 1. Fast Decision Engine | Multilingual STOP/PAUSE/RESUME normalization expanded; direct skill invocation now uses the same normalized transcript; regression tests added. | Review command collisions and test coverage. Tests remain unexecuted. |
+| 2. Unified Action Execution Controller | Voice phone navigation, scrolling, volume and battery commands route through the registered Android device skill and TaskOrchestrator. Browser/MCP skill calls also use the same controller. | Audit every remaining direct side-effect call for bypasses. |
+| 3. Proof and Recovery | Conditional per-command proof policy added. Browser navigation/back and Android UI/volume actions return host-generated verification receipts; read-only screen/battery operations are exempt. Browser/MCP cancellation propagates. | Audit all external-write skills for proof semantics and ensure unverified outcomes are never presented as confirmed success. |
+| 4. Android Browser Engine | Dedicated Settings route; HTTPS-only WebView; public-address validation; DNS checks on intercepted resources; exact-label click, safe empty-field fill, no form submission, verified navigation. | Audit redirects, lifecycle and DNS-rebinding residuals; add more policy tests. |
+| 5. Universal MCP | Dedicated Settings screen; encrypted endpoint credentials; bounded Streamable HTTP client; tool/resource/prompt discovery; schema validation; explicit owner approval for remote tool calls and resource/prompt retrieval; DNS validation and interruptible HTTP. | Protocol interoperability tests, pagination/error tests, and full skill/approval audit. |
+| 6. Voice and changed-frame intelligence | Existing offline wake/ASR/VAD path retained. Changed frames now feed a serial latest-frame-wins local OCR coordinator; screen questions use completed OCR with LOCAL_ONLY Qwen. Obsolete background Gemini Vision screen-share analyzer and test removed. | Audit all screen-share lifecycle/error paths and voice routing; target-device latency/accuracy acceptance remains later. |
+| 7. Performance, Privacy and Reliability | Bounded latest-frame processing, local-only screen reasoning, public-network policy, proxy bypass for MCP, interruptible MCP HTTP, aggregate-only telemetry. | Continue memory, cancellation, resource-pressure and sensitive-data-flow audit. |
+| 8. Superpowers and Creator | Existing 15-engine SuperpowerHub and 23-profile Creator catalog are registered and readiness-labelled; source audit is underway. | Several Superpower engines still need providers/connectors; multiple Creator profiles remain MODEL_ASSISTED_TEXT_ONLY or ENGINE_INTEGRATION_IN_PROGRESS. Complete each real engine path rather than relabeling catalogue entries. |
+
+## Screen-share architecture decision
+
+The old background Gemini Vision screen-share analyzer is removed. Changed-frame analysis is local-only: MediaProjection captures bounded frames, the change detector suppresses similar frames, and the latest-frame-wins coordinator runs Bengali/English OCR on-device. Voice screen questions use LOCAL_ONLY Qwen reasoning over completed OCR text. No screen frame or OCR text is sent to Gemini.
+
+## Validation and CI gate
+
+- No CLI command has been run on this working branch.
+- No Android build has been run on this working branch.
+- No GitHub Actions/CI run has been intentionally started from this isolated branch.
+- Do not open a PR or trigger CI until all eight phases, integration, audit and bug-fixes are complete.
+- After the source gate, run a limited exact-head validation and record the tested commit SHA. Physical Infinix HOT 11S / Android 11 acceptance remains separate from CI.
+
+The original PR #75 branch had an existing Actions run before this isolated working branch was created. The available GitHub connection did not expose a run-cancellation action, so no cancellation is claimed here.
