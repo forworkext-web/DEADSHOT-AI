@@ -89,8 +89,13 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
     @Synchronized fun approveVisibilityChange(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE)
+        require(
+            job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE ||
+                (job.state == CreatorYouTubeJobState.APPROVED && job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        ) { "A private upload must exist before visibility can be changed." }
         require(receipt.visibility != CreatorYouTubeVisibility.PRIVATE)
+        require(job.metadata.validate().isEmpty())
+        require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
         require(receipt.matches(job.videoSha256, job.metadataSha256, receipt.visibility))
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
         require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
@@ -104,6 +109,24 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         val receipt = job.approval ?: throw IllegalStateException("Fresh visibility approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility))
         return job.copy(state = CreatorYouTubeJobState.PUBLISHED,
+            updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** Records an ambiguous network outcome without making an automatic duplicate upload retry possible. */
+    @Synchronized fun recordUploadOutcomeUnknown(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        return job.copy(lastError = "UPLOAD OUTCOME UNKNOWN: ${reason.take(850)}",
+            updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** Visibility changes are idempotent; retain the fresh approval so the owner can reconcile/retry safely. */
+    @Synchronized fun recordVisibilityChangeError(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.APPROVED && job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        return job.copy(lastError = "VISIBILITY OUTCOME NEEDS RECONCILIATION: ${reason.take(850)}",
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
