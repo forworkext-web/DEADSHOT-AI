@@ -171,6 +171,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     @Synchronized fun markFailed(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.uploadSessionUrl == null) {
+            "An active resumable upload session cannot be marked failed; resume or reconcile that session instead."
+        }
         return job.copy(state = CreatorYouTubeJobState.FAILED, approval = null, lastError = reason.take(1_000),
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
