@@ -58,11 +58,13 @@ class CreatorYouTubePublishCoordinator(
         require(draft.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "The first YouTube upload must be private. Public/unlisted visibility needs a second approval."
         }
-        if (draft.state == CreatorYouTubeJobState.APPROVED && draft.approval == approval) {
-            return@withContext draft
+        if (draft.state == CreatorYouTubeJobState.UPLOAD_PENDING && draft.uploadSessionUrl != null) {
+            return@withContext jobs.refreshPendingUploadApproval(jobId, approval)
         }
-        require(draft.state == CreatorYouTubeJobState.DRAFT || draft.state == CreatorYouTubeJobState.FAILED) {
-            "This job has already started. Check its saved status before taking another action."
+        require(draft.state == CreatorYouTubeJobState.DRAFT ||
+            draft.state == CreatorYouTubeJobState.FAILED ||
+            (draft.state == CreatorYouTubeJobState.APPROVED && draft.visibility == CreatorYouTubeVisibility.PRIVATE)) {
+            "This job has already started. Resume its saved session instead of creating a new upload."
         }
         val file = File(draft.videoPath).canonicalFile
         require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
@@ -88,8 +90,10 @@ class CreatorYouTubePublishCoordinator(
     /** Executes a previously approved private upload; safe to enqueue using only the encrypted job ID. */
     suspend fun uploadApprovedPrivately(jobId: String): CreatorYouTubeVideoSummary {
         val draft = jobs.get(jobId) ?: throw IOException("YouTube publish job not found.")
-        require(draft.state == CreatorYouTubeJobState.APPROVED &&
-            draft.visibility == CreatorYouTubeVisibility.PRIVATE) {
+        require(
+            (draft.state == CreatorYouTubeJobState.APPROVED || draft.state == CreatorYouTubeJobState.UPLOAD_PENDING) &&
+                draft.visibility == CreatorYouTubeVisibility.PRIVATE
+        ) {
             "A saved private-upload approval is required before background upload."
         }
         val receipt = draft.approval ?: throw IllegalStateException("Owner approval is missing from the encrypted job.")
@@ -109,7 +113,11 @@ class CreatorYouTubePublishCoordinator(
             "Google/YouTube upload permission is not granted. Reconnect the account with YouTube upload access."
         }
 
-        jobs.beginUpload(jobId)
+        if (draft.state == CreatorYouTubeJobState.APPROVED) jobs.beginUpload(jobId)
+        val checkpoint = draft.uploadSessionUrl?.let {
+            require(draft.uploadTotalBytes == file.length()) { "Saved YouTube session size does not match the approved video." }
+            CreatorYouTubeUploadCheckpoint(it, draft.uploadOffsetBytes, draft.uploadTotalBytes)
+        }
         val payloadHash = sha256("upload:${draft.videoSha256}:${draft.metadata.sha256()}:PRIVATE")
         val actionApproval = receipt.toChannelActionApproval(
             CreatorYouTubeActionKind.UPLOAD,
@@ -117,12 +125,15 @@ class CreatorYouTubePublishCoordinator(
             payloadHash
         )
         return try {
-            val uploaded = channel.uploadVideo(
+            val uploaded = channel.uploadVideoResumable(
                 file,
                 draft.metadata,
                 CreatorYouTubeVisibility.PRIVATE,
-                actionApproval
-            )
+                actionApproval,
+                checkpoint
+            ) { acknowledged ->
+                jobs.saveUploadCheckpoint(jobId, acknowledged)
+            }
             require(uploaded.videoId.matches(YOUTUBE_VIDEO_ID)) { "YouTube returned an invalid video ID." }
             jobs.markUploadedPrivate(jobId, uploaded.videoId)
             uploaded
