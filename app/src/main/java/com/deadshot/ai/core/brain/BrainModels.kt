@@ -36,6 +36,44 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     companion object { const val MAX_BYTES: Int = 2 * 1024 * 1024 }
 }
 
+data class ModelFileAttachment(
+    val fileName: String,
+    val mimeType: String,
+    val purpose: String,
+    val bytes: ByteArray
+) {
+    init {
+        require(fileName.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"))) {
+            "Document filename is invalid."
+        }
+        require(mimeType.matches(Regex("^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+$"))) {
+            "Document MIME type is invalid."
+        }
+        require(purpose in setOf("user_data", "text_recognition", "rich_layout_recognition")) {
+            "DeepSeek file purpose is invalid."
+        }
+        val layoutDocumentMimes = setOf(
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
+        if (mimeType in layoutDocumentMimes) {
+            require(purpose == "text_recognition" || purpose == "rich_layout_recognition") {
+                "PDF, Word and PowerPoint files require a document-recognition purpose."
+            }
+        }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) {
+            "DeepSeek document must be between 1 byte and 16 MiB."
+        }
+    }
+
+    companion object {
+        const val MAX_BYTES = 16 * 1024 * 1024
+    }
+}
+
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
 
 data class ModelRequest(
@@ -50,7 +88,9 @@ data class ModelRequest(
     /** Board scope carried through every local Qwen host-tool invocation. */
     val boardMode: String? = null,
     /** Pins explicit multimodal requests to one owner-selected provider. */
-    val requiredProviderId: String? = null
+    val requiredProviderId: String? = null,
+    /** Owner-selected document uploads; only a provider advertising file support may receive them. */
+    val fileAttachments: List<ModelFileAttachment> = emptyList()
 )
 
 data class PendingSkillApproval(
@@ -80,6 +120,9 @@ interface ModelProvider {
 
     /** True only when the provider can genuinely interpret attached image bytes. */
     val supportsImages: Boolean get() = false
+
+    /** True only when the provider supports secure, explicit file uploads. */
+    val supportsFiles: Boolean get() = false
 
     /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false

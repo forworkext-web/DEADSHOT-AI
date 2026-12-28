@@ -29,8 +29,9 @@
 ## Provider and data policy
 
 - Qwen3-1.7B Q4_K_M is the sole local conversational model.
-- Gemini and DeepSeek-V4 Flash are optional cloud-only providers; each requires a saved key and successful live verification before routing.
-- AUTO is local-first. Images are never uploaded automatically; cloud image requests require explicit CLOUD_ONLY routing.
+- Gemini and DeepSeek-V4.1 Flash are optional cloud-only providers; each requires a saved key and successful live verification before routing.
+- DeepSeek-V4.1 Flash supports reasoning, built-in web search/URL reading, source citations, explicit JPEG vision and Files API parsing for PDF/Office/Excel/ebooks. File uploads require an owner opt-in, are capped at 16 MiB and expire remotely after 24 hours.
+- AUTO is local-first. Images are never uploaded automatically; image and document cloud transfers require explicit owner selection and CLOUD_ONLY routing.
 - CONFIDENTIAL content is never sent to cloud models or remote MCP connectors.
 - PERSONAL content can use a verified cloud provider under routing policy. Remote MCP actions are additionally approval-gated.
 - Screen sharing is deliberately local-only. The retired background Gemini Vision analyzer is not part of the active runtime. The screen adapter does not recognize non-text icons, objects, colours or layouts.

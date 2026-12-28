@@ -162,7 +162,7 @@ class BrainSkillToolDispatchTest {
     }
 
     @Test fun qwenExecutesRegisteredToolThenUsesItsOutputToComposeTheFinalAnswer() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"research_verification","instruction":"hello"}}</tool_call>"""
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
         val provider = ScriptedLocalProvider(listOf(call, "The echo tool returned: echo:hello"))
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(provider)))
@@ -285,7 +285,11 @@ class BrainSkillToolDispatchTest {
             }
         }
         val registry = SkillRegistry().apply { register(EchoSkill("research_verification")) }
-        val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
+        val brain = DeadshotBrain(
+            skillRegistry = registry,
+            modelRouter = ModelRouter(listOf(cloud)),
+            professionalSkillProfiles = emptyList()
+        )
 
         val result = brain.generate(
             ModelRequest(
@@ -360,7 +364,8 @@ class BrainSkillToolDispatchTest {
         val registry = SkillRegistry().apply { register(EchoSkill("research_verification")) }
         val brain = DeadshotBrain(
             skillRegistry = registry,
-            modelRouter = ModelRouter(listOf(local, cloud))
+            modelRouter = ModelRouter(listOf(local, cloud)),
+            professionalSkillProfiles = emptyList()
         )
 
         val result = brain.generate(

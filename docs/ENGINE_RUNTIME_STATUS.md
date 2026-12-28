@@ -5,9 +5,9 @@
 
 ## Local brain and providers
 
-Qwen3-1.7B Q4_K_M remains the sole local conversational Master Brain. AUTO is local-first. Gemini and DeepSeek-V4 Flash are optional cloud providers and require successful live key verification before use. CONFIDENTIAL requests remain local-only. PERSONAL data may use a verified provider according to routing policy. Images require explicit CLOUD_ONLY routing.
+Qwen3-1.7B Q4_K_M remains the sole local conversational Master Brain. AUTO is local-first. Gemini and DeepSeek-V4.1 Flash are optional cloud providers and require successful live key verification before use. CONFIDENTIAL requests remain local-only. PERSONAL data may use a verified provider according to routing policy. Images require explicit CLOUD_ONLY routing.
 
-DeepSeek uses the OpenAI-compatible Chat Completions endpoint and supports streaming, reasoning-delta filtering, image payloads, built-in public web search/URL-reading tools, bounded responses, retry and cancellation. No user API key or quota is assumed.
+DeepSeek uses the OpenAI-compatible Chat Completions endpoint and supports streaming, reasoning-delta filtering, JPEG image payloads, built-in public web search/URL-reading tools, source citation extraction, explicit Files API parsing for PDF/Office/Excel/ebooks (16 MiB mobile cap; 24-hour remote expiry), bounded responses, retry and cancellation. No user API key or quota is assumed.
 
 ## Execution, proof and recovery
 

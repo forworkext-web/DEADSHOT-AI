@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelImage
+import com.deadshot.ai.core.brain.ModelFileAttachment
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
@@ -107,6 +108,24 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
+    fun deepSeekFileRequestsRouteOnlyToAFileCapablePinnedProvider() {
+        val local = StubProvider("local-qwen3-1.7b", isLocal = true)
+        val gemini = StubProvider("gemini-online")
+        val deepSeek = StubProvider("deepseek-chat-completions", supportsFiles = true)
+        val request = ModelRequest(
+            prompt = "Summarize the attached PDF",
+            sensitivity = DataSensitivity.PERSONAL,
+            providerMode = ProviderMode.CLOUD_ONLY,
+            requiredProviderId = "deepseek-chat-completions",
+            fileAttachments = listOf(
+                ModelFileAttachment("report.pdf", "application/pdf", "rich_layout_recognition", byteArrayOf(1, 2, 3))
+            )
+        )
+        assertEquals(listOf(deepSeek), ModelRouter(listOf(local, gemini, deepSeek)).candidates(request))
+        assertTrue(ModelRouter(listOf(local, gemini)).candidates(request).isEmpty())
+    }
+
+    @Test
     fun activeScreenShareForcesLocalOnlyRoutingEvenWhenCloudIsReady() {
         assertEquals(ProviderMode.LOCAL_ONLY, requestProviderModeForScreenShare(true))
         assertEquals(ProviderMode.AUTO, requestProviderModeForScreenShare(false))
@@ -129,7 +148,8 @@ class ScreenVisionRoutingTest {
     private class StubProvider(
         override val id: String,
         override val isLocal: Boolean = false,
-        override val supportsImages: Boolean = false
+        override val supportsImages: Boolean = false,
+        override val supportsFiles: Boolean = false
     ) : ModelProvider {
         override val supportsPersonalData: Boolean = true
         override val isReady: Boolean = true

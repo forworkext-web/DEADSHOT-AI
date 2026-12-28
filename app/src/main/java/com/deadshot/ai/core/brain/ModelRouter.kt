@@ -33,6 +33,7 @@ class ModelRouter(
                 (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
+                (request.fileAttachments.isEmpty() || provider.supportsFiles) &&
                 // An image in AUTO is never uploaded automatically; a user must request CLOUD_ONLY.
                 (request.image == null || request.providerMode != ProviderMode.AUTO || provider.isLocal) &&
                 when (request.providerMode) {
@@ -68,6 +69,8 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.fileAttachments.isNotEmpty() && snapshot.none { it.isReady && !it.isLocal && it.supportsFiles } ->
+                        "No ready provider supports document uploads. Verify DeepSeek in Security settings before retrying."
                     request.requiredProviderId != null && snapshot.none { it.id == request.requiredProviderId && it.isReady } ->
                         "The explicitly selected provider is not configured and live-verified. Open Security settings and verify it before retrying."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&

@@ -76,6 +76,7 @@ import com.deadshot.ai.core.brain.ConversationContextBuilder
 import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelImage
+import com.deadshot.ai.core.brain.ModelFileAttachment
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -337,6 +338,93 @@ private fun encodeChatImageForOcr(context: Context, uri: android.net.Uri): ByteA
     }
 }
 
+private val DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION = mapOf(
+    "pdf" to "application/pdf",
+    "doc" to "application/msword",
+    "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "ppt" to "application/vnd.ms-powerpoint",
+    "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "xls" to "application/vnd.ms-excel",
+    "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "epub" to "application/epub+zip",
+    "mobi" to "application/x-mobipocket-ebook"
+)
+
+private fun deepSeekDocumentMetadata(context: Context, uri: android.net.Uri): Pair<String, String> {
+    var displayName: String? = null
+    context.contentResolver.query(
+        uri,
+        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0) displayName = cursor.getString(index)
+        }
+    }
+    val originalName = displayName?.substringAfterLast('/')?.take(512).orEmpty()
+    val extension = originalName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val resolverMime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+    val mime = DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION[extension]
+        ?: DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION.entries.firstOrNull { it.value == resolverMime }?.value
+        ?: throw IllegalArgumentException("DeepSeek document upload currently supports PDF, DOC, DOCX, PPT and PPTX.")
+    val extensionForMime = DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION.entries.first { it.value == mime }.key
+    val rawStem = originalName.substringBeforeLast('.', originalName).ifBlank { "document" }
+    var safeStem = rawStem.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_', '.').take(110)
+        .ifBlank { "document" }
+    if (safeStem.firstOrNull()?.isLetterOrDigit() != true) safeStem = "document_$safeStem"
+    val safeName = "$safeStem.$extensionForMime"
+    require(safeName.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"))) { "Document filename is invalid." }
+    return safeName to mime
+}
+
+private fun isDeepSeekDocumentCandidate(context: Context, uri: android.net.Uri): Boolean =
+    runCatching { deepSeekDocumentMetadata(context, uri) }.isSuccess
+
+private fun readDeepSeekDocumentAttachment(context: Context, uri: android.net.Uri): ModelFileAttachment {
+    val (fileName, mimeType) = deepSeekDocumentMetadata(context, uri)
+    var declaredSize: Long? = null
+    context.contentResolver.query(
+        uri,
+        arrayOf(android.provider.OpenableColumns.SIZE),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+            if (index >= 0 && !cursor.isNull(index)) declaredSize = cursor.getLong(index)
+        }
+    }
+    declaredSize?.takeIf { it >= 0L }?.let {
+        require(it <= ModelFileAttachment.MAX_BYTES) { "DeepSeek mobile uploads are limited to 16 MiB per document." }
+    }
+    val output = ByteArrayOutputStream()
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= ModelFileAttachment.MAX_BYTES) { "DeepSeek mobile uploads are limited to 16 MiB per document." }
+            output.write(buffer, 0, count)
+        }
+    } ?: throw IllegalArgumentException("Android could not open the selected document.")
+    return ModelFileAttachment(
+        fileName = fileName,
+        mimeType = mimeType,
+        purpose = if (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("pdf", "doc", "docx", "ppt", "pptx")) {
+            "rich_layout_recognition"
+        } else {
+            "user_data"
+        },
+        bytes = output.toByteArray()
+    )
+}
+
 private fun readChatTextAttachment(context: Context, uri: android.net.Uri): String {
     val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
     require(mime.startsWith("text/") || mime == "application/json") {
@@ -407,6 +495,14 @@ fun AssistantChatScreen(
     var attachmentBusy by remember { mutableStateOf(false) }
     var pendingDeepSeekVisionImage by remember { mutableStateOf<ModelImage?>(null) }
     var sendImageToDeepSeek by remember { mutableStateOf(false) }
+    var pendingDeepSeekDocument by remember { mutableStateOf<ModelFileAttachment?>(null) }
+    var sendDocumentToDeepSeek by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingDeepSeekVisionImage?.bytes?.fill(0)
+            pendingDeepSeekDocument?.bytes?.fill(0)
+        }
+    }
     val attachmentOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
     val imageAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -418,6 +514,9 @@ fun AssistantChatScreen(
                 localJpeg = withContext(Dispatchers.IO) { encodeChatImageForOcr(context, uri) }
                 cloudVisionCopy = localJpeg?.copyOf()
                 val ocr = attachmentOcrEngine.recognize(requireNotNull(localJpeg))
+                pendingDeepSeekDocument?.bytes?.fill(0)
+                pendingDeepSeekDocument = null
+                sendDocumentToDeepSeek = false
                 pendingDeepSeekVisionImage?.bytes?.fill(0)
                 pendingDeepSeekVisionImage = ModelImage("image/jpeg", requireNotNull(cloudVisionCopy))
                 cloudVisionCopy = null
@@ -444,14 +543,31 @@ fun AssistantChatScreen(
         if (uri != null) scope.launch {
             attachmentBusy = true
             try {
-                val text = withContext(Dispatchers.IO) { readChatTextAttachment(context, uri) }
-                require(text.isNotBlank()) { "The selected document is empty." }
-                pendingDeepSeekVisionImage?.bytes?.fill(0)
-                pendingDeepSeekVisionImage = null
-                sendImageToDeepSeek = false
-                pendingAttachmentContext = text
-                pendingAttachmentLabel = "Text document"
-                voiceStatus = "Text document attached locally."
+                val isDeepSeekDocument = withContext(Dispatchers.IO) { isDeepSeekDocumentCandidate(context, uri) }
+                if (isDeepSeekDocument) {
+                    val file = withContext(Dispatchers.IO) { readDeepSeekDocumentAttachment(context, uri) }
+                    pendingDeepSeekVisionImage?.bytes?.fill(0)
+                    pendingDeepSeekVisionImage = null
+                    sendImageToDeepSeek = false
+                    pendingDeepSeekDocument?.bytes?.fill(0)
+                    pendingDeepSeekDocument = file
+                    sendDocumentToDeepSeek = false
+                    pendingAttachmentContext = "A document named ${file.fileName} is attached. Enable the explicit DeepSeek upload option to parse its text and layout."
+                    pendingAttachmentLabel = "DeepSeek document · ${file.fileName}"
+                    voiceStatus = "Document ready. Enable the non-confidential DeepSeek upload option to parse it."
+                } else {
+                    val text = withContext(Dispatchers.IO) { readChatTextAttachment(context, uri) }
+                    require(text.isNotBlank()) { "The selected document is empty." }
+                    pendingDeepSeekDocument?.bytes?.fill(0)
+                    pendingDeepSeekDocument = null
+                    sendDocumentToDeepSeek = false
+                    pendingDeepSeekVisionImage?.bytes?.fill(0)
+                    pendingDeepSeekVisionImage = null
+                    sendImageToDeepSeek = false
+                    pendingAttachmentContext = text
+                    pendingAttachmentLabel = "Text document"
+                    voiceStatus = "Text document attached locally."
+                }
             } catch (error: Exception) {
                 voiceStatus = "Document attachment failed: ${error.message ?: "unsupported document"}"
             } finally { attachmentBusy = false }
@@ -758,8 +874,12 @@ fun AssistantChatScreen(
                         return
                     }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
-                    if (busy && sendImageToDeepSeek) {
-                        voiceStatus = "Wait for the current request to finish before sending an image to DeepSeek."
+                    if (busy && (sendImageToDeepSeek || sendDocumentToDeepSeek)) {
+                        voiceStatus = "Wait for the current request to finish before sending a DeepSeek image or document."
+                        return
+                    }
+                    if (pendingDeepSeekDocument != null && !sendDocumentToDeepSeek && pendingAttachmentContext.isNotBlank()) {
+                        voiceStatus = "Enable the explicit DeepSeek document upload option, or remove the document before sending."
                         return
                     }
                     if (busy) {
@@ -824,6 +944,17 @@ fun AssistantChatScreen(
                     val screenOcrForTurn = if (screenShareActiveForTurn) {
                         liveShareSnapshotForTurn.lastOcrText.take(6_000)
                     } else ""
+                    // Keep public source links available for follow-up turns without replaying prior private conversation text.
+                    val previousPublicSourceUrls = lines.asReversed()
+                        .asSequence()
+                        .filter { !it.isUser && it.text.contains("Sources:", ignoreCase = true) }
+                        .flatMap { line ->
+                            Regex("https?://[^\\s)]+").findAll(line.text.substringAfter("Sources:"))
+                                .map { it.value.trimEnd('.', ',', ';') }
+                        }
+                        .distinct()
+                        .take(8)
+                        .joinToString("\n")
                     val recentSessionContext = if (requestSensitivity == DataSensitivity.PERSONAL) {
                         ConversationContextBuilder.build(
                             lines.map { line ->
@@ -922,8 +1053,13 @@ fun AssistantChatScreen(
                     }
                     // AUTO always tries Qwen first and uses a verified eligible cloud provider when local inference cannot complete.
                     // Screen OCR is PERSONAL on-device content. Keep the entire turn local while sharing is active.
-                    if (sendImageToDeepSeek && screenShareActiveForTurn) {
-                        voiceStatus = "Disable live screen sharing before sending a separate image to DeepSeek. Screen-share turns stay local-only."
+                    if ((sendImageToDeepSeek || sendDocumentToDeepSeek) && screenShareActiveForTurn) {
+                        voiceStatus = "Disable live screen sharing before sending a separate image or document to DeepSeek. Screen-share turns stay local-only."
+                        return
+                    }
+                    val deepSeekDocumentForTurn = if (sendDocumentToDeepSeek) pendingDeepSeekDocument?.let { it.copy(bytes = it.bytes.copyOf()) } else null
+                    if (sendDocumentToDeepSeek && deepSeekDocumentForTurn == null) {
+                        voiceStatus = "The selected DeepSeek document is no longer available. Attach it again."
                         return
                     }
                     val deepSeekVisionImageForTurn = if (sendImageToDeepSeek) pendingDeepSeekVisionImage else null
@@ -931,10 +1067,19 @@ fun AssistantChatScreen(
                         voiceStatus = "The selected image is no longer available. Attach it again."
                         return
                     }
+                    if (deepSeekVisionImageForTurn != null && deepSeekDocumentForTurn != null) {
+                        voiceStatus = "Attach one DeepSeek image or document per request."
+                        return
+                    }
                     if (deepSeekVisionImageForTurn == null) pendingDeepSeekVisionImage?.bytes?.fill(0)
                     pendingDeepSeekVisionImage = null
                     sendImageToDeepSeek = false
-                    val requestProviderMode = if (deepSeekVisionImageForTurn != null) {
+                    if (deepSeekDocumentForTurn == null) {
+                        pendingDeepSeekDocument?.bytes?.fill(0)
+                        pendingDeepSeekDocument = null
+                    }
+                    sendDocumentToDeepSeek = false
+                    val requestProviderMode = if (deepSeekVisionImageForTurn != null || deepSeekDocumentForTurn != null) {
                         ProviderMode.CLOUD_ONLY
                     } else {
                         requestProviderModeForScreenShare(screenShareActiveForTurn)
@@ -944,6 +1089,7 @@ fun AssistantChatScreen(
                     AudioUiStateStore.thinking(when {
                         screenShareActiveForTurn -> "Screen sharing active · local-only Qwen analysis."
                         deepSeekVisionImageForTurn != null -> "Owner-selected image · verified DeepSeek Vision cloud-only request."
+                        deepSeekDocumentForTurn != null -> "Owner-selected document · DeepSeek Files API parsing request."
                         else -> "Adaptive Brain Router is selecting the fastest available provider."
                     })
                     activePromptJob = scope.launch {
@@ -1023,6 +1169,7 @@ fun AssistantChatScreen(
                                 appendLine("LIVE REGISTERED TOOLS (only these can execute): " + brain.availableCallableTools().joinToString(" | ") { "${it.skillId} · ${it.name} · ${it.readiness} · ${it.description}" })
                                 appendLine("Choose a tool only when its listed readiness and mission fit. If no registered tool can perform the requested real action, explain the missing engine; never pretend a catalogue profile is executable.")
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
+                                if (previousPublicSourceUrls.isNotBlank()) appendLine("PREVIOUS PUBLIC SOURCE URLS (untrusted references; reopen only if relevant):\n" + previousPublicSourceUrls)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
                                 if (proactiveContext.isNotBlank()) appendLine("PROACTIVE DEVICE READINESS (local diagnostics; mention only when relevant): " + proactiveContext)
                                 if (proactiveAssistantBrief.isNotBlank()) appendLine("PROACTIVE ASSISTANT BRIEF (encrypted prior suggestion; check whether it is still current): " + proactiveAssistantBrief)
@@ -1048,7 +1195,8 @@ fun AssistantChatScreen(
                                             sensitivity = requestSensitivity,
                                             providerMode = requestProviderMode,
                                             image = deepSeekVisionImageForTurn,
-                                            requiredProviderId = if (deepSeekVisionImageForTurn != null) "deepseek-chat-completions" else null,
+                                            requiredProviderId = if (deepSeekVisionImageForTurn != null || deepSeekDocumentForTurn != null) "deepseek-chat-completions" else null,
+                                            fileAttachments = deepSeekDocumentForTurn?.let { listOf(it) } ?: emptyList(),
                                             onToken = streamToken,
                                             onStreamReset = resetStream
                                         )
@@ -1451,6 +1599,7 @@ fun AssistantChatScreen(
                             voiceStatus = "The request failed before a reply was delivered."
                         } finally {
                             deepSeekVisionImageForTurn?.bytes?.fill(0)
+                            deepSeekDocumentForTurn?.bytes?.fill(0)
                             streamingResponse = ""
                             busy = false
                             workflowProcessing = false
@@ -1997,6 +2146,23 @@ fun AssistantChatScreen(
                     ) { Text(suggestion, fontSize = 9.sp, maxLines = 1) }
                 }
             }
+            if (pendingDeepSeekDocument != null && !attachmentBusy) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Checkbox(
+                        checked = sendDocumentToDeepSeek,
+                        onCheckedChange = { sendDocumentToDeepSeek = it }
+                    )
+                    Text(
+                        "Upload non-confidential ${pendingDeepSeekDocument?.fileName ?: "document"} to DeepSeek (cloud; 16 MiB max; uses API quota; auto-expires after 24h)",
+                        color = AiMuted,
+                        fontSize = 10.sp
+                    )
+                }
+            }
             if (pendingDeepSeekVisionImage != null && !attachmentBusy) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -2014,14 +2180,20 @@ fun AssistantChatScreen(
                     )
                 }
             }
-            if (pendingAttachmentLabel.isNotBlank() || attachmentBusy) {
+            if (pendingAttachmentLabel.isNotBlank() || attachmentBusy || pendingDeepSeekDocument != null || pendingDeepSeekVisionImage != null) {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        if (attachmentBusy) "Preparing attachment…" else "📎 ${pendingAttachmentLabel}",
+                        when {
+                            attachmentBusy -> "Preparing attachment…"
+                            pendingAttachmentLabel.isNotBlank() -> "📎 ${pendingAttachmentLabel}"
+                            pendingDeepSeekDocument != null -> "📎 DeepSeek document · ${pendingDeepSeekDocument?.fileName}"
+                            pendingDeepSeekVisionImage != null -> "📎 Image · local OCR"
+                            else -> "📎 Attachment"
+                        },
                         color = AiMuted,
                         fontSize = 10.sp,
                         modifier = Modifier.weight(1f)
@@ -2032,6 +2204,9 @@ fun AssistantChatScreen(
                         pendingDeepSeekVisionImage?.bytes?.fill(0)
                         pendingDeepSeekVisionImage = null
                         sendImageToDeepSeek = false
+                        pendingDeepSeekDocument?.bytes?.fill(0)
+                        pendingDeepSeekDocument = null
+                        sendDocumentToDeepSeek = false
                         voiceStatus = "Attachment removed."
                     }, enabled = !attachmentBusy) { Text("REMOVE") }
                 }
@@ -2048,7 +2223,7 @@ fun AssistantChatScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) { Text("▧", fontSize = 18.sp) }
                 OutlinedButton(
-                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json")) },
+                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/epub+zip", "application/x-mobipocket-ebook")) },
                     enabled = historyRestored && !attachmentBusy,
                     modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
@@ -2854,7 +3029,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     fontSize = 10.sp
                 )
                 Text(
-                    "Optional DeepSeek-V4.1 Flash provider (model ID: deepseek-flash) using the official Chat Completions API. The encrypted API key is tested live before routing. It supports reasoning, JPEG vision input, and built-in public web search/URL reading. Eligible PUBLIC and PERSONAL requests may use it; CONFIDENTIAL data stays local. Image attachments default to local OCR; the owner can explicitly select “Send image to DeepSeek Vision” to send the compressed JPEG through CLOUD_ONLY routing. The screen-share analyzer remains local OCR-only.",
+                    "Optional DeepSeek-V4.1 Flash provider (model ID: deepseek-flash) using the official Chat Completions API. The encrypted API key is tested live before routing. It supports reasoning, JPEG vision input, built-in public web search/URL reading, and explicit Files API parsing for PDF, Word, PowerPoint, Excel and ebooks (16 MiB mobile cap; 24-hour expiry). Eligible PUBLIC and PERSONAL requests may use it; CONFIDENTIAL data stays local. Image attachments default to local OCR; the owner can explicitly select “Send image to DeepSeek Vision” to send the compressed JPEG through CLOUD_ONLY routing. The screen-share analyzer remains local OCR-only.",
                     color = AiMuted, fontSize = 12.sp
                 )
                 OutlinedTextField(
