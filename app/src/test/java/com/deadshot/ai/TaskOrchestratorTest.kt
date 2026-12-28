@@ -38,6 +38,28 @@ class TaskOrchestratorTest {
     }
 
     @Test
+    fun everySensitiveAndUnknownActionRequiresHostProof() = runBlocking {
+        val riskyKinds = listOf(
+            ActionKind.CHANGE_ACCOUNT_SECURITY,
+            ActionKind.SHARE_PRIVATE_DATA,
+            ActionKind.GRANT_PERMISSION,
+            ActionKind.INSTALL_CODE_OR_APP,
+            ActionKind.UNKNOWN
+        )
+        riskyKinds.forEachIndexed { index, kind ->
+            val result = TaskOrchestrator(registry { Result.success("action returned") }).execute(
+                BrainTask("proof-risk-$index", "Perform sensitive action", "test", kind),
+                ownerApproved = true
+            )
+            assertEquals("$kind must not succeed without host proof", TaskStatus.FAILED, result.status)
+            assertEquals(
+                com.deadshot.ai.core.brain.ActionVerification.UNVERIFIED,
+                result.verification
+            )
+        }
+    }
+
+    @Test
     fun readOnlyTaskDoesNotRequireSideEffectProof() = runBlocking {
         val registry = registry { Result.success("read complete") }
         val result = TaskOrchestrator(registry).execute(
