@@ -59,8 +59,8 @@ object CreatorWorkflowPlanFactory {
      */
 
     /**
-     * Binds the research step to the exact topic selected by the owner in Creator
-     * Studio. Model-authored topic labels are removed before the authoritative
+     * Binds the research step to the exact topic selected by the owner for this backend
+     * workflow. Model-authored topic labels are removed before the authoritative
      * owner topic is appended, preventing a plan from silently changing the query.
      */
     fun attachOwnerSelectedTopic(plan: WorkflowPlan, topic: String): WorkflowPlan {
