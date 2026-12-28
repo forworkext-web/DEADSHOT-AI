@@ -37,8 +37,15 @@ object AdaptiveExecutionPolicy {
             constrained -> "Constrained device profile: specialist agents run sequentially."
             else -> "Device resources permit bounded local work."
         }
-        return AdaptiveExecutionProfile(agents, if (constrained || thermal) 4_000L else 2_000L,
-            background, frames, realtime, reason)
+        return AdaptiveExecutionProfile(
+            maxConcurrentAgents = agents,
+            minimumScreenAnalysisIntervalMillis = if (constrained || thermal) 4_000L else 2_000L,
+            allowForegroundModelInference = foreground,
+            allowBackgroundModelInference = background,
+            allowScreenFrameAnalysis = frames,
+            allowRealtimeVoiceVision = realtime,
+            reason = reason
+        )
     }
     private const val MIN_BACKGROUND_MEMORY_BYTES = 512L * 1024L * 1024L
     private const val MIN_INTERACTIVE_MEMORY_BYTES = 768L * 1024L * 1024L
