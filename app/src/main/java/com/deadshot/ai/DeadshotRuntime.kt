@@ -40,11 +40,15 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishWorker
+import java.util.UUID
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
+    private val appContext = context.applicationContext
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     private val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
@@ -57,6 +61,24 @@ class DeadshotRuntime(context: Context) {
         youtubeChannelManager,
         youtubePublishJobStore
     )
+    /** Persist exact owner approval first, then enqueue a background private upload by journal ID only. */
+    suspend fun approveAndQueueYouTubePrivateUpload(
+        jobId: String,
+        approval: CreatorYouTubePublishApproval
+    ): UUID {
+        youtubePublishCoordinator.approvePrivateUpload(jobId, approval)
+        return CreatorYouTubePublishWorker.enqueuePrivateUpload(appContext, jobId)
+    }
+
+    /** Public/unlisted release is a separate voice-confirmed approval and background operation. */
+    suspend fun approveAndQueueYouTubeVisibilityChange(
+        jobId: String,
+        approval: CreatorYouTubePublishApproval
+    ): UUID {
+        youtubePublishCoordinator.approveVisibilityChange(jobId, approval)
+        return CreatorYouTubePublishWorker.enqueueVisibilityPublish(appContext, jobId)
+    }
+
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
