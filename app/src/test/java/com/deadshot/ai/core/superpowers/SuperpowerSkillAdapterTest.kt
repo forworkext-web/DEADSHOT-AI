@@ -222,6 +222,21 @@ class SuperpowerSkillAdapterTest {
     }
 
     @Test
+    fun workflowBridgeReadinessTracksConnectorChangesAfterStartup() {
+        var connected = false
+        val connector = object : WorkflowToolConnector {
+            override val id = "dynamic"
+            override val isConnected: Boolean get() = connected
+            override val requiredCapabilities = emptySet<String>()
+            override suspend fun execute(action: String, payload: String) = WorkflowToolResult("ok")
+        }
+        val engine = UniversalWorkflowBridgeEngine(listOf(connector))
+        assertEquals(SuperpowerReadiness.NEEDS_SETUP, engine.readiness)
+        connected = true
+        assertEquals(SuperpowerReadiness.AVAILABLE, engine.readiness)
+    }
+
+    @Test
     fun qwenToolInventoryUsesTheSpecialistAdapterDescription() {
         val registry = SkillRegistry()
         val skill = adapter(SuperpowerId.INTENT_PREDICTION, SuperpowerEngineHub.standard())
