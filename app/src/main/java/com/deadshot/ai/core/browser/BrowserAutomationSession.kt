@@ -291,7 +291,7 @@ object BrowserAutomationSession {
     }.getOrDefault(false)
 
     private fun isAllowedUrl(value: String): Boolean = runCatching {
-        isAllowedUrlSyntax(value).not() && return false
+        if (!isAllowedUrlSyntax(value)) return false
         val host = URI(value).host?.trim('[', ']') ?: return false
         PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
     }.getOrDefault(false)
