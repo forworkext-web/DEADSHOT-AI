@@ -21,7 +21,7 @@ class McpServerRegistry(context: Context) {
     @Synchronized
     fun save(id: String, endpoint: String, bearerToken: String = "", allowLoopbackHttp: Boolean = false) {
         validateId(id)
-        val safeEndpoint = validateEndpoint(endpoint, allowLoopbackHttp, resolveHost = false)
+        val safeEndpoint = validateEndpoint(endpoint, allowLoopbackHttp)
         require(bearerToken.length <= MAX_TOKEN_CHARS) { "MCP bearer token is too long." }
         val vault = SecureVault(aliasFor(id))
         val sealed = if (bearerToken.isBlank()) null else vault.encrypt(bearerToken.toByteArray(Charsets.UTF_8))
