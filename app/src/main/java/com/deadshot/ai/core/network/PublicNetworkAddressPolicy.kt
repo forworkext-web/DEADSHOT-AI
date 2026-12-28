@@ -10,6 +10,10 @@ object PublicNetworkAddressPolicy {
     fun isCanonicalNumericHost(host: String): Boolean {
         val value = host.trim().trim('[', ']').trimEnd('.')
         if (value.matches(Regex("(?i)^(?:0x[0-9a-f]+|[0-9]+)$"))) return false
+        if (value.contains('.') && value.split('.').any { part ->
+                part.startsWith("0x", ignoreCase = true) ||
+                    (part.length > 1 && part.startsWith('0') && part.all(Char::isDigit))
+            }) return false
         if (!value.matches(Regex("^[0-9.]+$"))) return true
         val octets = value.split('.')
         return octets.size == 4 && octets.all { part ->
