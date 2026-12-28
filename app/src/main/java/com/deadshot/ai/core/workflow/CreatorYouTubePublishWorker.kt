@@ -105,7 +105,7 @@ class CreatorYouTubePublishWorker(
             .setProgress(0, 0, true)
             .build()
         return ForegroundInfo(
-            NOTIFICATION_ID,
+            NOTIFICATION_ID_BASE + (jobId.hashCode() and 0x7FFF),
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
@@ -120,7 +120,7 @@ class CreatorYouTubePublishWorker(
         const val KEY_VISIBILITY = "youtube_visibility"
         const val KEY_ERROR = "youtube_publish_error"
         private const val CHANNEL_ID = "deadshot_youtube_publish"
-        private const val NOTIFICATION_ID = 7_310
+        private const val NOTIFICATION_ID_BASE = 7_310
         private const val OP_UPLOAD_PRIVATE = "UPLOAD_PRIVATE"
         private const val OP_PUBLISH_VISIBILITY = "PUBLISH_VISIBILITY"
 
