@@ -60,6 +60,19 @@ class ActionProofVerifierTest {
         )
     }
 
+    @Test fun skillCannotWaiveCentralProofForUnknownAction() {
+        val task = BrainTask(
+            id = "unknown-action-01",
+            instruction = "perform unknown action",
+            skillId = "browser_skill",
+            actionKind = ActionKind.UNKNOWN
+        )
+        assertEquals(
+            ActionVerification.UNVERIFIED,
+            ActionProofVerifier.verify(task, ReadOnlyBrowserCommandSkill(), "Page snapshot.")
+        )
+    }
+
     @Test fun nonSideEffectReadDoesNotRequireAnActionReceipt() {
         val task = BrainTask(
             id = "proof-task-02",
