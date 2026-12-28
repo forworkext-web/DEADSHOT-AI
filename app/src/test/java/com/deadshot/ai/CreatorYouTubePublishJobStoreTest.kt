@@ -5,6 +5,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.security.MessageDigest
 
 class CreatorYouTubePublishJobStoreTest {
     @get:Rule val temporary = TemporaryFolder()
@@ -132,6 +133,51 @@ class CreatorYouTubePublishJobStoreTest {
         assertTrue(uncertain.lastError.orEmpty().contains("VISIBILITY OUTCOME NEEDS RECONCILIATION"))
         store.approveVisibilityChange("youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC))
         assertEquals(CreatorYouTubeJobState.PUBLISHED, store.markPublished("youtube-job-001").state)
+    }
+
+
+    @Test fun resumableUploadCheckpointPersistsEncryptedSessionAndMonotonicOffset() {
+        val root = temporary.newFolder()
+        val video = temporary.newFile("checkpoint-video.mp4").apply { writeText("verified video bytes") }
+        val digest = MessageDigest.getInstance("SHA-256").digest(video.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        val draft = job().copy(videoPath = video.absolutePath, videoSha256 = digest)
+        val store = CreatorYouTubePublishJobStore(root, Protector())
+        store.saveDraft(draft)
+        store.approve(
+            draft.id,
+            CreatorYouTubePublishApproval(digest, draft.metadataSha256, CreatorYouTubeVisibility.PRIVATE,
+                System.currentTimeMillis(), true)
+        )
+        store.beginUpload(draft.id)
+        val session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=opaque-session"
+        val saved = store.saveUploadCheckpoint(
+            draft.id,
+            CreatorYouTubeUploadCheckpoint(session, 4L, video.length())
+        )
+        assertEquals(session, saved.uploadSessionUrl)
+        assertEquals(4L, saved.uploadOffsetBytes)
+        val restored = CreatorYouTubePublishJobStore(root, Protector()).get(draft.id)!!
+        assertEquals(session, restored.uploadSessionUrl)
+        assertEquals(4L, restored.uploadOffsetBytes)
+        try {
+            store.saveUploadCheckpoint(draft.id, CreatorYouTubeUploadCheckpoint(session, 2L, video.length()))
+            fail("Server-acknowledged offsets must never move backwards.")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            store.saveUploadCheckpoint(
+                draft.id,
+                CreatorYouTubeUploadCheckpoint(
+                    "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=different",
+                    6L,
+                    video.length()
+                )
+            )
+            fail("An active upload session cannot be replaced.")
+        } catch (_: IllegalArgumentException) { }
+        val completed = store.markUploadedPrivate(draft.id, "youtube-video-123")
+        assertNull(completed.uploadSessionUrl)
+        assertEquals(0L, completed.uploadOffsetBytes)
     }
 
     @Test fun metadataSnapshotMustMatchItsDigest() {
