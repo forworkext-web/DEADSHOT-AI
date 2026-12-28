@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.brain.ActionProofVerifier
+import com.deadshot.ai.core.brain.ActionVerification
+import com.deadshot.ai.core.brain.BrainTaskResult
+import com.deadshot.ai.core.brain.TaskStatus
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,7 +19,7 @@ data class WorkflowCheckpoint(
  * failed, skipped and approval-pending stages are deliberately retried/reviewed.
  */
 object WorkflowCheckpointCodec {
-    private const val SCHEMA_VERSION = 1
+    private const val SCHEMA_VERSION = 2
     private const val MAX_CHECKPOINT_CHARS = 48_000
     private const val MAX_PLAN_JSON_CHARS = 16_000
     private const val MAX_STEP_OUTPUT_CHARS = 1_000
@@ -52,6 +56,7 @@ object WorkflowCheckpointCodec {
             val spec = planIds[result.stepId]
                 ?: throw IllegalArgumentException("Checkpoint references an unknown step: ${result.stepId}.")
             require(spec.skillId == result.skillId) { "Checkpoint specialist does not match the workflow plan." }
+            validateProofReceipt(plan.id, spec.actionKind, result)
             require(spec.dependsOn.all { it in completedById }) {
                 "Checkpoint cannot mark ${result.stepId} complete before all dependencies are complete."
             }
@@ -59,12 +64,20 @@ object WorkflowCheckpointCodec {
 
         val completedJson = JSONArray()
         completedSteps.forEach { result ->
-            completedJson.put(
-                JSONObject()
-                    .put("id", result.stepId)
-                    .put("skill_id", result.skillId)
-                    .put("message", result.message.take(MAX_STEP_OUTPUT_CHARS))
-            )
+            val item = JSONObject()
+                .put("id", result.stepId)
+                .put("skill_id", result.skillId)
+                .put("message", result.message.take(MAX_STEP_OUTPUT_CHARS))
+            result.taskResult?.let { taskResult ->
+                item.put(
+                    "task_result",
+                    JSONObject()
+                        .put("task_id", taskResult.taskId)
+                        .put("status", taskResult.status.name)
+                        .put("verification", taskResult.verification.name)
+                )
+            }
+            completedJson.put(item)
         }
         val encoded = JSONObject()
             .put("schema_version", SCHEMA_VERSION)
@@ -86,7 +99,8 @@ object WorkflowCheckpointCodec {
         require(keys(root) == setOf("schema_version", "plan", "completed_steps")) {
             "Workflow checkpoint contains unsupported fields."
         }
-        require(root.optInt("schema_version", -1) == SCHEMA_VERSION) {
+        val version = root.optInt("schema_version", -1)
+        require(version in 1..SCHEMA_VERSION) {
             "Workflow checkpoint version is not supported."
         }
 
@@ -108,7 +122,11 @@ object WorkflowCheckpointCodec {
         for (index in 0 until completedArray.length()) {
             val item = completedArray.optJSONObject(index)
                 ?: throw IllegalArgumentException("Completed checkpoint entry $index is invalid.")
-            require(keys(item) == setOf("id", "skill_id", "message")) {
+            val itemKeys = keys(item)
+            require(
+                itemKeys == setOf("id", "skill_id", "message") ||
+                    (version >= 2 && itemKeys == setOf("id", "skill_id", "message", "task_result"))
+            ) {
                 "Completed checkpoint entry contains unsupported fields."
             }
             val id = item.optString("id").trim()
@@ -118,7 +136,25 @@ object WorkflowCheckpointCodec {
             val spec = byId[id] ?: throw IllegalArgumentException("Workflow checkpoint references unknown step $id.")
             require(spec.skillId == skillId) { "Workflow checkpoint specialist does not match step $id." }
             require(message.length <= MAX_STEP_OUTPUT_CHARS) { "Workflow checkpoint output is too long." }
-            completed += WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message)
+            val taskResult = if (item.has("task_result")) {
+                require(version >= 2) { "Legacy checkpoints cannot contain task proof receipts." }
+                val receipt = item.getJSONObject("task_result")
+                require(keys(receipt) == setOf("task_id", "status", "verification")) {
+                    "Workflow checkpoint task receipt contains unsupported fields."
+                }
+                val taskId = receipt.optString("task_id")
+                val status = runCatching { TaskStatus.valueOf(receipt.optString("status")) }
+                    .getOrElse { throw IllegalArgumentException("Workflow checkpoint task status is invalid.") }
+                val verification = runCatching { ActionVerification.valueOf(receipt.optString("verification")) }
+                    .getOrElse { throw IllegalArgumentException("Workflow checkpoint proof status is invalid.") }
+                require(taskId == "${plan.id}.$id" && status == TaskStatus.SUCCEEDED) {
+                    "Workflow checkpoint task receipt does not match its successful step."
+                }
+                BrainTaskResult(taskId, status, message, verification = verification)
+            } else null
+            val result = WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message, taskResult)
+            validateProofReceipt(plan.id, spec.actionKind, result)
+            completed += result
         }
         val completedIds = completed.map { it.stepId }.toSet()
         completed.forEach { result ->
@@ -128,6 +164,32 @@ object WorkflowCheckpointCodec {
             }
         }
         return WorkflowCheckpoint(plan, completed)
+    }
+
+    private fun validateProofReceipt(
+        workflowId: String,
+        actionKind: ActionKind,
+        result: WorkflowStepResult
+    ) {
+        val taskResult = result.taskResult
+        if (ActionProofVerifier.requiresProof(actionKind)) {
+            require(
+                taskResult != null &&
+                    taskResult.taskId == "$workflowId.${result.stepId}" &&
+                    taskResult.status == TaskStatus.SUCCEEDED &&
+                    taskResult.verification == ActionVerification.VERIFIED
+            ) {
+                "Sensitive or external step ${result.stepId} cannot be checkpointed or resumed without a verified host proof receipt."
+            }
+        } else if (taskResult != null) {
+            require(
+                taskResult.taskId == "$workflowId.${result.stepId}" &&
+                    taskResult.status == TaskStatus.SUCCEEDED &&
+                    taskResult.verification == ActionVerification.NOT_REQUIRED
+            ) {
+                "Routine workflow step ${result.stepId} contains an invalid task receipt."
+            }
+        }
     }
 
     private fun keys(json: JSONObject): Set<String> {
