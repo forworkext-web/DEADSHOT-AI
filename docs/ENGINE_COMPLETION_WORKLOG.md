@@ -103,3 +103,9 @@ This document separates implemented code from remaining production and device ac
 - Shared network address validation now rejects non-canonical dotted IPv4, octal/leading-zero, single-integer and hexadecimal IPv4 host spellings, including mixed hexadecimal dotted forms. Browser URL and MCP endpoint validation both use this shared check before DNS resolution.
 - Added regression coverage for decimal-integer, hex, mixed-hex, octal, leading-zero and out-of-range forms. Not executed under the no-build/no-CLI gate.
 - DNS answer-to-socket pinning remains an explicit release blocker; this change only closes parser differential bypasses.
+
+
+## 2026-12-28 — MCP endpoint credential hygiene
+
+- MCP endpoint registration now rejects URL query strings in addition to userinfo/fragments, preventing common API-key/access-token query parameters from being persisted in plaintext endpoint metadata. Remote bearer credentials must use the separately encrypted host field.
+- Added a regression case for query-string credential rejection. No build or tests were run.
