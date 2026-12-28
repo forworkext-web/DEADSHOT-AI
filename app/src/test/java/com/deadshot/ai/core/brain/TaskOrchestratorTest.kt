@@ -13,7 +13,7 @@ class TaskOrchestratorTest {
         id = "task-test",
         instruction = "perform a safe local operation",
         skillId = "test_skill",
-        actionKind = ActionKind.READ_LOCAL_FILE,
+        actionKind = ActionKind.CREATE_LOCAL_DRAFT,
         boardMode = "NORMAL"
     )
 
