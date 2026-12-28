@@ -121,8 +121,9 @@ class CreatorShortsBatchJournal(
         return result
     }
 
-    private companion object {
-        const val SCHEMA_VERSION = 1
-        const val MAX_JOURNAL_BYTES = 220_000
+    companion object {
+        const val KEYSTORE_ALIAS = "deadshot.creator.shorts.batch.aes.v1"
+        private const val SCHEMA_VERSION = 1
+        private const val MAX_JOURNAL_BYTES = 220_000
     }
 }
