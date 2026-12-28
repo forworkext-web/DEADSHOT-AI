@@ -57,9 +57,6 @@ class CreatorYouTubePublishSkill(
         require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "This tool only stages PRIVATE uploads. Public/unlisted visibility needs its own owner approval."
         }
-        require(job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) == true) {
-            "A current owner approval matching the exact private video and metadata is required before upload."
-        }
         if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
             val videoId = job.youtubeVideoId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{8,64}")) }
                 ?: throw IllegalStateException("The private upload journal has no valid YouTube video ID.")
@@ -72,6 +69,9 @@ class CreatorYouTubePublishSkill(
                     append("No duplicate upload was queued.")
                 }
             )
+        }
+        require(job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) == true) {
+            "A current owner approval matching the exact private video and metadata is required before upload."
         }
 
         // Final exports live under projectsRootDirectory/preview-approvals/<project>/renders,
