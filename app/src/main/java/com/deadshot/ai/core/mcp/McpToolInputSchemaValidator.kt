@@ -60,6 +60,7 @@ object McpToolInputSchemaValidator {
     private fun validateValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
         checkDepth(depth)
         rejectUnsupportedKeywords(schema, path)
+        validateCompositions(schema, value, path, depth)
 
         val expectedTypes = typeNames(schema.opt("type"))
         if (expectedTypes.isNotEmpty()) {
