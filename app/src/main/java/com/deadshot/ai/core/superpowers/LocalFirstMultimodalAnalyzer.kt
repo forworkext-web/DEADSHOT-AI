@@ -8,7 +8,8 @@ import kotlinx.coroutines.CancellationException
  * The local adapter always runs first. A verified remote provider is used only
  * when local analysis fails or the owner's question requires non-text visual
  * reasoning that OCR cannot provide. The remote adapter independently checks
- * that the owner-started Android screen-share session is still active.
+ * that the owner-started Android screen-share session is active and the owner
+ * has enabled Gemini visual access for that session.
  */
 class LocalFirstMultimodalAnalyzer(
     private val local: MultimodalAnalyzer,

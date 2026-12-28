@@ -447,6 +447,10 @@ fun AssistantChatScreen(
         if (!liveScreenShareState.active) {
             allowGeminiScreenFrames = false
             LiveScreenShareSession.setCloudVisionConsent(false)
+        } else {
+            // Keep the checkbox aligned with the active session if the screen
+            // composition is recreated while MediaProjection remains active.
+            allowGeminiScreenFrames = LiveScreenShareSession.isCloudVisionConsentGranted
         }
     }
     var screenShareUiError by remember { mutableStateOf("") }

@@ -126,8 +126,11 @@ class DeadshotRuntime(context: Context) {
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
-        if (configuration.hasApiKey()) GeminiConnectionStatus.NOT_TESTED
-        else GeminiConnectionStatus.NOT_CONFIGURED
+        when {
+            !configuration.hasApiKey() -> GeminiConnectionStatus.NOT_CONFIGURED
+            configuration.verifiedModelId() != null -> GeminiConnectionStatus.VERIFIED
+            else -> GeminiConnectionStatus.NOT_TESTED
+        }
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
@@ -735,7 +738,11 @@ class DeadshotRuntime(context: Context) {
         // A saved key is not connected until a live model probe succeeds. Once verified,
         // AUTO may send ordinary PERSONAL conversation context to Gemini; CONFIDENTIAL
         // requests remain local-only. LOCAL_ONLY remains an explicit hard boundary.
-        geminiConnectionStatus.value = GeminiConnectionStatus.NOT_TESTED
+        geminiConnectionStatus.value = if (configuration.verifiedModelId() != null) {
+            GeminiConnectionStatus.VERIFIED
+        } else {
+            GeminiConnectionStatus.NOT_TESTED
+        }
         refreshProviders()
     }
 
