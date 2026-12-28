@@ -43,7 +43,10 @@ class CreatorShortsBatchWorker(
                 resumeResultsByWorkflow = checkpoint.resumeResultsByWorkflow,
                 stopAfterRetryableFailure = true,
                 onStep = { workflowId, step ->
-                    if (step.status == WorkflowStepStatus.SUCCEEDED) {
+                    if (step.status == WorkflowStepStatus.SUCCEEDED &&
+                        !step.message.startsWith("MODEL-ASSISTED TEXT OUTPUT ONLY")) {
+                        // Text-only success is not a completed production artifact. Keep it
+                        // rerunnable so a later build with a real engine does not skip the stage.
                         val saved = completed.getOrPut(workflowId) { mutableListOf() }
                         if (saved.none { it.stepId == step.stepId }) saved += step
                         journal.save(checkpoint.batch, completed)
