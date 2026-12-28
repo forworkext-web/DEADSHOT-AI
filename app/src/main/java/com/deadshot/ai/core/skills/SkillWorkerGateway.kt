@@ -8,8 +8,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.agent.BoardMode
-import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
-import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import com.deadshot.ai.core.brain.DataSensitivity
 import java.util.concurrent.TimeUnit
