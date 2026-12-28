@@ -181,6 +181,48 @@ class SuperpowerSkillAdapterTest {
     }
 
     @Test
+    fun workflowBridgeAllowsOwnerApprovedPersonalMcpButNeverConfidentialData() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "approved_remote"
+            override val isConnected = true
+            override val remoteOnly = true
+            override val requiresVerifiedCloudProviderForPrivateData = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun requiresOwnerApproval(action: String) = true
+            override suspend fun execute(action: String, payload: String) = WorkflowToolResult("remote result")
+        }
+        val hub = SuperpowerEngineHub.standard(connectors = listOf(connector))
+        val personal = SuperpowerRequest(
+            requestId = "approved-mcp-personal-01",
+            connectorId = "approved_remote",
+            connectorAction = "read",
+            connectorPayload = "{}",
+            privateDataIncluded = true,
+            sensitivity = DataSensitivity.PERSONAL
+        )
+        val approvedContext = SuperpowerContext(
+            ownerApproved = true,
+            approvedActionIds = setOf(personal.requestId)
+        )
+        assertEquals(
+            SuperpowerStatus.COMPLETED,
+            hub.execute(SuperpowerId.WORKFLOW_BRIDGE, approvedContext, personal).status
+        )
+        val confidential = personal.copy(
+            requestId = "approved-mcp-confidential-01",
+            sensitivity = DataSensitivity.CONFIDENTIAL
+        )
+        assertEquals(
+            SuperpowerStatus.BLOCKED,
+            hub.execute(
+                SuperpowerId.WORKFLOW_BRIDGE,
+                approvedContext.copy(approvedActionIds = setOf(confidential.requestId)),
+                confidential
+            ).status
+        )
+    }
+
+    @Test
     fun multimodalToolAdvertisesTheExactLocalScreenReferenceAndPrivacyBoundary() {
         val analyzer = object : MultimodalAnalyzer {
             override val remoteOnly = false

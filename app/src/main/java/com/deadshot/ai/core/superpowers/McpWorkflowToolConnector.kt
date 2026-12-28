@@ -18,6 +18,7 @@ class McpWorkflowToolConnector(
 ) : WorkflowToolConnector {
     override val id: String = CONNECTOR_ID
     override val remoteOnly: Boolean = true
+    override val requiresVerifiedCloudProviderForPrivateData: Boolean = false
     override val requiredCapabilities: Set<String> = emptySet()
     override val isConnected: Boolean
         get() = runCatching { servers.listServerIds().isNotEmpty() }.getOrDefault(false)

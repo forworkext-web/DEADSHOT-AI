@@ -506,6 +506,8 @@ interface WorkflowToolConnector {
     val id: String
     val isConnected: Boolean
     val remoteOnly: Boolean get() = true
+    /** When true, private requests also require a verified cloud provider; exact MCP owner approval can replace this gate. */
+    val requiresVerifiedCloudProviderForPrivateData: Boolean get() = true
     val requiredCapabilities: Set<String>
     /** Unknown actions default to write-level approval. */
     fun requiresOwnerApproval(action: String): Boolean = true
@@ -521,7 +523,7 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val connector = connectors.firstOrNull { it.id == request.connectorId && it.isConnected }
             ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Requested connector is not connected.")
-        if (connector.remoteOnly && request.privateDataIncluded && (!context.cloudDataTransferAllowed || request.sensitivity == DataSensitivity.CONFIDENTIAL)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private data transfer to this remote connector is unavailable until an online provider is verified.")
+        if (connector.remoteOnly && request.privateDataIncluded && (request.sensitivity == DataSensitivity.CONFIDENTIAL || (connector.requiresVerifiedCloudProviderForPrivateData && !context.cloudDataTransferAllowed))) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Private data transfer to this remote connector is unavailable until an online provider is verified.")
         val missing = connector.requiredCapabilities - context.grantedCapabilities
         if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Connector scopes missing: ${missing.sorted().joinToString()}.")
         if (request.connectorAction.isBlank() || request.connectorPayload.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Connector action and payload are required.")
