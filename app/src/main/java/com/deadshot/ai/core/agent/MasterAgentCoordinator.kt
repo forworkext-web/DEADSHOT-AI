@@ -329,9 +329,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine("You are ${agent.id}, ${agent.name}, in DEADSHOT's ${mode.label()} Board.")
                 appendLine("ROLE MISSION: ${agent.mission}")
                 if (mode == BoardMode.NORMAL) {
-                    val capabilities = brain.skillRegistry.all().joinToString { "${it.id} (${it.displayName})" }
                     appendLine("SHARED SKILL REGISTRY: Your assigned related skill set is ${agent.skillIds.joinToString()}. Installed adapters are filtered by this role and the task objective.")
-                    appendLine("ROLE SPECIALTIES ARE PREFERENCES, NOT ACCESS RESTRICTIONS: ${agent.skillIds.joinToString()}")
+                    appendLine("ROLE SPECIALTIES DEFINE THIS AGENT'S MULTI-SKILL RESPONSIBILITY: ${agent.skillIds.joinToString()}")
                 } else {
                     appendLine("DARK BOARD SHARED SKILL SET: Every Dark agent can use the three registered local defensive adapters (threat-indicator extraction, static source/configuration review, and incident-evidence triage). Agent specialities determine focus, not a one-agent-per-skill restriction. Use only owner-supplied text; no live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
                 }
