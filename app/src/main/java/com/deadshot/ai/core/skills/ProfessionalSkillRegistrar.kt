@@ -22,3 +22,39 @@ object ProfessionalSkillRegistrar {
             }
     }
 }
+
+/** Runtime readiness audit: a catalogue label alone never proves an executable adapter exists. */
+data class SkillRegistryAuditReport(
+    val missingProfileAdapters: List<String>,
+    val readinessMismatches: List<String>
+) {
+    val isValid: Boolean get() = missingProfileAdapters.isEmpty() && readinessMismatches.isEmpty()
+}
+
+object SkillRegistryAudit {
+    fun audit(
+        profiles: List<ProfessionalSkillProfile>,
+        registry: SkillRegistry
+    ): SkillRegistryAuditReport {
+        val byId = registry.all().associateBy { it.id }
+        val missing = profiles.map { it.id }.filter { it !in byId }.distinct().sorted()
+        val mismatches = profiles.mapNotNull { profile ->
+            val skill = byId[profile.id] ?: return@mapNotNull null
+            when (profile.readiness) {
+                SkillReadiness.SPECIFIED_ONLY ->
+                    "${profile.id}: specified-only profile has an executable registration."
+                SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
+                    if (skill is ModelAssistedSpecialistSkill || skill is CreativeSpecialistEngineSkill) null
+                    else "${profile.id}: model-assisted readiness does not match its registered adapter."
+                SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
+                    if (skill is ModelAssistedSpecialistSkill || skill is CreativeSpecialistEngineSkill)
+                        "${profile.id}: text-only adapter is overstated as an integrated engine."
+                    else null
+                SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS,
+                SkillReadiness.VERIFIED_ON_TARGET_DEVICE,
+                SkillReadiness.DISABLED -> null
+            }
+        }.sorted()
+        return SkillRegistryAuditReport(missing, mismatches)
+    }
+}

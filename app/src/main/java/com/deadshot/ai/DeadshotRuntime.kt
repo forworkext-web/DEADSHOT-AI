@@ -35,6 +35,7 @@ import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.skills.SkillRegistryAudit
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.CreativeSpecialistEngineSkill
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
@@ -385,7 +386,13 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor")
+            excludedSkillIds = setOf(
+                "research_verification", "professional_video_editor", "thumbnail_metadata_strategist",
+                "project_memory_archivist", "android_device_operator", "documentary_quality_controller",
+                "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor",
+                "documentary_story_architect", "documentary_scriptwriter",
+                "cinematic_storyboard_director", "motion_graphics_typography"
+            )
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -477,6 +484,12 @@ class DeadshotRuntime(context: Context) {
         check(missingTextAdapterIds.isEmpty()) {
             "DEADSHOT startup blocked: model-assisted specialist adapters are missing: " +
                 missingTextAdapterIds.sorted().joinToString()
+        }
+        val readinessAudit = SkillRegistryAudit.audit(professionalSkillProfiles, skillRegistry)
+        check(readinessAudit.isValid) {
+            "DEADSHOT startup blocked: specialist readiness audit failed. Missing adapters: " +
+                readinessAudit.missingProfileAdapters.joinToString() +
+                "; readiness mismatches: " + readinessAudit.readinessMismatches.joinToString()
         }
 
         // Integrate the audited Meta-Intelligence engines with the active Qwen3 tool registry.

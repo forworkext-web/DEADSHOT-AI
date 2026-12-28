@@ -468,21 +468,25 @@ object ProfessionalSkillCatalog {
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
-            "youtube_channel_analyst", "copyright_licensing_auditor",
+            // These four roles have dedicated structured Qwen text engines, not full media engines.
             "documentary_story_architect", "documentary_scriptwriter",
             "cinematic_storyboard_director", "motion_graphics_typography" ->
-                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            // The seven audited production paths still have release-critical
-            // stages missing; a registered adapter or partial pipeline is not complete.
+                profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            // Real adapters exist, but release-critical production or integration gates remain.
             "research_verification", "professional_video_editor", "sound_designer",
             "creator_shorts_batch", "creator_delivery_packager",
             "youtube_private_upload_executor", "youtube_community_reader",
-            "workflow_orchestrator", "engine_forge_dependency_audit" ->
+            "engine_forge_dependency_audit" ->
+                profile.copy(readiness = SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
+            // Concrete host engines are wired; target-phone acceptance is still required.
+            "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
+            "youtube_channel_analyst", "copyright_licensing_auditor",
+            "workflow_orchestrator", "thumbnail_metadata_strategist",
+            "project_memory_archivist", "android_device_operator",
+            "documentary_quality_controller", "intelligent_data_analyst" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "intelligent_data_analyst" ->
-                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            // New catalogue entries remain specification-only until an adapter is implemented.
+            else -> profile.copy(readiness = SkillReadiness.SPECIFIED_ONLY)
         }
     }
 
