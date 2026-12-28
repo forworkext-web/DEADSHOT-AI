@@ -83,26 +83,25 @@ object AudioSpeechOutput {
     private fun ensureEngine(context: Context) {
         if (engine != null) return
         engineReady = CompletableDeferred()
-        val created = TextToSpeech(context) { status ->
+        lateinit var created: TextToSpeech
+        created = TextToSpeech(context) { status ->
             // Post to the main queue so engine assignment and listener installation
             // always finish before the asynchronous initialization result is handled.
             main.post {
+                if (engine !== created) {
+                    // A stale initialization callback must never complete or shut down
+                    // a newer engine created after shutdown/retry.
+                    if (status != TextToSpeech.SUCCESS) runCatching { created.shutdown() }
+                    return@post
+                }
                 if (status == TextToSpeech.SUCCESS) {
-                    engine?.let { active ->
-                        if (!engineReady.isCompleted) engineReady.complete(active)
-                    }
+                    if (!engineReady.isCompleted) engineReady.complete(created)
                 } else if (!engineReady.isCompleted) {
                     engineReady.completeExceptionally(
                         IllegalStateException("Android's installed TextToSpeech engine failed to initialize.")
                     )
-                    // Do not leave a failed engine installed: later speech requests must
-                    // be able to construct a fresh engine instead of awaiting a dead Deferred.
-                    engine?.let { failedEngine ->
-                        if (engine === failedEngine) {
-                            engine = null
-                            runCatching { failedEngine.shutdown() }
-                        }
-                    }
+                    engine = null
+                    runCatching { created.shutdown() }
                 }
             }
         }
