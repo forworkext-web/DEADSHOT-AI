@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.superpowers
 
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRisk
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
@@ -507,15 +508,28 @@ interface WorkflowToolConnector {
     val isConnected: Boolean
     val remoteOnly: Boolean get() = true
     val requiredCapabilities: Set<String>
+    /** Explicit host allowlist for read-only actions. Unknown actions are never read-only. */
+    fun isReadOnlyAction(action: String): Boolean = false
     /** Unknown actions default to write-level approval. */
     fun requiresOwnerApproval(action: String): Boolean = true
+    /** True only after the connector independently reads back the exact resulting state. */
+    suspend fun verifiesResult(action: String, payload: String, result: WorkflowToolResult): Boolean = false
     suspend fun execute(action: String, payload: String): WorkflowToolResult
 }
 class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolConnector>) : SuperpowerEngine {
     override val id = SuperpowerId.WORKFLOW_BRIDGE
-    fun requiresOwnerApproval(connectorId: String, action: String): Boolean =
+    private fun connector(connectorId: String): WorkflowToolConnector? =
         connectors.firstOrNull { it.id == connectorId && it.isConnected }
-            ?.requiresOwnerApproval(action) ?: true
+
+    fun isReadOnlyAction(connectorId: String, action: String): Boolean =
+        connector(connectorId)?.let { it.isReadOnlyAction(action) && !it.requiresOwnerApproval(action) } ?: false
+
+    fun actionKindFor(connectorId: String, action: String): ActionKind =
+        if (isReadOnlyAction(connectorId, action)) ActionKind.READ_CONNECTED_ACCOUNT else ActionKind.UNKNOWN
+
+    fun requiresOwnerApproval(connectorId: String, action: String): Boolean =
+        connector(connectorId)?.let { !it.isReadOnlyAction(action) || it.requiresOwnerApproval(action) } ?: true
+
     override val readiness = if (connectors.any { it.isConnected }) SuperpowerReadiness.AVAILABLE else SuperpowerReadiness.NEEDS_SETUP
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val connector = connectors.firstOrNull { it.id == request.connectorId && it.isConnected }
@@ -524,10 +538,30 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
         val missing = connector.requiredCapabilities - context.grantedCapabilities
         if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Connector scopes missing: ${missing.sorted().joinToString()}.")
         if (request.connectorAction.isBlank() || request.connectorPayload.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Connector action and payload are required.")
-        val needsApproval = request.connectorMutatesExternalState || connector.requiresOwnerApproval(request.connectorAction)
-        if (needsApproval && (!context.ownerApproved || request.requestId !in context.approvedActionIds)) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL, "External connector mutation requires fresh approval bound to this request.")
+        val readOnly = connector.isReadOnlyAction(request.connectorAction)
+        val needsApproval = !readOnly || request.connectorMutatesExternalState ||
+            connector.requiresOwnerApproval(request.connectorAction)
+        if (needsApproval && (!context.ownerApproved || request.requestId !in context.approvedActionIds)) {
+            return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL,
+                "External connector mutation requires fresh approval bound to this request.")
+        }
         val result = connector.execute(request.connectorAction, request.connectorPayload)
-        return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, result.summary, mapOf("receipt_reference" to result.receiptReference.orEmpty()))
+        val verified = readOnly || (
+            !result.receiptReference.isNullOrBlank() &&
+                runCatching {
+                    connector.verifiesResult(request.connectorAction, request.connectorPayload, result)
+                }.getOrDefault(false)
+        )
+        return SuperpowerReceipt(
+            request.requestId, id, SuperpowerStatus.COMPLETED, result.summary,
+            mapOf(
+                "receipt_reference" to result.receiptReference.orEmpty(),
+                "read_only" to readOnly.toString(),
+                "state_verified" to verified.toString()
+            ),
+            if (readOnly || verified) emptyList() else
+                listOf("The connector returned without independent state read-back; the action is not verified.")
+        )
     }
 }
 
