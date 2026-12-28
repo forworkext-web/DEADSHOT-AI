@@ -96,7 +96,9 @@ class WorkflowCheckpointCodecTest {
                 taskId,
                 TaskStatus.SUCCEEDED,
                 "Published and independently verified",
-                verification = ActionVerification.VERIFIED
+                verification = ActionVerification.VERIFIED,
+                proofReference = "youtube-state:1234567890abcdef",
+                verifiedBy = "com.deadshot.ai.CreatorVerifier"
             )
         )
         val decoded = WorkflowCheckpointCodec.decode(
@@ -105,6 +107,8 @@ class WorkflowCheckpointCodecTest {
         )
         assertEquals(ActionVerification.VERIFIED, decoded.completedSteps.single().taskResult?.verification)
         assertEquals(taskId, decoded.completedSteps.single().taskResult?.taskId)
+        assertEquals("youtube-state:1234567890abcdef", decoded.completedSteps.single().taskResult?.proofReference)
+        assertEquals("com.deadshot.ai.CreatorVerifier", decoded.completedSteps.single().taskResult?.verifiedBy)
     }
 
     @Test
