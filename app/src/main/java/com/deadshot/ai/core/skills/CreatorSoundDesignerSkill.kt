@@ -109,7 +109,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Bytes: ${committedMaster.length()}")
                 appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
-                appendLine("Integrated loudness: ${analysis.integratedLufs?.let { "%.2f LUFS".format(it) } ?: "not measurable (no full 400 ms 48 kHz block)")}")
+                appendLine("Integrated loudness: ${analysis.integratedLufs?.let { "%.2f LUFS".format(it) } ?: "not measurable (no full 400 ms 48 kHz block)"}")
                 appendLine("SHA-256: $digest")
                 appendLine("Level-gated narration chunks: ${gatedTracks.size} (adaptive level gate; not RNNoise)")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
