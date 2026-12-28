@@ -1,9 +1,11 @@
 package com.deadshot.ai.core.workflow
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -94,6 +96,11 @@ class CreatorYouTubePublishWorker(
                 .build()
             val request = OneTimeWorkRequestBuilder<CreatorYouTubePublishWorker>()
                 .setInputData(data)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
                 .addTag("deadshot-youtube-publish")
                 .addTag("deadshot-youtube-job-$jobId")
                 .build()
