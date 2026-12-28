@@ -181,6 +181,13 @@ class DeadshotRuntime(context: Context) {
     suspend fun discoverGeminiModels(forceRefresh: Boolean = true): List<String> =
         geminiInteractionsProvider.discoverModels(forceRefresh)
 
+    /** Performs a minimal public-prompt inference to verify actual generation access. */
+    suspend fun verifyGeminiGeneration(): String {
+        val reply = geminiInteractionsProvider.verifyGenerationAccess()
+        val model = geminiInteractionsProvider.lastSuccessfulModelId ?: "unknown model"
+        return "Live Gemini generation verified on $model. Probe response: ${reply.take(80)}"
+    }
+
     fun clearProvider() {
         configuration.clearApiKey()
         configuration.setAllowPersonalData(false)
