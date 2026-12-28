@@ -115,6 +115,7 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     private fun publishSnapshot() {
         mutableSnapshot.value = mutableSnapshot.value.copy(
             activeTaskId = activeTask.get(), waitingCount = waiting.get().coerceAtLeast(0),
+            isPaused = paused.value,
             lastUpdatedAtEpochMillis = System.currentTimeMillis()
         )
     }
