@@ -41,7 +41,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         val executionTask = try {
             val hostActionKind = (skill as? ActionKindAwareDeadshotSkill)?.actionKindFor(task)
                 ?: task.actionKind
-            task.copy(actionKind = hostActionKind)
+            task.copy(actionKind = ActionRiskPolicy.stricter(task.actionKind, hostActionKind))
         } catch (error: Exception) {
             return BrainTaskResult(
                 task.id,
