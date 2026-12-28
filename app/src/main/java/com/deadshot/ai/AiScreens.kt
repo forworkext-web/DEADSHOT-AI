@@ -789,11 +789,10 @@ fun AssistantChatScreen(
                     val sensitivity = com.deadshot.ai.core.brain.RequestSensitivityClassifier.classify(prompt)
                     val liveShareSnapshotForTurn = LiveScreenShareSession.state.value
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
-                    val requestSensitivity = when {
-                        sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn -> DataSensitivity.PERSONAL
-                        else -> sensitivity
-                    }
+                    // An active screen-share turn is confidential so OCR context can never use cloud fallback.
+                    val requestSensitivity = if (
+                        sensitivity == DataSensitivity.CONFIDENTIAL || screenShareActiveForTurn
+                    ) DataSensitivity.CONFIDENTIAL else sensitivity
                     val screenOcrForTurn = if (screenShareActiveForTurn) {
                         liveShareSnapshotForTurn.lastOcrText.take(6_000)
                     } else ""
@@ -893,10 +892,6 @@ fun AssistantChatScreen(
                         }
                         return
                     }
-                    val screenCloudVisionEnabled =
-                        screenShareActiveForTurn &&
-                            brain.modelRouter.hasReadyOnlineProvider() &&
-                            !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // AUTO always tries Qwen first and uses verified Gemini when local inference cannot complete.
                     val requestProviderMode = ProviderMode.AUTO
                     busy = true
@@ -986,10 +981,8 @@ fun AssistantChatScreen(
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
                                 }
-                                if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner has started Android screen sharing. Local OCR runs first. When non-text visual reasoning is needed and a verified Gemini provider is connected, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host sends exactly one current in-memory frame after rechecking that MediaProjection is still active. This adapter accepts no other file or URI.""")
-                                } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active. Local OCR runs first; Gemini visual fallback is automatic when a verified provider is connected. If it is unavailable, answer only from OCR and explain visual limitations.")
+                                if (screenShareActiveForTurn) {
+                                    appendLine("Live screen sharing is active. This turn is CONFIDENTIAL and must remain on-device. Only local Bengali/English OCR and local Qwen text reasoning may use the shared screen context. Raw screen frames and extracted OCR text are never uploaded to Gemini or another cloud provider through screen sharing. Non-text visual details cannot be inferred by this local OCR path; state that limitation instead of guessing.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
