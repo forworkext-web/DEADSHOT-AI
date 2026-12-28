@@ -14,6 +14,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Proxy
+import com.deadshot.ai.core.workflow.ExecutionClock
+import com.deadshot.ai.core.workflow.ExecutionMetricsStore
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -193,7 +196,8 @@ class McpServerManager(context: Context) {
             .put("io.modelcontextprotocol/clientCapabilities", JSONObject())
         val body = JSONObject().put("jsonrpc", "2.0").put("id", requestId)
             .put("method", method).put("params", params).put("_meta", meta)
-        val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
+        McpEndpointPolicy.validate(server.endpoint)
+        val connection = (URL(server.endpoint).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -207,6 +211,8 @@ class McpServerManager(context: Context) {
             toolName?.let { setRequestProperty("Mcp-Name", it) }
             server.bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
         }
+        val transportStartedAt = System.nanoTime()
+        var transportSucceeded = false
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
@@ -217,8 +223,15 @@ class McpServerManager(context: Context) {
             response.optJSONObject("error")?.let { error ->
                 throw IllegalStateException("MCP " + error.optInt("code") + ": " + error.optString("message").take(400))
             }
-            return response.optJSONObject("result") ?: throw IllegalStateException("MCP returned no JSON-RPC result.")
+            val result = response.optJSONObject("result") ?: throw IllegalStateException("MCP returned no JSON-RPC result.")
+            transportSucceeded = true
+            return result
         } finally {
+            ExecutionMetricsStore.record(
+                ExecutionClock.TRANSPORT,
+                (System.nanoTime() - transportStartedAt) / 1_000_000L,
+                transportSucceeded
+            )
             connection.disconnect()
         }
     }
@@ -317,8 +330,13 @@ class McpReadOnlyToolSkill(manager: McpServerManager) : McpToolSkillBase(manager
     override val id = "mcp_readonly_tool"
     override val displayName = "MCP Read-only Tool"
     override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
-    override val description = "Call an MCP tool only when its latest tools/list marks annotations.readOnlyHint=true. " +
-        "Input JSON: {\"serverId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}. Never use for mutation tools."
+    override val description: String
+        get() = "Call an MCP tool only when its latest tools/list marks annotations.readOnlyHint=true. " +
+            "Available read-only tools: " + manager.servers().flatMap { server ->
+                manager.cachedTools(server.id).filter { it.readOnly }
+                    .map { server.name + "/" + it.name + " schema=" + it.inputSchemaJson.take(900) }
+            }.take(48).joinToString("; ").take(8_000) +
+            ". Invocation JSON fields: serverId, toolName, arguments. Never use this skill for write tools."
     override fun requiresOwnerApproval(task: BrainTask) = false
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = runCatching {
         val (server, tool, args) = parse(task)
@@ -332,8 +350,13 @@ class McpMutatingToolSkill(manager: McpServerManager) : McpToolSkillBase(manager
     override val id = "mcp_mutating_tool"
     override val displayName = "MCP Owner-approved Mutation Tool"
     override val actionKind = ActionKind.UNKNOWN
-    override val description = "Call an MCP tool only after owner approval when it is not marked readOnlyHint=true. " +
-        "Input JSON: {\"serverId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}."
+    override val description: String
+        get() = "Call a configured MCP mutation tool only after explicit owner confirmation. " +
+            "Available non-read-only tools: " + manager.servers().flatMap { server ->
+                manager.cachedTools(server.id).filterNot { it.readOnly }
+                    .map { server.name + "/" + it.name + " schema=" + it.inputSchemaJson.take(900) }
+            }.take(48).joinToString("; ").take(8_000) +
+            ". Invocation JSON fields: serverId, toolName, arguments."
     override fun requiresOwnerApproval(task: BrainTask) = true
     override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = runCatching {
         require(ownerApproved) { "MCP mutation requires separate owner approval." }
