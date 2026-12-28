@@ -413,7 +413,6 @@ class AndroidSuperpowerContextFactory(
 
         val hostProjectId = runCatching { currentProjectId() }.getOrNull()
             ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
-        val totalRamBytes = (memory.totalMem).coerceAtLeast(1L)
         val adaptiveResources = BackgroundResourceSnapshot(
             availableMemoryBytes = memory.availMem.coerceAtLeast(0L),
             thermalStatus = thermal,
