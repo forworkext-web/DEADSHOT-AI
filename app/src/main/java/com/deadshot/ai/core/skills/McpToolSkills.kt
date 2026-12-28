@@ -1,7 +1,9 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.domain.ActionKind
+import java.security.MessageDigest
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpStreamableHttpClient
 import kotlinx.coroutines.CancellationException
@@ -44,10 +46,19 @@ class McpToolDiscoverySkill(
 class McpToolExecutionSkill(
     private val servers: McpServerRegistry,
     private val client: McpStreamableHttpClient = McpStreamableHttpClient()
-) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ProofAwareDeadshotSkill {
     override val id = "mcp_tool_execution"
     override val displayName = "MCP Tool Execution"
-    override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    // Arbitrary remote tools may mutate external state; UNKNOWN forces approval and proof.
+    override val actionKind = ActionKind.UNKNOWN
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        if (!output.startsWith("MCP TOOL RECEIPT\\n") || !output.contains("\\nSTATUS: RETURNED\\n")) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((task.id + "\\u0000" + output).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return SkillExecutionProof(task.id, "mcp-tool-response:$digest", javaClass.name)
+    }
     override val description =
         "Call one tool on an owner-configured MCP server. Exact command: 'call MCP tool: server_id | tool_name | {JSON arguments}'. Every tool call requires a separate owner approval. The endpoint and bearer token are taken only from encrypted host settings."
 
