@@ -276,11 +276,16 @@ class DeadshotRuntime(context: Context) {
             com.deadshot.ai.core.character.CharacterAgentCouncilSkill(
                 generate = { request -> brain.generateTextOnly(request) },
                 activeMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value },
-                executeDarkCapability = { instruction ->
+                executeDarkCapability = { instruction, boardMode ->
+                    val selectedBoardMode = boardMode ?: if (
+                        com.deadshot.ai.core.character.CharacterModeController.mode.value ==
+                        com.deadshot.ai.core.character.CharacterMode.DARK
+                    ) "DARK" else null
                     val toolResult = brain.executeSkillToolCall(
                         skillId = "dark_capability_bridge",
                         instruction = instruction,
-                        sensitivity = DataSensitivity.PUBLIC
+                        sensitivity = DataSensitivity.PUBLIC,
+                        boardMode = selectedBoardMode
                     )
                     "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: ${toolResult.status.name}\nRESULT: ${toolResult.message}"
                 }

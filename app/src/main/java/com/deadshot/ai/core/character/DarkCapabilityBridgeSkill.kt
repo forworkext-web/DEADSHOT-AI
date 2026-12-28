@@ -28,7 +28,8 @@ class DarkCapabilityBridgeSkill(
         "Dark-only access to 19 bounded offline defensive security analyzers plus allowlisted read-only Android diagnostics, repository intelligence, OSV audit and exact-SHA engineering status. No arbitrary shell or unapproved writes."
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
-        require(activeMode() == CharacterMode.DARK) { "Dark capability tools are available only while Dark mode is active." }
+        val darkScope = task.boardMode?.let { it == "DARK" } ?: (activeMode() == CharacterMode.DARK)
+        require(darkScope) { "Dark capability tools require Dark character mode or an active Dark Board scope." }
         require(task.skillId == id) { "Task skill ID does not match Dark Capability Bridge." }
         require(task.instruction.length <= MAX_INPUT_CHARS) { "Dark capability request is too large." }
         val capability = CAPABILITY.find(task.instruction)?.groupValues?.get(1)

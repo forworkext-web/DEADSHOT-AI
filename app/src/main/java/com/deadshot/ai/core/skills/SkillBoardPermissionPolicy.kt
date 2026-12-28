@@ -8,12 +8,14 @@ object SkillBoardPermissionPolicy {
     private val darkBoardOnlySkillIds = setOf(
         "defensive_threat_intelligence",
         "defensive_static_security_review",
-        "defensive_incident_evidence_triage"
+        "defensive_incident_evidence_triage",
+        "dark_capability_bridge"
     )
+    private val bothBoardModesSkillIds = setOf("character_agent_council")
 
     fun isAllowed(boardMode: String, skillId: String): Boolean = when (boardMode) {
         NORMAL_BOARD -> skillId !in darkBoardOnlySkillIds
-        DARK_BOARD -> skillId in darkBoardOnlySkillIds
+        DARK_BOARD -> skillId in darkBoardOnlySkillIds || skillId in bothBoardModesSkillIds
         else -> false
     }
 

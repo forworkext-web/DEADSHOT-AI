@@ -11,6 +11,13 @@ import org.junit.Test
 
 class CharacterAgentCouncilSkillTest {
     @Test
+    fun boardScopeOverridesCharacterPresentationMode() {
+        assertEquals(CharacterMode.NORMAL, characterModeForBoard("NORMAL", CharacterMode.DARK))
+        assertEquals(CharacterMode.DARK, characterModeForBoard("DARK", CharacterMode.NORMAL))
+        assertEquals(CharacterMode.DARK, characterModeForBoard(null, CharacterMode.DARK))
+    }
+
+    @Test
     fun normalAndDarkUseDifferentRoleCatalogues() {
         assertEquals("chief_reasoning", CharacterAgentCatalog.rolesFor(CharacterMode.NORMAL).first().id)
         assertEquals("dark_commander", CharacterAgentCatalog.rolesFor(CharacterMode.DARK).first().id)
@@ -66,7 +73,7 @@ class CharacterAgentCouncilSkillTest {
                 Result.success(ModelResponse("Finding " + request.prompt.length, "local-qwen3-1.7b"))
             },
             activeMode = { CharacterMode.DARK },
-            executeDarkCapability = { instruction ->
+            executeDarkCapability = { instruction, _ ->
                 toolCalls++
                 assertTrue(instruction.contains("CAPABILITY: TERMINAL_DIAGNOSTICS"))
                 listOf("HOST_TOOL_RECEIPT", "SKILL_ID: dark_capability_bridge", "STATUS: SUCCEEDED", "RESULT: read-only diagnostics").joinToString("\n")
@@ -91,7 +98,7 @@ class CharacterAgentCouncilSkillTest {
         val skill = CharacterAgentCouncilSkill(
             generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
             activeMode = { CharacterMode.DARK },
-            executeDarkCapability = {
+            executeDarkCapability = { _, _ ->
                 "HOST_TOOL_RECEIPT\nSKILL_ID: dark_capability_bridge\nSTATUS: BLOCKED\nRESULT: host approval required"
             }
         )
@@ -131,7 +138,7 @@ class CharacterAgentCouncilSkillTest {
         val skill = CharacterAgentCouncilSkill(
             generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
             activeMode = { CharacterMode.NORMAL },
-            executeDarkCapability = {
+            executeDarkCapability = { _, _ ->
                 toolCalls++
                 "should never execute"
             }
@@ -187,7 +194,7 @@ class CharacterAgentCouncilSkillTest {
         val skill = CharacterAgentCouncilSkill(
             generate = { Result.success(ModelResponse("Finding", "local-qwen3-1.7b")) },
             activeMode = { CharacterMode.DARK },
-            executeDarkCapability = { instruction ->
+            executeDarkCapability = { instruction, _ ->
                 toolCalls++
                 assertTrue(instruction.contains("CAPABILITY: SECURITY_MODULE"))
                 listOf("HOST_TOOL_RECEIPT", "SKILL_ID: dark_capability_bridge", "STATUS: SUCCEEDED", "RESULT: offline module analysis").joinToString("\n")

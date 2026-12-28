@@ -7,6 +7,14 @@ import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.skills.DescribedDeadshotSkill
 import kotlinx.coroutines.CancellationException
 
+internal fun characterModeForBoard(boardMode: String?, activeMode: CharacterMode): CharacterMode =
+    when (boardMode) {
+        null -> activeMode
+        "NORMAL" -> CharacterMode.NORMAL
+        "DARK" -> CharacterMode.DARK
+        else -> throw IllegalArgumentException("Unknown Board mode: $boardMode")
+    }
+
 data class CharacterAgentRole(
     val id: String,
     val instruction: String,
@@ -85,7 +93,7 @@ object CharacterAgentCatalog {
 class CharacterAgentCouncilSkill(
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>,
     private val activeMode: () -> CharacterMode,
-    private val executeDarkCapability: suspend (String) -> String = {
+    private val executeDarkCapability: suspend (String, String?) -> String = { _, _ ->
         throw IllegalStateException("Dark capability executor is not configured; no host tool was run.")
     }
 ) : DescribedDeadshotSkill {
@@ -99,10 +107,10 @@ class CharacterAgentCouncilSkill(
         require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
             "Agent Council task is empty or exceeds the supported size."
         }
-        val mode = activeMode()
+        val mode = characterModeForBoard(task.boardMode, activeMode())
         val roles = CharacterAgentCatalog.selectFor(mode, task.instruction, MAX_AGENTS)
         val hostToolReceipt = if (mode == CharacterMode.DARK && DARK_CAPABILITY_REQUEST.containsMatchIn(task.instruction)) {
-            executeDarkCapability(task.instruction).also { receipt ->
+            executeDarkCapability(task.instruction, task.boardMode).also { receipt ->
                 require(receipt.isNotBlank() && receipt.length <= MAX_TOOL_RECEIPT_CHARS) {
                     "Dark capability host tool returned an empty or oversized receipt."
                 }
