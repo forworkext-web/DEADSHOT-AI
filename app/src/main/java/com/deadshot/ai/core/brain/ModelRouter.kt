@@ -30,6 +30,7 @@ class ModelRouter(
         val snapshot = providers
         val eligible = snapshot.filter { provider ->
             provider.isReady &&
+                (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
                 when (request.providerMode) {
@@ -71,7 +72,7 @@ class ModelRouter(
                         "No ready image-capable provider is available. Qwen3-1.7B is text-only."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
-                        "Local Qwen3 is not loaded. Install and load Qwen3-1.7B in Security."
+                        "Local Qwen3 is not ready or current RAM/thermal/battery conditions do not admit inference. Install/load Qwen3 or release device resources and retry."
                     request.providerMode == ProviderMode.AUTO && snapshot.any { it.isLocal && it.isReady } ->
                         "Qwen is temporarily deferred by device resource pressure and no verified online provider is ready."
                     request.providerMode == ProviderMode.AUTO ->

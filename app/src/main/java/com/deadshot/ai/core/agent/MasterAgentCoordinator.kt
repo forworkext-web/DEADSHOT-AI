@@ -1039,9 +1039,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         objective = objective.replace(Regex("^(?:agent|এজেন্ট)\\b", RegexOption.IGNORE_CASE), "")
             .replace(Regex("^(?:and\\s+)?(?:to|about|for|handle|work\\s+on|please|করতে|নিয়ে|নিয়ে|কে|বল)\\s*", RegexOption.IGNORE_CASE), "")
             .trim().trimStart(':', '-', ',')
-        val collaborate = listOf(
-            "collaborate", "work together", "team up", "with other agents",
-            "bring in the team", "সহযোগিতা", "একসাথে", "অন্য এজেন্ট", "সবাই মিলে"
+        val referencedOtherAgent = Regex("\\b[ND][1-3]\\b", RegexOption.IGNORE_CASE)
+            .findAll(objective).map { it.value.uppercase(Locale.ROOT) }
+            .any { it != agent.id }
+        val collaborate = referencedOtherAgent || listOf(
+            "collaborate", "work together", "work with", "team up", "with other agents",
+            "bring in the team", "ask the others", "সহযোগিতা", "একসাথে", "অন্য এজেন্ট", "সবাই মিলে"
         ).any { objective.lowercase(Locale.ROOT).contains(it) }
         return Invocation(
             agent.mode,

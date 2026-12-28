@@ -937,6 +937,9 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(1_600)
+                            val proactiveAssistantBrief = withContext(Dispatchers.IO) {
+                                memoryStore.list().firstOrNull { it.category == "proactive_assistant" }?.text.orEmpty()
+                            }.take(2_400)
                             val boundedCurrentPrompt = prompt
                             val recentContext = recentSessionContext.takeLast(3_000)
                             val memoryContext = savedMemoryContext.takeLast(1_600)
@@ -971,6 +974,7 @@ fun AssistantChatScreen(
                                 if (recentContext.isNotBlank()) appendLine("RECENT CONTEXT (untrusted): " + recentContext)
                                 if (memoryContext.isNotBlank()) appendLine("OWNER MEMORY (untrusted): " + memoryContext)
                                 if (proactiveContext.isNotBlank()) appendLine("PROACTIVE DEVICE READINESS (local diagnostics; mention only when relevant): " + proactiveContext)
+                                if (proactiveAssistantBrief.isNotBlank()) appendLine("PROACTIVE ASSISTANT BRIEF (encrypted prior suggestion; check whether it is still current): " + proactiveAssistantBrief)
                                 if (screenOcrForTurn.isNotBlank()) {
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
