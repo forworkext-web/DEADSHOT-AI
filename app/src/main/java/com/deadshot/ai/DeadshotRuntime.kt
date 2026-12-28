@@ -85,6 +85,7 @@ import kotlinx.coroutines.sync.Mutex
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.github.GitHubRepositoryInspector
 import com.deadshot.ai.core.github.GitHubRepositoryCloneService
+import com.deadshot.ai.core.github.GitCommandCloneService
 import com.deadshot.ai.core.github.GitHubRepositoryAuditSkill
 import com.deadshot.ai.core.skills.CodingEngineerWorkerSkill
 import com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore
@@ -347,7 +348,9 @@ class DeadshotRuntime(context: Context) {
                 }
             )
         )
-        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
+        val githubRepositoryCloneService = GitHubRepositoryCloneService(context.applicationContext, githubRepositoryInspector)
+        skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, githubRepositoryCloneService))
+        skillRegistry.register(com.deadshot.ai.core.github.GitHubRepositoryCloneCommandSkill(GitCommandCloneService(context.applicationContext)))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
