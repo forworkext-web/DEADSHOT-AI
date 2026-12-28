@@ -139,8 +139,11 @@ class GeminiInteractionsProvider(
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         val result = runCatching {
+            require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
+                "Confidential requests must remain on-device and cannot be sent to Gemini."
+            }
             require(request.sensitivity == DataSensitivity.PUBLIC || allowPersonalData()) {
-                "A configured Gemini API key is required for personal or confidential cloud requests."
+                "A configured Gemini API key is required for personal cloud requests."
             }
             val secret = apiKey()?.trim().orEmpty()
             require(secret.isNotEmpty()) { "Gemini API key is not configured." }
