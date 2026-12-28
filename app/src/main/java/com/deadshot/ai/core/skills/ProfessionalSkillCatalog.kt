@@ -351,8 +351,9 @@ object ProfessionalSkillCatalog {
      *   scene timeline, but does not verify external claims or clear asset rights.
      * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
      *   final export still needs explicit owner approval and trusted claim/rights records.
-     * - sound_designer creates a hash-verified stereo PCM narration master with the
-     *   local mixer; licensed music/ambience/SFX sourcing and mastering remain incomplete.
+     * - sound_designer runs pinned Xiph RNNoise through JNI, mixes a hash-verified
+     *   stereo PCM narration master and measures integrated LUFS; native build/device
+     *   validation, full licensed stems and true-peak mastering remain incomplete.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
