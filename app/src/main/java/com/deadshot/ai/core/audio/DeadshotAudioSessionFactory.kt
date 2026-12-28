@@ -441,13 +441,14 @@ class DeadshotAudioSessionFactory(
                     "(?i)(\\\\bscreen\\\\b|\\\\bdisplay\\\\b|\\\\bvisible\\\\b|\\\\bshown\\\\b|what('?s| is) on (the )?screen|what does this screen|স্ক্রিন|পর্দা|এখানে কী|এটা কী দেখাচ্ছে|কি দেখাচ্ছে)"
                 ).containsMatchIn(transcription.text)
                 val screen = LiveScreenShareSession.state.value
-                val frameAge = screen.lastFrameAtEpochMillis?.let { System.currentTimeMillis() - it }
-                val hasFreshScreenOcr = screen.active &&
-                    screen.status.contains("OCR updated locally") &&
-                    frameAge != null && frameAge in 0L..8_000L &&
-                    screen.lastOcrText.isNotBlank()
-                if (asksAboutScreen && !hasFreshScreenOcr) {
-                    "স্ক্রিন শেয়ার চালু থাকলেও এখনো বর্তমান পরিবর্তিত ফ্রেমের OCR সম্পন্ন হয়নি। এক মুহূর্ত অপেক্ষা করে আবার জিজ্ঞাসা করো।"
+                val hasCompletedScreenOcr = screen.active && (
+                    screen.status.contains("OCR updated locally") ||
+                        screen.status.contains("No readable Bengali or English text")
+                    )
+                if (asksAboutScreen && !hasCompletedScreenOcr) {
+                    "স্ক্রিন শেয়ার চালু থাকলেও বর্তমান পরিবর্তিত ফ্রেমের OCR এখনো সম্পন্ন হয়নি। এক মুহূর্ত অপেক্ষা করে আবার জিজ্ঞাসা করো।"
+                } else if (asksAboutScreen && screen.lastOcrText.isBlank()) {
+                    "সর্বশেষ পরিবর্তিত স্ক্রিন ফ্রেম বিশ্লেষণ করা হয়েছে, কিন্তু সেখানে পড়ার মতো বাংলা বা ইংরেজি লেখা শনাক্ত হয়নি।"
                 } else if (asksAboutScreen) {
                     runCatching {
                         brain.generate(
