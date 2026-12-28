@@ -11,7 +11,9 @@ data class BrainTask(
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
     val requiresApproval: Boolean = false,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    /** Explicit execution board used by the task-level skill permission gate. */
+    val boardMode: String = "NORMAL"
 )
 
 data class BrainTaskResult(
