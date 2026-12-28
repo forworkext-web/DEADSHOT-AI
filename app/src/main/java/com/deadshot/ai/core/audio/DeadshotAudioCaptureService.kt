@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
@@ -40,6 +42,8 @@ class DeadshotAudioCaptureService : Service() {
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var noiseSuppressor: NoiseSuppressor? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -201,6 +205,7 @@ class DeadshotAudioCaptureService : Service() {
             return
         }
         recorder = audioRecord
+        attachAudioEffects(audioRecord)
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
@@ -232,6 +237,7 @@ class DeadshotAudioCaptureService : Service() {
                 AudioCaptureController.markActive(false)
                 val endedUnexpectedly = running.getAndSet(false)
                 runCatching { audioRecord.stop() }
+                releaseAudioEffects()
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
                 releaseCpuWakeLock()
@@ -242,6 +248,33 @@ class DeadshotAudioCaptureService : Service() {
                 stopSelf()
             }
         }, "Deadshot-AudioCapture").apply { start() }
+    }
+
+    /** Enable device AEC/NS only when Android exposes them for this AudioRecord session. */
+    private fun attachAudioEffects(audioRecord: AudioRecord) {
+        releaseAudioEffects()
+        if (AcousticEchoCanceler.isAvailable()) {
+            echoCanceler = runCatching {
+                AcousticEchoCanceler.create(audioRecord.audioSessionId)?.also { effect ->
+                    effect.enabled = true
+                }
+            }.getOrNull()
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            noiseSuppressor = runCatching {
+                NoiseSuppressor.create(audioRecord.audioSessionId)?.also { effect ->
+                    effect.enabled = true
+                }
+            }.getOrNull()
+        }
+    }
+
+    @Synchronized
+    private fun releaseAudioEffects() {
+        echoCanceler?.let { effect -> runCatching { effect.enabled = false }; runCatching { effect.release() } }
+        noiseSuppressor?.let { effect -> runCatching { effect.enabled = false }; runCatching { effect.release() } }
+        echoCanceler = null
+        noiseSuppressor = null
     }
 
     @Synchronized private fun stopCapture() {
