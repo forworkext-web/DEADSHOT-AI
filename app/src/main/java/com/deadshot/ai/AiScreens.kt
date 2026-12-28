@@ -515,7 +515,7 @@ fun AssistantChatScreen(
                                         val resultPath = info.outputData.getString(CreatorTesseractOcrWorker.KEY_RESULT_PATH)
                                             ?: throw IllegalStateException("OCR worker did not return a private result file.")
                                         val resultFile = File(resultPath).canonicalFile
-                                        val resultRoot = File(context.filesDir, "tesseract/results").canonicalFile
+                                        val resultRoot = File(context.cacheDir, "tesseract/results").canonicalFile
                                         require(resultFile.path.startsWith(resultRoot.path + File.separator)) {
                                             "OCR worker returned a result outside its private result directory."
                                         }
