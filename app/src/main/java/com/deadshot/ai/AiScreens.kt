@@ -1989,6 +1989,10 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     "Model selection is automatic. DEADSHOT checks the models visible to this key, prefers low-cost Flash options, and falls back only when a model is unavailable or temporarily rate-limited.",
                     color = AiMuted, fontSize = 11.sp
                 )
+                Text(
+                    "Verification sends one short public test prompt (not your chat history) and uses one Gemini API request from the project's available quota.",
+                    color = AiMuted, fontSize = 10.sp
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowPersonal, onCheckedChange = { allowPersonal = it })
                     Text("Allow personal prompts to be sent to Gemini", color = AiText, fontSize = 12.sp)
@@ -2012,7 +2016,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 if (models.isEmpty()) {
                                     "API key was accepted, but no supported low-cost Flash model is visible to this key. Generation access is not verified."
                                 } else {
-                                    "API key authenticated. Available low-cost models: ${models.joinToString()}. Actual generation access is verified only after a successful response. Local Qwen remains primary."
+                                    "API key authenticated. Available low-cost models: ${models.joinToString()}. ${runtime.verifyGeminiGeneration()} Local Qwen remains primary."
                                 }
                             }.getOrElse { "API key saved, but model discovery failed: ${it.message ?: "Check the key, API access and network."}" }
                         }
