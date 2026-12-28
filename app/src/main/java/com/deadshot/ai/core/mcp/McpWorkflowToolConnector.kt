@@ -24,7 +24,7 @@ class McpWorkflowToolConnector(
 
     /** action = server_id|tool_name; payload = JSON object arguments. */
     override suspend fun execute(action: String, payload: String): WorkflowToolResult {
-        require(action.length in 3..160) { "MCP workflow action is empty or too long." }
+        require(action.length in 3..128) { "MCP workflow action is empty or too long." }
         val fields = action.split('|', limit = 2)
         require(fields.size == 2) { "MCP workflow action must be server_id|tool_name." }
         val serverId = fields[0].trim()
@@ -67,7 +67,7 @@ class McpWorkflowToolConnector(
 
     companion object {
         const val CONNECTOR_ID = "mcp"
-        private const val MAX_PAYLOAD_CHARS = 16_000
+        private const val MAX_PAYLOAD_CHARS = 8_000
         private const val MAX_RESULT_CHARS = 12_000
     }
 }
