@@ -1974,6 +1974,7 @@ fun AssistantChatScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("DEADSHOT AI", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                         Text("Your voice-first assistant", color = AiMuted, fontSize = 11.sp)
+                        Text("Say “Deadshot” or tap TALK to begin", color = AiMuted, fontSize = 10.sp)
                     }
                 }
             }
