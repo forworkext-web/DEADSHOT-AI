@@ -1579,7 +1579,7 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("UNIVERSAL MCP SERVERS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         Text(
-            "Add a trusted MCP Streamable HTTP endpoint. Tokens are encrypted with Android Keystore. Each tool call requires a separate owner approval.",
+            "Add a trusted MCP Streamable HTTP endpoint. Tokens are encrypted with Android Keystore. Only exact tool names you explicitly mark read-only may run through the generic client; other tools remain discoverable but are not dispatched.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         OutlinedTextField(
@@ -1619,6 +1619,30 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(id, color = Silver, fontWeight = FontWeight.Bold)
+                    var readOnlyToolsCsv by remember(id) {
+                        mutableStateOf(registry.get(id)?.readOnlyToolNames?.sorted()?.joinToString(", ").orEmpty())
+                    }
+                    OutlinedTextField(
+                        value = readOnlyToolsCsv,
+                        onValueChange = { readOnlyToolsCsv = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Owner-reviewed read-only tool names (comma separated)") },
+                        supportingText = {
+                            Text("Only mark tools read-only after checking their server documentation and behavior.", color = Muted)
+                        }
+                    )
+                    Button(
+                        onClick = {
+                            status = runCatching {
+                                registry.setReadOnlyToolNames(
+                                    id,
+                                    readOnlyToolsCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                                )
+                                "Saved read-only allowlist for $id."
+                            }.getOrElse { it.message ?: "Read-only policy could not be saved." }
+                        },
+                        enabled = busyServer == null
+                    ) { Text("SAVE READ-ONLY ALLOWLIST") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
