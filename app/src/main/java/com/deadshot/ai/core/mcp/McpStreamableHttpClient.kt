@@ -163,6 +163,9 @@ class McpStreamableHttpClient {
         require(ownerApproved) { "Retrieving an MCP prompt requires explicit owner approval." }
         require(promptName.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) { "MCP prompt name is invalid." }
         require(arguments.toString().length <= MAX_REQUEST_CHARS) { "MCP prompt arguments exceed the request size limit." }
+        val advertisedPrompt = listPrompts(config).singleOrNull { it.name == promptName }
+            ?: throw IllegalArgumentException("MCP prompt is no longer advertised by the selected server.")
+        validatePromptArguments(advertisedPrompt.argumentsSchema, arguments)
         val session = initialize(config)
         val result = request(
             config,
@@ -321,6 +324,25 @@ class McpStreamableHttpClient {
             throw IllegalStateException("MCP JSON-RPC error: " + it.optString("message", "Unknown error.").take(500))
         }
         return json
+    }
+
+    private fun validatePromptArguments(schema: JSONArray, arguments: JSONObject) {
+        val known = linkedSetOf<String>()
+        for (index in 0 until schema.length()) {
+            val item = schema.optJSONObject(index) ?: continue
+            val name = item.optString("name").trim()
+            if (name.isBlank()) continue
+            known += name
+            if (item.optBoolean("required", false)) {
+                require(arguments.has(name) && !arguments.isNull(name)) {
+                    "Required MCP prompt argument '$name' is missing."
+                }
+            }
+        }
+        val supplied = arguments.keys().asSequence().toSet()
+        require(supplied.all { it in known }) {
+            "MCP prompt arguments contain an undeclared property."
+        }
     }
 
     private data class HttpResponse(val body: String, val sessionId: String?)
