@@ -4,6 +4,10 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.ActionVerification
+import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.domain.ActionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,6 +92,7 @@ class SuperpowerSkillAdapterTest {
             override val isConnected = true
             override val remoteOnly = false
             override val requiredCapabilities = emptySet<String>()
+            override fun isReadOnlyAction(action: String) = action == "list"
             override fun requiresOwnerApproval(action: String) = action != "list"
             override suspend fun execute(action: String, payload: String) = WorkflowToolResult("ok")
         }
@@ -114,6 +119,7 @@ class SuperpowerSkillAdapterTest {
             override val isConnected = true
             override val remoteOnly = false
             override val requiredCapabilities = emptySet<String>()
+            override fun isReadOnlyAction(action: String): Boolean = action == "list"
             override fun requiresOwnerApproval(action: String): Boolean = action != "list"
             override suspend fun execute(action: String, payload: String) =
                 WorkflowToolResult("Read-only result: $payload", "receipt-read")
@@ -132,6 +138,103 @@ class SuperpowerSkillAdapterTest {
         )
         assertEquals(SuperpowerStatus.COMPLETED, result.status)
         assertEquals("receipt-read", result.output["receipt_reference"])
+    }
+
+    @Test
+    fun connectorMutationUsesHostResolvedUnknownRiskAndIndependentProof() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "mutation_connector"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun isReadOnlyAction(action: String) = action == "list"
+            override fun requiresOwnerApproval(action: String) = action != "list"
+            override suspend fun execute(action: String, payload: String) =
+                WorkflowToolResult("Remote record updated.", "remote-receipt-12345678")
+            override suspend fun verifiesResult(
+                action: String,
+                payload: String,
+                result: WorkflowToolResult
+            ) = action == "update" && result.receiptReference == "remote-receipt-12345678"
+        }
+        val registry = SkillRegistry()
+        val bridge = adapter(
+            SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerEngineHub.standard(connectors = listOf(connector))
+        )
+        registry.register(bridge)
+        val orchestrator = TaskOrchestrator(registry)
+        val task = BrainTask(
+            id = "connector-write-001",
+            skillId = bridge.id,
+            actionKind = ActionKind.CREATE_LOCAL_DRAFT,
+            sensitivity = DataSensitivity.PUBLIC,
+            instruction = """{"connector_id":"mutation_connector","connector_action":"update","connector_payload":"{}"}"""
+        )
+
+        assertEquals(ActionKind.UNKNOWN, bridge.actionKindFor(task))
+        assertEquals(true, bridge.requiresOwnerApproval(task))
+        assertEquals(TaskStatus.NEEDS_APPROVAL, orchestrator.execute(task, ownerApproved = false).status)
+        val result = orchestrator.execute(task, ownerApproved = true)
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(ActionVerification.VERIFIED, result.verification)
+        assertTrue(result.message.contains("state_verified: true"))
+    }
+
+    @Test
+    fun connectorMutationWithoutIndependentReadbackIsNeverReportedAsSuccess() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "unverified_connector"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun requiresOwnerApproval(action: String) = true
+            override suspend fun execute(action: String, payload: String) =
+                WorkflowToolResult("Dispatch accepted.", "remote-receipt-abcdefgh")
+        }
+        val registry = SkillRegistry()
+        val bridge = adapter(
+            SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerEngineHub.standard(connectors = listOf(connector))
+        )
+        registry.register(bridge)
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask(
+                id = "connector-write-002",
+                skillId = bridge.id,
+                sensitivity = DataSensitivity.PUBLIC,
+                instruction = """{"connector_id":"unverified_connector","connector_action":"update","connector_payload":"{}"}"""
+            ),
+            ownerApproved = true
+        )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertEquals(ActionVerification.UNVERIFIED, result.verification)
+        assertTrue(result.message.contains("Do not replay it automatically"))
+    }
+
+    @Test
+    fun readonlyConnectorMustBeExplicitlyAllowlistedByTheHost() = runBlocking {
+        val connector = object : WorkflowToolConnector {
+            override val id = "readonly_allowlist"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun isReadOnlyAction(action: String) = action == "list"
+            override fun requiresOwnerApproval(action: String) = false
+            override suspend fun execute(action: String, payload: String) = WorkflowToolResult("Read result")
+        }
+        val skill = adapter(SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerEngineHub.standard(connectors = listOf(connector)))
+        val task = BrainTask(
+            id = "connector-read-001",
+            skillId = skill.id,
+            sensitivity = DataSensitivity.PUBLIC,
+            instruction = """{"connector_id":"readonly_allowlist","connector_action":"list","connector_payload":"{}"}"""
+        )
+        assertEquals(ActionKind.READ_CONNECTED_ACCOUNT, skill.actionKindFor(task))
+        assertEquals(false, skill.requiresOwnerApproval(task))
+        assertEquals(TaskStatus.SUCCEEDED, TaskOrchestrator(SkillRegistry().apply { register(skill) })
+            .execute(task).status)
     }
 
     @Test
