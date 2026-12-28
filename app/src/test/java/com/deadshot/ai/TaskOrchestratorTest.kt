@@ -1,10 +1,13 @@
 package com.deadshot.ai
 
+import com.deadshot.ai.core.brain.ActionVerification
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -25,13 +28,34 @@ class TaskOrchestratorTest {
     }
 
     @Test
-    fun ownerApprovalAllowsRegisteredSensitiveSkill() = runBlocking {
+    fun unverifiedSensitiveActionIsNotReportedAsSuccessful() = runBlocking {
         val registry = registry { Result.success("sent") }
         val result = TaskOrchestrator(registry).execute(
             BrainTask("task-2", "Send a message", "test", ActionKind.SEND_MESSAGE),
             ownerApproved = true
         )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertEquals(ActionVerification.UNVERIFIED, result.verification)
+        assertEquals(true, result.message.contains("Do not replay it automatically"))
+    }
+
+    @Test
+    fun hostProofAllowsVerifiedSensitiveActionToSucceed() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill, ProofAwareDeadshotSkill {
+                override val id = "test"
+                override val displayName = "Verified test skill"
+                override suspend fun execute(task: BrainTask): Result<String> = Result.success("sent")
+                override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? =
+                    if (output == "sent") SkillExecutionProof(task.id, "test-proof:12345678", javaClass.name) else null
+            })
+        }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("task-verified", "Send a message", "test", ActionKind.SEND_MESSAGE),
+            ownerApproved = true
+        )
         assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(ActionVerification.VERIFIED, result.verification)
         assertEquals("sent", result.message)
     }
 
