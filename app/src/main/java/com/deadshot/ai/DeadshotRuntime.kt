@@ -275,7 +275,7 @@ class DeadshotRuntime(context: Context) {
                 }
             }
             require(total > 0L) { "Selected OCR image is empty." }
-            return CreatorTesseractOcrWorker.enqueue(appContext, image.absolutePath, language)
+            return CreatorTesseractOcrWorker.enqueue(appContext, image.absolutePath, language, deleteInputAfterRun = true)
         } catch (error: Throwable) {
             image.delete()
             throw error
