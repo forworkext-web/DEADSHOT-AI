@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -118,9 +119,13 @@ object ActionProofVerifier {
         // A broken verifier is an unverified outcome, not an exception that can
         // accidentally bypass the controller's failure/recovery state machine.
         val proof = if (requiresProof(task.actionKind)) {
-            runCatching {
+            try {
                 (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         } else null
         val verification = when {
             !requiresProof(task.actionKind) -> ActionVerification.NOT_REQUIRED
