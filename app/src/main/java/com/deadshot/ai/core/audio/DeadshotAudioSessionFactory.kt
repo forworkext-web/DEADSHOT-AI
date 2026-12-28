@@ -337,8 +337,9 @@ class DeadshotAudioSessionFactory(
             val directGitCloneResult = if (
                 navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null &&
-                transcription.text.trimStart().startsWith("git clone ", ignoreCase = true) &&
-                runCatching { com.deadshot.ai.core.github.GitCloneCommandParser.parse(transcription.text) }.isSuccess
+                transcription.text.trimStart().let { command ->
+                    command.equals("git clone", ignoreCase = true) || command.startsWith("git clone ", ignoreCase = true)
+                }
             ) {
                 brain.executeSkillToolCall(
                     skillId = "github_repository_clone",
