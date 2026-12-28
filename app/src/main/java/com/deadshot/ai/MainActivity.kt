@@ -647,7 +647,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "MCP TOOL SERVERS",
             runtime.mcpServerManager.servers().size.toString() + " ENCRYPTED SERVER CONFIGURATIONS",
-            "Connect external MCP tools using the current Streamable HTTP protocol. Read-only tools run without mutation approval; write tools require explicit confirmation.",
+            "Discover external MCP tools, resources and prompts over HTTPS. Every remote invocation requires owner approval; external output is treated as untrusted data.",
             onMcpSettings
         )
 
