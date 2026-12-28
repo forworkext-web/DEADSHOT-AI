@@ -473,36 +473,6 @@ class WorkflowOrchestrator(
         }
     )
 
-    private fun stricterActionKind(modelHint: ActionKind, hostKind: ActionKind): ActionKind {
-        // The host adapter owns classification. Preserve the stricter of an explicitly
-        // declared plan risk and the host-resolved risk; never let model JSON downgrade it.
-        val proofKinds = setOf(
-            ActionKind.OPEN_APP, ActionKind.NAVIGATE_UI, ActionKind.INTERACT_WITH_UI,
-            ActionKind.SEND_MESSAGE, ActionKind.PUBLISH_CONTENT, ActionKind.PURCHASE_OR_TRANSFER,
-            ActionKind.CHANGE_ACCOUNT_SECURITY, ActionKind.SHARE_PRIVATE_DATA,
-            ActionKind.DELETE_OR_OVERWRITE_DATA, ActionKind.INSTALL_CODE_OR_APP,
-            ActionKind.GRANT_PERMISSION, ActionKind.UNKNOWN
-        )
-        fun rank(kind: ActionKind): Int = when (kind) {
-            ActionKind.UNKNOWN -> 100
-            ActionKind.PURCHASE_OR_TRANSFER,
-            ActionKind.CHANGE_ACCOUNT_SECURITY,
-            ActionKind.SHARE_PRIVATE_DATA,
-            ActionKind.DELETE_OR_OVERWRITE_DATA,
-            ActionKind.INSTALL_CODE_OR_APP,
-            ActionKind.GRANT_PERMISSION -> 90
-            ActionKind.PUBLISH_CONTENT,
-            ActionKind.SEND_MESSAGE,
-            ActionKind.INTERACT_WITH_UI,
-            ActionKind.OPEN_APP,
-            ActionKind.NAVIGATE_UI -> 70
-            ActionKind.READ_CONNECTED_ACCOUNT,
-            ActionKind.READ_LOCAL_FILE -> 20
-            ActionKind.CREATE_LOCAL_DRAFT -> 10
-        }
-        return if (rank(hostKind) >= rank(modelHint)) hostKind else modelHint
-    }
-
     private fun validateResumeResults(
         plan: WorkflowPlan,
         order: List<WorkflowStepSpec>,
