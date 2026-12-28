@@ -210,6 +210,10 @@ object CreatorOpenTimelineIo {
 
     private fun readDurationFrames(range: JSONObject, canvas: CreatorTimelineCanvas): Long {
         require(range.getString(OTIO_SCHEMA) == "TimeRange.1")
+        val start = range.getJSONObject("start_time")
+        require(start.getString(OTIO_SCHEMA) == "RationalTime.1" && start.getDouble("value") == 0.0) {
+            "Non-zero OTIO source offsets require explicit source-media relinking before import."
+        }
         val duration = range.getJSONObject("duration")
         require(duration.getString(OTIO_SCHEMA) == "RationalTime.1")
         val rate = duration.getDouble("rate")
