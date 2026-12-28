@@ -221,7 +221,11 @@ class DeadshotAudioCaptureService : Service() {
                     val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                     if (count > 0) {
                         val frame = FloatArray(count) { pcm[it] / 32768.0f }
-                        AudioFrameBus.publish(frame, SAMPLE_RATE)
+                        try {
+                            AudioFrameBus.publish(frame, SAMPLE_RATE)
+                        } finally {
+                            frame.fill(0f)
+                        }
                     } else if (count < 0) {
                         break
                     }
@@ -235,6 +239,7 @@ class DeadshotAudioCaptureService : Service() {
                     )
                 }
             } finally {
+                pcm.fill(0)
                 AudioCaptureController.markActive(false)
                 val endedUnexpectedly = running.getAndSet(false)
                 runCatching { audioRecord.stop() }
