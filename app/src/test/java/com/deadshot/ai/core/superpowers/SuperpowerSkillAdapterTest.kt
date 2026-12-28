@@ -213,6 +213,28 @@ class SuperpowerSkillAdapterTest {
     }
 
     @Test
+    fun modelMutationHintCanOnlyTightenReadOnlyConnectorClassification() {
+        val connector = object : WorkflowToolConnector {
+            override val id = "hinted_mutation"
+            override val isConnected = true
+            override val remoteOnly = false
+            override val requiredCapabilities = emptySet<String>()
+            override fun isReadOnlyAction(action: String) = action == "list"
+            override fun requiresOwnerApproval(action: String) = false
+            override suspend fun execute(action: String, payload: String) = WorkflowToolResult("read")
+        }
+        val skill = adapter(SuperpowerId.WORKFLOW_BRIDGE,
+            SuperpowerEngineHub.standard(connectors = listOf(connector)))
+        val task = BrainTask(
+            id = "hint-mut-0001",
+            skillId = skill.id,
+            instruction = """{"connector_id":"hinted_mutation","connector_action":"list","connector_mutates_external_state":true}"""
+        )
+        assertEquals(ActionKind.UNKNOWN, skill.actionKindFor(task))
+        assertTrue(skill.requiresOwnerApproval(task))
+    }
+
+    @Test
     fun readonlyConnectorMustBeExplicitlyAllowlistedByTheHost() = runBlocking {
         val connector = object : WorkflowToolConnector {
             override val id = "readonly_allowlist"
