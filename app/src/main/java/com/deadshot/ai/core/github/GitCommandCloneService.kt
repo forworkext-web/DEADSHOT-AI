@@ -61,16 +61,18 @@ object GitCloneCommandParser {
             when (val option = tokens[index]) {
                 "--depth" -> {
                     require(index + 1 < tokens.size) { "--depth requires a number." }
-                    depth = tokens[index + 1].toIntOrNull()
-                    require(depth != null && depth in 1..100_000) { "Clone depth must be between 1 and 100000." }
+                    val selectedDepth = tokens[index + 1].toIntOrNull()
+                    require(selectedDepth != null && selectedDepth in 1..100_000) { "Clone depth must be between 1 and 100000." }
+                    depth = selectedDepth
                     index += 2
                 }
                 "--branch", "-b" -> {
                     require(index + 1 < tokens.size) { "$option requires a branch name." }
-                    branch = tokens[index + 1]
-                    require(branchPattern.matches(branch) && !branch.contains("..") && !branch.endsWith("/")) {
+                    val selectedBranch = tokens[index + 1]
+                    require(branchPattern.matches(selectedBranch) && !selectedBranch.contains("..") && !selectedBranch.endsWith("/")) {
                         "Branch name is invalid."
                     }
+                    branch = selectedBranch
                     index += 2
                 }
                 else -> throw IllegalArgumentException("Unsupported git clone option: $option")
@@ -94,7 +96,7 @@ object GitCloneCommandParser {
         require(repository.matches(Regex("^[A-Za-z0-9_.-]{1,100}$")) && repository != "." && repository != "..") {
             "GitHub repository name is invalid."
         }
-        val destination = positional.getOrNull(1) ?: "$owner-$repository"
+        val destination = positional.getOrNull(1) ?: "$owner-$repository".take(80)
         require(destinationPattern.matches(destination) && destination != "." && destination != "..") {
             "Destination folder name is invalid."
         }
@@ -142,7 +144,7 @@ class GitCommandCloneService(context: Context) {
                     clone.setBranch("refs/heads/$selected")
                     clone.setBranchesToClone(listOf("refs/heads/$selected"))
                 }
-                request.depth?.let(clone::setDepth)
+                request.depth?.let { depth -> clone.setDepth(depth) }
                 accessToken?.takeIf { it.isNotBlank() }?.let { token ->
                     require(token.length <= 4_096) { "GitHub access token is too long." }
                     clone.setCredentialsProvider(UsernamePasswordCredentialsProvider("x-access-token", token))
@@ -166,7 +168,7 @@ class GitCommandCloneService(context: Context) {
                         headSha = head.name,
                         workspacePath = destination.absolutePath,
                         sourceFileCount = fileCount,
-                        shallow = git.repository.isShallow
+                        shallow = File(destination, ".git/shallow").isFile
                     )
                 } finally {
                     git.close()
