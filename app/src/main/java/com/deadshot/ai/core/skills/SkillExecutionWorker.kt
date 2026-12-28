@@ -8,6 +8,9 @@ import com.deadshot.ai.DeadshotRuntime
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.agent.BoardMode
+import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
+import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -34,6 +37,14 @@ class SkillExecutionWorker(
         val sensitivity = runCatching {
             DataSensitivity.valueOf(inputData.getString(KEY_SENSITIVITY) ?: DataSensitivity.PERSONAL.name)
         }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Unknown data sensitivity.")) }
+        val boardMode = runCatching {
+            BoardMode.valueOf(inputData.getString(KEY_BOARD_MODE) ?: BoardMode.NORMAL.name)
+        }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Unknown board mode.")) }
+        val permitted = if (boardMode == BoardMode.NORMAL) isNormalBoardSkillAllowed(skillId)
+            else isDarkBoardSkillAllowed(skillId)
+        if (!permitted) {
+            return Result.failure(workDataOf(KEY_ERROR to "Skill '$skillId' is not permitted on the $boardMode board."))
+        }
         val ownerApproved = inputData.getBoolean(KEY_OWNER_APPROVED, false)
         val requiresApproval = inputData.getBoolean(KEY_REQUIRES_APPROVAL, false)
 
@@ -80,6 +91,7 @@ class SkillExecutionWorker(
         const val KEY_SENSITIVITY = "skill_sensitivity"
         const val KEY_REQUIRES_APPROVAL = "skill_requires_approval"
         const val KEY_OWNER_APPROVED = "skill_owner_approved"
+        const val KEY_BOARD_MODE = "skill_board_mode"
         const val KEY_STATUS = "skill_status"
         const val KEY_REPORT = "skill_report"
         const val KEY_ERROR = "skill_error"
