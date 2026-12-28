@@ -514,7 +514,7 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generateTextOnly(request) },
                 publishOcr = { text -> LiveScreenShareSession.publishOcr(text) },
                 publishOcrError = { message -> LiveScreenShareSession.publishOcrError(message) },
-                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis }
+                frameCapturedAtEpochMillis = { LiveScreenShareSession.state.value.lastCaptureAtEpochMillis }
             ),
             translator = QwenLocalTranslationProvider(qwenSpecialistInferenceMutex) { request ->
                 brain.generateTextOnly(request)
