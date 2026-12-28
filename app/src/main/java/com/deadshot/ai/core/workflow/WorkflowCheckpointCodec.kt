@@ -29,11 +29,23 @@ object WorkflowCheckpointCodec {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
         require(plan.title.isNotBlank() && plan.title.length <= 160) { "Workflow title is invalid." }
         require(plan.steps.size in 1..MAX_STEPS) { "Workflow step count is invalid." }
-        val planIds = plan.steps.associateBy { it.id }
+        val planIds = persistedPlan.steps.associateBy { it.id }
+        val originalPlanIds = plan.steps.associateBy { it.id }
+        val resultKinds = completedSteps.associate { result ->
+            result.stepId to (result.actionKind ?: originalPlanIds[result.stepId]?.actionKind
+                ?: throw IllegalArgumentException("Checkpoint references an unknown step: ${result.stepId}."))
+        }
+        // A completed result can carry a host-resolved action kind that was not present
+        // in the model's original plan. Persist the host-normalized plan for safe resume.
+        val persistedPlan = plan.copy(
+            steps = plan.steps.map { step ->
+                step.copy(actionKind = resultKinds[step.id] ?: step.actionKind)
+            }
+        )
         require(planIds.size == plan.steps.size) { "Workflow contains duplicate step IDs." }
 
         val stepsJson = JSONArray()
-        plan.steps.forEach { step ->
+        persistedPlan.steps.forEach { step ->
             stepsJson.put(
                 JSONObject()
                     .put("id", step.id)
@@ -56,7 +68,7 @@ object WorkflowCheckpointCodec {
             val spec = planIds[result.stepId]
                 ?: throw IllegalArgumentException("Checkpoint references an unknown step: ${result.stepId}.")
             require(spec.skillId == result.skillId) { "Checkpoint specialist does not match the workflow plan." }
-            validateProofReceipt(plan.id, spec.actionKind, result)
+            validateProofReceipt(plan.id, result.actionKind ?: spec.actionKind, result)
             require(spec.dependsOn.all { it in completedById }) {
                 "Checkpoint cannot mark ${result.stepId} complete before all dependencies are complete."
             }
@@ -84,8 +96,8 @@ object WorkflowCheckpointCodec {
         val encoded = JSONObject()
             .put("schema_version", SCHEMA_VERSION)
             .put("plan", JSONObject()
-                .put("workflow_id", plan.id)
-                .put("title", plan.title)
+                .put("workflow_id", persistedPlan.id)
+                .put("title", persistedPlan.title)
                 .put("steps", stepsJson))
             .put("completed_steps", completedJson)
             .toString()
