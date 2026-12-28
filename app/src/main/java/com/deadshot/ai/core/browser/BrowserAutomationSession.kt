@@ -229,11 +229,16 @@ object BrowserAutomationSession {
         return "Verified: filled the empty field '$label'. The form was not submitted."
     }
 
-    suspend fun goBack(): Boolean = withContext(Dispatchers.Main.immediate) {
-        val view = webView ?: return@withContext false
-        if (!view.canGoBack()) return@withContext false
-        view.goBack()
-        true
+    suspend fun goBack(): String {
+        val view = requireView()
+        val previousUrl = state.value.currentUrl
+        val canGoBack = withContext(Dispatchers.Main.immediate) { view.canGoBack() }
+        if (!canGoBack) return "There is no previous browser page."
+        withContext(Dispatchers.Main.immediate) { view.goBack() }
+        val destination = withTimeout(PAGE_LOAD_TIMEOUT_MS) {
+            state.first { !it.loading && it.currentUrl.isNotBlank() && it.currentUrl != previousUrl }
+        }
+        return "Verified: browser navigated back to ${destination.currentUrl}."
     }
 
     private fun requireView(): WebView = webView ?: error("Open the Browser tab before asking DEADSHOT to automate a webpage.")
