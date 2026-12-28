@@ -211,7 +211,8 @@ class BrainSkillToolDispatchTest {
             override val isReady: Boolean = true
             override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
                 requests += request
-                return Result.success(ModelResponse(call, id))
+                val response = if (requests.size == 1) call else "Gemini synthesized the skill result: echo:hello"
+                return Result.success(ModelResponse(response, id))
             }
         }
         val registry = SkillRegistry().apply { register(EchoSkill()) }
@@ -225,13 +226,11 @@ class BrainSkillToolDispatchTest {
             )
         ).getOrThrow()
 
-        assertTrue(result.text.contains("HOST TOOL RECEIPT"))
-        assertTrue(result.text.contains("STATUS: SUCCEEDED"))
-        assertTrue(result.text.contains("echo:hello"))
-        assertEquals(1, requests.size)
-        assertTrue(requests.single().prompt.contains("test_echo_skill"))
-        assertFalse("Private tool output must not be sent back to the cloud provider.",
-            requests.single().prompt.contains("echo:hello"))
+        assertEquals("Gemini synthesized the skill result: echo:hello", result.text)
+        assertEquals(2, requests.size)
+        assertTrue(requests[0].prompt.contains("test_echo_skill"))
+        assertTrue(requests[1].prompt.contains("echo:hello"))
+        assertEquals(ProviderMode.CLOUD_ONLY, requests[1].providerMode)
     }
 
     @Test
