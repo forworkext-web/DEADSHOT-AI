@@ -22,4 +22,23 @@ class CreatorSubtitleValidatorTest {
         val r = CreatorSubtitleValidator.validate("00:00:01.000 --> 00:00:01.000\n", CreatorSubtitleFormat.WEBVTT)
         assertTrue(r.issues.any { it.code == "WEBVTT_HEADER_MISSING" }); assertTrue(r.issues.any { it.code == "CUE_DURATION_INVALID" })
     }
+
+    @Test fun longSubtitleGapIsWarningNotExportBlocker() {
+        val r = CreatorSubtitleValidator.validate(
+            "1\n00:00:00,000 --> 00:00:01,000\nOpening\n\n2\n00:00:12,000 --> 00:00:13,000\nNext",
+            CreatorSubtitleFormat.SRT,
+            20_000
+        )
+        assertTrue(r.passed)
+        assertTrue(r.warnings.any { it.code == "CUE_GAP_LONG" })
+    }
+
+    @Test fun rejectsInvalidMinuteAndSecondFields() {
+        val r = CreatorSubtitleValidator.validate(
+            "1\n00:61:70,000 --> 00:62:71,000\nInvalid time",
+            CreatorSubtitleFormat.SRT
+        )
+        assertFalse(r.passed)
+        assertTrue(r.issues.any { it.code == "TIMESTAMP_INVALID" })
+    }
 }
