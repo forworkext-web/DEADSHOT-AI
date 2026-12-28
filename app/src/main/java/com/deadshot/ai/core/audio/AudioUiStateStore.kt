@@ -2,8 +2,11 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import com.deadshot.ai.core.memory.ConversationSessionStore
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
@@ -122,6 +125,16 @@ object AudioUiStateStore {
 
     private val mutable = MutableStateFlow(AudioUiState())
     val state: StateFlow<AudioUiState> = mutable.asStateFlow()
+
+    private val mutableNavigationRequests = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val navigationRequests: SharedFlow<String> = mutableNavigationRequests.asSharedFlow()
+
+    /** Only known app destinations can be requested by deterministic voice commands. */
+    fun requestNavigation(route: String) {
+        if (route in setOf("chat", "browser", "history", "plugins", "repository", "security")) {
+            mutableNavigationRequests.tryEmit(route)
+        }
+    }
 
     private val mutableEvents = MutableStateFlow<List<AudioUiEvent>>(emptyList())
     val events: StateFlow<List<AudioUiEvent>> = mutableEvents.asStateFlow()
