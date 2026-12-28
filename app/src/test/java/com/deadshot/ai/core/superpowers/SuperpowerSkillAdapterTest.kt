@@ -8,7 +8,6 @@ import com.deadshot.ai.core.brain.ActionVerification
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.SkillRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
