@@ -8,6 +8,8 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
+import com.deadshot.ai.core.workflow.ExecutionClock
+import com.deadshot.ai.core.workflow.ExecutionMetricsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -543,9 +545,13 @@ class DeadshotBrain(
         val timeoutMs = runCatching { providerTimeoutMillis(provider) }
             .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
             .coerceAtLeast(1L)
+        val inferenceStartedAt = System.nanoTime()
         val result = try {
             withTimeoutOrNull(timeoutMs) { provider.generate(request) }
         } catch (timeout: TimeoutCancellationException) {
+            val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
+            ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
+            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             // Qwen3Runtime also owns an inference timeout. Treat that provider-local
             // timeout as a recoverable provider failure, but never swallow cancellation
             // of the user's outer chat job.
@@ -556,13 +562,19 @@ class DeadshotBrain(
                 timeout
             )
         }
+        val elapsed = (System.nanoTime() - inferenceStartedAt) / 1_000_000L
         if (result == null) {
+            ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, false)
+            if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, false)
             runCatching { provider.cancelCurrentGeneration() }
             throw IllegalStateException(
                 "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
             )
         }
-        return result.getOrThrow()
+        val response = result.getOrThrow()
+        ExecutionMetricsStore.record(ExecutionClock.INFERENCE, elapsed, true)
+        if (!provider.isLocal) ExecutionMetricsStore.record(ExecutionClock.TRANSPORT, elapsed, true)
+        return response
     }
 
     private data class ToolExecutionSummary(
