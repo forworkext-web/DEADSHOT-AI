@@ -244,6 +244,27 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
+    @Test
+    fun maximumLengthWorkflowAndStepIdsStillProduceValidBoundedTaskIds() = runBlocking {
+        var observedTaskId = ""
+        val registry = SkillRegistry().apply {
+            register(testSkill("longid") { task ->
+                observedTaskId = task.id
+                Result.success("completed")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan(
+            id = "p".repeat(64),
+            title = "Maximum valid identifiers",
+            steps = listOf(WorkflowStepSpec("s".repeat(64), "longid", "Run"))
+        )
+        val result = runner.execute(plan)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertTrue(observedTaskId.matches(Regex("wf-[a-f0-9]{32}")))
+        assertTrue(observedTaskId.length <= 96)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
