@@ -83,3 +83,28 @@ These changes have commit evidence on `feature/master-agent-boardroom-voice`; th
 
 
 - Added a backend three-Short batch plan/runner, wired into `DeadshotRuntime`. It requires exactly three distinct angles, creates three independent vertical 1080x1920 workflows and executes them through the shared live registry; a failed Short does not discard the other two. An AES-GCM/Android Keystore journal and WorkManager worker now persist successful non-text-only steps, retry transient I/O failures and resume by opaque batch ID; these source paths remain unbuilt and unverified.
+
+
+## Latest continuation delta — 2026-12-28
+
+The following additional source work is committed on `feature/master-agent-boardroom-voice`; none of it has been build-, test-run-, or device-verified:
+
+- **Tesseract OCR:** Added Tesseract4Android 4.9.0 (Tesseract 5.5.1, single-threaded), a bounded bitmap OCR engine, app-private traineddata store, official pinned `tessdata_fast` v4.1.0 English/Bengali downloads with Git blob integrity checks, and Apache-2.0 attribution notice. Other languages can be imported by an owner-selected URI.
+- **Real skill/worker wiring:** Registered `tesseract_ocr` in the shared `DeadshotRuntime` SkillRegistry and Normal Board routing. The durable WorkManager OCR worker dispatches through the same `TaskOrchestrator`/SkillRegistry rather than bypassing the real adapter. OCR jobs are serialized to bound native memory use; transient I/O retries preserve staged input.
+- **Chat integration:** Explicit Bengali/English image-text requests are routed to local OCR from the attachment flow. Images and recognized text are not sent to Gemini in this path. General visual analysis still requires the existing separate cloud-consent flow. Chat waits for the worker and reads a verified app-private cache result.
+- **Qwen import identity:** A manually imported GGUF is identified as the sole Qwen 3 1.7B Master Brain only when its SHA-256 matches the pinned official model. Other GGUFs remain generic imports and cannot silently satisfy the Master Brain readiness check.
+- **Native load diagnostics:** llama.cpp INFO metadata is captured only during model loading, alongside existing warnings/errors, so the next failed load can distinguish architecture metadata from file or allocation failures.
+- **Existing production slices:** Three independent Shorts workflows, encrypted checkpoint journal and WorkManager resume path are now source-integrated; RNNoise is connected to Sound Designer; bounded DEADSHOT-authored OTIO and EBU R128 integrated LUFS analysis exist. These are not full substitutes for the missing production capabilities below.
+
+### Still incomplete / externally blocked
+
+- Natron toolchain image and official binary have not been built and persisted to GHCR; no registry push has been performed.
+- OpenImageIO and VMAF engines are not integrated.
+- Generic third-party OTIO interchange (effects, transitions and arbitrary metadata) is not implemented; current OTIO support is bounded to DEADSHOT-authored projects.
+- Tiny-Swara and Mithi native Bengali TTS pipelines are incomplete; Android platform TTS is not a substitute.
+- Sound Designer still lacks complete licensed music/ambience/SFX multistem production, true-peak oversampling and listening QA.
+- Three Shorts batch execution exists, but real end-to-end source selection, production rendering, full QA and upload are not yet verified.
+- The complete creator delivery package and end-to-end YouTube OAuth/upload/comment workflow have not been account-tested. The YouTube client includes read-only comment listing and the encrypted publisher stores resumable session/offset checkpoints, but neither has a real account/device acceptance run.
+- Full dynamic multi-agent cross-review and every specialist's real engine adapter remain incomplete; text-only specialist profiles must not be counted as live execution.
+
+No Gradle build, unit tests, native compilation, APK build, GitHub Actions run, GHCR push, OAuth account test or physical-device test was run during this continuation. The `main` branch was not modified or merged.
