@@ -141,7 +141,7 @@ The follow-up branch now contains the first implementation pass:
 - Android still requires the owner to grant microphone permission. No app can legitimately bypass that OS gate.
 - The bundled wake-word model detects the English phrase “Deadshot”; Bengali/English post-wake transcription is separate. Bengali TTS availability still depends on a voice exposed by the phone's Android TTS engine; a bundled Bengali neural voice is not yet included.
 - The current Plugins hub manages custom MCP connections and built-in capabilities; it is not yet a curated public marketplace with publisher manifests, OAuth catalogue entries or per-tool permission toggles.
-- The Repository Console and the registered text/voice GitHub clone skill both use the same JGit service, so a complete `git clone` command can be issued in the console or to the assistant. The service currently implements clone, optional branch and depth only; it does not expose fetch, checkout, status, diff or repository deletion controls. It is a local repository workspace, not a full interactive shell.
+- The Repository Console and the registered text/voice GitHub clone skill both use the same JGit service, so a complete `git clone` command can be issued in the console or to the assistant. The assistant skill currently clones public repositories; the console also accepts a one-shot read-only token for private repositories. The service currently implements clone, optional branch and depth only; it does not expose fetch, checkout, status, diff or repository deletion controls. It is a local repository workspace, not a full interactive shell.
 
 ## 8. Acceptance criteria
 
