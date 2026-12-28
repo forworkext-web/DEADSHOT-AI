@@ -302,11 +302,18 @@ class CreatorYouTubeApiClient(
         require(startOffset in 0L..total)
         var offset = startOffset
         var failures = 0
+        fun persistAcknowledgedOffset(value: Long) {
+            try {
+                onOffsetAcknowledged(value)
+            } catch (error: Exception) {
+                throw IllegalStateException("Could not persist the acknowledged YouTube upload checkpoint.", error)
+            }
+        }
         if (offset == total) {
             val status = queryResumableUploadStatus(sessionUrl, token, total)
             status.completed?.let { return it }
             offset = status.nextOffset
-            onOffsetAcknowledged(offset)
+            persistAcknowledgedOffset(offset)
         }
         RandomAccessFile(file, "r").use { source ->
             while (offset < total) {
