@@ -10,6 +10,7 @@ object VoiceNavigationCommandParser {
             .replace(Regex("\\s+"), " ")
             .trim()
         if (text.isBlank() || text.length > 120) return null
+        if (listOf("don't", "do not", "never", "না", "খোলো না", "খুলো না").any { text.contains(it) }) return null
         return when {
             containsAny(text, "open chat", "go to chat", "show chat", "চ্যাট খোলো", "চ্যাটে যাও") -> "chat"
             containsAny(text, "open browser", "go to browser", "show browser", "ব্রাউজার খোলো", "ব্রাউজার দেখাও") -> "browser"
@@ -22,5 +23,14 @@ object VoiceNavigationCommandParser {
     }
 
     private fun containsAny(text: String, vararg phrases: String): Boolean =
-        phrases.any { text.contains(it.lowercase(Locale.ROOT)) }
+        phrases.any { raw ->
+            val phrase = raw.lowercase(Locale.ROOT)
+            text == phrase ||
+                text.startsWith("$phrase ") ||
+                text.startsWith("please $phrase") ||
+                text.startsWith("can you $phrase") ||
+                text.startsWith("could you $phrase") ||
+                text.startsWith("দয়া করে $phrase") ||
+                text.startsWith("দয়া করে $phrase")
+        }
 }
