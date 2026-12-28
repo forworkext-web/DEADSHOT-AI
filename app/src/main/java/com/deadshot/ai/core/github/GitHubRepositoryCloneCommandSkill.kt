@@ -16,7 +16,6 @@ class GitHubRepositoryCloneCommandSkill(
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match GitHub Repository Clone." }
-        GitCloneCommandParser.parse(task.instruction)
         val result = service.clone(task.instruction)
         Result.success(buildString {
             appendLine("GIT REPOSITORY CLONED")
