@@ -38,6 +38,7 @@ class CreatorExternalVisualSourcingSkill(
             CreatorTrustedAssetLibrary(projectAssetsRoot(projectId)).record(assetId)
         }.getOrNull() ?: return null
         if (record.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE ||
+            record.licenseEvidence.isNullOrBlank() ||
             !record.sha256.equals(reportedSha, ignoreCase = true)
         ) return null
         val evidence = MessageDigest.getInstance("SHA-256")
