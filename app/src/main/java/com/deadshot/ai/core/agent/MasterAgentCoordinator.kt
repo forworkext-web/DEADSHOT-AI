@@ -519,7 +519,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             listOf("script", "story", "documentary", "চিত্রনাট্য", "ডকুমেন্টারি") to listOf("script", "story", "documentary"),
             listOf("youtube", "channel", "analytics", "publish", "ইউটিউব", "চ্যানেল") to listOf("youtube", "channel", "thumbnail", "publish", "metadata"),
             listOf("thumbnail", "copyright", "license", "licence", "rights", "কপিরাইট") to listOf("thumbnail", "copyright", "licensing", "rights"),
-            listOf("memory", "history", "project", "workflow", "প্রজেক্ট") to listOf("memory", "workflow", "project", "orchestrat")
+            listOf("memory", "history", "project", "workflow", "প্রজেক্ট") to listOf("memory", "workflow", "project", "orchestrat"),
+            listOf("ocr", "tesseract", "extract text", "image text", "ছবি থেকে লেখা", "লেখা বের") to listOf("ocr", "tesseract")
         )
         val terms = groups.filter { pair -> pair.first.any { text.contains(it) } }.flatMap { it.second }
         val ranked = available.map { skill ->
