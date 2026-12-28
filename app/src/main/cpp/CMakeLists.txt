@@ -64,7 +64,10 @@ set(RNNOISE_SRC_CANDIDATES
 )
 set(RNNOISE_SRC "")
 foreach(candidate IN LISTS RNNOISE_SRC_CANDIDATES)
-    if(EXISTS "${candidate}/src/denoise.c" AND EXISTS "${candidate}/src/rnnoise_data.c")
+    if(EXISTS "${candidate}/src/denoise.c" AND
+       EXISTS "${candidate}/src/rnnoise_data.c" AND
+       EXISTS "${candidate}/src/rnnoise_data.h" AND
+       EXISTS "${candidate}/include/rnnoise.h")
         get_filename_component(RNNOISE_SRC "${candidate}" REALPATH)
         break()
     endif()
