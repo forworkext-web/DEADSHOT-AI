@@ -82,6 +82,33 @@ class LocalScreenOcrMultimodalAnalyzerTest {
         assertFalse(frameRequested)
     }
 
+    @Test fun screenChangeDuringQwenReasoningDiscardsTheStaleAnswer() = kotlinx.coroutines.runBlocking {
+        val frame = byteArrayOf(7, 8, 9)
+        val capturedAt = System.currentTimeMillis()
+        var changedAt = capturedAt
+        val analyzer = LocalScreenOcrMultimodalAnalyzer(
+            latestFrame = { frame },
+            isSharing = { true },
+            recognize = { LocalScreenOcrResult("first screen", 90, "eng") },
+            generate = {
+                changedAt = capturedAt + 1
+                Result.success(ModelResponse("stale answer", LOCAL_PROVIDER))
+            },
+            frameCapturedAtEpochMillis = { capturedAt },
+            lastChangedFrameCapturedAtEpochMillis = { changedAt }
+        )
+
+        val result = runCatching {
+            analyzer.analyze(
+                listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE),
+                "Summarize"
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("screen changed while local reasoning"))
+        assertArrayEquals(byteArrayOf(0, 0, 0), frame)
+    }
+
     @Test fun nonTextScreenDoesNotSendAnEmptyRequestToAnyModel() = kotlinx.coroutines.runBlocking {
         var generated = false
         val analyzer = LocalScreenOcrMultimodalAnalyzer(
