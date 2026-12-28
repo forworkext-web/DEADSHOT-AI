@@ -47,6 +47,14 @@ class CreatorIndependentMediaQa(
         check(facts.audioSampleRate == 48_000 && facts.audioChannelCount == 2, "AUDIO_FORMAT", "MP4 audio is not 48 kHz stereo.", "MP4 audio confirmed as 48 kHz stereo")
         check(export.audioClippedSamples == 0L && export.audioPeakDbfs <= -0.8f, "AUDIO_PEAK", "Audio receipt reports clipping or peak above the safe ceiling.", "Audio peak/clipping receipt passes")
         check(export.audioRmsDbfs.isFinite() || export.audioRmsDbfs == Float.NEGATIVE_INFINITY, "AUDIO_RMS", "Audio RMS measurement is invalid.", "Audio RMS measurement is valid")
+        export.subtitleValidation?.let { subtitle ->
+            check(
+                subtitle.passed,
+                "SUBTITLE_QC",
+                "Subtitle syntax/timing QC did not pass before final export.",
+                "Subtitle syntax and timing QC passed before final export"
+            )
+        }
         return CreatorIndependentMediaQaReceipt(file, actualHash, issues.isEmpty(), checks, issues)
     }
 
