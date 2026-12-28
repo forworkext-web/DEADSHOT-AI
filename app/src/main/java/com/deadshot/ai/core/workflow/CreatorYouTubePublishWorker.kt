@@ -80,10 +80,20 @@ class CreatorYouTubePublishWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // Upload checkpoints are persisted before a chunk is acknowledged. A transport
-            // IOException can therefore safely resume the same server-issued session; do not
-            // create a new upload or silently mark an ambiguous remote outcome as failed.
-            if (error.hasIoCause() && runAttemptCount < MAX_TRANSIENT_IO_RETRIES) {
+            // Never retry an ambiguous session-creation outcome: without a persisted session URL
+            // a second attempt could create a duplicate remote video. Existing sessions resume
+            // from their server-acknowledged offset; visibility updates are idempotent.
+            val recoveryJob = runCatching {
+                DeadshotRuntime(applicationContext).youtubePublishCoordinator.getJob(jobId)
+            }.getOrNull()
+            val safeToResume = canRetryYouTubeOperation(
+                operation = operation,
+                state = recoveryJob?.state,
+                hasUploadSession = !recoveryJob?.uploadSessionUrl.isNullOrBlank(),
+                hasUploadedVideo = !recoveryJob?.youtubeVideoId.isNullOrBlank(),
+                visibility = recoveryJob?.visibility
+            )
+            if (error.hasIoCause() && safeToResume && runAttemptCount < MAX_TRANSIENT_IO_RETRIES) {
                 Result.retry()
             } else {
                 Result.failure(
@@ -166,6 +176,22 @@ class CreatorYouTubePublishWorker(
             return request.id
         }
     }
+}
+
+/** Only a persisted resumable upload session or an idempotent visibility update may retry. */
+internal fun canRetryYouTubeOperation(
+    operation: String,
+    state: CreatorYouTubeJobState?,
+    hasUploadSession: Boolean,
+    hasUploadedVideo: Boolean,
+    visibility: CreatorYouTubeVisibility?
+): Boolean = when (operation) {
+    "UPLOAD_PRIVATE" ->
+        state == CreatorYouTubeJobState.UPLOAD_PENDING && hasUploadSession
+    "PUBLISH_VISIBILITY" ->
+        state == CreatorYouTubeJobState.APPROVED && hasUploadedVideo &&
+            visibility != null && visibility != CreatorYouTubeVisibility.PRIVATE
+    else -> false
 }
 
 /** True only for transport/file I/O failures; API validation and permission errors stay terminal. */
