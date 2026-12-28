@@ -70,6 +70,19 @@ class McpServerRegistryPolicyTest {
         )
     }
 
+    @Test fun validatesExactOwnerReviewedReadOnlyToolNames() {
+        assertEquals(
+            setOf("list_items", "get_status"),
+            McpServerRegistry.validateReadOnlyToolNames(setOf(" list_items ", "get_status"))
+        )
+        assertTrue(runCatching {
+            McpServerRegistry.validateReadOnlyToolNames(setOf("send-message;delete-all"))
+        }.isFailure)
+        assertTrue(runCatching {
+            McpServerRegistry.validateReadOnlyToolNames(setOf("tool", " tool "))
+        }.isFailure)
+    }
+
     @Test fun rejectsEmbeddedCredentialsAndPrivateNetworkSuffixes() {
         assertTrue(runCatching {
             McpServerRegistry.validateEndpoint("https://user:pass@mcp.example.com/tools")
