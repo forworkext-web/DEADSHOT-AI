@@ -64,7 +64,8 @@ class CreatorMp4ExportPipeline(
         approval: CreatorPreviewApproval,
         destination: File,
         assetFrameProvider: CreatorTimelineAssetFrameProvider? = null,
-        onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null
+        onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null,
+        subtitleFile: File? = null
     ): CreatorMp4ExportResult = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
         require(approval.ownerConfirmed) { "Final render is locked until the owner approves the preview." }
@@ -85,6 +86,31 @@ class CreatorMp4ExportPipeline(
         }
         require(approval.previewFile.length() > MIN_PREVIEW_BYTES) {
             "The approved preview file is empty or incomplete."
+        }
+
+        // Optional subtitle sidecar is part of final-export QC whenever supplied.
+        // Reject malformed or mismatched captions before allocating encoder/temp files.
+        subtitleFile?.let { sidecar ->
+            require(sidecar.isFile && sidecar.canRead()) { "Subtitle sidecar is missing or unreadable." }
+            require(sidecar.length() in 1L..MAX_SUBTITLE_BYTES) {
+                "Subtitle sidecar must be between 1 byte and 10 MiB."
+            }
+            val format = when (sidecar.extension.lowercase()) {
+                "srt" -> CreatorSubtitleFormat.SRT
+                "vtt" -> CreatorSubtitleFormat.WEBVTT
+                else -> throw IllegalArgumentException("Subtitle sidecar must use .srt or .vtt.")
+            }
+            val subtitleText = sidecar.readText(Charsets.UTF_8)
+            val subtitleReport = CreatorSubtitleValidator.validate(
+                content = subtitleText,
+                format = format,
+                expectedDurationMillis = expectedDurationMs
+            )
+            require(subtitleReport.passed) {
+                "Subtitle export QC failed: " + subtitleReport.errors.joinToString { issue ->
+                    "${issue.code} (cue ${issue.cueIndex}): ${issue.message}"
+                }
+            }
         }
 
         val validation = CreatorTimelineValidator.validate(project, trust)
@@ -298,6 +324,7 @@ class CreatorMp4ExportPipeline(
         const val MAX_VIDEO_BITRATE = 18_000_000L
         const val MAX_LONG_EDGE = 2_560
         const val MAX_SHORT_EDGE = 1_440
+        const val MAX_SUBTITLE_BYTES = 10L * 1024L * 1024L
         const val MIN_FREE_SPACE_BYTES = 128L * 1024L * 1024L
         const val MIN_PREVIEW_BYTES = 1_024L
         const val MIN_FINAL_MP4_BYTES = 4_096L
