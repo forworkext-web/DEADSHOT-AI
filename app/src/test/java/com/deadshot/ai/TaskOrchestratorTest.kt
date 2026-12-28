@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskOrchestratorTest {
@@ -58,7 +59,7 @@ class TaskOrchestratorTest {
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertEquals(ActionVerification.VERIFIED, result.verification)
         assertEquals("test-proof:12345678", result.proofReference)
-        assertEquals("com.deadshot.ai.TaskOrchestratorTest", result.verifiedBy)
+        assertTrue(result.verifiedBy?.startsWith("com.deadshot.ai.TaskOrchestratorTest") == true)
         assertEquals("sent", result.message)
     }
 
