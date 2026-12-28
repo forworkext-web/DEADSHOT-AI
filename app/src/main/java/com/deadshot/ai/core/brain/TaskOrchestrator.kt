@@ -4,6 +4,7 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 
 /**
  * Fail-closed executor for explicitly proposed tasks.
@@ -44,15 +45,30 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             }
             execution.fold(
                 onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
-                onFailure = { BrainTaskResult(task.id, TaskStatus.FAILED, it.message ?: "Skill execution failed.") }
+                onFailure = { error ->
+                    BrainTaskResult(
+                        task.id,
+                        TaskStatus.FAILED,
+                        error.message ?: "Skill execution failed.",
+                        retryable = error.hasIoCause()
+                    )
+                }
             )
         } catch (cancelled: CancellationException) {
             // Cancellation must stop the task rather than become an ordinary task failure.
             throw cancelled
         } catch (error: Exception) {
-            BrainTaskResult(task.id, TaskStatus.FAILED, error.message ?: "Unexpected skill error.")
+            BrainTaskResult(
+                task.id,
+                TaskStatus.FAILED,
+                error.message ?: "Unexpected skill error.",
+                retryable = error.hasIoCause()
+            )
         }
     }
+
+    private fun Throwable.hasIoCause(): Boolean =
+        generateSequence(this) { it.cause }.take(16).any { it is IOException }
 
     private companion object {
         const val MAX_INSTRUCTION_CHARS = 16_000
