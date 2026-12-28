@@ -82,7 +82,8 @@ object GitCloneCommandParser {
 
         val positional = tokens.drop(index)
         require(positional.size in 1..2) { "Provide one GitHub URL and at most one destination folder." }
-        val remote = URI(positional[0])
+        val remoteToken = positional[0].trimEnd('.', ',', ';', ')', ']')
+        val remote = URI(remoteToken)
         require(remote.scheme?.equals("https", true) == true && remote.host?.equals("github.com", true) == true) {
             "For safety, this console currently accepts HTTPS GitHub repository URLs only."
         }
