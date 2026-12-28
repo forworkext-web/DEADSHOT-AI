@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
+import com.deadshot.ai.core.skills.ConditionalActionProofSkill
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -74,7 +75,8 @@ data class SkillExecutionProof(
 object ActionProofVerifier {
     fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
         val startedAt = System.nanoTime()
-        val result = if (task.actionKind !in setOf(
+        val requiresProof = (skill as? ConditionalActionProofSkill)?.requiresExecutionProof(task)
+            ?: (task.actionKind in setOf(
                 ActionKind.OPEN_APP,
                 ActionKind.NAVIGATE_UI,
                 ActionKind.INTERACT_WITH_UI,
@@ -82,8 +84,8 @@ object ActionProofVerifier {
                 ActionKind.PUBLISH_CONTENT,
                 ActionKind.PURCHASE_OR_TRANSFER,
                 ActionKind.DELETE_OR_OVERWRITE_DATA
-            )
-        ) {
+            ))
+        val result = if (!requiresProof) {
             ActionVerification.NOT_REQUIRED
         } else {
             val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
