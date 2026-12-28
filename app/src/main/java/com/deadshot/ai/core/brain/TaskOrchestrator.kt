@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ActionKindAwareDeadshotSkill
+import com.deadshot.ai.core.skills.DeferredExecutionAwareSkill
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
 import com.deadshot.ai.core.skills.SafeRetryDeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -87,6 +88,14 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 }
                 execution.fold(
                     onSuccess = { output ->
+                        if ((skill as? DeferredExecutionAwareSkill)?.isDeferredExecution(executionTask, output) == true) {
+                            BrainTaskResult(
+                                taskId = task.id,
+                                status = TaskStatus.QUEUED,
+                                message = output,
+                                verification = ActionVerification.UNVERIFIED
+                            )
+                        } else {
                         val receipt = ActionProofVerifier.verifyWithReceipt(executionTask, skill, output)
                         if (receipt.verification == ActionVerification.UNVERIFIED &&
                             ActionProofVerifier.requiresProof(executionTask.actionKind)
@@ -109,6 +118,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                                 proofReference = receipt.proofReference,
                                 verifiedBy = receipt.verifiedBy
                             )
+                        }
                         }
                     },
                     onFailure = { error ->
