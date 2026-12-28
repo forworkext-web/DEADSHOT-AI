@@ -37,8 +37,8 @@ class CreatorYouTubePublishCoordinatorTest {
         ): CreatorYouTubeVideoSummary {
             if (failUpload) throw IOException("Simulated connection loss.")
             assertEquals(CreatorYouTubeActionKind.UPLOAD, approval.action)
-            assertEquals(sha256(file), approval.resourceId)
-            assertEquals(sha256("upload:${sha256(file)}:${metadata.sha256()}:PRIVATE"), approval.payloadSha256)
+            assertEquals(CreatorYouTubePublishCoordinatorTest.sha256(file), approval.resourceId)
+            assertEquals(CreatorYouTubePublishCoordinatorTest.sha256("upload:${CreatorYouTubePublishCoordinatorTest.sha256(file)}:${metadata.sha256()}:PRIVATE"), approval.payloadSha256)
             assertTrue(approval.ownerConfirmed)
             uploaded = true
             return CreatorYouTubeVideoSummary("video_12345", metadata.title, metadata.description, visibility, null, null, null, null, null)
