@@ -73,6 +73,9 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.image != null && request.providerMode == ProviderMode.AUTO &&
+                        snapshot.any { it.isReady && !it.isLocal && it.supportsImages } ->
+                        "Automatic cloud image routing is disabled. Select CLOUD_ONLY explicitly for non-confidential image analysis."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
                         "Optional cloud provider is not configured or ready. Add and verify a Gemini API key in Security."
