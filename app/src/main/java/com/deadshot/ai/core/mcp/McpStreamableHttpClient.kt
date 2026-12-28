@@ -21,6 +21,19 @@ data class McpToolCallResult(
     val structuredContent: JSONObject?
 )
 
+data class McpResourceDescriptor(
+    val uri: String,
+    val name: String,
+    val description: String,
+    val mimeType: String?
+)
+
+data class McpPromptDescriptor(
+    val name: String,
+    val description: String,
+    val argumentsSchema: JSONArray
+)
+
 /**
  * MCP Streamable HTTP client (JSON-RPC 2.0). Redirects are rejected so bearer
  * tokens cannot be forwarded to another origin. Request/response sizes and
@@ -55,6 +68,119 @@ class McpStreamableHttpClient {
             cursor = result.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
         } while (cursor != null)
         collected
+    }
+
+    suspend fun listResources(config: McpServerConfig): List<McpResourceDescriptor> = withContext(Dispatchers.IO) {
+        val session = initialize(config)
+        val collected = mutableListOf<McpResourceDescriptor>()
+        var cursor: String? = null
+        var page = 0
+        do {
+            page++
+            require(page <= MAX_TOOL_PAGES) { "MCP server exceeded the maximum resource-list page count." }
+            val params = JSONObject()
+            cursor?.let { params.put("cursor", it) }
+            val result = request(config, session, "resources/list", params)
+            val resources = result.optJSONArray("resources") ?: JSONArray()
+            require(collected.size + resources.length() <= MAX_TOOLS) { "MCP server advertised too many resources." }
+            for (index in 0 until resources.length()) {
+                val item = resources.optJSONObject(index) ?: continue
+                val uri = item.optString("uri").trim()
+                val name = item.optString("name").trim()
+                if (uri.isBlank() || name.isBlank() || uri.length > MAX_RESOURCE_URI_CHARS) continue
+                collected += McpResourceDescriptor(
+                    uri = uri,
+                    name = name.take(160),
+                    description = item.optString("description").take(2_000),
+                    mimeType = item.optString("mimeType").takeIf { it.isNotBlank() }?.take(160)
+                )
+            }
+            cursor = result.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
+        } while (cursor != null)
+        collected
+    }
+
+    suspend fun readResource(
+        config: McpServerConfig,
+        uri: String,
+        ownerApproved: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        require(ownerApproved) { "Reading an MCP resource requires explicit owner approval." }
+        require(uri.isNotBlank() && uri.length <= MAX_RESOURCE_URI_CHARS) { "MCP resource URI is invalid." }
+        val session = initialize(config)
+        val result = request(config, session, "resources/read", JSONObject().put("uri", uri))
+        val contents = result.optJSONArray("contents")
+            ?: throw IllegalStateException("MCP resources/read returned no contents array.")
+        buildString {
+            for (index in 0 until contents.length()) {
+                val item = contents.optJSONObject(index) ?: continue
+                val text = item.optString("text")
+                if (text.isNotBlank()) {
+                    if (isNotEmpty()) append('\n')
+                    append(text.take(MAX_RESULT_CHARS))
+                } else if (item.has("blob")) {
+                    if (isNotEmpty()) append('\n')
+                    append("[Binary MCP resource content omitted from this text view.]")
+                }
+            }
+        }.take(MAX_RESULT_CHARS).ifBlank { "MCP resource returned no readable text." }
+    }
+
+    suspend fun listPrompts(config: McpServerConfig): List<McpPromptDescriptor> = withContext(Dispatchers.IO) {
+        val session = initialize(config)
+        val collected = mutableListOf<McpPromptDescriptor>()
+        var cursor: String? = null
+        var page = 0
+        do {
+            page++
+            require(page <= MAX_TOOL_PAGES) { "MCP server exceeded the maximum prompt-list page count." }
+            val params = JSONObject()
+            cursor?.let { params.put("cursor", it) }
+            val result = request(config, session, "prompts/list", params)
+            val prompts = result.optJSONArray("prompts") ?: JSONArray()
+            require(collected.size + prompts.length() <= MAX_TOOLS) { "MCP server advertised too many prompts." }
+            for (index in 0 until prompts.length()) {
+                val item = prompts.optJSONObject(index) ?: continue
+                val name = item.optString("name").trim()
+                if (!name.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) continue
+                collected += McpPromptDescriptor(
+                    name = name,
+                    description = item.optString("description").take(2_000),
+                    argumentsSchema = item.optJSONArray("arguments") ?: JSONArray()
+                )
+            }
+            cursor = result.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
+        } while (cursor != null)
+        collected
+    }
+
+    suspend fun getPrompt(
+        config: McpServerConfig,
+        promptName: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        require(ownerApproved) { "Retrieving an MCP prompt requires explicit owner approval." }
+        require(promptName.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) { "MCP prompt name is invalid." }
+        require(arguments.toString().length <= MAX_REQUEST_CHARS) { "MCP prompt arguments exceed the request size limit." }
+        val session = initialize(config)
+        val result = request(
+            config,
+            session,
+            "prompts/get",
+            JSONObject().put("name", promptName).put("arguments", arguments)
+        )
+        val messages = result.optJSONArray("messages") ?: JSONArray()
+        buildString {
+            for (index in 0 until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                val role = item.optString("role", "unknown").take(40)
+                val content = item.optJSONObject("content")
+                val text = content?.optString("text").orEmpty()
+                if (isNotEmpty()) append('\n')
+                append(role).append(": ").append(text.take(4_000))
+            }
+        }.take(MAX_RESULT_CHARS).ifBlank { "MCP prompt returned no text messages." }
     }
 
     suspend fun callTool(
@@ -208,6 +334,7 @@ class McpStreamableHttpClient {
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
         private const val MAX_RESULT_CHARS = 24_000
         private const val MAX_TOOLS = 250
+        private const val MAX_RESOURCE_URI_CHARS = 2_048
         private const val MAX_TOOL_PAGES = 20
     }
 }
