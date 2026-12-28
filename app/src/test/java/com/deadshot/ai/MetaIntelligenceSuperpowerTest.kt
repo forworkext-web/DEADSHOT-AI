@@ -232,6 +232,8 @@ class MetaIntelligenceSuperpowerTest {
                     .drop(offset).take(limit)
             override fun delete(projectId: String, noteId: String): Boolean =
                 notes[noteId]?.takeIf { it.projectId == projectId }?.let { notes.remove(noteId) != null } ?: false
+            override fun contains(projectId: String, noteId: String): Boolean =
+                notes[noteId]?.projectId == projectId
         }
         val engine = ProjectMemoryEngine(backend)
         val projectId = "project-memory-01"
