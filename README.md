@@ -42,7 +42,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - Build three independent Shorts projects and connect them to the documentary delivery package.
 - Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
 - Complete YouTube metadata/publishing workflows with explicit owner approval and verify OAuth scopes.
-- Rework primary navigation to Chat, History, Studio and Security.
+- Finish the approved Chat, History and Settings/Security navigation. Creator, research and production workflows remain backend-only; do not add a user-facing Studio, Content Studio or Creator Studio destination.
 - Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
 
 ## Repository structure
