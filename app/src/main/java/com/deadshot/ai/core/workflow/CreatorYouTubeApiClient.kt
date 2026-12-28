@@ -71,7 +71,7 @@ class CreatorYouTubeApiClient(
             if (READ in scopes) addAll(setOf(CreatorYouTubeCapability.READ_CHANNEL, CreatorYouTubeCapability.READ_VIDEOS, CreatorYouTubeCapability.READ_COMMENTS))
             if (ANALYTICS in scopes) add(CreatorYouTubeCapability.READ_ANALYTICS)
             if (SCOPE_UPLOAD in scopes) add(CreatorYouTubeCapability.UPLOAD_VIDEO)
-            if (MANAGE in scopes) addAll(setOf(CreatorYouTubeCapability.EDIT_VIDEO, CreatorYouTubeCapability.CHANGE_VISIBILITY, CreatorYouTubeCapability.SCHEDULE_VIDEO, CreatorYouTubeCapability.REPLY_COMMENT, CreatorYouTubeCapability.MODERATE_COMMENT, CreatorYouTubeCapability.MANAGE_PLAYLIST))
+            if (MANAGE in scopes) addAll(setOf(CreatorYouTubeCapability.UPLOAD_THUMBNAIL, CreatorYouTubeCapability.EDIT_VIDEO, CreatorYouTubeCapability.CHANGE_VISIBILITY, CreatorYouTubeCapability.SCHEDULE_VIDEO, CreatorYouTubeCapability.REPLY_COMMENT, CreatorYouTubeCapability.MODERATE_COMMENT, CreatorYouTubeCapability.MANAGE_PLAYLIST))
         }
     }
 
