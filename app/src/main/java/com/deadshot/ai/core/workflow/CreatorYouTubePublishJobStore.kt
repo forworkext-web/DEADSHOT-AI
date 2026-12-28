@@ -160,9 +160,6 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             require(job.uploadSessionUrl == checkpoint.sessionUrl) {
                 "A different YouTube session cannot replace an active upload checkpoint."
             }
-            require(checkpoint.nextOffsetBytes >= job.uploadOffsetBytes) {
-                "YouTube upload checkpoint cannot move backwards."
-            }
         }
         return job.copy(
             uploadSessionUrl = checkpoint.sessionUrl,
