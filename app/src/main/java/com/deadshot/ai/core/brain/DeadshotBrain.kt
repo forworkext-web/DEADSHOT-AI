@@ -159,8 +159,8 @@ class DeadshotBrain(
     private fun parseDirectVoiceSkillCommand(transcript: String): Pair<String, String>? {
         val normalized = transcript.trim()
         val prefixes = listOf(
-            "run skill ", "execute skill ", "start skill ", "use skill ",
-            "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ",
+            "run skill ", "execute skill ", "start skill ", "use skill ", "call skill ", "invoke skill ",
+            "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ", "স্কিল কল করো ",
             "স্কিল ব্যবহার করো ", "চালাও স্কিল "
         )
         val prefix = prefixes.firstOrNull { normalized.startsWith(it, ignoreCase = true) } ?: return null

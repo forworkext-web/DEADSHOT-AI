@@ -15,8 +15,8 @@ object FastDecisionEngine {
         RegexOption.IGNORE_CASE
     )
     private val directSkillPrefixes = listOf(
-        "run skill ", "execute skill ", "start skill ", "use skill ",
-        "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ",
+        "run skill ", "execute skill ", "start skill ", "use skill ", "call skill ", "invoke skill ",
+        "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ", "স্কিল কল করো ",
         "স্কিল ব্যবহার করো ", "চালাও স্কিল "
     )
 
