@@ -89,6 +89,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         when (BoardMeetingCommandParser.parse(input)) {
             BoardMeetingCommand.START_NORMAL -> return startMeeting(BoardMode.NORMAL)
             BoardMeetingCommand.START_DARK -> return startMeeting(BoardMode.DARK)
+            BoardMeetingCommand.PAUSE -> return pauseMeeting()
+            BoardMeetingCommand.RESUME -> return resumeMeeting()
             BoardMeetingCommand.END -> return endMeeting()
             null -> Unit
         }
@@ -117,9 +119,12 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     }
 
     private fun startMeeting(mode: BoardMode): String {
-        val current = activeMeetingMode()
-        if (current == mode) return "${mode.label()} Board Meeting is already active."
-        if (current != null) return "A ${current.label()} Board Meeting is active. Say “Meeting শেষ করো” before switching boards."
+        val saved = readSession()
+        val savedStatus = saved?.optString("status")
+        val current = saved?.optString("mode")?.let { runCatching { BoardMode.valueOf(it) }.getOrNull() }
+        if (savedStatus == "ACTIVE" && current == mode) return "${mode.label()} Board Meeting is already active."
+        if (savedStatus == "PAUSED") return "A ${current?.label() ?: "Board"} Board Meeting is paused. Resume it or end it before starting another meeting."
+        if (savedStatus == "ACTIVE" && current != null) return "A ${current.label()} Board Meeting is active. Say “Meeting শেষ করো” before switching boards."
         val sessionId = "meeting-" + UUID.randomUUID().toString().replace("-", "").take(12)
         val session = JSONObject()
             .put("session_id", sessionId)
@@ -133,9 +138,29 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         return "${mode.label()} Board Meeting started. Present agents: $agents. Call an agent by ID or ask all three to work together. Their tasks are logged; ending the meeting will not cancel a running task."
     }
 
+    private fun pauseMeeting(): String {
+        val current = readSession() ?: return "There is no active Board Meeting to pause."
+        if (current.optString("status") != "ACTIVE") return "Only an active Board Meeting can be paused."
+        current.put("status", "PAUSED").put("paused_at", System.currentTimeMillis())
+        check(preferences.edit().putString(KEY_SESSION, current.toString()).commit()) {
+            "Could not persist the meeting pause state."
+        }
+        return "${current.optString("mode")} Board Meeting paused. Running tasks continue; new agent calls are blocked until the meeting resumes."
+    }
+
+    private fun resumeMeeting(): String {
+        val current = readSession() ?: return "There is no saved Board Meeting to resume."
+        if (current.optString("status") != "PAUSED") return "Only a paused Board Meeting can be resumed."
+        current.put("status", "ACTIVE").put("resumed_at", System.currentTimeMillis())
+        check(preferences.edit().putString(KEY_SESSION, current.toString()).commit()) {
+            "Could not persist the meeting resume state."
+        }
+        return "${current.optString("mode")} Board Meeting resumed."
+    }
+
     private fun endMeeting(): String {
-        val current = readSession() ?: return "There is no active Board Meeting to end."
-        if (current.optString("status") != "ACTIVE") return "There is no active Board Meeting to end."
+        val current = readSession() ?: return "There is no active or paused Board Meeting to end."
+        if (current.optString("status") !in setOf("ACTIVE", "PAUSED")) return "There is no active or paused Board Meeting to end."
         current.put("status", "ENDED").put("ended_at", System.currentTimeMillis())
         check(preferences.edit().putString(KEY_SESSION, current.toString()).commit()) {
             "Could not save the meeting end state."
