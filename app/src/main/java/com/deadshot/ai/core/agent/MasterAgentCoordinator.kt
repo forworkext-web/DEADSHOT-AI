@@ -88,7 +88,7 @@ internal fun retryableAgentModelFailure(agentId: String, error: Throwable): IOEx
  */
 class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain) {
     private val appContext = context.applicationContext
-    private val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val preferences = EncryptedBoardRuntimeStateStore(appContext)
     private val executionMutex = Mutex()
     private val workspace = BoardWorkspaceStore(appContext)
     private val agentMemory = BoardAgentMemoryStore(appContext)
@@ -1109,7 +1109,6 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     private fun BoardMode.label(): String = if (this == BoardMode.NORMAL) "Normal" else "Dark"
 
     companion object {
-        private const val PREFS_NAME = "deadshot_master_agent_runtime"
         private const val KEY_SESSION = "current_meeting_session"
         private const val KEY_TASKS = "agent_task_history"
         private const val MAX_OBJECTIVE_CHARS = 2_500
