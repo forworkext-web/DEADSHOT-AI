@@ -7,7 +7,7 @@ import org.junit.Test
 
 class PublicNetworkAddressPolicyTest {
     @Test fun rejectsAmbiguousLegacyNumericHostSpellings() {
-        listOf("2130706433", "0x7f000001", "0177.0.0.1", "127.000.0.1", "999.1.1.1")
+        listOf("2130706433", "0x7f000001", "0x7f.0.0.1", "0177.0.0.1", "127.000.0.1", "999.1.1.1")
             .forEach { assertFalse("Expected $it to be rejected", PublicNetworkAddressPolicy.isCanonicalNumericHost(it)) }
         assertTrue(PublicNetworkAddressPolicy.isCanonicalNumericHost("127.0.0.1"))
         assertTrue(PublicNetworkAddressPolicy.isCanonicalNumericHost("example.com"))
