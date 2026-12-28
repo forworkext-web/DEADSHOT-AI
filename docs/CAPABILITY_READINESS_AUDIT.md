@@ -93,11 +93,11 @@ Boundaries: rendering is an owner-review preview, not an autonomous generative-v
 
 ## Live Screen Sharing and Multimodal Vision
 
-Implemented on the integration branch: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
+Implemented on the active candidate branch for Draft PR #73: the One Shot Vision Card and one-frame capture service have been removed. Chat now requests Android MediaProjection consent, starts a non-exported visible foreground service, captures bounded frames locally, runs Bengali/English OCR, and exposes an owner-controlled Stop action. The live JPEG is memory-only and cleared when sharing stops.
 
 The active Qwen3-1.7B Master Brain remains text-only and local. An injected Multimodal Superpower adapter accepts only the host-resolved live-screen reference, checks that the owner-started MediaProjection session is active, then sends one current frame to the verified Gemini Interactions provider using a CONFIDENTIAL, CLOUD_ONLY, stateless store=false request. No additional in-app visual-consent checkbox is required; the Android MediaProjection system prompt is required to start sharing. Qwen remains in control of the chat/tool loop; there is no continuous cloud video stream.
 
-Still requires exact-head CI, Gemini personal-data setting, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
+Still requires exact-head CI for PR #73, live Gemini account/provider verification, MediaProjection lifecycle tests, permission-denial/process-death handling and battery/thermal acceptance on the Infinix HOT 11S. This is turn-based image analysis, not full real-time video understanding.
 
 ## Voice Intelligence
 
@@ -139,7 +139,7 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 - Creator workflow: CreatorShortsBatchSkill.kt, CreatorSoundDesignerSkill.kt, CreatorThumbnailSkill.kt, CreatorQualityControllerSkill.kt.
 - YouTube: CreatorYouTubeApiClient.kt, CreatorYouTubeChannelManager.kt, YouTubeAnalyticsReadGateway.kt, YouTubeChannelAnalystSkill.kt.
 
-Final status: meaningful engines are integrated and testable, but the complete requested scope is not finished. PR #28 remains draft. The first inspected Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch now passes a resolved directory File and preserves the generated-assets task dependency. Exact-head CI must rerun and pass before this candidate can be called build-validated. Keep PR #28 in draft until remaining blockers have actual implementation, exact-head CI and required device/owner acceptance.
+Final status: the active candidate is Draft PR #73, not a production release. The complete requested scope is not finished. A prior Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch subsequently adopted a resolved directory File and retained the generated-assets task dependency. The latest consolidated source changes still require exact-head CI and device/account acceptance before this candidate can be called build-validated. Keep PR #73 in draft while the remaining release blockers are open.
 
 ## 2026-12-28 — Additional source reconciliation and reliability fixes
 

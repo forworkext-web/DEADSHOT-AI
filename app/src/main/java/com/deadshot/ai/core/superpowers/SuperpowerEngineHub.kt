@@ -432,7 +432,7 @@ class MultimodalUnderstandingEngine(private val analyzer: MultimodalAnalyzer?) :
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val adapter = analyzer ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_PROVIDER, "No image/audio/video/screen understanding adapter is connected.")
         if (request.mediaReferences.isEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "No media references supplied.")
-        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Remote screen analysis is blocked unless screen sharing is active, the owner has enabled Gemini visual access for this session, and a verified Gemini provider is ready.")
+        if (adapter.remoteOnly && request.privateDataIncluded && !context.cloudDataTransferAllowed) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Remote screen analysis requires an active owner-started MediaProjection session and a verified Gemini provider.")
         val result = adapter.analyze(request.mediaReferences, request.text)
         return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.COMPLETED, result.summary, result.modalityNotes)
     }

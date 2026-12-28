@@ -190,7 +190,8 @@ class SuperpowerSkillAdapterTest {
         val skill = adapter(SuperpowerId.MULTIMODAL, SuperpowerEngineHub.standard(multimodalAnalyzer = analyzer))
         assertTrue(skill.description.contains("deadshot://live-screen"))
         assertTrue(skill.description.contains("local-first"))
-        assertTrue(skill.description.contains("one current in-memory screen frame may be sent to Gemini"))
+        assertTrue(skill.description.contains("one current in-memory frame may be sent automatically to Gemini"))
+        assertTrue(skill.description.contains("No separate in-app visual checkbox is required"))
         assertTrue(skill.description.contains("continuous cloud video is not sent"))
     }
 }
