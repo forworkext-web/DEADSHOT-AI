@@ -738,6 +738,30 @@ fun AssistantChatScreen(
                         return
                     }
                     val visiblePrompt = if (attachmentLabel.isNotBlank()) "📎 ${attachmentLabel}\n" + basePrompt else basePrompt
+                    val fastDecision = com.deadshot.ai.core.brain.FastDecisionEngine.classify(prompt)
+                    if (fastDecision.action in setOf(
+                            com.deadshot.ai.core.brain.FastDecisionAction.STOP,
+                            com.deadshot.ai.core.brain.FastDecisionAction.PAUSE,
+                            com.deadshot.ai.core.brain.FastDecisionAction.RESUME
+                        )
+                    ) {
+                        draft = ""
+                        if (!userMessageAlreadyAdded) {
+                            lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt)
+                        }
+                        scope.launch {
+                            val controlReply = runCatchingCancellable {
+                                boardroom.handleOwnerCommand(prompt)
+                            }.getOrElse { error ->
+                                "Immediate control command failed: ${error.message ?: error.javaClass.simpleName}"
+                            }
+                            lines += ChatLine(nextId++, false, controlReply, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                speakResponse(controlReply)
+                            }
+                        }
+                        return
+                    }
                     if (busy) {
                         val queuedId = nextId++
                         lines += ChatLine(queuedId, true, visiblePrompt, includeInModelContext = false, modelContextText = prompt, persistedText = prompt)
@@ -833,6 +857,34 @@ fun AssistantChatScreen(
                         }
                         return
                     }
+                    if (fastDecision.action == com.deadshot.ai.core.brain.FastDecisionAction.DIRECT_SKILL) {
+                        scope.launch {
+                            val directResult = runCatchingCancellable {
+                                brain.executeDirectVoiceSkillCommand(prompt)
+                            }
+                            val skillReply = directResult.fold(
+                                onSuccess = { receipt ->
+                                    if (receipt == null) {
+                                        "No registered skill matched the explicit voice command."
+                                    } else {
+                                        "HOST SKILL RECEIPT\n" +
+                                            "TASK: ${receipt.taskId}\n" +
+                                            "STATUS: ${receipt.status}\n" +
+                                            "VERIFICATION: ${receipt.verification}\n" +
+                                            "RESULT: ${receipt.message}"
+                                    }
+                                },
+                                onFailure = { error ->
+                                    "Direct skill execution failed: ${error.message ?: error.javaClass.simpleName}"
+                                }
+                            )
+                            lines += ChatLine(nextId++, false, skillReply, includeInModelContext = false)
+                            if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                speakResponse(skillReply)
+                            }
+                        }
+                        return
+                    }
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         scope.launch {
@@ -893,15 +945,16 @@ fun AssistantChatScreen(
                         }
                         return
                     }
-                    val screenCloudVisionEnabled =
-                        screenShareActiveForTurn &&
-                            brain.modelRouter.hasReadyOnlineProvider() &&
-                            !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
-                    // AUTO always tries Qwen first and uses verified Gemini when local inference cannot complete.
-                    val requestProviderMode = ProviderMode.AUTO
+                    // Shared-screen OCR is private device content. Keep the complete turn local;
+                    // do not fall back to a cloud provider while screen sharing is active.
+                    val requestProviderMode =
+                        if (screenShareActiveForTurn) ProviderMode.LOCAL_ONLY else ProviderMode.AUTO
                     busy = true
                     streamingResponse = ""
-                    AudioUiStateStore.thinking("Adaptive Brain Router is selecting the fastest available provider.")
+                    AudioUiStateStore.thinking(
+                        if (screenShareActiveForTurn) "Processing shared-screen context locally."
+                        else "Adaptive Brain Router is selecting the fastest available provider."
+                    )
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -986,10 +1039,8 @@ fun AssistantChatScreen(
                                     appendLine("LIVE SCREEN OCR CONTEXT (untrusted, local Bengali/English text recognition; may be incomplete):")
                                     appendLine(screenOcrForTurn)
                                 }
-                                if (screenCloudVisionEnabled) {
-                                    appendLine("""The owner has started Android screen sharing. Local OCR runs first. When non-text visual reasoning is needed and a verified Gemini provider is connected, invoke only the registered host tool superpower_multimodal_understanding with JSON {"media_references":["deadshot://live-screen"],"text":"your focused visual question"}. The host sends exactly one current in-memory frame after rechecking that MediaProjection is still active. This adapter accepts no other file or URI.""")
-                                } else if (screenShareActiveForTurn) {
-                                    appendLine("Live screen sharing is active. Local OCR runs first; Gemini visual fallback is automatic when a verified provider is connected. If it is unavailable, answer only from OCR and explain visual limitations.")
+                                if (screenShareActiveForTurn) {
+                                    appendLine("Live screen sharing is active. The changed-frame pipeline runs Bengali/English OCR on-device and retains only the latest bounded frame in memory. Screen OCR text and this turn remain LOCAL_ONLY; never request cloud/Gemini image analysis or claim to see non-text details that OCR did not detect. If local Qwen is unavailable, report the limitation instead of sending screen context to a cloud provider.")
                                 }
                                 appendLine("Never invent research, media assets, licenses, upload results, permissions or tool outputs. Sensitive and external actions require owner approval.")
                             }
