@@ -6,6 +6,8 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class CreatorDeliveryPackageRequest(
     val finalDocumentary: File,
@@ -50,26 +52,36 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         require(inputs.none { it.canonicalFile == destination.canonicalFile }) { "Archive cannot overwrite an input file." }
         val temp = File(parent, ".${destination.name}.part")
         val names = mutableListOf<String>()
+        val manifestEntries = JSONArray()
         try {
             ZipOutputStream(FileOutputStream(temp)).use { zip ->
                 fun add(file: File, entryName: String) {
-                    require(entryName !in names) { "Duplicate package entry." }
+                    require(entryName !in names && entryName != "manifest.json") { "Duplicate package entry." }
+                    val digest = sha256(file)
                     zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
                     FileInputStream(file).use { input ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) { val count = input.read(buffer); if (count < 0) break; zip.write(buffer, 0, count) }
                     }
                     zip.closeEntry(); names += entryName
+                    manifestEntries.put(JSONObject().put("path", entryName).put("sha256", digest).put("bytes", file.length()))
                 }
                 add(request.finalDocumentary, "documentary/final-documentary.mp4")
                 request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
+                val metadataBytes = request.metadataText.toByteArray(Charsets.UTF_8)
                 zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                zip.write(request.metadataText.toByteArray(Charsets.UTF_8))
+                zip.write(metadataBytes)
                 zip.closeEntry(); names += "metadata-and-references.txt"
+                manifestEntries.put(JSONObject().put("path", "metadata-and-references.txt").put("sha256", sha256(metadataBytes)).put("bytes", metadataBytes.size))
                 request.thumbnailOptions.forEachIndexed { index, file ->
                     val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
                     add(file, "thumbnails/thumbnail-${index + 1}.$ext")
                 }
+                val manifest = JSONObject().put("schema_version", 1).put("package_type", "DEADSHOT_CREATOR_DELIVERY")
+                    .put("artifact_count", manifestEntries.length()).put("artifacts", manifestEntries).toString(2)
+                zip.putNextEntry(ZipEntry("manifest.json").apply { time = 0L })
+                zip.write(manifest.toByteArray(Charsets.UTF_8))
+                zip.closeEntry(); names += "manifest.json"
             }
             require(temp.length() in 1..maxPackageBytes) { "Delivery archive is empty or exceeds the package size limit." }
             val hash = sha256(temp)
@@ -80,6 +92,9 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
             throw error
         }
     }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
