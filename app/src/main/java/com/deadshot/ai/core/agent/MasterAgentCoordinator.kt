@@ -26,12 +26,14 @@ import java.util.UUID
 enum class BoardMode { NORMAL, DARK }
 
 /** Defensive evidence tools are Dark Board-only and must never leak into Normal Board dispatch. */
-internal fun isNormalBoardSkillAllowed(skillId: String): Boolean =
-    skillId !in setOf(
-        "defensive_threat_intelligence",
-        "defensive_static_security_review",
-        "defensive_incident_evidence_triage"
-    )
+private val DARK_BOARD_ONLY_SKILLS = setOf(
+    "defensive_threat_intelligence",
+    "defensive_static_security_review",
+    "defensive_incident_evidence_triage"
+)
+
+internal fun isNormalBoardSkillAllowed(skillId: String): Boolean = skillId !in DARK_BOARD_ONLY_SKILLS
+internal fun isDarkBoardSkillAllowed(skillId: String): Boolean = skillId in DARK_BOARD_ONLY_SKILLS
 
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
