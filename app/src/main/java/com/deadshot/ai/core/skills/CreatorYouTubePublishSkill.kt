@@ -28,18 +28,19 @@ class CreatorYouTubePublishSkill(
 
     override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
         val jobId = JOB_ID.find(task.instruction)?.groupValues?.get(1) ?: return null
-        val queuedJobId = Regex("(?m)^Job: ([A-Za-z0-9._-]{4,64})$").find(output)
+        val reportedJobId = Regex("(?m)^Job: ([A-Za-z0-9._-]{4,64})$").find(output)
             ?.groupValues?.get(1) ?: return null
-        val workId = Regex("(?m)^WorkManager ID: ([0-9a-fA-F-]{36})$").find(output)
-            ?.groupValues?.get(1) ?: return null
-        if (jobId != queuedJobId || !output.startsWith("[YOUTUBE PRIVATE UPLOAD QUEUED]") ||
-            !output.contains("Visibility: PRIVATE")
-        ) return null
-        return SkillExecutionProof(
-            taskId = task.id,
-            evidenceReference = "youtube-upload-work:$workId",
-            verifiedBy = javaClass.name
-        )
+        if (jobId != reportedJobId || !output.contains("Visibility: PRIVATE")) return null
+        val evidence = if (output.startsWith("[YOUTUBE PRIVATE UPLOAD QUEUED]")) {
+            val workId = Regex("(?m)^WorkManager ID: ([0-9a-fA-F-]{36})$").find(output)
+                ?.groupValues?.get(1) ?: return null
+            "youtube-upload-work:$workId"
+        } else if (output.startsWith("[YOUTUBE PRIVATE UPLOAD ALREADY COMPLETE]")) {
+            val videoId = Regex("(?m)^YouTube Video ID: ([A-Za-z0-9_-]{8,64})$").find(output)
+                ?.groupValues?.get(1) ?: return null
+            "youtube-video:$videoId"
+        } else return null
+        return SkillExecutionProof(task.id, evidence, javaClass.name)
     }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
@@ -56,7 +57,22 @@ class CreatorYouTubePublishSkill(
         require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "This tool only stages PRIVATE uploads. Public/unlisted visibility needs its own owner approval."
         }
-        require(job.approval != null) { "A stored owner approval is required before upload." }
+        require(job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) == true) {
+            "A current owner approval matching the exact private video and metadata is required before upload."
+        }
+        if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
+            val videoId = job.youtubeVideoId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{8,64}")) }
+                ?: throw IllegalStateException("The private upload journal has no valid YouTube video ID.")
+            return Result.success(
+                buildString {
+                    appendLine("[YOUTUBE PRIVATE UPLOAD ALREADY COMPLETE]")
+                    appendLine("Job: $jobId")
+                    appendLine("Visibility: PRIVATE")
+                    appendLine("YouTube Video ID: $videoId")
+                    append("No duplicate upload was queued.")
+                }
+            )
+        }
 
         // Final exports live under projectsRootDirectory/preview-approvals/<project>/renders,
         // not under the timeline project's separate per-project working directory.
