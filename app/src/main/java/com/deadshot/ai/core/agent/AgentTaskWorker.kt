@@ -38,10 +38,10 @@ class AgentTaskWorker(
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
         val mode = runCatching {
             BoardMode.valueOf(inputData.getString(KEY_BOARD_MODE) ?: "")
-        }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Invalid board mode.")) }
+        }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "INVALID_BOARD_MODE")) }
         val agentIds = inputData.getString(KEY_AGENT_IDS).orEmpty()
             .split(",").map(String::trim).filter(String::isNotBlank).toSet()
-        if (agentIds.isEmpty()) return Result.failure(workDataOf(KEY_ERROR to "Agent assignment is empty."))
+        if (agentIds.isEmpty()) return Result.failure(workDataOf(KEY_ERROR to "AGENT_ASSIGNMENT_EMPTY"))
 
         var coordinator: MasterAgentCoordinator? = null
         return try {
@@ -49,7 +49,7 @@ class AgentTaskWorker(
             val taskCoordinator = runtime.masterAgentCoordinator
             coordinator = taskCoordinator
             if (taskCoordinator.backgroundTaskObjective(taskId).isNullOrBlank()) {
-                return Result.failure(workDataOf(KEY_ERROR to "Encrypted Board task state is missing."))
+                return Result.failure(workDataOf(KEY_ERROR to "TASK_STATE_MISSING"))
             }
             // Dark Board evidence adapters are deterministic and local; they do not require a model.
             // Normal Board may lazily restore the already-selected Qwen model after process death.
@@ -60,7 +60,7 @@ class AgentTaskWorker(
             ) {
                 runtime.localModel.loadSelectedModel()
             }
-            val report = taskCoordinator.executeBackgroundTask(
+            taskCoordinator.executeBackgroundTask(
                 taskId = taskId,
                 mode = mode,
                 agentIds = agentIds
@@ -69,7 +69,8 @@ class AgentTaskWorker(
                 applicationContext,
                 "agent-task-completed:$taskId"
             )
-            Result.success(workDataOf(KEY_REPORT to report))
+            // Detailed output is already persisted in encrypted Board task history.
+            Result.success()
         } catch (cancelled: CancellationException) {
             // WorkManager cancellation is an owner/system control signal, not a task failure.
             throw cancelled
@@ -87,7 +88,8 @@ class AgentTaskWorker(
                 runCatching {
                     recoveryCoordinator?.markBackgroundTaskFailed(taskId, mode, reason)
                 }
-                Result.failure(workDataOf(KEY_ERROR to reason.take(1_500)))
+                // Detailed failure reason is stored in encrypted Board task state.
+                Result.failure(workDataOf(KEY_ERROR to "TASK_FAILED"))
             }
         }
     }

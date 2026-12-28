@@ -28,8 +28,7 @@ class CreatorWorkflowWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val projectId = inputData.getString(KEY_PROJECT_ID)
-            ?: return Result.failure(Data.Builder().putString("reason", "Missing project ID").build())
+        val projectId = inputData.getString(KEY_PROJECT_ID) ?: return Result.failure()
         if (!projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) return Result.failure()
 
         val history = CreatorProjectHistoryStore(
@@ -138,13 +137,13 @@ class CreatorWorkflowWorker(
                     )
                 )
             }
-            setForeground(foregroundInfo(summary.take(140), 100, false))
+            setForeground(foregroundInfo("Workflow completed", 100, false))
             when (result.status) {
                 WorkflowStatus.COMPLETED,
                 WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS,
                 WorkflowStatus.PAUSED_FOR_APPROVAL -> Result.success()
                 WorkflowStatus.BLOCKED,
-                WorkflowStatus.FAILED -> Result.failure(Data.Builder().putString("summary", summary.take(500)).build())
+                WorkflowStatus.FAILED -> Result.failure()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -152,9 +151,9 @@ class CreatorWorkflowWorker(
             Result.retry()
         } catch (error: IOException) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(Data.Builder().putString("reason", error.message?.take(400)).build())
+            else Result.failure()
         } catch (error: Exception) {
-            Result.failure(Data.Builder().putString("reason", error.message?.take(400) ?: error::class.simpleName).build())
+            Result.failure()
         }
     }
 
