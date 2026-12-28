@@ -32,7 +32,11 @@ data class LiveScreenShareSnapshot(
     val frameCount: Long = 0,
     val lastOcrText: String = "",
     val status: String = "Screen sharing is off.",
-    val lastFrameAtEpochMillis: Long? = null
+    val lastFrameAtEpochMillis: Long? = null,
+    val lastChangedAtEpochMillis: Long? = null,
+    val changeSequence: Long = 0,
+    val changedFrameCount: Long = 0,
+    val lastChangeScore: Float = 0f
 )
 
 /**
@@ -46,6 +50,7 @@ object LiveScreenShareSession {
 
     private val lock = Any()
     private var latestFrame: ByteArray? = null
+    private val changeDetector = ScreenFrameChangeDetector()
     @Volatile private var frameConsumer: ((ByteArray) -> Unit)? = null
     /** True only while the owner-started Android MediaProjection session is active. */
     val isActive: Boolean
@@ -59,9 +64,10 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            changeDetector.reset()
             mutableState.value = LiveScreenShareSnapshot(
                 active = true,
-                status = "Screen sharing is active. Frames stay on-device; OCR runs when requested."
+                status = "Screen sharing is active. Only materially changed frames trigger local OCR."
             )
         }
     }
@@ -76,14 +82,21 @@ object LiveScreenShareSession {
             if (!previous.active) {
                 null
             } else {
+                val change = changeDetector.inspect(jpeg)
+                val now = System.currentTimeMillis()
                 latestFrame?.fill(0)
                 latestFrame = jpeg.copyOf()
                 mutableState.value = previous.copy(
                     frameCount = previous.frameCount + 1,
-                    status = "Live screen connected · latest frame stored locally.",
-                    lastFrameAtEpochMillis = System.currentTimeMillis()
+                    changedFrameCount = previous.changedFrameCount + if (change.changed) 1 else 0,
+                    changeSequence = previous.changeSequence + if (change.changed) 1 else 0,
+                    lastChangedAtEpochMillis = if (change.changed) now else previous.lastChangedAtEpochMillis,
+                    lastChangeScore = change.score,
+                    status = if (change.changed) "Screen changed · local frame analysis queued."
+                        else "Screen unchanged · frame retained locally; analysis skipped.",
+                    lastFrameAtEpochMillis = now
                 )
-                frameConsumer
+                if (change.changed) frameConsumer else null
             }
         }
         if (consumer == null) {
@@ -129,6 +142,7 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            changeDetector.reset()
             mutableState.value = LiveScreenShareSnapshot(
                 status = "Screen sharing stopped: " + message.take(240)
             )
@@ -139,6 +153,7 @@ object LiveScreenShareSession {
         synchronized(lock) {
             latestFrame?.fill(0)
             latestFrame = null
+            changeDetector.reset()
             mutableState.value = LiveScreenShareSnapshot(status = message)
         }
     }
