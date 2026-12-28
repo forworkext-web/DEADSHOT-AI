@@ -143,6 +143,66 @@ fun CreatorTimelinePreviewScreen(
     var progress by remember(projectId) { mutableStateOf(0f) }
     var errorMessage by remember(projectId) { mutableStateOf("") }
     var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
+    var subtitleFile by remember(projectId) { mutableStateOf<File?>(null) }
+
+    val subtitlePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val resolver = context.contentResolver
+                        val mime = resolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+                        val extension = when (mime) {
+                            "text/vtt", "application/vtt" -> "vtt"
+                            "application/x-subrip", "application/srt" -> "srt"
+                            else -> {
+                                val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                                    .orEmpty()
+                                name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                            }
+                        }
+                        require(extension == "srt" || extension == "vtt") {
+                            "Choose an SRT or WebVTT subtitle file."
+                        }
+                        val directory = File(context.filesDir, "creator-projects/$projectId/generated/subtitles")
+                        require(directory.exists() || directory.mkdirs()) { "Could not create the private subtitle directory." }
+                        val destination = File(directory, "owner-selected.$extension")
+                        val temporary = File(directory, ".owner-selected.$extension.part")
+                        try {
+                            resolver.openInputStream(uri)?.use { input ->
+                                java.io.FileOutputStream(temporary).use { output ->
+                                    val buffer = ByteArray(16 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= 10L * 1024L * 1024L) { "Subtitle file exceeds the 10 MiB limit." }
+                                        output.write(buffer, 0, count)
+                                    }
+                                    require(total > 0L) { "Subtitle file is empty." }
+                                }
+                            } ?: throw IllegalStateException("Could not open the selected subtitle file.")
+                            if (destination.exists() && !destination.delete()) throw IllegalStateException("Could not replace the previous subtitle file.")
+                            check(temporary.renameTo(destination)) { "Could not save the selected subtitle file." }
+                        } catch (failure: Exception) {
+                            temporary.delete()
+                            throw failure
+                        }
+                        destination
+                    }
+                    subtitleFile = imported
+                    errorMessage = ""
+                    stage = "Subtitle sidecar selected. It will be checked against the final timeline before rendering."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Could not import subtitle file."
+                }
+            }
+        }
+    }
 
 
     LaunchedEffect(projectId) {
@@ -228,6 +288,7 @@ fun CreatorTimelinePreviewScreen(
                         audioTracks = narrationTracks,
                         destination = destination,
                         assetFrameProvider = frameProvider,
+                        subtitleFile = subtitleFile,
                         onProgress = { label, completed, total ->
                             scope.launch(Dispatchers.Main.immediate) {
                                 stage = label
@@ -665,6 +726,13 @@ fun CreatorTimelinePreviewScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
             ) {
                 Text(if (busy) "WORKING…" else "GENERATE 960P REVIEW PREVIEW")
+            }
+            OutlinedButton(
+                onClick = { subtitlePickerLauncher.launch(arrayOf("application/x-subrip", "application/srt", "text/vtt", "application/vtt", "text/plain")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(subtitleFile?.let { "SUBTITLE QC · ${it.name}" } ?: "OPTIONAL · SELECT SRT / WEBVTT SUBTITLES")
             }
             Button(
                 onClick = ::renderFinal,
