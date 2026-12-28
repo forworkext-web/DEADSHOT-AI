@@ -251,7 +251,7 @@ class DeadshotRuntime(context: Context) {
                     DeviceProfileReader.read(context.applicationContext),
                     backgroundResourceMonitor.snapshot(),
                     online
-                ).allowBackgroundModelInference
+                ).allowForegroundModelInference
             }
         ) { providerId ->
             when (providerId) {
