@@ -18,6 +18,7 @@ import com.deadshot.ai.core.telemetry.ExecutionTelemetry
  */
 class ActionExecutionController {
     private val uiMutex = Mutex()
+    private val externalMutationMutex = Mutex()
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
     suspend fun <T> execute(taskId: String, actionKind: ActionKind, block: suspend () -> T): T {
@@ -25,14 +26,19 @@ class ActionExecutionController {
         val job = requireNotNull(currentCoroutineContext()[Job]) { "Action execution requires a cancellable coroutine." }
         check(activeJobs.putIfAbsent(taskId, job) == null) { "This action is already executing." }
         return try {
-            if (requiresExclusiveForegroundUi(actionKind)) {
-                uiMutex.withLock {
+            when {
+                requiresExclusiveForegroundUi(actionKind) -> uiMutex.withLock {
                     currentCoroutineContext().ensureActive()
                     block()
                 }
-            } else {
-                currentCoroutineContext().ensureActive()
-                block()
+                requiresExclusiveMutation(actionKind) -> externalMutationMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    block()
+                }
+                else -> {
+                    currentCoroutineContext().ensureActive()
+                    block()
+                }
             }
         } finally {
             activeJobs.remove(taskId, job)
@@ -59,6 +65,19 @@ class ActionExecutionController {
         ActionKind.OPEN_APP,
         ActionKind.NAVIGATE_UI,
         ActionKind.INTERACT_WITH_UI
+    )
+
+    /** Prevent duplicate/racing writes to connected services and destructive resources. */
+    private fun requiresExclusiveMutation(kind: ActionKind): Boolean = kind in setOf(
+        ActionKind.SEND_MESSAGE,
+        ActionKind.PUBLISH_CONTENT,
+        ActionKind.PURCHASE_OR_TRANSFER,
+        ActionKind.CHANGE_ACCOUNT_SECURITY,
+        ActionKind.SHARE_PRIVATE_DATA,
+        ActionKind.DELETE_OR_OVERWRITE_DATA,
+        ActionKind.INSTALL_CODE_OR_APP,
+        ActionKind.GRANT_PERMISSION,
+        ActionKind.UNKNOWN
     )
 }
 
