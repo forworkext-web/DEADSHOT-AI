@@ -11,7 +11,9 @@ data class McpServerConfig(
     val id: String,
     val endpoint: String,
     val bearerToken: String?,
-    val allowLoopbackHttp: Boolean
+    val allowLoopbackHttp: Boolean,
+    /** Exact tool names explicitly reviewed by the owner as read-only. */
+    val readOnlyToolNames: Set<String> = emptySet()
 )
 
 /** Endpoint metadata is local; bearer tokens are encrypted with a per-server Android Keystore key. */
@@ -55,8 +57,31 @@ class McpServerRegistry(context: Context) {
             )
             String(SecureVault(aliasFor(id)).decrypt(sealed), Charsets.UTF_8)
         } else null
-        return McpServerConfig(id, endpoint, token, item.optBoolean("allow_loopback_http", false))
+        val readOnlyToolsJson = item.optJSONArray("read_only_tools")
+        val readOnlyTools = (0 until (readOnlyToolsJson?.length() ?: 0))
+            .map { readOnlyToolsJson!!.optString(it) }.toSet()
+        return McpServerConfig(
+            id, endpoint, token, item.optBoolean("allow_loopback_http", false),
+            validateReadOnlyToolNames(readOnlyTools)
+        )
     }
+
+    @Synchronized
+    fun setReadOnlyToolNames(id: String, names: Set<String>) {
+        validateId(id)
+        val normalized = validateReadOnlyToolNames(names)
+        val all = readAll()
+        val item = all.optJSONObject(id)
+            ?: throw IllegalArgumentException("MCP server '$id' is not configured.")
+        item.put("read_only_tools", org.json.JSONArray(normalized.sorted()))
+        check(preferences.edit().putString(KEY_SERVERS, all.toString()).commit()) {
+            "MCP read-only tool policy could not be saved."
+        }
+    }
+
+    @Synchronized
+    fun isReadOnlyTool(id: String, toolName: String): Boolean =
+        get(id)?.readOnlyToolNames?.contains(toolName) == true
 
     @Synchronized
     fun remove(id: String) {
@@ -83,6 +108,18 @@ class McpServerRegistry(context: Context) {
         private const val PREFERENCES = "deadshot_mcp_servers"
         private const val KEY_SERVERS = "servers"
         private const val MAX_TOKEN_CHARS = 4_096
+
+        fun validateReadOnlyToolNames(names: Set<String>): Set<String> {
+            require(names.size <= 250) { "At most 250 MCP tools may be allowlisted." }
+            val normalized = names.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            require(normalized.size == names.count { it.isNotBlank() }) {
+                "MCP read-only tool names must be unique."
+            }
+            require(normalized.all { it.matches(Regex("^[A-Za-z0-9_.-]{1,100}$")) }) {
+                "MCP read-only tool names contain an invalid identifier."
+            }
+            return normalized
+        }
 
         /**
          * Re-resolve the configured host on the IO dispatcher immediately before connecting.
