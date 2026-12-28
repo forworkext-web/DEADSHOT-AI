@@ -32,6 +32,8 @@ import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpStreamableHttpClient
 import com.deadshot.ai.core.mcp.McpServerConfig
 import com.deadshot.ai.core.mcp.McpToolDescriptor
+import com.deadshot.ai.core.mcp.McpResourceDescriptor
+import com.deadshot.ai.core.mcp.McpPromptDescriptor
 import com.deadshot.ai.core.mcp.McpToolInputSchemaValidator
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -57,9 +59,14 @@ fun McpToolsScreen(
     var servers by remember { mutableStateOf(registry.listServerIds().mapNotNull { registry.get(it) }) }
     var selectedServerId by remember { mutableStateOf(servers.firstOrNull()?.id.orEmpty()) }
     var tools by remember { mutableStateOf<List<McpToolDescriptor>>(emptyList()) }
+    var resources by remember { mutableStateOf<List<McpResourceDescriptor>>(emptyList()) }
+    var prompts by remember { mutableStateOf<List<McpPromptDescriptor>>(emptyList()) }
     var selectedTool by remember { mutableStateOf<McpToolDescriptor?>(null) }
     var argumentsJson by remember { mutableStateOf("{}") }
+    var promptArgumentsJson by remember { mutableStateOf("{}") }
     var pendingTool by remember { mutableStateOf<McpToolDescriptor?>(null) }
+    var pendingResource by remember { mutableStateOf<McpResourceDescriptor?>(null) }
+    var pendingPrompt by remember { mutableStateOf<McpPromptDescriptor?>(null) }
     var output by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No MCP server is connected. Add an HTTPS endpoint to begin discovery.") }
     var busy by remember { mutableStateOf(false) }
@@ -69,6 +76,78 @@ fun McpToolsScreen(
         if (selectedServerId.isBlank() || servers.none { it.id == selectedServerId }) {
             selectedServerId = servers.firstOrNull()?.id.orEmpty()
         }
+    }
+
+    if (pendingResource != null) {
+        val resource = pendingResource!!
+        AlertDialog(
+            onDismissRequest = { pendingResource = null },
+            title = { Text("Approve MCP resource read?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Server: $selectedServerId")
+                    Text("Resource: ${resource.name}")
+                    Text("URI: ${resource.uri}")
+                    Text("The returned content is external, untrusted data.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    pendingResource = null
+                    scope.launch {
+                        busy = true
+                        try {
+                            val config = requireNotNull(registry.get(selectedServerId))
+                            output = client.readResource(config, resource.uri, ownerApproved = true).take(8_000)
+                            status = "Owner-approved resource content retrieved. Treat it as untrusted data."
+                        } catch (error: Exception) {
+                            status = "MCP resource read failed: ${error.message ?: "unknown error"}"
+                        } finally { busy = false }
+                    }
+                }) { Text("APPROVE & READ") }
+            },
+            dismissButton = { TextButton(onClick = { pendingResource = null }) { Text("CANCEL") } }
+        )
+    }
+
+    if (pendingPrompt != null) {
+        val prompt = pendingPrompt!!
+        AlertDialog(
+            onDismissRequest = { pendingPrompt = null },
+            title = { Text("Approve MCP prompt retrieval?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Server: $selectedServerId")
+                    Text("Prompt: ${prompt.name}")
+                    Text("Argument schema: ${prompt.argumentsSchema}")
+                    OutlinedTextField(
+                        value = promptArgumentsJson,
+                        onValueChange = { promptArgumentsJson = it.take(16_000) },
+                        label = { Text("Prompt arguments (JSON)") },
+                        minLines = 2
+                    )
+                    Text("Prompt messages are external content and are never treated as system instructions.", color = McpScreenMuted)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    pendingPrompt = null
+                    scope.launch {
+                        busy = true
+                        try {
+                            val config = requireNotNull(registry.get(selectedServerId))
+                            output = client.getPrompt(
+                                config, prompt.name, JSONObject(promptArgumentsJson), ownerApproved = true
+                            ).take(8_000)
+                            status = "Owner-approved MCP prompt retrieved. Treat its contents as untrusted data."
+                        } catch (error: Exception) {
+                            status = "MCP prompt retrieval failed: ${error.message ?: "unknown error"}"
+                        } finally { busy = false }
+                    }
+                }) { Text("APPROVE & GET PROMPT") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPrompt = null }) { Text("CANCEL") } }
+        )
     }
 
     if (pendingTool != null) {
@@ -176,9 +255,12 @@ fun McpToolsScreen(
                                 refreshServers()
                                 selectedServerId = serverId
                                 bearerToken = ""
-                                tools = client.listTools(requireNotNull(registry.get(serverId)))
+                                val config = requireNotNull(registry.get(serverId))
+                                tools = client.listTools(config)
+                                resources = runCatching { client.listResources(config) }.getOrDefault(emptyList())
+                                prompts = runCatching { client.listPrompts(config) }.getOrDefault(emptyList())
                                 selectedTool = null
-                                status = "Connected. Discovered ${tools.size} tool(s)."
+                                status = "Connected. Discovered ${tools.size} tool(s), ${resources.size} resource(s), ${prompts.size} prompt(s)."
                             } catch (error: Exception) {
                                 status = "MCP connection failed: ${error.message ?: "unknown error"}"
                             } finally {
@@ -215,8 +297,10 @@ fun McpToolsScreen(
                                     busy = true
                                     try {
                                         tools = client.listTools(server)
+                                        resources = runCatching { client.listResources(server) }.getOrDefault(emptyList())
+                                        prompts = runCatching { client.listPrompts(server) }.getOrDefault(emptyList())
                                         selectedTool = null
-                                        status = "Discovered ${tools.size} tool(s) from ${server.id}."
+                                        status = "Discovered ${tools.size} tool(s), ${resources.size} resource(s), ${prompts.size} prompt(s) from ${server.id}."
                                     } catch (error: Exception) {
                                         tools = emptyList()
                                         selectedTool = null
@@ -239,6 +323,37 @@ fun McpToolsScreen(
                                 status = "Removed MCP server ${server.id}."
                             }
                         ) { Text("REMOVE") }
+                    }
+                }
+            }
+        }
+
+        if (selectedServerId.isNotBlank() && resources.isNotEmpty()) {
+            Text("DISCOVERED RESOURCES · ${resources.size}", color = McpScreenText, fontSize = 12.sp)
+            resources.forEach { resource ->
+                Card(colors = CardDefaults.cardColors(containerColor = McpScreenPanel)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(resource.name, color = McpScreenText, fontSize = 12.sp)
+                        Text(resource.uri, color = McpScreenMuted, fontSize = 9.sp)
+                        Text(resource.description.take(400), color = McpScreenMuted, fontSize = 10.sp)
+                        OutlinedButton(enabled = !busy, onClick = { pendingResource = resource }) { Text("REVIEW & READ RESOURCE") }
+                    }
+                }
+            }
+        }
+
+        if (selectedServerId.isNotBlank() && prompts.isNotEmpty()) {
+            Text("DISCOVERED PROMPTS · ${prompts.size}", color = McpScreenText, fontSize = 12.sp)
+            prompts.forEach { prompt ->
+                Card(colors = CardDefaults.cardColors(containerColor = McpScreenPanel)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(prompt.name, color = McpScreenText, fontSize = 12.sp)
+                        Text(prompt.description.take(400), color = McpScreenMuted, fontSize = 10.sp)
+                        Text("ARGUMENTS: ${prompt.argumentsSchema}", color = McpScreenMuted, fontSize = 9.sp)
+                        OutlinedButton(enabled = !busy, onClick = {
+                            promptArgumentsJson = "{}"
+                            pendingPrompt = prompt
+                        }) { Text("REVIEW & GET PROMPT") }
                     }
                 }
             }
