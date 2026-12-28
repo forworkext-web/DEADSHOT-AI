@@ -25,7 +25,7 @@ class CodingEngineerWorkerSkill(
     override val displayName: String = "Coding Engineer Worker"
     override val description: String =
         "Use exactly ACTION: CHECK_STATUS\\nSOURCE_SHA: <40-hex> to read a run, or ACTION: DISPATCH_FULL_VALIDATION\\nSOURCE_SHA: <40-hex> to request fixed FULL validation. Dispatch requires the owner to explicitly approve the same 40-character SHA in the original message."
-    override val actionKind: ActionKind = ActionKind.UNKNOWN
+    override val actionKind: ActionKind = ActionKind.READ_CONNECTED_ACCOUNT
 
     override fun actionKindFor(task: BrainTask): ActionKind = when (action(task.instruction)) {
         ACTION_STATUS -> ActionKind.READ_CONNECTED_ACCOUNT
