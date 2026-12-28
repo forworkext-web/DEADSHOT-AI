@@ -60,7 +60,8 @@ class ActionExecutionController {
     private fun requiresExclusiveForegroundUi(kind: ActionKind): Boolean = kind in setOf(
         ActionKind.OPEN_APP,
         ActionKind.NAVIGATE_UI,
-        ActionKind.INTERACT_WITH_UI
+        ActionKind.INTERACT_WITH_UI,
+        ActionKind.SCROLL_OR_SEARCH
     )
 }
 
