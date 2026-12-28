@@ -17,6 +17,16 @@ class AdaptiveExecutionPolicyTest {
         val p = AdaptiveExecutionPolicy.evaluate(device(6L * 1024 * 1024 * 1024), resources(1_500L * 1024 * 1024), true)
         assertEquals(2, p.maxConcurrentAgents)
     }
+    @Test fun moderateThermalPressureKeepsInteractiveForegroundInferenceAvailable() {
+        val profile = AdaptiveExecutionPolicy.evaluate(
+            device(6L * 1024 * 1024 * 1024),
+            resources(1L * 1024 * 1024 * 1024, thermal = android.os.PowerManager.THERMAL_STATUS_MODERATE),
+            true
+        )
+        assertTrue(profile.allowForegroundModelInference)
+        assertFalse(profile.allowBackgroundModelInference)
+    }
+
     @Test fun lowMemoryDefersBackgroundInference() {
         val p = AdaptiveExecutionPolicy.evaluate(device(6L * 1024 * 1024 * 1024), resources(300L * 1024 * 1024, low = true), true)
         assertFalse(p.allowBackgroundModelInference)
