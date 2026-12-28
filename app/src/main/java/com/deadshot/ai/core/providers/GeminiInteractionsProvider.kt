@@ -223,7 +223,11 @@ internal fun selectLowCostGeminiModels(root: JSONObject): List<String> {
     val available = mutableSetOf<String>()
     for (index in 0 until models.length()) {
         val model = models.optJSONObject(index) ?: continue
-        val name = model.optString("name").removePrefix("models/")
+        // Models.list exposes a versioned resource name and an unversioned baseModelId;
+        // Interactions requests must use the base model identifier.
+        val name = model.optString("baseModelId").ifBlank {
+            model.optString("name").removePrefix("models/")
+        }
         val methods = model.optJSONArray("supportedGenerationMethods") ?: JSONArray()
         val supportsGeneration = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
         if (name in LOW_COST_FLASH_CANDIDATES && supportsGeneration) available += name
