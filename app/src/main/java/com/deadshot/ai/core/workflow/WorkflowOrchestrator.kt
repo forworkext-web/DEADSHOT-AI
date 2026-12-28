@@ -139,7 +139,7 @@ class WorkflowOrchestrator(
             resolveActionKinds(plan, sensitivity)
         } catch (error: Exception) {
             return WorkflowPreflightReport(
-                workflowId = resolvedPlan.id,
+                workflowId = plan.id,
                 status = WorkflowPreflightStatus.BLOCKED,
                 orderedStepIds = emptyList(),
                 blockers = listOf("A host skill could not safely classify workflow action risk: ${error.message ?: error.javaClass.simpleName}")
@@ -247,7 +247,7 @@ class WorkflowOrchestrator(
                 message = error.message ?: "Host could not safely classify workflow action risk."
             )
             onStep(invalid)
-            return WorkflowExecutionResult(resolvedPlan.id, resolvedPlan.title, WorkflowStatus.BLOCKED, listOf(invalid))
+            return WorkflowExecutionResult(plan.id, plan.title, WorkflowStatus.BLOCKED, listOf(invalid))
         }
         val order = try {
             validatedOrder(resolvedPlan)
@@ -483,12 +483,24 @@ class WorkflowOrchestrator(
             ActionKind.DELETE_OR_OVERWRITE_DATA, ActionKind.INSTALL_CODE_OR_APP,
             ActionKind.GRANT_PERMISSION, ActionKind.UNKNOWN
         )
-        return when {
-            modelHint in proofKinds -> modelHint
-            hostKind in proofKinds -> hostKind
-            hostKind != ActionKind.CREATE_LOCAL_DRAFT -> hostKind
-            else -> modelHint
+        fun rank(kind: ActionKind): Int = when (kind) {
+            ActionKind.UNKNOWN -> 100
+            ActionKind.PURCHASE_OR_TRANSFER,
+            ActionKind.CHANGE_ACCOUNT_SECURITY,
+            ActionKind.SHARE_PRIVATE_DATA,
+            ActionKind.DELETE_OR_OVERWRITE_DATA,
+            ActionKind.INSTALL_CODE_OR_APP,
+            ActionKind.GRANT_PERMISSION -> 90
+            ActionKind.PUBLISH_CONTENT,
+            ActionKind.SEND_MESSAGE,
+            ActionKind.INTERACT_WITH_UI,
+            ActionKind.OPEN_APP,
+            ActionKind.NAVIGATE_UI -> 70
+            ActionKind.READ_CONNECTED_ACCOUNT,
+            ActionKind.READ_LOCAL_FILE -> 20
+            ActionKind.CREATE_LOCAL_DRAFT -> 10
         }
+        return if (rank(hostKind) >= rank(modelHint)) hostKind else modelHint
     }
 
     private fun validateResumeResults(
