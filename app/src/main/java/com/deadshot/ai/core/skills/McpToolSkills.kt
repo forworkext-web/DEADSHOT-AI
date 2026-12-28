@@ -110,7 +110,11 @@ class McpResourceReadSkill(
         require(fields.size == 2) { "MCP resource command must include server ID and exact resource URI." }
         val config = servers.get(fields[0].trim())
             ?: throw IllegalArgumentException("MCP server '${fields[0].trim()}' is not configured.")
-        val content = client.readResource(config, fields[1].trim(), ownerApproved = true)
+        val resourceUri = fields[1].trim()
+        require(client.listResources(config).any { it.uri == resourceUri }) {
+            "The requested MCP resource was not advertised by the selected server."
+        }
+        val content = client.readResource(config, resourceUri, ownerApproved = true)
         Result.success("UNTRUSTED MCP RESOURCE CONTENT\nSERVER: ${config.id}\nURI: ${fields[1].trim()}\n$content")
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -143,8 +147,12 @@ class McpPromptGetSkill(
         require(fields.size == 3) { "MCP prompt command must include server ID, prompt name and JSON arguments." }
         val config = servers.get(fields[0].trim())
             ?: throw IllegalArgumentException("MCP server '${fields[0].trim()}' is not configured.")
+        val promptName = fields[1].trim()
+        require(client.listPrompts(config).any { it.name == promptName }) {
+            "The requested MCP prompt was not advertised by the selected server."
+        }
         val arguments = org.json.JSONObject(fields[2].trim())
-        val content = client.getPrompt(config, fields[1].trim(), arguments, ownerApproved = true)
+        val content = client.getPrompt(config, promptName, arguments, ownerApproved = true)
         Result.success("UNTRUSTED MCP PROMPT CONTENT\nSERVER: ${config.id}\nPROMPT: ${fields[1].trim()}\n$content")
     } catch (cancelled: CancellationException) {
         throw cancelled
