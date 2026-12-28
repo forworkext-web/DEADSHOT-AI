@@ -376,6 +376,10 @@ class DeadshotAudioSessionFactory(
                     "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
                 VoiceConversationMode.Command.STOP ->
                     "Voice conversation mode is off. DEADSHOT wake-word standby remains active."
+                VoiceConversationMode.Command.WAKE_ENABLE ->
+                    "Wake-word standby is enabled. Say DEADSHOT to start a hands-free conversation."
+                VoiceConversationMode.Command.WAKE_DISABLE ->
+                    "Wake-word listening will stop after this confirmation. You can enable it again from DEADSHOT voice controls."
                 null -> characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
                 // Detach the long-running debate from the wake-word callback. Returning immediately
                 // re-arms the shared microphone so Pause/Resume/Stop commands remain reachable.
@@ -460,7 +464,11 @@ class DeadshotAudioSessionFactory(
             }
             AudioUiStateStore.response(interactionId, responseText)
             // Keep voice replies audible even while the owner is on Home, Studio or Security.
-            AudioSpeechOutput.speak(context, responseText)
+            AudioSpeechOutput.speak(context, responseText) { _ ->
+                if (voiceModeCommand == VoiceConversationMode.Command.WAKE_DISABLE) {
+                    AudioCaptureController.stop(context)
+                }
+            }
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
