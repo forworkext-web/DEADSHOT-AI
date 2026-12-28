@@ -22,6 +22,22 @@ class ProactiveIntelligenceEngineTest {
     }
 
     @Test
+    fun boardTaskAndMeetingStateProduceProactiveInsights() {
+        val insights = ProactiveIntelligenceEngine.evaluate(
+            DeviceHealthSnapshot(
+                masterBrainReady = true,
+                accessibilityConnected = true,
+                pendingBoardTasks = 3,
+                retryingBoardTasks = 1,
+                activeBoardMode = "DARK"
+            )
+        )
+        assertTrue(insights.any { it.id == "retrying_board_tasks" && it.priority == ProactiveInsightPriority.HIGH })
+        assertTrue(insights.any { it.id == "pending_board_tasks" })
+        assertTrue(insights.any { it.id == "active_board_meeting" })
+    }
+
+    @Test
     fun healthyDeviceProducesNoProactiveNoise() {
         assertTrue(
             ProactiveIntelligenceEngine.evaluate(

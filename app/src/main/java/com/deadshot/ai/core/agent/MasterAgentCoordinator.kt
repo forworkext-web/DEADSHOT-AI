@@ -297,7 +297,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             val sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL
             val response = runCatching {
                 brain.generate(
-                    ModelRequest(prompt, sensitivity = sensitivity, providerMode = ProviderMode.AUTO)
+                    ModelRequest(prompt, sensitivity = sensitivity, providerMode = ProviderMode.AUTO, boardMode = mode.name)
                 ).getOrThrow().text.trim().take(MAX_REPORT_CHARS)
             }.getOrElse { error ->
                 "এই সদস্যের reasoning সম্পন্ন হয়নি: ${error.message ?: "কোনো provider প্রস্তুত নেই"}। কাজ সম্পন্ন হয়েছে বলে গণ্য করা হয়নি।"
@@ -312,7 +312,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 ModelRequest(
                     BoardConsensusEngine.prompt(mode, input, contributions),
                     sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL,
-                    providerMode = ProviderMode.AUTO
+                    providerMode = ProviderMode.AUTO,
+                    boardMode = mode.name
                 )
             ).getOrThrow().text.trim().take(MAX_FINAL_RESPONSE_CHARS)
         }.getOrElse {
@@ -571,7 +572,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                             ModelRequest(
                                 prompt = "A local defensive analysis adapter did not complete the owner's authorized security review. Continue with bounded defensive reasoning only. Use only the owner-supplied evidence. Explain evidence, likely defensive implications, safe remediation and verification. Do not provide exploit execution, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\\nOWNER EVIDENCE:\\n${objective.take(4_000)}\\nLOCAL ADAPTER RESULT:\\n${result.message.take(1_000)}",
                                 sensitivity = DataSensitivity.CONFIDENTIAL,
-                                providerMode = ProviderMode.AUTO
+                                providerMode = ProviderMode.AUTO,
+                                boardMode = mode.name
                             )
                         ).getOrThrow().text
                     }

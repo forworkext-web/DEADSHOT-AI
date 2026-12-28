@@ -48,9 +48,10 @@ class ModelRouter(
         return eligible.sortedWith(
             compareBy<ModelProvider> {
                 if (request.providerMode != ProviderMode.AUTO) 0
-                else if (!it.isLocal) 0
-                else if (runCatching { localInferenceAdmitted() }.getOrDefault(false)) 0
-                else 1
+                else {
+                    val localAdmitted = runCatching { localInferenceAdmitted() }.getOrDefault(false)
+                    if (it.isLocal == localAdmitted) 0 else 1
+                }
             }
                 .thenBy { runCatching { latencyMillis(it.id) }.getOrNull()?.takeIf { value -> value > 0L } ?: Long.MAX_VALUE }
         )

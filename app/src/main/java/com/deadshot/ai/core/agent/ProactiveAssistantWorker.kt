@@ -32,7 +32,7 @@ class ProactiveAssistantWorker(
                     lowMemory = resource.systemReportsLowMemory,
                     pendingBoardTasks = runtime.masterAgentCoordinator.pendingTaskCount(),
                     retryingBoardTasks = runtime.masterAgentCoordinator.retryingTaskCount(),
-                    activeBoardMode = runtime.masterAgentCoordinator.activeBoardModeName()
+                    activeBoardMode = runtime.masterAgentCoordinator.activeMeetingBoardName()
                 )
             )
             val snapshot = buildString {

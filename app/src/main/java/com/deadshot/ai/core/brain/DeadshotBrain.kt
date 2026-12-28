@@ -62,7 +62,8 @@ class DeadshotBrain(
         skillId: String,
         instruction: String,
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-        ownerApproved: Boolean = false
+        ownerApproved: Boolean = false,
+        boardMode: String? = null
     ): BrainTaskResult {
         val taskId = "qwen-tool-${System.nanoTime()}"
         if (skillRegistry.find(skillId) == null) {
@@ -91,7 +92,8 @@ class DeadshotBrain(
                 skillId = skillId,
                 actionKind = skillRegistry.find(skillId)?.actionKind ?: ActionKind.UNKNOWN,
                 requiresApproval = false,
-                sensitivity = sensitivity
+                sensitivity = sensitivity,
+                boardMode = boardMode
             ),
             ownerApproved = ownerApproved
         )
@@ -186,6 +188,7 @@ class DeadshotBrain(
                                 skillId = toolCall.skillId,
                                 instruction = toolCall.instruction,
                                 sensitivity = request.sensitivity,
+                                boardMode = request.boardMode,
                                 ownerApproved = explicitlyApprovesProceduralSoundRights(
                                     originalUserPrompt = request.prompt,
                                     skillId = toolCall.skillId,
@@ -219,7 +222,8 @@ class DeadshotBrain(
                                 mayRequestAnotherTool = executedCount < MAX_TOOL_CALLS_PER_TURN
                             ),
                             sensitivity = request.sensitivity,
-                            providerMode = ProviderMode.LOCAL_ONLY
+                            providerMode = ProviderMode.LOCAL_ONLY,
+                            boardMode = request.boardMode
                         )
                         toolResponse = try {
                             invokeProvider(provider, continuation).also { next ->

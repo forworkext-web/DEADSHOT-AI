@@ -953,7 +953,10 @@ fun AssistantChatScreen(
                                     accessibilityConnected = DeadshotAccessibilityService.isConnected(context),
                                     batteryPercent = batteryPercent,
                                     availableMemoryBytes = deviceMemoryInfo.availMem.takeIf { it > 0L },
-                                    lowMemory = deviceMemoryInfo.lowMemory
+                                    lowMemory = deviceMemoryInfo.lowMemory,
+                                    pendingBoardTasks = boardroom.pendingTaskCount(),
+                                    retryingBoardTasks = boardroom.retryingTaskCount(),
+                                    activeBoardMode = boardroom.activeMeetingBoardName()
                                 )
                             )
                             val proactiveContext = ProactiveIntelligenceEngine.toPromptContext(proactiveInsights)

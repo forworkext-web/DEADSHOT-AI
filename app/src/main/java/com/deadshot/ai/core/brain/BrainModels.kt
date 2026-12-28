@@ -44,7 +44,9 @@ data class ModelRequest(
     val providerMode: ProviderMode = ProviderMode.AUTO,
     /** Optional token callbacks used only for foreground chat streaming. */
     val onToken: ((String) -> Unit)? = null,
-    val onStreamReset: (() -> Unit)? = null
+    val onStreamReset: (() -> Unit)? = null,
+    /** Board scope carried through every local Qwen host-tool invocation. */
+    val boardMode: String? = null
 )
 
 data class PendingSkillApproval(

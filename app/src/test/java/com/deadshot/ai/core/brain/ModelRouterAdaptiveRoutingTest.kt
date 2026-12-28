@@ -129,6 +129,27 @@ class ModelRouterAdaptiveRoutingTest {
     }
 
     @Test
+    fun resourcePressureMovesCloudAheadOfLocalForAuto() {
+        val router = ModelRouter(
+            providers = listOf(local, cloud),
+            networkAvailable = { true },
+            localInferenceAdmitted = { false }
+        )
+        assertEquals(listOf(cloud, local), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+    }
+
+    @Test
+    fun resourceAdmittedLocalBrainRemainsAheadOfFasterCloud() {
+        val router = ModelRouter(
+            providers = listOf(cloud, local),
+            networkAvailable = { true },
+            localInferenceAdmitted = { true },
+            latencyMillis = { id -> if (id == local.id) 1_200L else 100L }
+        )
+        assertEquals(listOf(local, cloud), router.candidates(ModelRequest("hello", DataSensitivity.PERSONAL)))
+    }
+
+    @Test
     fun autoSelectsImageCapableCloudWhenLocalBrainCannotProcessImages() {
         val visionCloud = FakeProvider(
             "google-gemini-vision",
