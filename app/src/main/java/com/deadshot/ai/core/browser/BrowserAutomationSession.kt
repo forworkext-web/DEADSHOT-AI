@@ -3,9 +3,11 @@ package com.deadshot.ai.core.browser
 import android.graphics.Bitmap
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.net.InetAddress
+import java.io.ByteArrayInputStream
+import com.deadshot.ai.core.network.PublicNetworkAddressPolicy
 import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +55,21 @@ object BrowserAutomationSession {
         view.webChromeClient = WebChromeClient()
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                !isAllowedUrl(request.url.toString())
+                !isAllowedUrlSyntax(request.url.toString())
+
+            // WebView invokes this callback off the UI thread. Re-resolve every main-frame
+            // and subresource URL so redirects and embedded resources cannot target LAN hosts.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (isAllowedUrl(request.url.toString())) return null
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Blocked by DEADSHOT public-network policy",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(ByteArray(0))
+                )
+            }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 mutableState.value = mutableState.value.copy(currentUrl = url.orEmpty(), loading = true, error = "")
@@ -92,7 +108,7 @@ object BrowserAutomationSession {
     }
 
     suspend fun navigate(rawUrl: String): String {
-        val safeUrl = normalizeAndValidateUrl(rawUrl)
+        val safeUrl = withContext(Dispatchers.IO) { normalizeAndValidateUrl(rawUrl) }
         val view = requireView()
         withContext(Dispatchers.Main.immediate) {
             mutableState.value = mutableState.value.copy(loading = true, error = "")
@@ -261,29 +277,23 @@ object BrowserAutomationSession {
         return candidate
     }
 
-    private fun isAllowedUrl(value: String): Boolean = runCatching {
+    private fun isAllowedUrlSyntax(value: String): Boolean = runCatching {
         val uri = URI(value)
-        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
-        if (uri.scheme != "https" || uri.userInfo != null || host.isBlank()) return false
+        val host = uri.host?.lowercase(Locale.ROOT)?.trim('[', ']')?.trimEnd('.') ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null ||
+            host.isBlank() || uri.port !in setOf(-1, 443)
+        ) return false
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
             host.endsWith(".internal") || host.endsWith(".lan")
         ) return false
-        if (host.contains(":")) {
-            val address = InetAddress.getByName(host.trim('[', ']'))
-            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
-                address.isSiteLocalAddress || address.isMulticastAddress
-            ) return false
-        }
-        if (host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))) {
-            val parts = host.split('.').map { it.toIntOrNull() ?: return false }
-            if (parts.any { it !in 0..255 }) return false
-            if (parts[0] == 10 || parts[0] == 127 || parts[0] == 0 ||
-                (parts[0] == 192 && parts[1] == 168) ||
-                (parts[0] == 172 && parts[1] in 16..31) ||
-                (parts[0] == 169 && parts[1] == 254) || parts[0] >= 224
-            ) return false
-        }
-        true
+        val isIpLiteral = host.contains(":") || host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))
+        !isIpLiteral || PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
+    }.getOrDefault(false)
+
+    private fun isAllowedUrl(value: String): Boolean = runCatching {
+        isAllowedUrlSyntax(value).not() && return false
+        val host = URI(value).host?.trim('[', ']') ?: return false
+        PublicNetworkAddressPolicy.resolvesOnlyToPublicAddresses(host)
     }.getOrDefault(false)
 
     private fun isSensitiveLabel(value: String): Boolean = SENSITIVE_LABELS.containsMatchIn(value)
