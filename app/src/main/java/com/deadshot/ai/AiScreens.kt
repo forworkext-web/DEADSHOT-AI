@@ -985,6 +985,50 @@ fun AssistantChatScreen(
                         }
                         return
                     }
+                    if (attachmentContext.isBlank() && prompt.trimStart().startsWith("git clone ", ignoreCase = true)) {
+                        val parsedCommand = runCatching {
+                            com.deadshot.ai.core.github.GitCloneCommandParser.parse(prompt)
+                        }
+                        if (parsedCommand.isFailure) {
+                            draft = ""
+                            if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = prompt)
+                            lines += ChatLine(nextId++, false, "Git clone command rejected: ${parsedCommand.exceptionOrNull()?.message ?: "invalid command"}", includeInModelContext = false)
+                            return
+                        }
+                        draft = ""
+                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = prompt)
+                        pendingAttachmentContext = ""
+                        pendingAttachmentLabel = ""
+                        busy = true
+                        streamingResponse = ""
+                        AudioUiStateStore.thinking("Cloning public GitHub repository with JGit.")
+                        activePromptJob = scope.launch {
+                            try {
+                                val result = brain.executeSkillToolCall(
+                                    skillId = "github_repository_clone",
+                                    instruction = prompt,
+                                    sensitivity = DataSensitivity.PUBLIC
+                                ).message
+                                lines += ChatLine(nextId++, false, result, includeInModelContext = false)
+                                if (speakNextResponse || com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                    speakResponse(result)
+                                    speakNextResponse = false
+                                }
+                                AudioUiStateStore.idle("Git clone command finished.")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                val message = "Git clone failed: ${error.message ?: error.javaClass.simpleName}"
+                                lines += ChatLine(nextId++, false, message, includeInModelContext = false)
+                                AudioUiStateStore.error(message)
+                            } finally {
+                                busy = false
+                                streamingResponse = ""
+                                activePromptJob = null
+                            }
+                        }
+                        return
+                    }
                     draft = prompt
                     if (com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
                         speakNextResponse = true
