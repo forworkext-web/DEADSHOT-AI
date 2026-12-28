@@ -55,7 +55,45 @@ set(GGML_OPENMP OFF)
 
 add_subdirectory("${LLAMA_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-llama")
 
-add_library(ai-chat SHARED ai_chat.cpp)
+# RNNoise is pinned by the manual CI dependency-preparation step. The BSD-3-Clause
+# source and model archive are kept outside the app source tree and checksum-verified.
+set(RNNOISE_SRC_CANDIDATES
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/rnnoise"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../rnnoise"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../../../rnnoise"
+)
+set(RNNOISE_SRC "")
+foreach(candidate IN LISTS RNNOISE_SRC_CANDIDATES)
+    if(EXISTS "${candidate}/src/denoise.c" AND EXISTS "${candidate}/src/rnnoise_data.c")
+        get_filename_component(RNNOISE_SRC "${candidate}" REALPATH)
+        break()
+    endif()
+endforeach()
+if(RNNOISE_SRC STREQUAL "")
+    message(FATAL_ERROR
+        "Pinned RNNoise source/model were not prepared. Expected .ci/rnnoise with src/rnnoise_data.c."
+    )
+endif()
+
+add_library(rnnoise STATIC
+    "${RNNOISE_SRC}/src/denoise.c"
+    "${RNNOISE_SRC}/src/rnn.c"
+    "${RNNOISE_SRC}/src/pitch.c"
+    "${RNNOISE_SRC}/src/kiss_fft.c"
+    "${RNNOISE_SRC}/src/celt_lpc.c"
+    "${RNNOISE_SRC}/src/nnet.c"
+    "${RNNOISE_SRC}/src/nnet_default.c"
+    "${RNNOISE_SRC}/src/parse_lpcnet_weights.c"
+    "${RNNOISE_SRC}/src/rnnoise_data.c"
+    "${RNNOISE_SRC}/src/rnnoise_tables.c"
+)
+target_include_directories(rnnoise PUBLIC
+    "${RNNOISE_SRC}/include"
+    "${RNNOISE_SRC}/src"
+)
+target_compile_options(rnnoise PRIVATE -O3 -fno-strict-aliasing)
+
+add_library(ai-chat SHARED ai_chat.cpp rnnoise_jni.cpp)
 
 target_compile_definitions(ai-chat PRIVATE
     GGML_SYSTEM_ARCH=${GGML_SYSTEM_ARCH}
@@ -74,6 +112,8 @@ target_include_directories(ai-chat PRIVATE
 target_link_libraries(ai-chat PRIVATE
     llama
     llama-common
+    rnnoise
     android
     log
+    m
 )
