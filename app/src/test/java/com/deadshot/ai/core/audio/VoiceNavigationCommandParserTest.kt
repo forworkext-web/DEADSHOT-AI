@@ -26,6 +26,8 @@ class VoiceNavigationCommandParserTest {
     @Test
     fun rejectsUnrelatedAndOversizedText() {
         assertNull(VoiceNavigationCommandParser.parse("tell me a joke"))
+        assertNull(VoiceNavigationCommandParser.parse("I do not want to open settings"))
+        assertNull(VoiceNavigationCommandParser.parse("না, সেটিংস খোলো"))
         assertNull(VoiceNavigationCommandParser.parse("x".repeat(121)))
     }
 }
