@@ -339,7 +339,7 @@ class CreatorYouTubeApiClient(
                             val acknowledged = parseYouTubeAcknowledgedUploadOffset(connection.getHeaderField("Range"), total)
                             if (acknowledged <= offset) throw IOException("YouTube did not acknowledge forward upload progress.")
                             offset = acknowledged
-                            onOffsetAcknowledged(offset)
+                            persistAcknowledgedOffset(offset)
                             failures = 0
                         }
                         else -> {
@@ -353,7 +353,7 @@ class CreatorYouTubeApiClient(
                     val status = queryResumableUploadStatus(sessionUrl, token, total)
                     status.completed?.let { return it }
                     offset = status.nextOffset
-                    onOffsetAcknowledged(offset)
+                    persistAcknowledgedOffset(offset)
                 } finally {
                     connection.disconnect()
                 }
