@@ -85,7 +85,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                             BrainTaskResult(
                                 task.id,
                                 TaskStatus.FAILED,
-                                "The skill returned output, but the host could not verify the requested action. Treat the result as unconfirmed; do not report success.\\n$output",
+                                "The skill returned output, but the host could not verify the requested action. Treat the result as unconfirmed; do not report success.\n$output",
                                 verification = verification
                             )
                         } else {
