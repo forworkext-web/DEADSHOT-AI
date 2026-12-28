@@ -123,7 +123,14 @@ object McpToolSchemaValidator {
         rejectUnsupportedSchema(schema, path)
         val type = schema.optString("type", if (requireObjectType) "object" else "")
         require(type.isBlank() || type == "object") { "$path must be an object." }
+        require(!schema.has("properties") || schema.optJSONObject("properties") != null) {
+            "$path has a malformed properties schema."
+        }
+        require(!schema.has("required") || schema.optJSONArray("required") != null) {
+            "$path has a malformed required-field schema."
+        }
         val properties = schema.optJSONObject("properties") ?: JSONObject()
+        require(properties.length() <= MAX_PROPERTIES) { "$path declares too many properties." }
         val required = schema.optJSONArray("required") ?: JSONArray()
         require(required.length() <= MAX_PROPERTIES) { "$path has too many required fields." }
         for (index in 0 until required.length()) {
@@ -133,6 +140,9 @@ object McpToolSchemaValidator {
         }
 
         val additional = schema.opt("additionalProperties")
+        require(additional == null || additional is Boolean || additional is JSONObject) {
+            "$path has a malformed additionalProperties schema."
+        }
         val keys = value.keys()
         while (keys.hasNext()) {
             val key = keys.next()
@@ -160,6 +170,12 @@ object McpToolSchemaValidator {
     ) {
         visit(path, depth, counter)
         rejectUnsupportedSchema(schema, path)
+        require(!schema.has("items") || schema.optJSONObject("items") != null) {
+            "$path has a malformed array-items schema."
+        }
+        require(!schema.has("enum") || schema.optJSONArray("enum") != null) {
+            "$path has a malformed enum schema."
+        }
         val expected = schema.optString("type")
         val valid = when (expected) {
             "" -> true
