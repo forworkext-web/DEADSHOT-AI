@@ -139,7 +139,7 @@ class WorkflowOrchestratorTest {
             )),
             sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
         )
-        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(WorkflowStatus.COMPLETED_WITH_LIMITATIONS, result.status)
         assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.single().status)
         assertTrue(result.steps.single().message.contains("PARTIAL ENGINE OUTPUT"))
         assertTrue(result.steps.single().message.contains("Narration-only PCM WAV artifact"))

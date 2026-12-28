@@ -73,7 +73,12 @@ class EncryptedMcpServerStore(
                 .put("allow_loopback", config.allowLoopback)
                 .put("trust_read_only_tools", config.trustReadOnlyTools))
         }
-        val encrypted = protector.encrypt(array.toString().toByteArray(Charsets.UTF_8))
+        val plaintext = array.toString().toByteArray(Charsets.UTF_8)
+        val encrypted = try {
+            protector.encrypt(plaintext)
+        } finally {
+            plaintext.fill(0)
+        }
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeBytes(encrypted)
@@ -168,9 +173,14 @@ class McpClientManager(
 
     fun registerServer(config: McpServerConfig) {
         validateConfig(config)
-        configs[config.id] = config
+        val previous = configs.put(config.id, config)
         sessions.remove(config.id)
-        store?.save(configs.values)
+        try {
+            store?.save(configs.values)
+        } catch (error: Exception) {
+            if (previous == null) configs.remove(config.id) else configs[config.id] = previous
+            throw error
+        }
     }
 
     fun removeServer(serverId: String) {
@@ -242,21 +252,35 @@ class McpClientManager(
     }
 
     private suspend fun refreshTools(config: McpServerConfig, session: Session): List<McpToolDefinition> {
-        val response = rpc(config, session, "tools/list", JSONObject())
-        val result = response.optJSONObject("result") ?: error("MCP tools/list returned no result.")
-        val array = result.optJSONArray("tools") ?: error("MCP server did not return a tools array.")
-        require(array.length() <= MAX_TOOLS) { "MCP server exposed too many tools." }
-        session.tools = (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            val annotations = item.optJSONObject("annotations") ?: JSONObject()
-            McpToolDefinition(
-                name = item.getString("name").also { require(it.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) },
-                description = item.optString("description").take(1_000),
-                inputSchema = item.optJSONObject("inputSchema") ?: JSONObject().put("type", "object"),
-                readOnly = annotations.optBoolean("readOnlyHint", false),
-                destructive = annotations.optBoolean("destructiveHint", false)
-            )
+        val discovered = mutableListOf<McpToolDefinition>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val params = JSONObject()
+            cursor?.let { params.put("cursor", it) }
+            val response = rpc(config, session, "tools/list", params)
+            val result = response.optJSONObject("result") ?: error("MCP tools/list returned no result.")
+            val array = result.optJSONArray("tools") ?: error("MCP server did not return a tools array.")
+            require(discovered.size + array.length() <= MAX_TOOLS) { "MCP server exposed too many tools." }
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                val annotations = item.optJSONObject("annotations") ?: JSONObject()
+                discovered += McpToolDefinition(
+                    name = item.getString("name").also { require(it.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) },
+                    description = item.optString("description").take(1_000),
+                    inputSchema = item.optJSONObject("inputSchema") ?: JSONObject().put("type", "object"),
+                    readOnly = annotations.optBoolean("readOnlyHint", false),
+                    destructive = annotations.optBoolean("destructiveHint", false)
+                )
+            }
+            cursor = result.optString("nextCursor").takeIf { it.isNotBlank() }
+            pages++
+            require(pages <= MAX_TOOL_PAGES) { "MCP server exceeded the supported tool pagination limit." }
+        } while (cursor != null)
+        require(discovered.map { it.name }.distinct().size == discovered.size) {
+            "MCP server returned duplicate tool names across pages."
         }
+        session.tools = discovered
         return session.tools
     }
 
@@ -336,8 +360,9 @@ class McpClientManager(
         }
         if (config.allowLoopback) {
             val host = uri.host?.lowercase().orEmpty()
-            require(uri.scheme in setOf("http", "https") && host in LOOPBACK_HOSTS && uri.port in 1..65535) {
-                "Loopback MCP mode is restricted to an explicit localhost endpoint and port."
+            require(host in LOOPBACK_HOSTS && uri.port in 1..65535 &&
+                (uri.scheme == "https" || uri.scheme == "http" && host == "localhost")) {
+                "Loopback MCP mode accepts HTTPS loopback or HTTP localhost with an explicit port."
             }
         } else {
             require(SafeBrowserUrlPolicy.isSyntacticallySafe(config.endpoint)) {
@@ -352,6 +377,7 @@ class McpClientManager(
         private const val READ_TIMEOUT_MS = 20_000
         private const val REQUEST_TIMEOUT_MS = 25_000L
         private const val MAX_TOOLS = 100
+        private const val MAX_TOOL_PAGES = 10
         private const val MAX_ARGUMENT_CHARS = 32_000
         private const val MAX_RESPONSE_CHARS = 1_000_000
         private const val MAX_RESULT_CHARS = 12_000

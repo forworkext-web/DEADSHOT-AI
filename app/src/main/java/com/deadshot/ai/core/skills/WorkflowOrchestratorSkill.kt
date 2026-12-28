@@ -78,7 +78,8 @@ class WorkflowOrchestratorSkill(
 
         when (result.status) {
             WorkflowStatus.COMPLETED,
-            WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> Result.success(report)
+            WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS,
+            WorkflowStatus.COMPLETED_WITH_LIMITATIONS -> Result.success(report)
             else -> Result.failure(IllegalStateException(report))
         }
     } catch (cancelled: CancellationException) {

@@ -7,6 +7,8 @@ import com.deadshot.ai.core.brain.RequestSensitivityClassifier
 import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.brain.ExecutionProof
+import com.deadshot.ai.core.brain.ExecutionProofChecker
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
@@ -30,14 +32,15 @@ data class WorkflowPlan(
 )
 
 enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
-enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
+enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, COMPLETED_WITH_LIMITATIONS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
 
 data class WorkflowStepResult(
     val stepId: String,
     val skillId: String,
     val status: WorkflowStepStatus,
     val message: String,
-    val taskResult: BrainTaskResult? = null
+    val taskResult: BrainTaskResult? = null,
+    val executionProof: ExecutionProof? = taskResult?.executionProof
 )
 
 data class WorkflowExecutionResult(
@@ -55,6 +58,8 @@ data class WorkflowExecutionResult(
         val statusLabel = when (status) {
             WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS ->
                 "TEXT/PLANNING STAGES COMPLETE · NOT FINAL MEDIA PRODUCTION"
+            WorkflowStatus.COMPLETED_WITH_LIMITATIONS ->
+                "PARTIAL ENGINE OUTPUT · REQUIRED PRODUCTION GATES REMAIN OPEN"
             else -> status.name.replace('_', ' ')
         }
         return "WORKFLOW $statusLabel · $title · ${steps.size} processed steps: " +
@@ -363,7 +368,9 @@ class WorkflowOrchestrator(
                 )
             }
             val status = when (taskResult.status) {
-                TaskStatus.SUCCEEDED -> WorkflowStepStatus.SUCCEEDED
+                TaskStatus.SUCCEEDED -> if (
+                    ExecutionProofChecker.verify(task.id, task.skillId, taskResult.message, taskResult.executionProof)
+                ) WorkflowStepStatus.SUCCEEDED else WorkflowStepStatus.BLOCKED
                 TaskStatus.FAILED -> WorkflowStepStatus.FAILED
                 TaskStatus.BLOCKED -> WorkflowStepStatus.BLOCKED
                 TaskStatus.NEEDS_APPROVAL -> WorkflowStepStatus.NEEDS_APPROVAL
@@ -377,6 +384,8 @@ class WorkflowOrchestrator(
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
                     "Paused safely. This step needs explicit owner approval before any external or sensitive action."
+                status == WorkflowStepStatus.BLOCKED && taskResult.status == TaskStatus.SUCCEEDED ->
+                    "HOST EXECUTION PROOF FAILED · The returned output could not be bound to this exact task and skill. No workflow success was recorded."
                 status == WorkflowStepStatus.SUCCEEDED && step.skillId == "research_verification" ->
                     "LIVE OPEN SCHOLARLY METADATA RETRIEVED · Crossref/Europe PMC records were fetched and attached. This is not general-web research or independent verification of every claim. No media was rendered. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
@@ -413,6 +422,10 @@ class WorkflowOrchestrator(
                 WorkflowStatus.PAUSED_FOR_APPROVAL
             finalSteps.any {
                 it.status == WorkflowStepStatus.SUCCEEDED &&
+                    profileById[it.skillId]?.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+            } -> WorkflowStatus.COMPLETED_WITH_LIMITATIONS
+            finalSteps.any {
+                it.status == WorkflowStepStatus.SUCCEEDED &&
                     profileById[it.skillId]?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
             } -> WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS
             else -> WorkflowStatus.COMPLETED
@@ -438,6 +451,11 @@ class WorkflowOrchestrator(
             require(spec.skillId == result.skillId) { "Saved checkpoint specialist does not match step ${result.stepId}." }
             require(result.message.length <= MAX_DEPENDENCY_OUTPUT_CHARS) {
                 "Saved output for step ${result.stepId} exceeds the supported dependency limit."
+            }
+            require(ExecutionProofChecker.verify(
+                "${plan.id}.${result.stepId}", result.skillId, result.message, result.executionProof
+            )) {
+                "Saved checkpoint for step ${result.stepId} has no valid host execution proof."
             }
         }
         resumeResults.forEach { result ->

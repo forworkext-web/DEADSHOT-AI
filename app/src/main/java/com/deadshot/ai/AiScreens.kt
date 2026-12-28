@@ -2796,7 +2796,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = mcpAllowLoopback, onCheckedChange = { mcpAllowLoopback = it })
-                    Text("Allow localhost sidecar only (loopback address and explicit port)", color = AiMuted, fontSize = 10.sp)
+                    Text("Allow localhost sidecar only (HTTP localhost with explicit port; no LAN addresses)", color = AiMuted, fontSize = 10.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = mcpTrustReadOnly, onCheckedChange = { mcpTrustReadOnly = it })

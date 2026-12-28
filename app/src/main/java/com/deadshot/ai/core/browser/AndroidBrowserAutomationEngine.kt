@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 import java.net.UnknownHostException
@@ -64,16 +65,20 @@ object SafeBrowserUrlPolicy {
         val ipv4 = host.split('.')
         if (ipv4.size == 4 && ipv4.all { part -> part.toIntOrNull()?.let { it in 0..255 } == true }) {
             val a = ipv4[0].toInt()
-            val b = ipv4[1].toInt()
+            val second = ipv4[1].toInt()
+            val third = ipv4[2].toInt()
             return a == 0 || a == 10 || a == 127 || a >= 224 ||
-                (a == 100 && b in 64..127) ||
-                (a == 169 && b == 254) ||
-                (a == 172 && b in 16..31) ||
-                (a == 192 && b == 168) ||
-                (a == 192 && b == 0) ||
-                (a == 198 && b in 18..19)
+                (a == 100 && second in 64..127) ||
+                (a == 169 && second == 254) ||
+                (a == 172 && second in 16..31) ||
+                (a == 192 && second == 168) ||
+                (a == 192 && second == 0) ||
+                (a == 192 && second == 2) ||
+                (a == 198 && (second in 18..19 || second == 51 && third == 100)) ||
+                (a == 203 && second == 0 && third == 113)
         }
         return host.startsWith("[fc", true) || host.startsWith("[fd", true) ||
+            host.startsWith("fc", true) || host.startsWith("fd", true) ||
             host.startsWith("[fe80", true) || host == "::1" || host == "0:0:0:0:0:0:0:1"
     }
 
@@ -84,10 +89,17 @@ object SafeBrowserUrlPolicy {
         if (address is Inet4Address) {
             val bytes = address.address.map { it.toInt() and 0xff }
             val a = bytes[0]
-            val b = bytes[1]
-            if (a == 0 || a == 100 && b in 64..127 || a >= 224 ||
-                a == 192 && b == 0 || a == 198 && b in 18..19
+            val second = bytes[1]
+            val third = bytes[2]
+            if (a == 0 || a == 100 && second in 64..127 || a >= 224 ||
+                a == 192 && (second == 0 || second == 2 || second == 168) ||
+                a == 198 && (second in 18..19 || second == 51 && third == 100) ||
+                a == 203 && second == 0 && third == 113
             ) return false
+        }
+        if (address is Inet6Address) {
+            val first = address.address[0].toInt() and 0xff
+            if (first and 0xfe == 0xfc) return false
         }
         return true
     }

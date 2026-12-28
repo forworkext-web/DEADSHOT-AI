@@ -26,7 +26,7 @@ import java.io.IOException
 
 /** Preserve resumable checkpoints on worker interruption without overwriting terminal results. */
 internal fun creatorWorkflowStatusAfterInterruption(currentStatus: String): String? = when {
-    currentStatus in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS", "BLOCKED", "FAILED", "CANCELLED") -> null
+    currentStatus in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS", "COMPLETED_WITH_LIMITATIONS", "BLOCKED", "FAILED", "CANCELLED") -> null
     currentStatus.startsWith("PAUSED") -> currentStatus
     else -> "PAUSED_INTERRUPTED"
 }
@@ -151,6 +151,7 @@ class CreatorWorkflowWorker(
                 WorkflowStatus.COMPLETED,
                 WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS,
                 WorkflowStatus.PAUSED_FOR_APPROVAL -> Result.success()
+                WorkflowStatus.COMPLETED_WITH_LIMITATIONS,
                 WorkflowStatus.BLOCKED,
                 WorkflowStatus.FAILED -> Result.failure()
             }
