@@ -44,7 +44,7 @@ class TaskOrchestratorTest {
     @Test
     fun hostProofAllowsVerifiedSensitiveActionToSucceed() = runBlocking {
         val registry = SkillRegistry().apply {
-            register(object : DeadshotSkill, ProofAwareDeadshotSkill {
+            register(object : ProofAwareDeadshotSkill {
                 override val id = "test"
                 override val displayName = "Verified test skill"
                 override suspend fun execute(task: BrainTask): Result<String> = Result.success("sent")
