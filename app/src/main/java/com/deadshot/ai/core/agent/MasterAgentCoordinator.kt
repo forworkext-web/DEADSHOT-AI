@@ -362,9 +362,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     val selectedSkill = brain.skillRegistry.find(skillId)
                     val result = brain.taskOrchestrator.execute(
                         BrainTask(
-                            id = "$taskId-\${agent.id.lowercase(Locale.ROOT)}-$skillId",
+                            id = "$taskId-${agent.id.lowercase(Locale.ROOT)}-$skillId",
                             instruction = if (mode == BoardMode.DARK) {
-                                "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\\n" + objective
+                                "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
                             } else instruction,
                             skillId = skillId,
                             actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
@@ -401,8 +401,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 val aggregateExecution = if (skillReports.all {
                     it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
                 }) "REGISTERED_SKILL_ADAPTER" else "MODEL_ASSISTED_ANALYSIS_ONLY"
-                val combinedOutput = skillReports.joinToString("\\n\\n") {
-                    "[\${it.optString("skill_id")} · \${it.optString("status")}]\\n\${it.optString("output")}"
+                val combinedOutput = skillReports.joinToString("\n\n") {
+                    "[${it.optString("skill_id")} · ${it.optString("status")}]\n${it.optString("output")}"
                 }.take(MAX_REPORT_CHARS)
                 JSONObject()
                     .put("agent_id", agent.id)
