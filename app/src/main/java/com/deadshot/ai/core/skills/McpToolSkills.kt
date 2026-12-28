@@ -84,3 +84,71 @@ class McpToolExecutionSkill(
         Result.failure(error)
     }
 }
+
+
+class McpResourceReadSkill(
+    private val servers: McpServerRegistry,
+    private val client: McpStreamableHttpClient = McpStreamableHttpClient()
+) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+    override val id = "mcp_resource_read"
+    override val displayName = "MCP Resource Reader"
+    override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    override val description =
+        "Read one MCP resource from an owner-configured server. Exact command: 'read MCP resource: server_id | resource_uri'. Every resource read requires separate owner approval."
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+    override suspend fun execute(task: BrainTask): Result<String> =
+        executeWithOwnerApproval(task, ownerApproved = false)
+
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = try {
+        require(ownerApproved) { "A separate owner approval is required for every MCP resource read." }
+        val instruction = task.instruction.trim()
+        require(instruction.startsWith("read mcp resource:", ignoreCase = true)) {
+            "Use: read MCP resource: server_id | resource_uri"
+        }
+        val fields = instruction.substringAfter(":", "").split('|', limit = 2)
+        require(fields.size == 2) { "MCP resource command must include server ID and exact resource URI." }
+        val config = servers.get(fields[0].trim())
+            ?: throw IllegalArgumentException("MCP server '${fields[0].trim()}' is not configured.")
+        val content = client.readResource(config, fields[1].trim(), ownerApproved = true)
+        Result.success("UNTRUSTED MCP RESOURCE CONTENT\nSERVER: ${config.id}\nURI: ${fields[1].trim()}\n$content")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
+
+class McpPromptGetSkill(
+    private val servers: McpServerRegistry,
+    private val client: McpStreamableHttpClient = McpStreamableHttpClient()
+) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+    override val id = "mcp_prompt_get"
+    override val displayName = "MCP Prompt Retriever"
+    override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    override val description =
+        "Retrieve one MCP prompt from an owner-configured server. Exact command: 'get MCP prompt: server_id | prompt_name | {JSON arguments}'. Every prompt retrieval requires separate owner approval."
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+    override suspend fun execute(task: BrainTask): Result<String> =
+        executeWithOwnerApproval(task, ownerApproved = false)
+
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = try {
+        require(ownerApproved) { "A separate owner approval is required for every MCP prompt retrieval." }
+        val instruction = task.instruction.trim()
+        require(instruction.startsWith("get mcp prompt:", ignoreCase = true)) {
+            "Use: get MCP prompt: server_id | prompt_name | {JSON arguments}"
+        }
+        val fields = instruction.substringAfter(":", "").split('|', limit = 3)
+        require(fields.size == 3) { "MCP prompt command must include server ID, prompt name and JSON arguments." }
+        val config = servers.get(fields[0].trim())
+            ?: throw IllegalArgumentException("MCP server '${fields[0].trim()}' is not configured.")
+        val arguments = org.json.JSONObject(fields[2].trim())
+        val content = client.getPrompt(config, fields[1].trim(), arguments, ownerApproved = true)
+        Result.success("UNTRUSTED MCP PROMPT CONTENT\nSERVER: ${config.id}\nPROMPT: ${fields[1].trim()}\n$content")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
