@@ -60,6 +60,9 @@ class SkillExecutionWorker(
                 ),
                 ownerApproved = ownerApproved
             )
+            if (result.status.name == "FAILED" && result.retryable && runAttemptCount < MAX_IO_RETRIES) {
+                return Result.retry()
+            }
             val output = workDataOf(
                 KEY_TASK_ID to result.taskId,
                 KEY_STATUS to result.status.name,
