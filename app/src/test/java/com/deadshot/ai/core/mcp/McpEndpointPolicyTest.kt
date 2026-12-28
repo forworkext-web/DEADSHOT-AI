@@ -9,8 +9,10 @@ class McpEndpointPolicyTest {
         assertEquals("https", McpEndpointPolicy.validate("https://1.1.1.1/mcp").protocol)
     }
 
-    @Test fun allowsPlainHttpOnlyOnExplicitLoopback() {
-        assertEquals("http", McpEndpointPolicy.validate("http://127.0.0.1:8080/mcp").protocol)
+    @Test fun rejectsAllCleartextHttpIncludingLoopback() {
+        assertThrows(IllegalArgumentException::class.java) {
+            McpEndpointPolicy.validate("http://127.0.0.1:8080/mcp")
+        }
         assertThrows(IllegalArgumentException::class.java) {
             McpEndpointPolicy.validate("http://10.0.0.2:8080/mcp")
         }
