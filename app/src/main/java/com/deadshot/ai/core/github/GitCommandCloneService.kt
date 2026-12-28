@@ -62,7 +62,8 @@ object GitCloneCommandParser {
                 "--depth" -> {
                     require(index + 1 < tokens.size) { "--depth requires a number." }
                     val selectedDepth = tokens[index + 1].toIntOrNull()
-                    require(selectedDepth != null && selectedDepth in 1..100_000) { "Clone depth must be between 1 and 100000." }
+                        ?: throw IllegalArgumentException("Clone depth must be a number.")
+                    require(selectedDepth in 1..100_000) { "Clone depth must be between 1 and 100000." }
                     depth = selectedDepth
                     index += 2
                 }
