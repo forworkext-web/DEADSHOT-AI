@@ -14,6 +14,7 @@ import com.deadshot.ai.core.skills.ReadinessAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.SkillRegistry
+import java.security.MessageDigest
 
 data class WorkflowStepSpec(
     val id: String,
@@ -177,7 +178,7 @@ class WorkflowOrchestrator(
             }
 
             val task = BrainTask(
-                id = "${plan.id}.${step.id}",
+                id = workflowTaskId(plan.id, step.id),
                 instruction = step.instruction,
                 skillId = step.skillId,
                 actionKind = step.actionKind,
@@ -338,7 +339,7 @@ class WorkflowOrchestrator(
             onStep(running)
 
             val task = BrainTask(
-                id = "${plan.id}.${step.id}",
+                id = workflowTaskId(plan.id, step.id),
                 instruction = instruction,
                 skillId = step.skillId,
                 actionKind = step.actionKind,
@@ -444,6 +445,15 @@ class WorkflowOrchestrator(
             }
         }
         return byId
+    }
+
+    /** Stable bounded idempotency key; concatenated plan/step IDs may exceed BrainTask limits. */
+    private fun workflowTaskId(planId: String, stepId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$planId|$stepId".toByteArray(Charsets.UTF_8))
+            .take(16)
+            .joinToString("") { "%02x".format(it) }
+        return "wf-$digest"
     }
 
     private fun validatedOrder(plan: WorkflowPlan): List<WorkflowStepSpec> {
