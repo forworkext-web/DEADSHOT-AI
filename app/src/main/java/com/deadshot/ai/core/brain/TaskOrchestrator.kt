@@ -17,8 +17,18 @@ class SkillExecutionStatusException(
  * Fail-closed executor for explicitly proposed tasks.
  * It does not invent permissions or execute unregistered skills.
  */
-class TaskOrchestrator(private val skills: SkillRegistry) {
-    suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult {
+class TaskOrchestrator(
+    private val skills: SkillRegistry,
+    private val actionExecutionController: ActionExecutionController = ActionExecutionController()
+) {
+    suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult =
+        actionExecutionController.execute(task, ownerApproved) {
+            executeValidated(task, ownerApproved)
+        }
+
+    fun cancelActiveExecution(): Boolean = actionExecutionController.cancelActiveExecution()
+
+    private suspend fun executeValidated(task: BrainTask, ownerApproved: Boolean): BrainTaskResult {
         if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
         if (task.instruction.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty.")
         if (task.instruction.length > MAX_INSTRUCTION_CHARS) {
@@ -59,7 +69,14 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 if (error is CancellationException) throw error
             }
             execution.fold(
-                onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
+                onSuccess = { output ->
+                    val proof = ActionProofChecker.verify(task, skill, output)
+                        ?: return@fold BrainTaskResult(
+                            task.id, TaskStatus.FAILED,
+                            "The skill returned an empty, oversized or unverifiable execution receipt."
+                        )
+                    BrainTaskResult(task.id, TaskStatus.SUCCEEDED, output, executionProof = proof)
+                },
                 onFailure = { error ->
                     val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
                     BrainTaskResult(
