@@ -214,6 +214,19 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         executeCollaboration(mode, selected, objective, taskId)
     }
 
+    fun markBackgroundTaskRetrying(taskId: String, mode: BoardMode, objective: String, reason: String, attempt: Int) {
+        val reports = loadTaskReports(taskId)
+        reports.removeAll { it.optString("agent_id") == "SYSTEM" }
+        reports += JSONObject()
+            .put("agent_id", "SYSTEM")
+            .put("agent_name", "Task Runtime")
+            .put("execution", "WORK_MANAGER")
+            .put("status", "RETRYING")
+            .put("attempt", attempt)
+            .put("output", reason.take(MAX_REPORT_CHARS))
+        persistTask(taskId, mode, objective, "RETRYING", System.currentTimeMillis(), reports)
+    }
+
     fun markBackgroundTaskFailed(taskId: String, mode: BoardMode, objective: String, reason: String) {
         val reports = loadTaskReports(taskId)
         reports.removeAll { it.optString("agent_id") == "SYSTEM" }
