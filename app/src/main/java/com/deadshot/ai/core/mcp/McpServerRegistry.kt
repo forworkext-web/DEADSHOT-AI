@@ -89,6 +89,9 @@ class McpServerRegistry(context: Context) {
             val uri = URI(endpoint.trim())
             val host = uri.host?.lowercase()?.trim('[', ']')?.trimEnd('.')
                 ?: throw IllegalArgumentException("MCP endpoint host is invalid.")
+            require(PublicNetworkAddressPolicy.isCanonicalNumericHost(host)) {
+                "Ambiguous legacy numeric MCP hostnames are blocked."
+            }
             require(uri.userInfo == null && uri.fragment == null) {
                 "Credentials and fragments must not be embedded in the MCP URL."
             }
