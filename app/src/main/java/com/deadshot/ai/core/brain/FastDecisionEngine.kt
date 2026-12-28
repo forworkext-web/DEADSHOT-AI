@@ -19,16 +19,34 @@ object FastDecisionEngine {
     fun classify(transcript: String): FastDecision {
         val normalized = transcript.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
+            .trimEnd('.', '!', '?', ',', '।', '…')
         if (normalized.isBlank()) {
             return FastDecision(FastDecisionAction.NEEDS_PLANNER, "", "Empty input.")
         }
-        if (matches(normalized, "stop", "stop deadshot", "cancel task", "cancel current task", "থামো", "বন্ধ করো", "কাজ বন্ধ করো", "ক্যানসেল করো")) {
+        if (matches(
+                normalized,
+                "stop", "stop deadshot", "stop all work", "stop all tasks",
+                "cancel task", "cancel current task", "cancel all tasks", "cancel all work",
+                "থামো", "বন্ধ করো", "কাজ বন্ধ করো", "সব কাজ বন্ধ করো", "সব কাজ থামাও", "সব বন্ধ করো",
+                "ক্যানসেল করো"
+            )
+        ) {
             return FastDecision(FastDecisionAction.STOP, normalized, "Explicit stop/cancel phrase.")
         }
-        if (matches(normalized, "pause meeting", "pause board", "মিটিং থামাও", "বোর্ড থামাও", "পজ করো")) {
+        if (matches(
+                normalized,
+                "pause meeting", "pause board", "pause current task", "pause all work",
+                "মিটিং থামাও", "বোর্ড থামাও", "কাজ পজ করো", "পজ করো"
+            )
+        ) {
             return FastDecision(FastDecisionAction.PAUSE, normalized, "Explicit pause phrase.")
         }
-        if (matches(normalized, "resume meeting", "resume board", "মিটিং চালু করো", "আবার শুরু করো", "রিজিউম করো")) {
+        if (matches(
+                normalized,
+                "resume meeting", "resume board", "resume work", "continue work", "continue meeting",
+                "মিটিং চালু করো", "বোর্ড চালু করো", "আবার শুরু করো", "আবার চালু করো", "রিজিউম করো"
+            )
+        ) {
             return FastDecision(FastDecisionAction.RESUME, normalized, "Explicit resume phrase.")
         }
         if (listOf(
