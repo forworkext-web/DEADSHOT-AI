@@ -262,6 +262,45 @@ jobs:
           test -f "$LLAMA_DIR/CMakeLists.txt"
           echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
 
+      - name: Fetch checksum-pinned RNNoise source and model for native audio cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          RNNOISE_SHA="904a876dce1f9ab8860c0a5000ed151f9f6eef58"
+          RNNOISE_MODEL_SHA="4ac81c5c0884ec4bd5907026aaae16209b7b76cd9d7f71af582094a2f98f4b43"
+          RNNOISE_DIR="$GITHUB_WORKSPACE/.ci/rnnoise"
+          mkdir -p "$RNNOISE_DIR"
+          git -C "$RNNOISE_DIR" init
+          git -C "$RNNOISE_DIR" remote add origin https://github.com/xiph/rnnoise.git
+          FETCHED=false
+          for attempt in 1 2 3 4 5; do
+            if git -C "$RNNOISE_DIR" fetch --depth 1 origin "$RNNOISE_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              echo "Transient RNNoise source fetch failure (attempt $attempt/5); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned RNNoise source after 5 attempts."
+            exit 1
+          fi
+          git -C "$RNNOISE_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$RNNOISE_DIR" rev-parse HEAD)" = "$RNNOISE_SHA"
+          MODEL_FILE="$RNNOISE_DIR/rnnoise_data-$RNNOISE_MODEL_SHA.tar.gz"
+          curl --fail --location --retry 5 --retry-all-errors \
+            "https://media.xiph.org/rnnoise/models/rnnoise_data-0b50c45.tar.gz" \
+            --output "$MODEL_FILE"
+          echo "$RNNOISE_MODEL_SHA  $MODEL_FILE" | sha256sum --check --status
+          tar -xzf "$MODEL_FILE" -C "$RNNOISE_DIR"
+          test -f "$RNNOISE_DIR/src/rnnoise_data.c"
+          test -f "$RNNOISE_DIR/src/rnnoise_data.h"
+          test -f "$RNNOISE_DIR/src/denoise.c"
+          echo "Prepared RNNoise $RNNOISE_SHA with SHA-256-verified 0b50c45 model."
+
       - name: Validate Android project and Knowledge Foundation JSON
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
