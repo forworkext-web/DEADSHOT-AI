@@ -143,4 +143,5 @@ data class ActionVerificationReceipt(
     val verification: ActionVerification,
     val proofReference: String?,
     val verifiedBy: String?
-)}
+)
+}
