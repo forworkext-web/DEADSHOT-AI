@@ -162,7 +162,7 @@ class BrainSkillToolDispatchTest {
     }
 
     @Test fun qwenExecutesRegisteredToolThenUsesItsOutputToComposeTheFinalAnswer() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"research_verification","instruction":"hello"}}</tool_call>"""
         val provider = ScriptedLocalProvider(listOf(call, "The echo tool returned: echo:hello"))
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(provider)))
@@ -206,8 +206,8 @@ class BrainSkillToolDispatchTest {
         assertFalse(cloudToolResultMayBeShared("youtube_channel_analyst", DataSensitivity.PUBLIC))
         assertTrue(cloudToolResultMayBeShared("research_verification", DataSensitivity.PUBLIC))
         assertTrue(cloudToolResultMayBeShared("github_repository_intelligence", DataSensitivity.PUBLIC))
-        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PERSONAL))
-        assertTrue(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
+        assertFalse(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.PERSONAL))
+        assertFalse(cloudToolResultMayBeShared("test_read_local_file", DataSensitivity.CONFIDENTIAL))
         assertFalse(mayShareToolResultsWithCloud(
             listOf("research_verification", "test_read_local_file"),
             DataSensitivity.PUBLIC
@@ -216,7 +216,7 @@ class BrainSkillToolDispatchTest {
             listOf("research_verification"),
             DataSensitivity.PUBLIC
         ))
-        assertTrue(mayShareToolResultsWithCloud(
+        assertFalse(mayShareToolResultsWithCloud(
             listOf("test_read_local_file"),
             DataSensitivity.PERSONAL
         ))
@@ -271,7 +271,7 @@ class BrainSkillToolDispatchTest {
     }
 
     @Test fun cloudProviderCanInvokeRegisteredSkillAndSynthesizeItsReceipt() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"research_verification","instruction":"hello"}}</tool_call>"""
         val requests = mutableListOf<ModelRequest>()
         val cloud = object : ModelProvider {
             override val id: String = "cloud-test"
@@ -280,24 +280,24 @@ class BrainSkillToolDispatchTest {
             override val isReady: Boolean = true
             override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
                 requests += request
-                val response = if (requests.size == 1) call else "Gemini synthesized the skill result: echo:hello"
+                val response = if (requests.size == 1) call else "Cloud synthesized the skill result: echo:hello"
                 return Result.success(ModelResponse(response, id))
             }
         }
-        val registry = SkillRegistry().apply { register(EchoSkill()) }
+        val registry = SkillRegistry().apply { register(EchoSkill("research_verification")) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
 
         val result = brain.generate(
             ModelRequest(
-                "Run the echo skill with hello.",
-                sensitivity = DataSensitivity.PERSONAL,
+                "Run the public research skill with hello.",
+                sensitivity = DataSensitivity.PUBLIC,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
         ).getOrThrow()
 
-        assertEquals("Gemini synthesized the skill result: echo:hello", result.text)
+        assertEquals("Cloud synthesized the skill result: echo:hello", result.text)
         assertEquals(2, requests.size)
-        assertTrue(requests[0].prompt.contains("test_echo_skill"))
+        assertTrue(requests[0].prompt.contains("research_verification"))
         assertTrue(requests[1].prompt.contains("echo:hello"))
         assertEquals(ProviderMode.CLOUD_ONLY, requests[1].providerMode)
     }
@@ -343,8 +343,8 @@ class BrainSkillToolDispatchTest {
     }
 
     @Test
-    fun qwenToolResultFallsBackToGeminiWhenLocalSynthesisFails() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+    fun qwenToolResultFallsBackToVerifiedCloudForPublicSkillWhenLocalSynthesisFails() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"research_verification","instruction":"hello"}}</tool_call>"""
         val local = ScriptedLocalProvider(listOf(call))
         val cloudRequests = mutableListOf<ModelRequest>()
         val cloud = object : ModelProvider {
@@ -357,13 +357,15 @@ class BrainSkillToolDispatchTest {
                 return Result.success(ModelResponse("Gemini completed the task: echo:hello", id))
             }
         }
-        val registry = SkillRegistry().apply { register(EchoSkill()) }
+        val registry = SkillRegistry().apply { register(EchoSkill("research_verification")) }
         val brain = DeadshotBrain(
             skillRegistry = registry,
             modelRouter = ModelRouter(listOf(local, cloud))
         )
 
-        val result = brain.generate(ModelRequest("Run the echo skill with hello.")).getOrThrow()
+        val result = brain.generate(
+            ModelRequest("Run the public research skill with hello.", sensitivity = DataSensitivity.PUBLIC)
+        ).getOrThrow()
 
         assertEquals("Gemini completed the task: echo:hello", result.text)
         assertEquals(2, local.requests.size)
