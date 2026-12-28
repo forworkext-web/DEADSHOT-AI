@@ -621,6 +621,20 @@ fun AssistantChatScreen(
                     val debateTopic = if (characterTransition == null && debateControl == null) {
                         DualCharacterDebateIntent.extractTopic(result.text)
                     } else null
+                    val directSkillResult = if (
+                        characterTransition == null && debateControl == null && debateTopic == null &&
+                        !runtime.masterAgentCoordinator.isMeetingActive() &&
+                        !brain.modelRouter.hasReadyProvider()
+                    ) brain.executeDirectVoiceSkillCommand(result.text) else null
+                    if (directSkillResult != null) {
+                        lines += ChatLine(nextId++, true, result.text)
+                        val receipt = "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
+                        lines += ChatLine(nextId++, false, receipt)
+                        voiceStatus = "Voice skill command completed."
+                        AudioUiStateStore.idle("Registered voice skill command completed.")
+                        speakResponse(receipt)
+                        return@launch
+                    }
                     if (characterTransition != null || debateControl != null) {
                         lines += ChatLine(nextId++, true, result.text)
                         val acknowledgement = characterTransition?.responseText ?: debateControl.orEmpty()

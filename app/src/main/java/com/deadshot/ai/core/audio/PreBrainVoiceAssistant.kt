@@ -29,7 +29,7 @@ object PreBrainVoiceAssistant {
             containsAny(text, "what date", "today's date", "আজ কত তারিখ", "আজকের তারিখ") ->
                 "আজ " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("bn", "BD")).format(Date()) + "।"
             containsAny(text, "what can you do", "help me", "কি করতে পারো", "কী করতে পারো", "কী কী পারো", "সাহায্য করো") ->
-                "আমি voice command শুনতে, সাধারণ কথার উত্তর দিতে, সময় ও তারিখ জানাতে এবং অনুমোদিত local phone command চালাতে পারি। জটিল reasoning ও project কাজের জন্য Qwen বা online provider সংযুক্ত হলে সেগুলোও করতে পারব।"
+                "আমি voice command শুনতে, সাধারণ কথার উত্তর দিতে, সময় ও তারিখ জানাতে, অনুমোদিত local phone command চালাতে এবং 'স্কিল চালাও [skill name] [কাজ]' ধরনের registered deterministic skill command brain ছাড়াও চালাতে পারি। জটিল reasoning ও model-assisted skill-এর জন্য Qwen বা Gemini দরকার।"
             containsAny(text, "is your brain connected", "brain connected", "তোমার ব্রেইন যুক্ত", "ব্রেইন কানেক্ট", "অনলাইন আছ") ->
                 "আমার voice system এখনই কাজ করছে। Qwen local brain বা online provider সংযুক্ত না থাকলে জটিল AI reasoning চালু হবে না; সংযুক্ত হলে সেটি স্বয়ংক্রিয়ভাবে ব্যবহার করব।"
             containsAny(text, "thank you", "thanks", "ধন্যবাদ", "অনেক ধন্যবাদ") ->

@@ -322,7 +322,17 @@ class DeadshotAudioSessionFactory(
             val deviceCommand = if (characterTransition == null && debateControl == null && debateTopic == null) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
-            val responseText = if (boardResponse != null) boardResponse else when (voiceModeCommand) {
+            val directSkillResult = if (
+                boardResponse == null && voiceModeCommand == null && characterTransition == null &&
+                debateControl == null && debateTopic == null && deviceCommand == null &&
+                !brain.modelRouter.hasReadyProvider()
+            ) {
+                brain.executeDirectVoiceSkillCommand(transcription.text, boardroom.activeMeetingBoardName())
+            } else null
+            val responseText = if (boardResponse != null) boardResponse
+            else if (directSkillResult != null) {
+                "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
+            } else when (voiceModeCommand) {
                 VoiceConversationMode.Command.START ->
                     "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
                 VoiceConversationMode.Command.STOP ->

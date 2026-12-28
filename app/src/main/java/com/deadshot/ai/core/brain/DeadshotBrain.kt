@@ -88,8 +88,11 @@ class DeadshotBrain(
             return BrainTaskResult(taskId, TaskStatus.BLOCKED, "Tool instruction is empty or exceeds the safe size limit.")
         }
         val profile = professionalSkillProfiles.firstOrNull { it.id == skillId }
-        if (profile?.readiness == com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY ||
-            profile?.readiness == com.deadshot.ai.core.skills.SkillReadiness.DISABLED
+        if (profile?.readiness in setOf(
+                com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY,
+                com.deadshot.ai.core.skills.SkillReadiness.DISABLED,
+                com.deadshot.ai.core.skills.SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+            )
         ) {
             return BrainTaskResult(
                 taskId, TaskStatus.BLOCKED,
@@ -113,6 +116,66 @@ class DeadshotBrain(
             ownerApproved = ownerApproved
         )
     }
+    /**
+     * Executes an explicitly named registered skill from a voice command.
+     * Deterministic adapters work without Qwen/Gemini; model-assisted skills still
+     * report a provider-unavailable result when no reasoning brain is ready.
+     */
+    suspend fun executeDirectVoiceSkillCommand(
+        transcript: String,
+        boardMode: String? = null
+    ): BrainTaskResult? {
+        val invocation = parseDirectVoiceSkillCommand(transcript) ?: return null
+        return executeSkillToolCall(
+            skillId = invocation.first,
+            instruction = invocation.second,
+            sensitivity = if (boardMode == SkillBoardPermissionPolicy.DARK_BOARD) {
+                DataSensitivity.CONFIDENTIAL
+            } else DataSensitivity.PERSONAL,
+            ownerApproved = false,
+            boardMode = boardMode
+        )
+    }
+
+    private fun parseDirectVoiceSkillCommand(transcript: String): Pair<String, String>? {
+        val normalized = transcript.trim()
+        val prefixes = listOf(
+            "run skill ", "execute skill ", "start skill ", "use skill ",
+            "স্কিল চালাও ", "স্কিল চালু করো ", "স্কিল চালু কর ",
+            "স্কিল ব্যবহার করো ", "চালাও স্কিল "
+        )
+        val prefix = prefixes.firstOrNull { normalized.startsWith(it, ignoreCase = true) } ?: return null
+        val remainder = normalized.drop(prefix.length).trim()
+        if (remainder.isBlank()) return null
+
+        var matchedTool: BrainCallableTool? = null
+        var matchedLength = 0
+        availableCallableTools()
+            .filterNot {
+                it.readiness in setOf("SPECIFIED_ONLY", "DISABLED", "ENGINE_INTEGRATION_IN_PROGRESS")
+            }
+            .forEach { tool ->
+                listOf(tool.skillId, tool.name).filter(String::isNotBlank).forEach { name ->
+                    if (name.length > matchedLength && remainder.startsWith(name, ignoreCase = true)) {
+                        val boundary = remainder.getOrNull(name.length)
+                        if (boundary == null || boundary.isWhitespace() || boundary in ":-,") {
+                            matchedTool = tool
+                            matchedLength = name.length
+                        }
+                    }
+                }
+            }
+        val tool = matchedTool ?: return null
+        val tail = remainder.drop(matchedLength).trim()
+        val instruction = tail.replace(
+            Regex("^(?:with|for|to|on|about|using|করতে|করার জন্য|এর জন্য|সম্পর্কে|নিয়ে|নিয়ে)\\s+", RegexOption.IGNORE_CASE),
+            ""
+        ).trim().ifBlank {
+            "Execute the explicitly requested skill and report its verified result."
+        }
+        return tool.skillId to instruction
+    }
+
     /** Plans and sequences registered backend skills; missing adapters fail closed. */
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator = taskOrchestrator,
@@ -389,7 +452,8 @@ class DeadshotBrain(
             val profile = professionalSkillProfiles.firstOrNull { it.id == tool.skillId }
             boardAllowed &&
                 profile?.readiness != com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY &&
-                profile?.readiness != com.deadshot.ai.core.skills.SkillReadiness.DISABLED
+                profile?.readiness != com.deadshot.ai.core.skills.SkillReadiness.DISABLED &&
+                profile?.readiness != com.deadshot.ai.core.skills.SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
         }.take(MAX_TOOL_SKILLS_IN_PROMPT)
         if (tools.isEmpty()) return request.prompt
         return buildString {

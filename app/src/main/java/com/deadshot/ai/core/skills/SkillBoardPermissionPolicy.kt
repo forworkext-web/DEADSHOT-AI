@@ -1,6 +1,6 @@
 package com.deadshot.ai.core.skills
 
-/** Central fail-closed boundary between Normal Board tools and Dark Board evidence tools. */
+/** Normal Board excludes Dark-only tools; Dark Board inherits shared skills plus defensive extensions. */
 object SkillBoardPermissionPolicy {
     const val NORMAL_BOARD = "NORMAL"
     const val DARK_BOARD = "DARK"
@@ -11,11 +11,11 @@ object SkillBoardPermissionPolicy {
         "defensive_incident_evidence_triage",
         "dark_capability_bridge"
     )
-    private val bothBoardModesSkillIds = setOf("character_agent_council")
 
-    fun isAllowed(boardMode: String, skillId: String): Boolean = when (boardMode) {
+    fun isAllowed(boardMode: String, skillId: String): Boolean = when (boardMode.uppercase()) {
         NORMAL_BOARD -> skillId !in darkBoardOnlySkillIds
-        DARK_BOARD -> skillId in darkBoardOnlySkillIds || skillId in bothBoardModesSkillIds
+        // The caller must still verify that the skill is registered and execution-ready.
+        DARK_BOARD -> true
         else -> false
     }
 
