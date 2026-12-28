@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +68,27 @@ class ActionExecutionControllerTest {
         val result = orchestrator.execute(task(ActionKind.OPEN_APP))
         assertEquals(TaskStatus.BLOCKED, result.status)
         assertFalse(invoked)
+    }
+
+    @Test fun ownerInterruptCancelsAnActiveSkillExecution() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val skill = object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "interrupt_test_skill"
+            override val displayName = "Interrupt test"
+            override val actionKind = ActionKind.OPEN_APP
+            override suspend fun execute(task: BrainTask): Result<String> {
+                entered.complete(Unit)
+                delay(60_000L)
+                return Result.success("should not complete")
+            }
+        }
+        val registry = com.deadshot.ai.core.skills.SkillRegistry().apply { register(skill) }
+        val orchestrator = TaskOrchestrator(registry)
+        val job = launch { orchestrator.execute(task(ActionKind.OPEN_APP)) }
+        entered.await()
+        assertTrue(orchestrator.cancelActiveExecution())
+        job.join()
+        assertTrue(job.isCancelled)
     }
 
     @Test fun assistedModeExecutesSensitiveActionOnlyAfterOwnerApproval() = runBlocking {

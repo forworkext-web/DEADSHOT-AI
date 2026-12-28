@@ -603,16 +603,19 @@ fun AssistantChatScreen(
                     val debateTopic = if (characterTransition == null && debateControl == null) {
                         DualCharacterDebateIntent.extractTopic(result.text)
                     } else null
-                    val directSkillResult = if (
-                        characterTransition == null && debateControl == null && debateTopic == null &&
-                        !boardroom.isMeetingActive() &&
-                        !brain.modelRouter.hasReadyProvider()
-                    ) brain.executeDirectVoiceSkillCommand(
-                        result.text,
-                        boardroom.activeMeetingBoardName()
-                            ?: com.deadshot.ai.core.character.CharacterModeController.mode.value
-                                .takeIf { it == com.deadshot.ai.core.character.CharacterMode.DARK }?.name
-                    ) else null
+                    val fastVoiceKind = com.deadshot.ai.core.brain.FastDecisionEngine.decide(result.text).kind
+                    val shouldRunFastVoiceCommand = fastVoiceKind ==
+                        com.deadshot.ai.core.brain.FastDecisionKind.INTERRUPT ||
+                        (characterTransition == null && debateControl == null && debateTopic == null &&
+                            !boardroom.isMeetingActive())
+                    val directSkillResult = if (shouldRunFastVoiceCommand) {
+                        brain.executeDirectVoiceSkillCommand(
+                            result.text,
+                            boardroom.activeMeetingBoardName()
+                                ?: com.deadshot.ai.core.character.CharacterModeController.mode.value
+                                    .takeIf { it == com.deadshot.ai.core.character.CharacterMode.DARK }?.name
+                        )
+                    } else null
                     if (directSkillResult != null) {
                         lines += ChatLine(nextId++, true, result.text)
                         val receipt = "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
