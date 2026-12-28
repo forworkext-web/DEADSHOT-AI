@@ -81,6 +81,22 @@ class McpToolInputSchemaValidatorTest {
         }.isFailure)
     }
 
+    @Test fun rejectsMalformedNumericAndPatternConstraints() {
+        val malformed = listOf(
+            JSONObject("""{"type":"string","minimum":"0"}"""),
+            JSONObject("""{"type":"string","multipleOf":0}"""),
+            JSONObject("""{"type":"string","minLength":-1}"""),
+            JSONObject("""{"type":"array","maxItems":-1}"""),
+            JSONObject("""{"type":"string","pattern":42}"""),
+            JSONObject("""{"type":"array","uniqueItems":"true"}""")
+        )
+        malformed.forEach { schema ->
+            assertTrue(schema.toString(), runCatching {
+                McpToolInputSchemaValidator.validate(schema, JSONObject())
+            }.isFailure)
+        }
+    }
+
     @Test fun rejectsMalformedSchemaKeywordShapes() {
         val malformed = listOf(
             JSONObject("""{"type":42}"""),
