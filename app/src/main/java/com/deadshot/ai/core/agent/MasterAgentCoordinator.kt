@@ -146,6 +146,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }.getOrDefault(JSONArray())
             .let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) } }
 
+    /** Retrieve the objective only from encrypted app state; WorkManager input data never carries it. */
+    fun backgroundTaskObjective(taskId: String): String? =
+        findTask(taskId)?.optString("objective")?.takeIf { it.isNotBlank() }
+
     fun pendingTaskCount(): Int = readTaskRecords().count {
         it.optString("status") in setOf("QUEUED", "RUNNING", "RETRYING", "PAUSE_REQUESTED")
     }
@@ -398,20 +402,15 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val taskId = "task-" + UUID.randomUUID().toString().replace("-", "").take(14)
         persistTask(taskId, mode, objective, "QUEUED", System.currentTimeMillis(), emptyList())
         updateTaskRecord(taskId) { it.put("agent_ids", JSONArray(agents.map { agent -> agent.id })).put("control", "RUN") }
-        enqueueTaskRequest(taskId, mode, agents, objective)
+        enqueueTaskRequest(taskId, mode, agents)
         return "Agent task queued: " + taskId + " · " + mode.label() + " Board · " +
             agents.joinToString { it.id } +
             ". It continues independently of the meeting. Commands: “show agent task " + taskId + "”, “pause agent task " + taskId + "”, “resume agent task " + taskId + "”, or “cancel agent task " + taskId + "”."
     }
 
-    private fun enqueueTaskRequest(taskId: String, mode: BoardMode, agents: List<Agent>, objective: String) {
+    private fun enqueueTaskRequest(taskId: String, mode: BoardMode, agents: List<Agent>) {
         val request = OneTimeWorkRequestBuilder<AgentTaskWorker>()
-            .setInputData(workDataOf(
-                AgentTaskWorker.KEY_TASK_ID to taskId,
-                AgentTaskWorker.KEY_BOARD_MODE to mode.name,
-                AgentTaskWorker.KEY_AGENT_IDS to agents.joinToString(",") { it.id },
-                AgentTaskWorker.KEY_OBJECTIVE to objective
-            ))
+            .setInputData(buildAgentTaskInputData(taskId, mode, agents.map { it.id }))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
@@ -426,16 +425,18 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     suspend fun executeBackgroundTask(
         taskId: String,
         mode: BoardMode,
-        agentIds: Set<String>,
-        objective: String
+        agentIds: Set<String>
     ): String = executionMutex.withLock {
+        val objective = backgroundTaskObjective(taskId)
+            ?: throw IllegalArgumentException("Encrypted Board task state was not found for $taskId.")
         val available = agentsFor(mode)
         validateAgentAssignment(available.map { it.id }.toSet(), agentIds)
         val selected = available.filter { it.id in agentIds }
         executeCollaboration(mode, selected, objective, taskId)
     }
 
-    fun markBackgroundTaskRetrying(taskId: String, mode: BoardMode, objective: String, reason: String, attempt: Int) {
+    fun markBackgroundTaskRetrying(taskId: String, mode: BoardMode, reason: String, attempt: Int) {
+        val objective = backgroundTaskObjective(taskId) ?: return
         val reports = loadTaskReports(taskId)
         reports.removeAll { it.optString("agent_id") == "SYSTEM" }
         reports += JSONObject()
@@ -448,7 +449,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         persistTask(taskId, mode, objective, "RETRYING", System.currentTimeMillis(), reports)
     }
 
-    fun markBackgroundTaskFailed(taskId: String, mode: BoardMode, objective: String, reason: String) {
+    fun markBackgroundTaskFailed(taskId: String, mode: BoardMode, reason: String) {
+        val objective = backgroundTaskObjective(taskId) ?: return
         val reports = loadTaskReports(taskId)
         reports.removeAll { it.optString("agent_id") == "SYSTEM" }
         reports += JSONObject()
@@ -957,7 +959,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 if (agents.isEmpty()) return "Task " + taskId + " has no recoverable agent assignment."
                 updateTaskRecord(taskId) { it.put("control", "RUN").put("status", "QUEUED") }
                 persistTask(taskId, mode, objective, "QUEUED", task.optLong("started_at", System.currentTimeMillis()), reportList)
-                enqueueTaskRequest(taskId, mode, agents, objective)
+                enqueueTaskRequest(taskId, mode, agents)
                 return "Task " + taskId + " has been re-queued. Completed agent reports will be retained and skipped."
             }
         }

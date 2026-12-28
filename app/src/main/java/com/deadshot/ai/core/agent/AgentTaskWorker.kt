@@ -2,6 +2,7 @@ package com.deadshot.ai.core.agent
 
 import android.content.Context
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
@@ -10,6 +11,19 @@ import kotlinx.coroutines.CancellationException
 
 internal fun Throwable.hasTransientIoCause(): Boolean =
     generateSequence(this) { it.cause }.take(16).any { it is IOException }
+
+/** WorkManager receives only opaque identifiers; private task objectives stay in encrypted app state. */
+internal fun buildAgentTaskInputData(taskId: String, mode: BoardMode, agentIds: List<String>): Data {
+    require(taskId.matches(Regex("task-[a-f0-9]{14}"))) { "Agent task ID is invalid." }
+    require(agentIds.isNotEmpty() && agentIds.all { it.matches(Regex("[A-Z][0-9]")) }) {
+        "Agent assignment is invalid."
+    }
+    return workDataOf(
+        AgentTaskWorker.KEY_TASK_ID to taskId,
+        AgentTaskWorker.KEY_BOARD_MODE to mode.name,
+        AgentTaskWorker.KEY_AGENT_IDS to agentIds.joinToString(",")
+    )
+}
 
 /**
  * Durable task runner. WorkManager persists this work across meeting closure and app restarts.
@@ -25,28 +39,31 @@ class AgentTaskWorker(
         val mode = runCatching {
             BoardMode.valueOf(inputData.getString(KEY_BOARD_MODE) ?: "")
         }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Invalid board mode.")) }
-        val objective = inputData.getString(KEY_OBJECTIVE).orEmpty()
         val agentIds = inputData.getString(KEY_AGENT_IDS).orEmpty()
             .split(",").map(String::trim).filter(String::isNotBlank).toSet()
-        if (objective.isBlank()) return Result.failure(workDataOf(KEY_ERROR to "Task objective is empty."))
+        if (agentIds.isEmpty()) return Result.failure(workDataOf(KEY_ERROR to "Agent assignment is empty."))
 
+        var coordinator: MasterAgentCoordinator? = null
         return try {
             val runtime = DeadshotRuntime(applicationContext)
+            val taskCoordinator = runtime.masterAgentCoordinator
+            coordinator = taskCoordinator
+            if (taskCoordinator.backgroundTaskObjective(taskId).isNullOrBlank()) {
+                return Result.failure(workDataOf(KEY_ERROR to "Encrypted Board task state is missing."))
+            }
             // Dark Board evidence adapters are deterministic and local; they do not require a model.
             // Normal Board may lazily restore the already-selected Qwen model after process death.
-            val coordinator = runtime.masterAgentCoordinator
-            if (coordinator.shouldLoadModelForTask(taskId) &&
+            if (taskCoordinator.shouldLoadModelForTask(taskId) &&
                 runtime.backgroundResourceMonitor.decision() == com.deadshot.ai.core.workflow.BackgroundResourceDecision.RUN &&
                 !runtime.localModel.isQwen3Loaded &&
                 runtime.localModel.selectedModel != null
             ) {
                 runtime.localModel.loadSelectedModel()
             }
-            val report = coordinator.executeBackgroundTask(
+            val report = taskCoordinator.executeBackgroundTask(
                 taskId = taskId,
                 mode = mode,
-                agentIds = agentIds,
-                objective = objective
+                agentIds = agentIds
             )
             ProactiveAssistantScheduler.requestEvaluation(
                 applicationContext,
@@ -58,16 +75,17 @@ class AgentTaskWorker(
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message ?: error::class.java.simpleName
+            val recoveryCoordinator = coordinator ?: runCatching {
+                DeadshotRuntime(applicationContext).masterAgentCoordinator
+            }.getOrNull()
             if (error.hasTransientIoCause() && runAttemptCount < MAX_RETRIES) {
                 runCatching {
-                    DeadshotRuntime(applicationContext).masterAgentCoordinator
-                        .markBackgroundTaskRetrying(taskId, mode, objective, reason, runAttemptCount + 1)
+                    recoveryCoordinator?.markBackgroundTaskRetrying(taskId, mode, reason, runAttemptCount + 1)
                 }
                 Result.retry()
             } else {
                 runCatching {
-                    DeadshotRuntime(applicationContext).masterAgentCoordinator
-                        .markBackgroundTaskFailed(taskId, mode, objective, reason)
+                    recoveryCoordinator?.markBackgroundTaskFailed(taskId, mode, reason)
                 }
                 Result.failure(workDataOf(KEY_ERROR to reason.take(1_500)))
             }
@@ -78,6 +96,8 @@ class AgentTaskWorker(
         const val KEY_TASK_ID = "task_id"
         const val KEY_BOARD_MODE = "board_mode"
         const val KEY_AGENT_IDS = "agent_ids"
+        /** Legacy key retained for already-enqueued work; new requests never write it. */
+        @Deprecated("Objectives are read from encrypted Board task state.")
         const val KEY_OBJECTIVE = "objective"
         const val KEY_REPORT = "report"
         const val KEY_ERROR = "error"
