@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -76,11 +77,15 @@ object BackgroundWorkflowScheduler {
             .addTag(projectTag(projectId))
             .addTag("deadshot-schedule-daily")
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.enqueueUniquePeriodicWork(
             "$UNIQUE_PREFIX:$projectId:daily",
             ExistingPeriodicWorkPolicy.UPDATE,
             request
-        )
+        ).result.get()
+        check(hasScheduledWorkRequest(context, projectId, request.id.toString())) {
+            "WorkManager did not persist the daily Creator schedule."
+        }
         return request.id
     }
 
@@ -108,19 +113,47 @@ object BackgroundWorkflowScheduler {
             .addTag("deadshot-schedule-weekly")
             .addTag("deadshot-weekday-${dayOfWeek.value}")
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.enqueueUniquePeriodicWork(
             "$UNIQUE_PREFIX:$projectId:weekly",
             ExistingPeriodicWorkPolicy.UPDATE,
             request
-        )
+        ).result.get()
+        check(hasScheduledWorkRequest(context, projectId, request.id.toString())) {
+            "WorkManager did not persist the weekly Creator schedule."
+        }
         return request.id
     }
 
     /** Cancels every one-time or recurring job associated with this saved project. */
     fun cancel(context: Context, projectId: String) {
-        requireProjectId(projectId)
-        WorkManager.getInstance(context.applicationContext).cancelAllWorkByTag(projectTag(projectId))
+        cancelAndVerify(context, projectId)
     }
+
+    /** Waits for WorkManager's cancellation transaction and confirms no active work remains. */
+    fun cancelAndVerify(context: Context, projectId: String): Boolean {
+        requireProjectId(projectId)
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.cancelAllWorkByTag(projectTag(projectId)).result.get()
+        return manager.getWorkInfosByTag(projectTag(projectId)).get().none { info ->
+            info.state in ACTIVE_STATES
+        }
+    }
+
+    /** Exact read-back for the WorkRequest returned by an enqueue operation. */
+    fun hasScheduledWorkRequest(context: Context, projectId: String, workId: String): Boolean {
+        requireProjectId(projectId)
+        val parsedId = runCatching { UUID.fromString(workId) }.getOrNull() ?: return false
+        return WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTag(projectTag(projectId)).get()
+            .any { info -> info.id == parsedId && info.state != WorkInfo.State.CANCELLED }
+    }
+
+    private val ACTIVE_STATES = setOf(
+        WorkInfo.State.ENQUEUED,
+        WorkInfo.State.RUNNING,
+        WorkInfo.State.BLOCKED
+    )
 
     private fun enqueueOneTime(
         context: Context,
@@ -138,12 +171,16 @@ object BackgroundWorkflowScheduler {
             .addTag(WORK_TAG)
             .addTag(projectTag(projectId))
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "$UNIQUE_PREFIX:$projectId:once",
-            ExistingWorkPolicy.KEEP,
-            request
-        )
-        return request.id
+        val manager = WorkManager.getInstance(context.applicationContext)
+        val uniqueName = "$UNIQUE_PREFIX:$projectId:once"
+        val existing = manager.getWorkInfosForUniqueWork(uniqueName).get()
+            .firstOrNull { it.state in ACTIVE_STATES }
+        if (existing != null) return existing.id
+        manager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request).result.get()
+        val persisted = manager.getWorkInfosForUniqueWork(uniqueName).get()
+            .firstOrNull { it.id == request.id }
+            ?: throw IllegalStateException("WorkManager did not persist the one-time Creator schedule.")
+        return persisted.id
     }
 
     private fun constraints(requiresNetwork: Boolean, requiresUnmeteredNetwork: Boolean): Constraints {
