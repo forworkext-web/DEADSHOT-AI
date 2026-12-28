@@ -31,6 +31,17 @@ class CreatorShortsBatchJournal(
     }
 
     @Synchronized
+    fun create(batch: CreatorShortsBatchPlan) {
+        require(!fileFor(batch.id).exists()) {
+            "A Shorts batch with this ID already exists; resume it instead of replacing its journal."
+        }
+        save(batch, emptyMap())
+    }
+
+    @Synchronized
+    fun contains(batchId: String): Boolean = fileFor(batchId).isFile
+
+    @Synchronized
     fun save(
         batch: CreatorShortsBatchPlan,
         completedByWorkflow: Map<String, List<WorkflowStepResult>>
