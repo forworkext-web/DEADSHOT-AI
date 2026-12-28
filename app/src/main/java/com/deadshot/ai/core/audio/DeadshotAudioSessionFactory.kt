@@ -303,51 +303,53 @@ class DeadshotAudioSessionFactory(
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
             val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            val navigationRoute = VoiceNavigationCommandParser.parse(transcription.text)
+            navigationRoute?.let { route -> AudioUiStateStore.requestNavigation(route) }
             val boardOwnerCommandResponse = if (
-                voiceModeCommand == null && boardroom.recognizesOwnerCommand(transcription.text)
+                voiceModeCommand == null && navigationRoute == null && boardroom.recognizesOwnerCommand(transcription.text)
             ) {
                 boardroom.handleOwnerCommand(transcription.text)
             } else null
             // Character changes are explicit local voice intents, handled before normal chat routing.
             // This never reloads Qwen, resets the wake listener, or discards active conversation context.
             if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
-            val characterTransition = if (voiceModeCommand == null && boardOwnerCommandResponse == null) {
+            val characterTransition = if (voiceModeCommand == null && navigationRoute == null && boardOwnerCommandResponse == null) {
                 com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
                     ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
             } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val debateControl = if (boardOwnerCommandResponse == null && characterTransition == null) {
+            val debateControl = if (navigationRoute == null && voiceModeCommand == null && boardOwnerCommandResponse == null && characterTransition == null) {
                 com.deadshot.ai.core.character.DualCharacterDebateSessionController
                     .handleVoiceCommand(transcription.text)
             } else null
             val debateTopic = if (
-                boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
+                navigationRoute == null && voiceModeCommand == null && boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
             ) {
                 com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
             } else null
             val deviceCommand = if (
-                boardOwnerCommandResponse == null && characterTransition == null &&
+                navigationRoute == null && voiceModeCommand == null && boardOwnerCommandResponse == null && characterTransition == null &&
                 debateControl == null && debateTopic == null
             ) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             } else null
             val directGitCloneResult = if (
-                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null &&
                 transcription.text.trimStart().startsWith("git clone ", ignoreCase = true) &&
-                runCatching { com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(transcription.text) }.isSuccess
+                runCatching { com.deadshot.ai.core.github.GitCloneCommandParser.parse(transcription.text) }.isSuccess
             ) {
                 brain.executeSkillToolCall(
                     skillId = "github_repository_clone",
                     instruction = transcription.text,
-                    sensitivity = DataSensitivity.PERSONAL
+                    sensitivity = DataSensitivity.PUBLIC
                 )
             } else null
             // Explicit skill invocations are deterministic owner intents, so resolve them
             // before normal meeting dialogue can consume the same transcript.
             val directSkillResult = if (
-                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null && directGitCloneResult == null
             ) {
                 brain.executeDirectVoiceSkillCommand(
@@ -356,7 +358,7 @@ class DeadshotAudioSessionFactory(
                 )
             } else null
             val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
-                voiceModeCommand != null || characterTransition != null || debateControl != null ||
+                voiceModeCommand != null || navigationRoute != null || characterTransition != null || debateControl != null ||
                 debateTopic != null || deviceCommand != null || directGitCloneResult != null || directSkillResult != null
             val meetingResponse = if (
                 shouldRouteVoiceInputToActiveMeeting(
@@ -368,6 +370,17 @@ class DeadshotAudioSessionFactory(
             } else null
             val boardResponse = boardOwnerCommandResponse ?: meetingResponse
             val responseText = if (boardResponse != null) boardResponse
+            else if (navigationRoute != null) {
+                val destination = when (navigationRoute) {
+                    "security" -> "Settings"
+                    "connectors" -> "Plugins"
+                    "repository" -> "Repository Console"
+                    "browser" -> "Browser"
+                    "history" -> "History"
+                    else -> "Chat"
+                }
+                "Opening $destination."
+            }
             else if (directGitCloneResult != null) {
                 "GitHub repository · ${directGitCloneResult.status}: ${directGitCloneResult.message}"
             } else if (directSkillResult != null) {
