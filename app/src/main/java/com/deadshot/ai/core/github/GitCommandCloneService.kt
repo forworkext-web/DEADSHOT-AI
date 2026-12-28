@@ -50,7 +50,7 @@ object GitCloneCommandParser {
             "Quotes and escape sequences are not accepted. Paste a plain git clone command."
         }
         val tokens = input.split(Regex("\\s+")).filter { it.isNotBlank() }
-        require(tokens.size >= 3 && tokens[0] == "git" && tokens[1] == "clone") {
+        require(tokens.size >= 3 && tokens[0].equals("git", ignoreCase = true) && tokens[1].equals("clone", ignoreCase = true)) {
             "Only the git clone command is supported here."
         }
 
