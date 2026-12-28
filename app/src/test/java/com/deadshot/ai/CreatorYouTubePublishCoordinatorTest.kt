@@ -99,7 +99,9 @@ class CreatorYouTubePublishCoordinatorTest {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val channel = FakeChannel()
         val coordinator = CreatorYouTubePublishCoordinator(channel, store)
-        val draft = coordinator.createDraft("venus-job-001", "venus-project", file, metadata())
+        val draft = kotlinx.coroutines.runBlocking {
+            coordinator.createDraft("venus-job-001", "venus-project", file, metadata())
+        }
 
         val uploaded = kotlinx.coroutines.runBlocking {
             coordinator.uploadPrivately(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
@@ -126,10 +128,12 @@ class CreatorYouTubePublishCoordinatorTest {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val channel = FakeChannel()
         val coordinator = CreatorYouTubePublishCoordinator(channel, store)
-        val draft = coordinator.createDraft(
-            "venus-job-004", "venus-project", video,
-            metadata().copy(thumbnailPath = thumbnail.canonicalPath)
-        )
+        val draft = kotlinx.coroutines.runBlocking {
+            coordinator.createDraft(
+                "venus-job-004", "venus-project", video,
+                metadata().copy(thumbnailPath = thumbnail.canonicalPath)
+            )
+        }
         val uploaded = kotlinx.coroutines.runBlocking {
             coordinator.uploadPrivately(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
         }
@@ -153,7 +157,9 @@ class CreatorYouTubePublishCoordinatorTest {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val channel = FakeChannel()
         val coordinator = CreatorYouTubePublishCoordinator(channel, store)
-        val draft = coordinator.createDraft("venus-job-002", "venus-project", file, metadata())
+        val draft = kotlinx.coroutines.runBlocking {
+            coordinator.createDraft("venus-job-002", "venus-project", file, metadata())
+        }
         file.writeText("changed after approval")
         try {
             kotlinx.coroutines.runBlocking {
@@ -171,7 +177,9 @@ class CreatorYouTubePublishCoordinatorTest {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val channel = FakeChannel().apply { failUpload = true }
         val coordinator = CreatorYouTubePublishCoordinator(channel, store)
-        val draft = coordinator.createDraft("venus-job-003", "venus-project", file, metadata())
+        val draft = kotlinx.coroutines.runBlocking {
+            coordinator.createDraft("venus-job-003", "venus-project", file, metadata())
+        }
         try {
             kotlinx.coroutines.runBlocking {
                 coordinator.uploadPrivately(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
