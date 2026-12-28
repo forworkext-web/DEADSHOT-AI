@@ -116,3 +116,11 @@ This document separates implemented code from remaining production and device ac
 - SuperpowerSkillAdapter now implements conditional host proof. Mutating/unknown Workflow Bridge actions, mission steps requiring approval, code self-evolution proposals and project-memory SAVE/DELETE operations require a valid receipt before TaskOrchestrator can report success. Host-classified read-only connector actions remain proof-exempt.
 - The receipt is bound to the exact task ID, engine ID and COMPLETED status. Project-memory SAVE additionally requires a returned memory ID; DELETE requires the host journal's `deleted: true`, so a missing record is no longer reported as a verified deletion.
 - Regression tests cover connector read/write proof classification and confirmed versus unconfirmed memory deletion. They remain unexecuted under the no-build/no-CLI gate.
+
+
+## 2026-12-28 — MCP to Universal Workflow Bridge integration
+
+- Added a live MCP connector to the Universal Workflow Bridge. It resolves endpoints and bearer credentials only from the encrypted host registry, discovers the selected tool, validates JSON arguments against the advertised schema, rejects remote errors and emits a host-generated response digest receipt.
+- Every bridged MCP invocation requires owner approval; the bridge remains blocked for personal data unless the existing explicit personal-data transfer setting permits remote transfer. No model-supplied endpoint or token is accepted.
+- Workflow Bridge readiness is now computed dynamically, so adding/removing an MCP server after runtime startup updates readiness without recreating the hub.
+- Added source tests for dynamic readiness. Tests/build remain unexecuted.
