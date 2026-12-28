@@ -46,6 +46,25 @@ internal fun validateAgentAssignment(availableAgentIds: Set<String>, requestedAg
 internal fun agentContributionReports(reports: List<JSONObject>): MutableList<JSONObject> =
     reports.filterNot { it.optString("agent_id") == "SYSTEM" }.toMutableList()
 
+/** Aggregate per-skill outcomes without promoting mixed success/failure to full success. */
+internal fun aggregateAgentSkillStatus(skillReports: List<JSONObject>): String {
+    if (skillReports.isEmpty()) return "FAILED"
+    val statuses = skillReports.map { it.optString("status") }
+    val verifiedAdapterSuccesses = skillReports.count {
+        it.optString("status") == "SUCCEEDED" &&
+            it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
+    }
+    return when {
+        verifiedAdapterSuccesses == skillReports.size -> "SUCCEEDED"
+        verifiedAdapterSuccesses > 0 -> "PARTIAL"
+        "BLOCKED" in statuses -> "BLOCKED"
+        "NEEDS_APPROVAL" in statuses -> "NEEDS_APPROVAL"
+        "FAILED" in statuses -> "FAILED"
+        "ANALYSIS_ONLY" in statuses -> "ANALYSIS_ONLY"
+        else -> "FAILED"
+    }
+}
+
 internal fun retryableAgentSkillFailure(
     agentId: String,
     skillId: String,
@@ -649,28 +668,17 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         .put("output", "Local-first defensive reasoning could not complete: ${error.message ?: "no eligible provider"}")
                 }
             }
-            val hasVerifiedSkill = skillReports.any {
+            // Dark Master Brain reasoning is supplementary; aggregate the selected
+            // registered skills separately so a failed optional reasoning pass does
+            // not rewrite a successfully completed defensive adapter.
+            val selectedSkillReports = skillReports.filter {
+                it.optString("skill_id") != "dark_master_brain_analysis"
+            }
+            val hasVerifiedSkill = selectedSkillReports.any {
                 it.optString("status") == "SUCCEEDED" &&
                     it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
             }
-            val skillStatuses = skillReports.map { it.optString("status") }
-            val hasVerifiedAnalysis = skillReports.any {
-                it.optString("status") == "ANALYSIS_ONLY" &&
-                    it.optString("execution") in setOf(
-                        "MASTER_BRAIN_LOCAL_FIRST_ANALYSIS",
-                        "MODEL_ASSISTED_DEFENSIVE_FALLBACK"
-                    )
-            }
-            val aggregateStatus = when {
-                hasVerifiedSkill -> "SUCCEEDED"
-                hasVerifiedAnalysis -> "ANALYSIS_ONLY"
-                "FAILED" in skillStatuses -> "FAILED"
-                "BLOCKED" in skillStatuses -> "BLOCKED"
-                "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
-                "ANALYSIS_ONLY" in skillStatuses -> "ANALYSIS_ONLY"
-                skillStatuses.isNotEmpty() -> "SUCCEEDED"
-                else -> "FAILED"
-            }
+            val aggregateStatus = aggregateAgentSkillStatus(selectedSkillReports)
             val aggregateExecution = if (hasVerifiedSkill) {
                 "REGISTERED_SKILL_ADAPTER"
             } else {
@@ -729,7 +737,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         val missingAgents = expectedAgentIds - reportAgentIds
         val invalidReports = reports.any { report ->
             report.optString("agent_id") !in expectedAgentIds ||
-                report.optString("status") !in setOf("SUCCEEDED", "ANALYSIS_ONLY", "BLOCKED", "NEEDS_APPROVAL", "FAILED") ||
+                report.optString("status") !in setOf("SUCCEEDED", "PARTIAL", "ANALYSIS_ONLY", "BLOCKED", "NEEDS_APPROVAL", "FAILED") ||
                 report.optString("output").isBlank()
         }
         val succeeded = reports.count {
@@ -737,13 +745,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 it.optString("execution") == "REGISTERED_SKILL_ADAPTER" &&
                 it.optString("output").isNotBlank()
         }
+        val partial = reports.count { it.optString("status") == "PARTIAL" }
         val failed = reports.count { it.optString("status") == "FAILED" }
         val blocked = reports.count { it.optString("status") == "BLOCKED" || it.optString("status") == "NEEDS_APPROVAL" }
         val analysisOnly = reports.count { it.optString("status") == "ANALYSIS_ONLY" }
         val finalStatus = when {
             missingAgents.isNotEmpty() || invalidReports -> "BLOCKED"
             succeeded == reports.size && reports.isNotEmpty() -> "COMPLETED"
-            succeeded > 0 || (analysisOnly > 0 && (failed > 0 || blocked > 0)) -> "PARTIAL"
+            succeeded > 0 || partial > 0 || (analysisOnly > 0 && (failed > 0 || blocked > 0)) -> "PARTIAL"
             blocked > 0 -> "BLOCKED"
             analysisOnly > 0 -> "ANALYSIS_ONLY"
             failed == reports.size && reports.isNotEmpty() -> "FAILED"
