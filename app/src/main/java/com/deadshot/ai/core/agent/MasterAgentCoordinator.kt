@@ -16,6 +16,7 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
+import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray

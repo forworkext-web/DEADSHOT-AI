@@ -538,6 +538,46 @@ fun AssistantChatScreen(
         isListening = false
     }
 
+    fun startAndroidSpeechFallback() {
+        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+        if (AudioCaptureController.isActive) {
+            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
+            AudioCaptureController.stop(context)
+        }
+        isListening = true
+        voiceStatus = "Trying Android speech service (network may be used)..."
+        AudioUiStateStore.listening()
+        scope.launch {
+            try {
+                val recognized = recognizeWithAndroidSpeechFallback(context)
+                draft = recognized
+                voiceStatus = "Android speech service transcribed the message. Review it before sending."
+                AudioUiStateStore.idle("Android speech fallback transcript ready.")
+                if (pendingFallbackAutoSubmit) {
+                    pendingFallbackAutoSubmit = false
+                    speakNextResponse = true
+                    submitRecognizedVoiceDraft = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                pendingFallbackAutoSubmit = false
+                autoSubmitNextVoiceResult = false
+                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
+                AudioUiStateStore.error("Android speech fallback failed.")
+            } finally {
+                isListening = false
+                if (restoreAlwaysReadyAfterManual) {
+                    restoreAlwaysReadyAfterManual = false
+                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) runCatching { AudioCaptureController.start(context) }
+                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
+                }
+            }
+        }
+    }
+
     fun startVoiceInput() {
         if (AudioCaptureController.isActive) {
             val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
@@ -656,45 +696,6 @@ fun AssistantChatScreen(
     }
 
 
-    fun startAndroidSpeechFallback() {
-        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
-        if (AudioCaptureController.isActive) {
-            restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
-            AudioCaptureController.stop(context)
-        }
-        isListening = true
-        voiceStatus = "Trying Android speech service (network may be used)..."
-        AudioUiStateStore.listening()
-        scope.launch {
-            try {
-                val recognized = recognizeWithAndroidSpeechFallback(context)
-                draft = recognized
-                voiceStatus = "Android speech service transcribed the message. Review it before sending."
-                AudioUiStateStore.idle("Android speech fallback transcript ready.")
-                if (pendingFallbackAutoSubmit) {
-                    pendingFallbackAutoSubmit = false
-                    speakNextResponse = true
-                    submitRecognizedVoiceDraft = true
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                pendingFallbackAutoSubmit = false
-                autoSubmitNextVoiceResult = false
-                voiceStatus = "Android speech fallback failed: ${error.message ?: "recognition unavailable"}"
-                AudioUiStateStore.error("Android speech fallback failed.")
-            } finally {
-                isListening = false
-                if (restoreAlwaysReadyAfterManual) {
-                    restoreAlwaysReadyAfterManual = false
-                    if (preferences.getBoolean("always_ready_voice_enabled", false) &&
-                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) runCatching { AudioCaptureController.start(context) }
-                        .onFailure { voiceStatus = "Wake Word could not resume: ${it.message ?: "Android rejected the microphone service."}" }
-                }
-            }
-        }
-    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered

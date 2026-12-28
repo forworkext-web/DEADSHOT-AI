@@ -230,7 +230,7 @@ class DeadshotRuntime(context: Context) {
                 val capabilities = manager?.getNetworkCapabilities(network)
                 capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            }
+            },
             localInferenceAdmitted = {
                 backgroundResourceMonitor.decision() == BackgroundResourceDecision.RUN
             }
