@@ -9,6 +9,8 @@ class VoiceNavigationCommandParserTest {
     fun parsesEnglishDestinations() {
         assertEquals("security", VoiceNavigationCommandParser.parse("open voice settings"))
         assertEquals("connectors", VoiceNavigationCommandParser.parse("show plugins"))
+        assertEquals("connectors", VoiceNavigationCommandParser.parse("show connected plugins"))
+        assertEquals("connectors", VoiceNavigationCommandParser.parse("connect an MCP server"))
         assertEquals("repository", VoiceNavigationCommandParser.parse("open repository console"))
         assertEquals("browser", VoiceNavigationCommandParser.parse("go to browser"))
         assertEquals("history", VoiceNavigationCommandParser.parse("open history"))
