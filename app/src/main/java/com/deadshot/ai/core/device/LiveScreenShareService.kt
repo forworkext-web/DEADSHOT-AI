@@ -306,18 +306,26 @@ class LiveScreenShareService : Service() {
         activeProjection.registerCallback(callback, worker)
 
         reader.setOnImageAvailableListener({ source ->
-            val now = android.os.SystemClock.elapsedRealtime()
             if (sessionFinished) return@setOnImageAvailableListener
-            if (now - lastResourcePolicyAt >= RESOURCE_POLICY_REFRESH_MS) {
-                updateAdaptiveCapturePolicy()
-                lastResourcePolicyAt = now
-            }
-            val interval = LiveScreenShareSession.state.value.recommendedCaptureIntervalMillis
-            if (now - lastFrameAt < interval) return@setOnImageAvailableListener
+            // Always acquire and close the newest image to drain ImageReader's
+            // two-buffer queue, even when adaptive policy skips JPEG conversion.
             val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-            lastFrameAt = now
+            val now = android.os.SystemClock.elapsedRealtime()
+            val shouldEncode = try {
+                if (now - lastResourcePolicyAt >= RESOURCE_POLICY_REFRESH_MS) {
+                    updateAdaptiveCapturePolicy()
+                    lastResourcePolicyAt = now
+                }
+                val interval = LiveScreenShareSession.state.value.recommendedCaptureIntervalMillis
+                if (now - lastFrameAt >= interval) {
+                    lastFrameAt = now
+                    true
+                } else false
+            } catch (_: Exception) {
+                false
+            }
             val jpeg = try {
-                frame.toBoundedJpeg()
+                if (shouldEncode) frame.toBoundedJpeg() else null
             } catch (_: Exception) {
                 null
             } finally {
