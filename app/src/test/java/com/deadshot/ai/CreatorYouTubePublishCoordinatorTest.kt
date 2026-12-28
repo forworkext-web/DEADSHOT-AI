@@ -27,6 +27,7 @@ class CreatorYouTubePublishCoordinatorTest {
 
         override suspend fun grantedCapabilities() = setOf(
             CreatorYouTubeCapability.UPLOAD_VIDEO,
+            CreatorYouTubeCapability.UPLOAD_THUMBNAIL,
             CreatorYouTubeCapability.CHANGE_VISIBILITY
         )
         override suspend fun channelProfile(): CreatorYouTubeChannelProfile = error("Not used")
