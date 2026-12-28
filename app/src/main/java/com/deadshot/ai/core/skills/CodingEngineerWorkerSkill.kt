@@ -27,16 +27,22 @@ class CodingEngineerWorkerSkill(
         "Use exactly ACTION: CHECK_STATUS\\nSOURCE_SHA: <40-hex> to read a run, or ACTION: DISPATCH_FULL_VALIDATION\\nSOURCE_SHA: <40-hex> to request fixed FULL validation. Dispatch requires the owner to explicitly approve the same 40-character SHA in the original message."
     override val actionKind: ActionKind = ActionKind.READ_CONNECTED_ACCOUNT
 
-    override fun actionKindFor(task: BrainTask): ActionKind = when (action(task.instruction)) {
-        ACTION_STATUS -> ActionKind.READ_CONNECTED_ACCOUNT
-        ACTION_DISPATCH -> ActionKind.UNKNOWN
-        else -> ActionKind.UNKNOWN
+    override fun actionKindFor(task: BrainTask): ActionKind {
+        val command = task.instruction.uppercase(java.util.Locale.ROOT)
+        return if (
+            command.contains("CHECK_STATUS") ||
+            command.contains("READ_WORKFLOW_STATUS")
+        ) ActionKind.READ_CONNECTED_ACCOUNT else ActionKind.UNKNOWN
     }
 
-    override fun isDeferredExecution(task: BrainTask, output: String): Boolean =
-        action(task.instruction) == ACTION_DISPATCH &&
+    override fun isDeferredExecution(task: BrainTask, output: String): Boolean {
+        val command = task.instruction.uppercase(java.util.Locale.ROOT)
+        return (command.contains("DISPATCH_FULL_VALIDATION") ||
+            command.contains("DISPATCH_WORKFLOW")) &&
             output.startsWith("CODING ENGINEER DISPATCH ACCEPTED") &&
-            output.contains("Acceptance is not build success")
+            (output.contains("RUN ID:", ignoreCase = true) ||
+                output.contains("REQUEST ID:", ignoreCase = true))
+    }
     override val executionReadiness: String = "GITHUB_APP_TOKEN_REQUIRED · DISPATCH_REQUIRES_OWNER_APPROVAL"
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
