@@ -8,11 +8,12 @@ import com.k2fsa.sherpa.onnx.OnlineStream
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.ArrayDeque
 
 /**
  * Sherpa-ONNX streaming keyword spotter adapter.
  * Inference runs on a dedicated single worker so native decoding never blocks
- * the microphone capture thread. At most one frame is queued/in flight.
+ * the microphone capture thread. Ordered frames are queued with a bounded backlog.
  */
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
@@ -21,7 +22,10 @@ class SherpaWakeWordProcessor(
     private val onWakeWord: (String) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
-    private val framePending = AtomicBoolean(false)
+    private val workerScheduled = AtomicBoolean(false)
+    private val frameLock = Any()
+    private val pendingFrames = ArrayDeque<FloatArray>()
+    private var resetBeforeNextFrame = false
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "Deadshot-WakeWord").apply { priority = Thread.NORM_PRIORITY }
     }
@@ -39,35 +43,64 @@ class SherpaWakeWordProcessor(
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
-        if (!framePending.compareAndSet(false, true)) return
-        val frame = samples.copyOf()
+        synchronized(frameLock) {
+            if (closed.get()) return
+            // KWS streaming decoders require ordered, continuous audio. Dropping
+            // every frame while a decode is in flight can make wake detection fail.
+            if (pendingFrames.size >= MAX_PENDING_FRAMES) {
+                pendingFrames.clear()
+                resetBeforeNextFrame = true
+            }
+            pendingFrames.addLast(samples.copyOf())
+        }
+        scheduleWorker()
+    }
+
+    private fun scheduleWorker() {
+        if (!workerScheduled.compareAndSet(false, true)) return
         try {
             executor.execute {
                 try {
-                    if (closed.get()) return@execute
-                    stream.acceptWaveform(frame, sampleRate)
-                    while (!closed.get() && spotter.isReady(stream)) {
-                        spotter.decode(stream)
-                        val result = spotter.getResult(stream)
-                        // This spotter is configured with exactly one verified BPE keyword.
-                        // Sherpa's BPE result text need not equal the original un-tokenized phrase.
-                        if (result.keyword.isNotBlank()) {
-                            onWakeWord(result.keyword)
-                            spotter.reset(stream)
-                            break
+                    while (!closed.get()) {
+                        val next = synchronized(frameLock) {
+                            if (pendingFrames.isEmpty()) null else {
+                                val reset = resetBeforeNextFrame
+                                resetBeforeNextFrame = false
+                                pendingFrames.removeFirst() to reset
+                            }
+                        } ?: break
+                        val (frame, reset) = next
+                        if (reset) spotter.reset(stream)
+                        stream.acceptWaveform(frame, 16_000)
+                        var detected = false
+                        while (!closed.get() && spotter.isReady(stream)) {
+                            spotter.decode(stream)
+                            val result = spotter.getResult(stream)
+                            // Sherpa returns tokenized BPE text; nonblank keyword is the hit.
+                            if (result.keyword.isNotBlank()) {
+                                spotter.reset(stream)
+                                synchronized(frameLock) { pendingFrames.clear() }
+                                onWakeWord(result.keyword)
+                                detected = true
+                                break
+                            }
                         }
+                        if (detected) break
                     }
                 } finally {
-                    framePending.set(false)
+                    workerScheduled.set(false)
+                    val hasPending = synchronized(frameLock) { pendingFrames.isNotEmpty() }
+                    if (hasPending && !closed.get()) scheduleWorker()
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            framePending.set(false)
+            workerScheduled.set(false)
         }
     }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
+            synchronized(frameLock) { pendingFrames.clear() }
             // Queue native release after any in-flight decode to avoid freeing JNI state mid-call.
             runCatching {
                 executor.execute {
@@ -80,4 +113,6 @@ class SherpaWakeWordProcessor(
             }
         }
     }
+
+    private companion object { const val MAX_PENDING_FRAMES = 30 }
 }

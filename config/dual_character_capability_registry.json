@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "product": "DEADSHOT AI",
+  "master_brain": {
+    "id": "qwen3-1.7b",
+    "role": "sole_active_local_master_brain",
+    "shared_by_characters": true,
+    "reload_on_character_switch": false
+  },
+  "character_switching": {
+    "user_interface": "voice_commands_only",
+    "switch_button": false,
+    "switch_selector": false,
+    "preserve_conversation_context": true,
+    "preserve_active_missions": true,
+    "persist_mode": true,
+    "ambiguous_command_behavior": "do_not_switch"
+  },
+  "characters": [
+    {
+      "id": "normal",
+      "display_name": "Normal",
+      "personality": [
+        "calm",
+        "friendly",
+        "natural",
+        "patient",
+        "analytical"
+      ],
+      "voice_profile_id": "normal-natural",
+      "theme_profile_id": "normal-clean",
+      "agent_team": "normal-agent-team",
+      "capability_access": "all_shared_capabilities"
+    },
+    {
+      "id": "dark",
+      "display_name": "Dark",
+      "personality": [
+        "strategic",
+        "witty",
+        "confident",
+        "deep",
+        "decisive"
+      ],
+      "voice_profile_id": "dark-deep",
+      "theme_profile_id": "dark-tactical",
+      "agent_team": "dark-agent-team",
+      "capability_access": "all_shared_capabilities_plus_dark_specialists"
+    }
+  ],
+  "voice_commands": {
+    "dark": [
+      "ডার্ক মোডে যাও",
+      "ডার্ক মোড চালু করো",
+      "switch to dark mode",
+      "activate dark character"
+    ],
+    "normal": [
+      "নরমাল মোডে ফিরে এসো",
+      "স্বাভাবিক মোডে যাও",
+      "return to normal mode",
+      "switch to normal mode"
+    ]
+  },
+  "shared_capability_domains": [
+    "conversation",
+    "memory",
+    "research",
+    "fact_verification",
+    "coding",
+    "debugging",
+    "repository_intelligence",
+    "android_control",
+    "vision",
+    "voice",
+    "multimodal",
+    "personal_assistant",
+    "creative_production_backend",
+    "workflow_automation",
+    "mission_planning",
+    "resource_intelligence",
+    "quality_assurance"
+  ],
+  "dark_additional_domains": [
+    "allowlisted_read_only_android_terminal_diagnostics",
+    "osv_dependency_security_audit",
+    "public_repository_metadata_and_source_tree_audit",
+    "exact_sha_coding_engineer_status_check"
+  ],
+  "benchmark_targets": {
+    "dark_advantage_target": "4_to_5x_on_defined_complex_mission_throughput_or_tool_coverage",
+    "is_guaranteed": false,
+    "comparison_requirements": [
+      "same_device",
+      "same_task_suite",
+      "same_quality_threshold",
+      "same_resource_budget"
+    ]
+  },
+  "completion_states": [
+    "PLANNED",
+    "IMPLEMENTED",
+    "INTEGRATED",
+    "TESTED",
+    "VERIFIED",
+    "BLOCKED"
+  ],
+  "dark_tool_bridge": {
+    "skill_id": "dark_capability_bridge",
+    "mode_gate": "DARK_ONLY",
+    "allowlisted_capabilities": {
+      "TERMINAL_DIAGNOSTICS": "fixed read-only Android commands; no arbitrary shell/root",
+      "CYBER_DEPENDENCY_AUDIT": "existing engine_forge_dependency_audit using OSV",
+      "REPOSITORY_AUDIT": "existing github_repository_intelligence, public metadata/tree only",
+      "ENGINEERING_STATUS": "existing coding_engineer_worker CHECK_STATUS for exact source SHA"
+    },
+    "write_actions": "remain behind existing exact owner approval gates"
+  },
+  "deferred_not_executable": [
+    "authorized_penetration_testing",
+    "defensive_threat_hunting",
+    "digital_forensics",
+    "incident_timeline_reconstruction",
+    "sandboxed_exploit_validation",
+    "arbitrary_terminal_execution",
+    "unrestricted_parallel_mission_orchestration"
+  ]
+}

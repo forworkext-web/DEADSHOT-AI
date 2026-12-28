@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 /**
  * Owner-started shared microphone capture.
@@ -39,6 +40,15 @@ class DeadshotAudioCaptureService : Service() {
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        // Restore the last voice-selected identity even when Android recreates the
+        // owner-enabled foreground audio service before the Activity is reopened.
+        AudioUiStateStore.configure(applicationContext)
+        com.deadshot.ai.core.character.CharacterModeController.initialize(this)
+        AudioSpeechOutput.initialize(this)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -121,20 +131,39 @@ class DeadshotAudioCaptureService : Service() {
     private fun attachIntelligenceSession() {
         if (!sessionAttachStarted.compareAndSet(false, true)) return
         serviceScope.launch {
+            var attempt = 0
             try {
-                val session = AudioIntelligenceServiceBridge.factory?.create(applicationContext, serviceScope)
-                if (!running.get()) {
-                    session?.close()
-                } else if (session == null) {
-                    sessionAttachStarted.set(false)
-                    AudioUiStateStore.idle("Microphone is active, but verified Wake Word + Whisper model packs are not both installed.")
-                } else {
-                    intelligenceSession?.close()
-                    intelligenceSession = session
+                while (running.get() && intelligenceSession == null) {
+                    try {
+                        AudioUiStateStore.initializing(
+                            if (attempt == 0) "Installing and verifying local Wake Word + Whisper models…"
+                            else "Wake Word setup retry $attempt: checking model integrity and restarting the detector…"
+                        )
+                        val factory = AudioIntelligenceServiceBridge.factory
+                            ?: throw IllegalStateException("Audio intelligence factory is not registered yet.")
+                        val session = factory.create(applicationContext, serviceScope)
+                            ?: throw IllegalStateException("Audio intelligence session was not created.")
+                        if (!running.get()) {
+                            session.close()
+                            break
+                        }
+                        intelligenceSession?.close()
+                        intelligenceSession = session
+                        // The factory reports ARMED only after native KWS construction and bus attach.
+                        return@launch
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        attempt += 1
+                        AudioUiStateStore.error(
+                            "Wake Word is not ready (attempt $attempt): ${error.message ?: error.javaClass.simpleName}. Retrying automatically."
+                        )
+                        val backoffMs = minOf(30_000L, 1_000L shl minOf(attempt - 1, 5))
+                        delay(backoffMs)
+                    }
                 }
-            } catch (error: Throwable) {
-                sessionAttachStarted.set(false)
-                AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
+            } finally {
+                sessionAttachStarted.set(intelligenceSession != null)
             }
         }
     }
@@ -146,6 +175,12 @@ class DeadshotAudioCaptureService : Service() {
         )
         if (minBytes <= 0) {
             failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
+            return
+        }
+        // Re-check immediately before touching AudioRecord: Android may revoke
+        // microphone permission after the service start command was accepted.
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission was revoked before audio capture could start.")
             return
         }
         val audioRecord = try {
@@ -226,6 +261,7 @@ class DeadshotAudioCaptureService : Service() {
         intelligenceSession = null
         sessionAttachStarted.set(false)
         serviceScope.cancel()
+        AudioSpeechOutput.shutdown()
         super.onDestroy()
     }
 

@@ -11,13 +11,17 @@ data class BrainTask(
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
     val requiresApproval: Boolean = false,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    val boardMode: String? = null
 )
 
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    /** Total attempts permitted only by a registered SafeRetryDeadshotSkill; defaults to one. */
+    val safeRetryLimit: Int = 1,
+    val executionProof: TaskExecutionProof? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
@@ -38,7 +42,12 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Optional token callbacks used only for foreground chat streaming. */
+    val onToken: ((String) -> Unit)? = null,
+    val onStreamReset: (() -> Unit)? = null,
+    /** Board scope carried through every local Qwen host-tool invocation. */
+    val boardMode: String? = null
 )
 
 data class PendingSkillApproval(
@@ -76,4 +85,7 @@ interface ModelProvider {
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
+
+    /** Requests cancellation of the provider's active generation, if supported. */
+    fun cancelCurrentGeneration() {}
 }

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "switching": {
+    "input": "voice_command_only",
+    "ui_button": false,
+    "reload_master_brain": false,
+    "preserve_chat_and_missions": true
+  },
+  "normal": {
+    "theme": {
+      "accent": "#347CFF",
+      "secondary": "#E1E5EC",
+      "surface": "#11151D",
+      "typography_family": "sans_serif",
+      "typography_direction": "clean_rounded_readable",
+      "orb_palette": ["#39C8FF", "#2369F5", "#AC5CFF", "#EAF4FF"]
+    },
+    "voice": {
+      "style": "soft_natural",
+      "playback_speed": 1.0,
+      "playback_pitch": 1.04,
+      "tts_model": "reuse_existing_offline_engine"
+    }
+  },
+  "dark": {
+    "theme": {
+      "accent": "#B78CFF",
+      "secondary": "#E1D5FF",
+      "outline": "#59436F",
+      "typography_family": "monospace_fallback",
+      "typography_direction": "sharp_tactical_high_contrast",
+      "orb_palette": ["#C38AFF", "#5B32A8", "#FF477E", "#E6D6FF"]
+    },
+    "voice": {
+      "style": "deep_dark",
+      "playback_speed": 0.94,
+      "playback_pitch": 0.82,
+      "tts_model": "reuse_existing_offline_engine",
+      "note": "Current bundled Bengali speaker is shared; playback shaping changes delivery but does not create a separately trained speaker identity."
+    }
+  },
+  "accessibility": {
+    "preserve_bengali_shaping": true,
+    "respect_system_font_scale": true,
+    "maintain_readable_contrast": true,
+    "keep_code_monospace": true
+  }
+}

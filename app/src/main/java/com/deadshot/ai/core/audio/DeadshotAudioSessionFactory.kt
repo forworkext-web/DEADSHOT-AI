@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +14,12 @@ import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
+
+/** Keeps phone controls and explicit character/debate commands out of Board dialogue. */
+internal fun shouldRouteVoiceInputToActiveMeeting(
+    higherPriorityCommandHandled: Boolean,
+    meetingActive: Boolean
+): Boolean = meetingActive && !higherPriorityCommandHandled
 
 /**
  * Segments the post-wake command from the existing shared 16 kHz stream.
@@ -82,6 +89,8 @@ class SharedStreamCommandTranscriber(
             try {
                 val result = asr.transcribeSamples(samplesToTranscribe)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 if (!closed.get()) onError(error)
             } finally {
@@ -171,6 +180,8 @@ class SileroVadCommandTranscriber(
                 try {
                     val result = asr.transcribeSamples(ownedSegment)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (error: Throwable) {
                     if (!closed.get()) onError(error)
                 } finally {
@@ -239,6 +250,8 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
+    private val boardroom: MasterAgentCoordinator,
+    private val activeCharacterMode: () -> String = { "NORMAL" },
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         // All voice model weights are bundled in the APK. First activation copies
@@ -276,6 +289,8 @@ class DeadshotAudioSessionFactory(
                                     )
                                 ).getOrThrow()
                                 AudioUiStateStore.response(interactionId, response.text)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
                             } catch (error: Throwable) {
                                 AudioUiStateStore.error("Could not analyze environmental sound event: ${error.message ?: "unknown error"}")
                             }
@@ -287,11 +302,105 @@ class DeadshotAudioSessionFactory(
         lateinit var coordinator: AudioIntelligenceCoordinator
         val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
             val interactionId = AudioUiStateStore.transcript(transcription.text)
+            val voiceModeCommand = VoiceConversationMode.parseCommand(transcription.text)
+            val boardOwnerCommandResponse = if (
+                voiceModeCommand == null && boardroom.recognizesOwnerCommand(transcription.text)
+            ) {
+                boardroom.handleOwnerCommand(transcription.text)
+            } else null
+            // Character changes are explicit local voice intents, handled before normal chat routing.
+            // This never reloads Qwen, resets the wake listener, or discards active conversation context.
+            if (voiceModeCommand != null) VoiceConversationMode.apply(context, voiceModeCommand)
+            val characterTransition = if (voiceModeCommand == null && boardOwnerCommandResponse == null) {
+                com.deadshot.ai.core.character.CharacterModeController.applyVoiceCommand(context, transcription.text)
+                    ?: com.deadshot.ai.core.character.CharacterModeController.applyAutomaticSelection(context, transcription.text)
+            } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
-            val responseText = if (deviceCommand != null) {
-                if (!DeadshotAccessibilityService.isConnected(context)) {
+            val debateControl = if (boardOwnerCommandResponse == null && characterTransition == null) {
+                com.deadshot.ai.core.character.DualCharacterDebateSessionController
+                    .handleVoiceCommand(transcription.text)
+            } else null
+            val debateTopic = if (
+                boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
+            ) {
+                com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
+            } else null
+            val deviceCommand = if (
+                boardOwnerCommandResponse == null && characterTransition == null &&
+                debateControl == null && debateTopic == null
+            ) {
+                DeviceOwnerCommandParser.parseAfterWake(transcription.text)
+            } else null
+            // Explicit skill invocations are deterministic owner intents, so resolve them
+            // before normal meeting dialogue can consume the same transcript.
+            val directSkillResult = if (
+                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                debateControl == null && debateTopic == null && deviceCommand == null
+            ) {
+                brain.executeDirectVoiceSkillCommand(
+                    transcription.text,
+                    boardroom.activeMeetingBoardName() ?: activeCharacterMode().takeIf { it == "DARK" }
+                )
+            } else null
+            val higherPriorityCommandHandled = boardOwnerCommandResponse != null ||
+                voiceModeCommand != null || characterTransition != null || debateControl != null ||
+                debateTopic != null || deviceCommand != null || directSkillResult != null
+            val meetingResponse = if (
+                shouldRouteVoiceInputToActiveMeeting(
+                    higherPriorityCommandHandled = higherPriorityCommandHandled,
+                    meetingActive = boardroom.isMeetingActive()
+                )
+            ) {
+                boardroom.handleMeetingConversation(transcription.text)
+            } else null
+            val boardResponse = boardOwnerCommandResponse ?: meetingResponse
+            val responseText = if (boardResponse != null) boardResponse
+            else if (directSkillResult != null) {
+                "Skill " + directSkillResult.taskId + " · " + directSkillResult.status.name + ": " + directSkillResult.message
+            } else when (voiceModeCommand) {
+                VoiceConversationMode.Command.START ->
+                    "Voice conversation mode is on. You can speak naturally now. Say Voice Mode Off to return to DEADSHOT wake-word standby."
+                VoiceConversationMode.Command.STOP ->
+                    "Voice conversation mode is off. DEADSHOT wake-word standby remains active."
+                null -> characterTransition?.responseText ?: debateControl ?: if (debateTopic != null) {
+                // Detach the long-running debate from the wake-word callback. Returning immediately
+                // re-arms the shared microphone so Pause/Resume/Stop commands remain reachable.
+                scope.launch {
+                    try {
+                        val result = brain.executeSkillToolCall(
+                            skillId = "dual_character_debate",
+                            instruction = debateTopic,
+                            sensitivity = DataSensitivity.PERSONAL
+                        )
+                        AudioUiStateStore.response(interactionId, result.message)
+                        AudioSpeechOutput.speak(context, result.message)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        val message = "Debate failed: ${error.message ?: "unknown local error"}"
+                        AudioUiStateStore.error(message)
+                        AudioSpeechOutput.speak(context, message)
+                    }
+                }
+                "Normal ও Dark Debate শুরু হয়েছে। Pause debate, Resume debate অথবা Stop debate বলে নিয়ন্ত্রণ করতে পারো।"
+            } else if (deviceCommand != null) {
+                if (deviceCommand == DeviceOwnerCommand.VOLUME_UP ||
+                    deviceCommand == DeviceOwnerCommand.VOLUME_DOWN ||
+                    deviceCommand == DeviceOwnerCommand.BATTERY_STATUS
+                ) {
+                    val nativeInstruction = when (deviceCommand) {
+                        DeviceOwnerCommand.VOLUME_UP -> "deadshot volume up"
+                        DeviceOwnerCommand.VOLUME_DOWN -> "deadshot volume down"
+                        DeviceOwnerCommand.BATTERY_STATUS -> "deadshot battery status"
+                        else -> error("Unsupported native command.")
+                    }
+                    brain.executeSkillToolCall(
+                        skillId = "android_device_operator",
+                        instruction = nativeInstruction,
+                        sensitivity = DataSensitivity.PERSONAL
+                    ).message
+                } else if (!DeadshotAccessibilityService.isConnected(context)) {
                     "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
                 } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
                     val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
@@ -312,7 +421,12 @@ class DeadshotAudioSessionFactory(
                         DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
                         DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
                         DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                        DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                        DeviceOwnerCommand.SCROLL_UP -> AccessibilityDiagnosticAction.SCROLL_BACKWARD
+                        DeviceOwnerCommand.SCROLL_DOWN -> AccessibilityDiagnosticAction.SCROLL_FORWARD
+                        DeviceOwnerCommand.VOLUME_UP,
+                        DeviceOwnerCommand.VOLUME_DOWN,
+                        DeviceOwnerCommand.BATTERY_STATUS,
+                        DeviceOwnerCommand.INSPECT_SCREEN -> error("This command is handled separately.")
                     }
                     if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
                         "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
@@ -321,14 +435,19 @@ class DeadshotAudioSessionFactory(
                     }
                 }
             } else {
-                brain.generate(
-                    ModelRequest(
-                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
-                        sensitivity = DataSensitivity.PERSONAL,
-                    )
-                ).getOrThrow().text
+                PreBrainVoiceAssistant.reply(transcription.text) ?: runCatching {
+                    brain.generate(
+                        ModelRequest(
+                            prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
+                            sensitivity = DataSensitivity.PERSONAL,
+                        )
+                    ).getOrThrow().text
+                }.getOrElse { PreBrainVoiceAssistant.brainUnavailable(transcription.text) }
+            }
             }
             AudioUiStateStore.response(interactionId, responseText)
+            // Keep voice replies audible even while the owner is on Home, Studio or Security.
+            AudioSpeechOutput.speak(context, responseText)
         }
         val onError: (Throwable) -> Unit = { error ->
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
@@ -362,7 +481,13 @@ class DeadshotAudioSessionFactory(
             wakeWordProcessor = wakeProcessor,
             commandVadProcessor = commandTranscriber,
             environmentProcessor = environmentProcessor,
-            onWakeWord = { AudioUiStateStore.listening() },
+            onWakeWord = {
+                // The wake phrase starts a hands-free conversation. Voice Mode Off
+                // is the explicit command that returns the router to Wake Word standby.
+                VoiceConversationMode.apply(context, VoiceConversationMode.Command.START)
+                AudioUiStateStore.listening()
+            },
+            continuousConversationEnabled = { VoiceConversationMode.isContinuousEnabled(context) },
         )
         coordinator.attach()
         coordinator.setEnvironmentMonitoring(environmentProcessor != null)

@@ -15,6 +15,11 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("phone: notifications"))
         assertEquals(DeviceOwnerCommand.QUICK_SETTINGS, DeviceOwnerCommandParser.parse("deadshot open quick settings"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parse("deadshot inspect screen"))
+        assertEquals(DeviceOwnerCommand.SCROLL_DOWN, DeviceOwnerCommandParser.parse("deadshot scroll down"))
+        assertEquals(DeviceOwnerCommand.SCROLL_UP, DeviceOwnerCommandParser.parse("phone: scroll up"))
+        assertEquals(DeviceOwnerCommand.VOLUME_UP, DeviceOwnerCommandParser.parse("deadshot increase volume"))
+        assertEquals(DeviceOwnerCommand.VOLUME_DOWN, DeviceOwnerCommandParser.parse("phone: volume down"))
+        assertEquals(DeviceOwnerCommand.BATTERY_STATUS, DeviceOwnerCommandParser.parse("deadshot battery status"))
     }
 
     @Test
@@ -25,6 +30,11 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.RECENTS, DeviceOwnerCommandParser.parse("ডেডশট রিসেন্ট অ্যাপস খোলো"))
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("ডেডশট নোটিফিকেশন দেখাও"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parse("ডেডশট স্ক্রিনে কী আছে বলো"))
+        assertEquals(DeviceOwnerCommand.SCROLL_DOWN, DeviceOwnerCommandParser.parse("ডেডশট নিচে স্ক্রল করো"))
+        assertEquals(DeviceOwnerCommand.SCROLL_UP, DeviceOwnerCommandParser.parse("ডেডশট উপরে যাও"))
+        assertEquals(DeviceOwnerCommand.VOLUME_UP, DeviceOwnerCommandParser.parse("ডেডশট ভলিউম বাড়াও"))
+        assertEquals(DeviceOwnerCommand.VOLUME_DOWN, DeviceOwnerCommandParser.parse("ডেডশট আওয়াজ কমাও"))
+        assertEquals(DeviceOwnerCommand.BATTERY_STATUS, DeviceOwnerCommandParser.parse("ডেডশট ব্যাটারি কত"))
     }
 
     @Test
@@ -35,6 +45,11 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parseAfterWake("show notifications"))
         assertEquals(DeviceOwnerCommand.QUICK_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open quick settings"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("what is on my screen"))
+        assertEquals(DeviceOwnerCommand.SCROLL_DOWN, DeviceOwnerCommandParser.parseAfterWake("scroll down"))
+        assertEquals(DeviceOwnerCommand.SCROLL_UP, DeviceOwnerCommandParser.parseAfterWake("scroll up"))
+        assertEquals(DeviceOwnerCommand.VOLUME_UP, DeviceOwnerCommandParser.parseAfterWake("volume up"))
+        assertEquals(DeviceOwnerCommand.VOLUME_DOWN, DeviceOwnerCommandParser.parseAfterWake("volume down"))
+        assertEquals(DeviceOwnerCommand.BATTERY_STATUS, DeviceOwnerCommandParser.parseAfterWake("battery status"))
         assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("পিছনে যাও"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("হোমে যাও"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("স্ক্রিনে কী আছে বলো"))
