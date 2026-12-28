@@ -104,12 +104,15 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     private val darkAgents = listOf(
         Agent("D1", "Cyber Intelligence",
             "Defensive triage of owner-supplied advisories and logs; extract CVE, IP, domain, URL and hash indicators. No live reputation lookup or network scan.",
+            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
             mode = BoardMode.DARK),
         Agent("D2", "Security Engineering",
             "Run local heuristic static checks against owner-supplied source and configuration text; report line-specific evidence for manual review. No binary execution or exploitation.",
+            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
             mode = BoardMode.DARK),
         Agent("D3", "Forensics & Defense",
             "Triage owner-supplied incident logs, preserve evidence context, identify suspicious lines and prepare defensive response recommendations.",
+            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
             mode = BoardMode.DARK)
     )
 
@@ -330,7 +333,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     appendLine("SHARED SKILL REGISTRY: You may use any installed adapter, not only your role specialties. Available now: $capabilities")
                     appendLine("ROLE SPECIALTIES ARE PREFERENCES, NOT ACCESS RESTRICTIONS: ${agent.skillIds.joinToString()}")
                 } else {
-                    appendLine("DARK BOARD TOOL SCOPE: Use the installed local defensive evidence adapters only on owner-supplied text. D1 extracts CVE/network indicators, D2 performs heuristic source/configuration review, and D3 triages supplied incident logs. No live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
+                    appendLine("DARK BOARD SHARED SKILL SET: Every Dark agent can use the three registered local defensive adapters (threat-indicator extraction, static source/configuration review, and incident-evidence triage). Agent specialities determine focus, not a one-agent-per-skill restriction. Use only owner-supplied text; no live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
                 }
                 appendLine("OWNER'S OBJECTIVE: $objective")
                 appendLine("YOUR ASSIGNMENT: identify your distinct part of the objective, complete your part, state assumptions and blockers, and hand off useful findings to the next agent.")
