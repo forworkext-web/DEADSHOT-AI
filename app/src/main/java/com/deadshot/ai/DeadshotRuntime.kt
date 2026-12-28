@@ -111,7 +111,6 @@ class DeadshotRuntime(context: Context) {
         .map { it.id }
         .toSet()
     val tesseractDataStore = CreatorTesseractDataStore(context.applicationContext)
-    val tesseractDataStore = CreatorTesseractDataStore(context.applicationContext)
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
@@ -147,7 +146,6 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(DefensiveThreatIntelligenceSkill())
         skillRegistry.register(StaticSecurityReviewSkill())
         skillRegistry.register(IncidentEvidenceTriageSkill())
-        skillRegistry.register(CreatorTesseractOcrSkill(tesseractDataStore))
         skillRegistry.register(CreatorTesseractOcrSkill(tesseractDataStore))
 
         AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
