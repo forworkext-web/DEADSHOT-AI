@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -236,17 +237,88 @@ class CreatorYouTubeApiClient(
             check(init.responseCode in 200..299) { apiError(init) }
             init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
         } finally { init.disconnect() }
-        val upload = validateYouTubeUploadSessionUrl(location).openConnection() as HttpURLConnection
-        upload.requestMethod = "PUT"; upload.doOutput = true; upload.instanceFollowRedirects = false; upload.connectTimeout = 15000; upload.readTimeout = 120000
-        upload.setRequestProperty("Authorization", "Bearer $t"); upload.setRequestProperty("Content-Type", "video/mp4")
-        upload.setFixedLengthStreamingMode(file.length())
+        val result = uploadResumableChunks(validateYouTubeUploadSessionUrl(location), t, file)
+        val id = result.optString("id")
+        check(id.isNotBlank()) { "YouTube returned no video ID." }
+        CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
+    }
+
+    /**
+     * Uploads aligned chunks and queries the server-confirmed offset after transient I/O failures.
+     * The session URL is strictly validated and never logged or persisted with OAuth credentials.
+     */
+    private fun uploadResumableChunks(sessionUrl: URL, token: String, file: File): JSONObject {
+        val total = file.length()
+        var offset = 0L
+        var failures = 0
+        RandomAccessFile(file, "r").use { source ->
+            while (offset < total) {
+                val length = minOf(UPLOAD_CHUNK_BYTES.toLong(), total - offset).toInt()
+                val bytes = ByteArray(length)
+                source.seek(offset)
+                source.readFully(bytes)
+                val connection = sessionUrl.openConnection() as HttpURLConnection
+                connection.requestMethod = "PUT"
+                connection.doOutput = true
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 120_000
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.setRequestProperty("Content-Type", "video/mp4")
+                connection.setRequestProperty("Content-Range", "bytes $offset-${offset + length - 1}/$total")
+                connection.setFixedLengthStreamingMode(length)
+                try {
+                    connection.outputStream.use { it.write(bytes) }
+                    when (val code = connection.responseCode) {
+                        200, 201 -> return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        308 -> {
+                            offset = acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
+                            failures = 0
+                        }
+                        else -> throw IOException(apiError(connection))
+                    }
+                } catch (io: IOException) {
+                    if (++failures > MAX_UPLOAD_CHUNK_RETRIES) throw io
+                    offset = queryResumableUploadOffset(sessionUrl, token, total)
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
+        throw IOException("YouTube upload ended without a completed video response.")
+    }
+
+    private fun queryResumableUploadOffset(sessionUrl: URL, token: String, total: Long): Long {
+        val connection = sessionUrl.openConnection() as HttpURLConnection
+        connection.requestMethod = "PUT"
+        connection.doOutput = true
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 60_000
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Content-Range", "bytes */$total")
+        connection.setFixedLengthStreamingMode(0)
         try {
-            file.inputStream().use { input -> upload.outputStream.use { output -> input.copyTo(output, 256 * 1024) } }
-            check(upload.responseCode in 200..299) { apiError(upload) }
-            val result = JSONObject(upload.inputStream.bufferedReader().use { it.readText() })
-            val id = result.optString("id"); check(id.isNotBlank()) { "YouTube returned no video ID." }
-            CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
-        } finally { upload.disconnect() }
+            connection.outputStream.use { }
+            return when (connection.responseCode) {
+                308 -> acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
+                200, 201 -> total
+                else -> throw IOException(apiError(connection))
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun acknowledgedUploadOffset(range: String?, total: Long): Long {
+        if (range.isNullOrBlank()) return 0L
+        val match = Regex("^bytes=0-(\\d+)$").matchEntire(range.trim())
+            ?: throw IOException("YouTube returned an invalid resumable upload range.")
+        val lastByte = match.groupValues[1].toLongOrNull()
+            ?: throw IOException("YouTube returned an invalid resumable upload offset.")
+        val next = lastByte + 1L
+        if (next !in 0L..total) throw IOException("YouTube acknowledged an offset outside the upload.")
+        return next
     }
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
@@ -323,5 +395,7 @@ class CreatorYouTubeApiClient(
         const val SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
         const val MANAGE = "https://www.googleapis.com/auth/youtube"
         const val ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
+        const val UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024
+        const val MAX_UPLOAD_CHUNK_RETRIES = 3
     }
 }
