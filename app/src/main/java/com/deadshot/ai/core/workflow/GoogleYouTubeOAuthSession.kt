@@ -78,7 +78,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         token = null
         scopes = emptySet()
         tokenExpiresAtMillis = 0L
-        preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
+        preferences.edit().remove(KEY_GRANTED_SCOPES).commit()
         connectedState.value = false
         connected = false
         statusState.value = "NOT CONNECTED"
@@ -119,18 +119,20 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
             scopes = emptySet()
-            preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
+            preferences.edit().remove(KEY_GRANTED_SCOPES).commit()
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
             statusState.value = "CONNECTED PERMISSIONS INCOMPLETE — GRANT YOUTUBE READ ACCESS"
             return
         }
-        token = received
-        scopes = granted
         // Persist only granted scope names, never access or refresh tokens. This lets a
         // WorkManager worker reacquire a short-lived access token after process death.
-        preferences.edit().putStringSet(KEY_GRANTED_SCOPES, granted.toSet()).apply()
+        check(preferences.edit().putStringSet(KEY_GRANTED_SCOPES, granted.toSet()).commit()) {
+            "Could not persist granted YouTube permission scope names."
+        }
+        token = received
+        scopes = granted
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
         connected = true
