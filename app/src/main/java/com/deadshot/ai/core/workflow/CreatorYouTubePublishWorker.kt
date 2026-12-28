@@ -1,0 +1,109 @@
+package com.deadshot.ai.core.workflow
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.deadshot.ai.DeadshotRuntime
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Executes only previously owner-approved YouTube jobs. WorkManager stores the encrypted
+ * journal ID and operation name, never OAuth tokens, approval receipts, or media bytes.
+ */
+class CreatorYouTubePublishWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val jobId = inputData.getString(KEY_JOB_ID)?.takeIf(String::isNotBlank)
+            ?: return Result.failure(workDataOf(KEY_ERROR to "YouTube publish job ID is missing."))
+        val operation = inputData.getString(KEY_OPERATION)
+            ?: return Result.failure(workDataOf(KEY_ERROR to "YouTube publish operation is missing."))
+
+        return try {
+            val runtime = DeadshotRuntime(applicationContext)
+            // OAuth scopes are persisted, but bearer tokens are memory-only and reacquired on demand.
+            check(!runtime.youtubeOAuthSession.accessToken().isNullOrBlank()) {
+                "Google/YouTube access token could not be reacquired."
+            }
+            when (operation) {
+                OP_UPLOAD_PRIVATE -> {
+                    val video = runtime.youtubePublishCoordinator.uploadApprovedPrivately(jobId)
+                    Result.success(
+                        workDataOf(
+                            KEY_JOB_ID to jobId,
+                            KEY_STATUS to "UPLOADED_PRIVATE",
+                            KEY_VIDEO_ID to video.videoId
+                        )
+                    )
+                }
+                OP_PUBLISH_VISIBILITY -> {
+                    val result = runtime.youtubePublishCoordinator.publishApprovedVisibility(jobId)
+                    Result.success(
+                        workDataOf(
+                            KEY_JOB_ID to jobId,
+                            KEY_STATUS to "PUBLISHED",
+                            KEY_VIDEO_ID to result.videoId,
+                            KEY_WATCH_URL to result.watchUrl,
+                            KEY_VISIBILITY to result.visibility.name
+                        )
+                    )
+                }
+                else -> Result.failure(workDataOf(KEY_JOB_ID to jobId, KEY_ERROR to "Unknown YouTube publish operation."))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(
+                workDataOf(
+                    KEY_JOB_ID to jobId,
+                    KEY_STATUS to "FAILED_OR_OUTCOME_UNKNOWN",
+                    KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)
+                )
+            )
+        }
+    }
+
+    companion object {
+        const val KEY_JOB_ID = "youtube_publish_job_id"
+        const val KEY_OPERATION = "youtube_publish_operation"
+        const val KEY_STATUS = "youtube_publish_status"
+        const val KEY_VIDEO_ID = "youtube_video_id"
+        const val KEY_WATCH_URL = "youtube_watch_url"
+        const val KEY_VISIBILITY = "youtube_visibility"
+        const val KEY_ERROR = "youtube_publish_error"
+        private const val OP_UPLOAD_PRIVATE = "UPLOAD_PRIVATE"
+        private const val OP_PUBLISH_VISIBILITY = "PUBLISH_VISIBILITY"
+
+        fun enqueuePrivateUpload(context: Context, jobId: String): java.util.UUID =
+            enqueue(context, jobId, OP_UPLOAD_PRIVATE)
+
+        fun enqueueVisibilityPublish(context: Context, jobId: String): java.util.UUID =
+            enqueue(context, jobId, OP_PUBLISH_VISIBILITY)
+
+        private fun enqueue(context: Context, jobId: String, operation: String): java.util.UUID {
+            require(jobId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "YouTube publish job ID is invalid." }
+            val data = Data.Builder()
+                .putString(KEY_JOB_ID, jobId)
+                .putString(KEY_OPERATION, operation)
+                .build()
+            val request = OneTimeWorkRequestBuilder<CreatorYouTubePublishWorker>()
+                .setInputData(data)
+                .addTag("deadshot-youtube-publish")
+                .addTag("deadshot-youtube-job-$jobId")
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                "deadshot-youtube-$jobId-$operation",
+                ExistingWorkPolicy.KEEP,
+                request
+            )
+            return request.id
+        }
+    }
+}
