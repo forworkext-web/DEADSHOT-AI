@@ -217,7 +217,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
                 }
             } else {
-                // Android's runtime microphone permission is the single first-run gate.
                 wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             }
         } else if (
