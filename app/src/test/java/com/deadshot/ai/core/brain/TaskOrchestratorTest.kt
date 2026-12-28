@@ -45,7 +45,7 @@ class TaskOrchestratorTest {
             })
         }
 
-        val result = TaskOrchestrator(registry).execute(task())
+        val result = TaskOrchestrator(registry).execute(task(), ownerApproved = true)
 
         assertTrue(result.status == TaskStatus.FAILED)
         assertFalse(result.retryable)
