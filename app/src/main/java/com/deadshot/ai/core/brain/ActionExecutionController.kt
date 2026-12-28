@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import com.deadshot.ai.core.workflow.ExecutionClock
@@ -30,6 +31,7 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     private val waiting = AtomicInteger(0)
     private val activeTask = AtomicReference<String?>(null)
     private val activeJob = AtomicReference<Job?>(null)
+    private val executionJobs = ConcurrentHashMap.newKeySet<Job>()
     private val paused = MutableStateFlow(false)
     private val mutableSnapshot = MutableStateFlow(ActionExecutionSnapshot())
     val snapshot: StateFlow<ActionExecutionSnapshot> = mutableSnapshot.asStateFlow()
@@ -48,12 +50,15 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
                 FastDecisionDisposition.EXECUTE -> operation()
             }
         }
+        val currentJob = currentCoroutineContext()[Job]
+        if (currentJob != null) executionJobs.add(currentJob)
         val queuedAtNanos = System.nanoTime()
         val depth = waiting.incrementAndGet()
         publishSnapshot()
         val decision = FastDecisionEngine.decide(FastDecisionInput(task, ownerApproved, depth, maxQueuedTasks))
         if (decision.disposition != FastDecisionDisposition.EXECUTE) {
             waiting.decrementAndGet()
+            currentJob?.let(executionJobs::remove)
             publishSnapshot()
             val status = if (decision.disposition == FastDecisionDisposition.NEEDS_APPROVAL) TaskStatus.NEEDS_APPROVAL else TaskStatus.BLOCKED
             return BrainTaskResult(task.id, status, decision.reason)
@@ -97,14 +102,16 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
             throw cancelled
         } finally {
             if (!released) waiting.decrementAndGet()
+            currentJob?.let(executionJobs::remove)
             publishSnapshot()
         }
     }
 
     fun pauseActiveExecution(): Boolean {
-        paused.value = true
+        val hasWork = activeTask.get() != null || waiting.get() > 0
+        if (hasWork) paused.value = true
         publishSnapshot()
-        return activeTask.get() != null || waiting.get() > 0
+        return hasWork
     }
 
     fun resumeActiveExecution(): Boolean {
@@ -119,9 +126,11 @@ class ActionExecutionController(private val maxQueuedTasks: Int = 8) {
     }
 
     fun cancelActiveExecution(): Boolean {
-        val job = activeJob.get() ?: return false
-        if (!job.isActive) return false
-        job.cancel(CancellationException("The owner stopped the active DEADSHOT action."))
+        val jobs = executionJobs.filter { it.isActive }
+        if (jobs.isEmpty()) return false
+        jobs.forEach { job ->
+            job.cancel(CancellationException("The owner stopped the active DEADSHOT action or queued task."))
+        }
         return true
     }
     fun recordCompletion(result: BrainTaskResult) {
