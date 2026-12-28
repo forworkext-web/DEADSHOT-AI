@@ -33,6 +33,7 @@ sealed class AudioUiEvent {
         override val interactionId: Long,
         override val source: String,
         val text: String,
+        val spokenBySystemTts: Boolean = false,
     ) : AudioUiEvent()
 
     data class Error(
