@@ -358,6 +358,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
+                    onMcpSettings = { nav.navigate("mcp-tools") },
                     onConnectYoutube = onConnectYoutube
                 )
             }
@@ -366,6 +367,13 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
             composable("offline-model") {
                 LocalModelSettingsScreen { nav.popBackStack() }
+            }
+            composable("mcp-tools") {
+                McpToolsScreen(
+                    registry = runtime.mcpServerRegistry,
+                    client = runtime.mcpStreamableHttpClient,
+                    onBack = { nav.popBackStack() }
+                )
             }
         }
     }
@@ -378,6 +386,7 @@ private fun SecurityScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
+    onMcpSettings: () -> Unit,
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -628,6 +637,13 @@ private fun SecurityScreen(
             providerStatus,
             "Connect Gemini for adaptive online/offline routing and automatic performance-based provider selection.",
             onProviderSettings
+        )
+
+        SecurityStatusCard(
+            "UNIVERSAL MCP CONNECTIONS",
+            "${runtime.mcpServerRegistry.listServerIds().size} SERVER(S) CONFIGURED",
+            "Add owner-controlled MCP Streamable HTTP servers, discover tools and approve each remote invocation.",
+            onMcpSettings
         )
 
         Card(
