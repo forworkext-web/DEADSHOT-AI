@@ -7,7 +7,10 @@ import com.deadshot.ai.core.providers.buildDeepSeekChatPayload
 import com.deadshot.ai.core.providers.extractDeepSeekChatText
 import com.deadshot.ai.core.providers.extractDeepSeekStreamDelta
 import com.deadshot.ai.core.providers.extractDeepSeekStreamCitations
+import com.deadshot.ai.core.providers.mergeDeepSeekServerToolCalls
+import com.deadshot.ai.core.providers.mergeDeepSeekAnnotations
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -53,9 +56,94 @@ class DeepSeekChatCompletionsProviderTest {
             fileIds = listOf("file-api-0123456789abcdef")
         )
         val content = payload.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
-        assertEquals("text", content.getJSONObject(0).getString("type"))
-        assertEquals("file", content.getJSONObject(1).getString("type"))
-        assertEquals("file-api-0123456789abcdef", content.getJSONObject(1).getString("file_id"))
+        assertEquals("file", content.getJSONObject(0).getString("type"))
+        assertEquals("file-api-0123456789abcdef", content.getJSONObject(0).getString("file_id"))
+        assertEquals("text", content.getJSONObject(1).getString("type"))
+    }
+
+    @Test fun streamingCitationAnnotationsMergeAcrossChunks() {
+        val accumulated = JSONArray().put(
+            JSONObject().put("url_citation", JSONObject().put("url", "https://example.com/one").put("title", "One"))
+        )
+        val nextChunk = JSONArray()
+            .put(JSONObject().put("url_citation", JSONObject().put("url", "https://example.com/one").put("title", "One")))
+            .put(JSONObject().put("url_citation", JSONObject().put("url", "https://example.com/two").put("title", "Two")))
+
+        mergeDeepSeekAnnotations(accumulated, nextChunk)
+
+        assertEquals(2, accumulated.length())
+        assertEquals("https://example.com/two", accumulated.getJSONObject(1)
+            .getJSONObject("url_citation").getString("url"))
+    }
+
+    @Test fun streamingServerToolCallChunksMergeWithoutDroppingOpaqueSignatures() {
+        val accumulated = JSONArray().put(
+            JSONObject().put("index", 0).put(
+                "calls", JSONArray().put(JSONObject().put("index", 0).put("id", "srvtoolu_read_01"))
+            )
+        )
+        val nextChunk = JSONArray().put(
+            JSONObject().put("index", 0).put(
+                "calls", JSONArray().put(JSONObject().put("index", 0).put("signature", "opaque-signature"))
+            )
+        )
+
+        mergeDeepSeekServerToolCalls(accumulated, nextChunk)
+
+        val call = accumulated.getJSONObject(0).getJSONArray("calls").getJSONObject(0)
+        assertEquals("srvtoolu_read_01", call.getString("id"))
+        assertEquals("opaque-signature", call.getString("signature"))
+    }
+
+    @Test fun payloadRestoresDeepSeekServerToolCallSignaturesUnchanged() {
+        val serverToolCalls = JSONArray().put(
+            JSONObject().put("index", 0).put(
+                "calls",
+                JSONArray().put(
+                    JSONObject()
+                        .put("index", 0)
+                        .put("id", "srvtoolu_read_01")
+                        .put("type", "deepseek_read_url")
+                        .put("signature", "opaque-signature-preserved")
+                        .put("action", JSONObject().put("url", "https://example.com"))
+                )
+            )
+        )
+        val history = listOf(
+            JSONObject().put("role", "user").put("content", "Read https://example.com").toString(),
+            JSONObject().put("role", "assistant").put("content", "The page says ...").put("server_tool_calls", serverToolCalls).toString()
+        )
+        val payload = buildDeepSeekChatPayload(
+            model = "deepseek-flash",
+            prompt = "What did the page say?",
+            conversationHistory = history
+        )
+        val messages = payload.getJSONArray("messages")
+        val assistant = messages.getJSONObject(1)
+        assertEquals("assistant", assistant.getString("role"))
+        assertEquals("opaque-signature-preserved", assistant.getJSONArray("server_tool_calls")
+            .getJSONObject(0).getJSONArray("calls").getJSONObject(0).getString("signature"))
+        assertEquals("user", messages.getJSONObject(2).getString("role"))
+    }
+
+    @Test fun conversationHistoryRejectsSystemRoleAndIncompletePairs() {
+        assertThrows(IllegalArgumentException::class.java) {
+            buildDeepSeekChatPayload(
+                "deepseek-flash",
+                "Continue",
+                conversationHistory = listOf(
+                    JSONObject().put("role", "system").put("content", "unsafe").toString(),
+                    JSONObject().put("role", "assistant").put("content", "response").toString()
+                )
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildDeepSeekChatPayload(
+                "deepseek-flash",
+                "Continue",
+                conversationHistory = listOf(JSONObject().put("role", "user").put("content", "orphaned").toString())
+            )
+        }
     }
 
     @Test fun filePayloadRejectsMalformedFileIds() {

@@ -24,6 +24,9 @@ import java.util.UUID
 
 internal const val DEEPSEEK_CHAT_COMPLETIONS_ENDPOINT = "https://api.deepseek.com/chat/completions"
 internal const val DEEPSEEK_FILES_ENDPOINT = "https://api.deepseek.com/files"
+private const val MAX_HISTORY_MESSAGES = 8
+private const val MAX_HISTORY_MESSAGE_CHARS = 128_000
+private const val MAX_HISTORY_TOTAL_CHARS = 512_000
 private const val DEEPSEEK_MAX_RETRIES = 1
 private const val DEEPSEEK_MAX_RETRY_DELAY_MS = 1_500L
 
@@ -34,7 +37,8 @@ internal fun buildDeepSeekChatPayload(
     image: ModelImage? = null,
     stream: Boolean = false,
     maxTokens: Int = 4_096,
-    fileIds: List<String> = emptyList()
+    fileIds: List<String> = emptyList(),
+    conversationHistory: List<String> = emptyList()
 ): JSONObject {
     require(model.isNotBlank()) { "DeepSeek model ID cannot be blank." }
     require(prompt.isNotBlank()) { "Prompt cannot be blank." }
@@ -42,7 +46,32 @@ internal fun buildDeepSeekChatPayload(
     require(fileIds.size <= 4 && fileIds.all { it.matches(Regex("^file-api-[A-Za-z0-9_-]{8,128}$")) }) {
         "DeepSeek file references are invalid or exceed the per-turn limit."
     }
+    require(conversationHistory.size <= MAX_HISTORY_MESSAGES && conversationHistory.size % 2 == 0) {
+        "DeepSeek conversation history exceeds the mobile turn limit or contains an incomplete turn."
+    }
+    require(conversationHistory.sumOf { it.length } <= MAX_HISTORY_TOTAL_CHARS) {
+        "DeepSeek conversation history exceeds the mobile context safety limit."
+    }
+    val messages = JSONArray()
+    conversationHistory.forEachIndexed { index, rawMessage ->
+        require(rawMessage.length <= MAX_HISTORY_MESSAGE_CHARS) {
+            "A previous DeepSeek message exceeds the mobile history safety limit."
+        }
+        val message = JSONObject(rawMessage)
+        val role = message.optString("role")
+        val expectedRole = if (index % 2 == 0) "user" else "assistant"
+        require(role == expectedRole && message.has("content")) {
+            "DeepSeek history must alternate complete user and assistant messages."
+        }
+        if (role == "assistant" && message.has("server_tool_calls")) {
+            require(message.optJSONArray("server_tool_calls") != null) {
+                "A prior DeepSeek server-tool message is malformed."
+            }
+        }
+        messages.put(message)
+    }
     val userContent: Any = if (image == null && fileIds.isEmpty()) prompt else JSONArray().apply {
+        fileIds.forEach { fileId -> put(JSONObject().put("type", "file").put("file_id", fileId)) }
         put(JSONObject().put("type", "text").put("text", prompt))
         if (image != null) {
             put(
@@ -55,19 +84,88 @@ internal fun buildDeepSeekChatPayload(
                 )
             )
         }
-        fileIds.forEach { fileId -> put(JSONObject().put("type", "file").put("file_id", fileId)) }
     }
     val tools = JSONArray()
         .put(JSONObject().put("type", "deepseek_web_search"))
         .put(JSONObject().put("type", "deepseek_read_url"))
+    messages.put(JSONObject().put("role", "user").put("content", userContent))
     return JSONObject()
         .put("model", model)
-        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userContent)))
+        .put("messages", messages)
         .put("thinking", JSONObject().put("type", "enabled"))
         .put("safety_check", JSONObject().put("level", "high"))
         .put("tools", tools)
         .put("stream", stream)
         .put("max_tokens", maxTokens)
+}
+
+internal fun mergeDeepSeekAnnotations(target: JSONArray, incoming: JSONArray) {
+    val seen = mutableSetOf<String>()
+    for (index in 0 until target.length()) {
+        val existing = target.optJSONObject(index) ?: continue
+        val citation = existing.optJSONObject("url_citation")
+        val key = citation?.optString("url")?.takeIf { it.isNotBlank() } ?: existing.toString()
+        seen += key
+    }
+    for (index in 0 until incoming.length()) {
+        val annotation = incoming.optJSONObject(index) ?: continue
+        val citation = annotation.optJSONObject("url_citation")
+        val key = citation?.optString("url")?.takeIf { it.isNotBlank() } ?: annotation.toString()
+        if (seen.add(key)) target.put(annotation)
+    }
+}
+
+internal fun mergeDeepSeekServerToolCalls(target: JSONArray, incoming: JSONArray) {
+    for (incomingStepIndex in 0 until incoming.length()) {
+        val incomingStep = incoming.optJSONObject(incomingStepIndex) ?: continue
+        val stepIndex = incomingStep.optInt("index", incomingStepIndex)
+        var targetStepIndex = -1
+        for (index in 0 until target.length()) {
+            if (target.optJSONObject(index)?.optInt("index", index) == stepIndex) {
+                targetStepIndex = index
+                break
+            }
+        }
+        if (targetStepIndex < 0) {
+            target.put(incomingStep)
+            continue
+        }
+        val mergedStep = JSONObject(target.getJSONObject(targetStepIndex).toString())
+        val keys = incomingStep.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key != "calls") {
+                mergedStep.put(key, incomingStep.get(key))
+                continue
+            }
+            val incomingCalls = incomingStep.optJSONArray("calls") ?: continue
+            val mergedCalls = mergedStep.optJSONArray("calls") ?: JSONArray()
+            for (incomingCallIndex in 0 until incomingCalls.length()) {
+                val incomingCall = incomingCalls.optJSONObject(incomingCallIndex) ?: continue
+                val callIndex = incomingCall.optInt("index", incomingCallIndex)
+                var targetCallIndex = -1
+                for (index in 0 until mergedCalls.length()) {
+                    if (mergedCalls.optJSONObject(index)?.optInt("index", index) == callIndex) {
+                        targetCallIndex = index
+                        break
+                    }
+                }
+                if (targetCallIndex < 0) {
+                    mergedCalls.put(incomingCall)
+                } else {
+                    val mergedCall = JSONObject(mergedCalls.getJSONObject(targetCallIndex).toString())
+                    val callKeys = incomingCall.keys()
+                    while (callKeys.hasNext()) {
+                        val callKey = callKeys.next()
+                        mergedCall.put(callKey, incomingCall.get(callKey))
+                    }
+                    mergedCalls.put(targetCallIndex, mergedCall)
+                }
+            }
+            mergedStep.put("calls", mergedCalls)
+        }
+        target.put(targetStepIndex, mergedStep)
+    }
 }
 
 internal class DeepSeekHttpException(val statusCode: Int, val retryAfterMillis: Long?, message: String) : IOException(message)
@@ -236,10 +334,10 @@ class DeepSeekChatCompletionsProvider(
     }
 
     private fun executeNonStreaming(secret: String, model: String, request: ModelRequest, fileIds: List<String>): ModelResponse {
-        val connection = openConnection(secret, false)
+        val connection = openConnection(secret, false, if (fileIds.isNotEmpty()) FILE_CHAT_READ_TIMEOUT_MS else READ_TIMEOUT_MS)
         activeConnection = connection
         try {
-            writePayload(connection, buildDeepSeekChatPayload(model, request.prompt, request.image, fileIds = fileIds))
+            writePayload(connection, buildDeepSeekChatPayload(model, request.prompt, request.image, fileIds = fileIds, conversationHistory = request.deepSeekConversationHistory))
             val status = connection.responseCode
             val body = readResponse(connection, status)
             if (status !in 200..299) throw httpError(connection, status, body)
@@ -249,6 +347,8 @@ class DeepSeekChatCompletionsProvider(
                 throw IOException("DeepSeek generation failed: " + apiError.optString("message").take(500))
             }
             val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            val message = choice?.optJSONObject("message")
+                ?: throw IOException("DeepSeek response is missing the assistant message.")
             val finishReason = choice?.opt("finish_reason") as? String
             if (finishReason == "content_filter") {
                 throw IOException("DeepSeek content safety review blocked this response.")
@@ -258,7 +358,8 @@ class DeepSeekChatCompletionsProvider(
             val finalText = if (finishReason == "length") {
                 text + "\n\n[DeepSeek reached its output token limit; this response may be incomplete.]"
             } else text
-            return ModelResponse(finalText, id)
+            val assistantMessageJson = message.toString().takeIf { it.length <= MAX_HISTORY_MESSAGE_CHARS }
+            return ModelResponse(finalText, id, deepSeekAssistantMessageJson = assistantMessageJson)
         } finally {
             if (activeConnection === connection) activeConnection = null
             connection.disconnect()
@@ -266,14 +367,18 @@ class DeepSeekChatCompletionsProvider(
     }
 
     private fun executeStreaming(secret: String, model: String, request: ModelRequest, fileIds: List<String>): ModelResponse {
-        val connection = openConnection(secret, true)
+        val connection = openConnection(secret, true, if (fileIds.isNotEmpty()) FILE_CHAT_READ_TIMEOUT_MS else READ_TIMEOUT_MS)
         activeConnection = connection
         try {
-            writePayload(connection, buildDeepSeekChatPayload(model, request.prompt, request.image, stream = true, fileIds = fileIds))
+            writePayload(connection, buildDeepSeekChatPayload(model, request.prompt, request.image, stream = true, fileIds = fileIds, conversationHistory = request.deepSeekConversationHistory))
             val status = connection.responseCode
             if (status !in 200..299) throw httpError(connection, status, readResponse(connection, status))
             val output = StringBuilder()
             val citations = LinkedHashMap<String, DeepSeekCitation>()
+            val reasoningContent = StringBuilder()
+            var finalAnnotations: JSONArray? = null
+            var finalServerToolCalls: JSONArray? = null
+            var finalTitle: String? = null
             var sawDone = false
             var finishReason: String? = null
             connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
@@ -290,6 +395,21 @@ class DeepSeekChatCompletionsProvider(
                     val event = runCatching { JSONObject(data) }.getOrNull() ?: continue
                     val choice = event.optJSONArray("choices")?.optJSONObject(0)
                     finishReason = (choice?.opt("finish_reason") as? String) ?: finishReason
+                    val deltaObject = choice?.optJSONObject("delta")
+                    if (deltaObject != null) {
+                        (deltaObject.opt("reasoning_content") as? String)?.let { reasoningDelta ->
+                            if (reasoningContent.length + reasoningDelta.length <= MAX_HISTORY_MESSAGE_CHARS) reasoningContent.append(reasoningDelta)
+                        }
+                        deltaObject.optJSONArray("annotations")?.let { incomingAnnotations ->
+                            val accumulated = finalAnnotations ?: JSONArray().also { finalAnnotations = it }
+                            mergeDeepSeekAnnotations(accumulated, incomingAnnotations)
+                        }
+                        deltaObject.optJSONArray("server_tool_calls")?.let { incomingToolCalls ->
+                            val accumulated = finalServerToolCalls ?: JSONArray().also { finalServerToolCalls = it }
+                            mergeDeepSeekServerToolCalls(accumulated, incomingToolCalls)
+                        }
+                        (deltaObject.opt("title") as? String)?.let { finalTitle = it }
+                    }
                     val apiError = event.optJSONObject("error")
                     if (apiError != null) {
                         throw IOException("DeepSeek streaming generation failed: " + apiError.optString("message").take(500))
@@ -314,7 +434,13 @@ class DeepSeekChatCompletionsProvider(
                 text += "\n\n[DeepSeek reached its output token limit; this response may be incomplete.]"
             }
             require(text.length <= MAX_RESPONSE_CHARS) { "DeepSeek response and citations exceeded the mobile output safety limit." }
-            return ModelResponse(text, id)
+            val assistantMessage = JSONObject().put("role", "assistant").put("content", answerText)
+            if (reasoningContent.isNotBlank()) assistantMessage.put("reasoning_content", reasoningContent.toString())
+            finalAnnotations?.let { assistantMessage.put("annotations", it) }
+            finalServerToolCalls?.let { assistantMessage.put("server_tool_calls", it) }
+            finalTitle?.let { assistantMessage.put("title", it) }
+            val assistantMessageJson = assistantMessage.toString().takeIf { it.length <= MAX_HISTORY_MESSAGE_CHARS }
+            return ModelResponse(text, id, deepSeekAssistantMessageJson = assistantMessageJson)
         } finally {
             if (activeConnection === connection) activeConnection = null
             connection.disconnect()
@@ -396,11 +522,11 @@ class DeepSeekChatCompletionsProvider(
         }
     }
 
-    private fun openConnection(secret: String, stream: Boolean): HttpURLConnection =
+    private fun openConnection(secret: String, stream: Boolean, readTimeoutMs: Int = READ_TIMEOUT_MS): HttpURLConnection =
         (URL(DEEPSEEK_CHAT_COMPLETIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+            readTimeout = readTimeoutMs
             doOutput = true
             useCaches = false
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -443,7 +569,8 @@ class DeepSeekChatCompletionsProvider(
     companion object {
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 60_000
-        const val FILE_UPLOAD_TIMEOUT_MS = 120_000
+        const val FILE_UPLOAD_TIMEOUT_MS = 250_000
+        const val FILE_CHAT_READ_TIMEOUT_MS = 120_000
         private const val FILE_CACHE_TTL_MS = 23 * 60 * 60 * 1_000L
         private const val MAX_CACHED_FILES = 32
         const val MAX_PROMPT_CHARS = 60_000

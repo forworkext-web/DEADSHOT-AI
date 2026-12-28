@@ -77,6 +77,7 @@ import com.deadshot.ai.core.brain.ConversationContextEntry
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelFileAttachment
+import org.json.JSONObject
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -369,7 +370,7 @@ private fun deepSeekDocumentMetadata(context: Context, uri: android.net.Uri): Pa
     val resolverMime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
     val mime = DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION[extension]
         ?: DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION.entries.firstOrNull { it.value == resolverMime }?.value
-        ?: throw IllegalArgumentException("DeepSeek document upload currently supports PDF, DOC, DOCX, PPT and PPTX.")
+        ?: throw IllegalArgumentException("DeepSeek document upload currently supports PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, EPUB and MOBI.")
     val extensionForMime = DEEPSEEK_DOCUMENT_MIME_BY_EXTENSION.entries.first { it.value == mime }.key
     val rawStem = originalName.substringBeforeLast('.', originalName).ifBlank { "document" }
     var safeStem = rawStem.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_', '.').take(110)
@@ -382,6 +383,13 @@ private fun deepSeekDocumentMetadata(context: Context, uri: android.net.Uri): Pa
 
 private fun isDeepSeekDocumentCandidate(context: Context, uri: android.net.Uri): Boolean =
     runCatching { deepSeekDocumentMetadata(context, uri) }.isSuccess
+
+private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+    fun wipe() {
+        buf.fill(0)
+        reset()
+    }
+}
 
 private fun readDeepSeekDocumentAttachment(context: Context, uri: android.net.Uri): ModelFileAttachment {
     val (fileName, mimeType) = deepSeekDocumentMetadata(context, uri)
@@ -401,28 +409,42 @@ private fun readDeepSeekDocumentAttachment(context: Context, uri: android.net.Ur
     declaredSize?.takeIf { it >= 0L }?.let {
         require(it <= ModelFileAttachment.MAX_BYTES) { "DeepSeek mobile uploads are limited to 16 MiB per document." }
     }
-    val output = ByteArrayOutputStream()
-    context.contentResolver.openInputStream(uri)?.use { input ->
-        val buffer = ByteArray(8 * 1024)
-        var total = 0
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            total += count
-            require(total <= ModelFileAttachment.MAX_BYTES) { "DeepSeek mobile uploads are limited to 16 MiB per document." }
-            output.write(buffer, 0, count)
+    val output = WipingByteArrayOutputStream()
+    try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(8 * 1024)
+            try {
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= ModelFileAttachment.MAX_BYTES) { "DeepSeek mobile uploads are limited to 16 MiB per document." }
+                    output.write(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
+            }
+        } ?: throw IllegalArgumentException("Android could not open the selected document.")
+        val bytes = output.toByteArray()
+        return try {
+            ModelFileAttachment(
+                fileName = fileName,
+                mimeType = mimeType,
+                purpose = if (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("pdf", "doc", "docx", "ppt", "pptx")) {
+                    "rich_layout_recognition"
+                } else {
+                    "user_data"
+                },
+                bytes = bytes
+            )
+        } catch (error: Exception) {
+            bytes.fill(0)
+            throw error
         }
-    } ?: throw IllegalArgumentException("Android could not open the selected document.")
-    return ModelFileAttachment(
-        fileName = fileName,
-        mimeType = mimeType,
-        purpose = if (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("pdf", "doc", "docx", "ppt", "pptx")) {
-            "rich_layout_recognition"
-        } else {
-            "user_data"
-        },
-        bytes = output.toByteArray()
-    )
+    } finally {
+        output.wipe()
+    }
 }
 
 private fun readChatTextAttachment(context: Context, uri: android.net.Uri): String {
@@ -486,18 +508,20 @@ fun AssistantChatScreen(
     var nextId by remember { mutableStateOf(0) }
     var historyRestored by remember { mutableStateOf(false) }
     var activeSessionId by remember { mutableStateOf<String?>(AudioUiStateStore.currentSessionId()) }
+    var deepSeekConversationHistory by remember(activeSessionId) { mutableStateOf<List<String>>(emptyList()) }
+    var deepSeekHistorySensitivity by remember(activeSessionId) { mutableStateOf<DataSensitivity?>(null) }
     var lastPersistedLineId by remember { mutableStateOf(-1) }
     val scope = workflowScope
     val queuedPrompts = remember { mutableStateListOf<QueuedChatPrompt>() }
     var voiceStatus by remember { mutableStateOf("") }
-    var pendingAttachmentContext by remember { mutableStateOf("") }
-    var pendingAttachmentLabel by remember { mutableStateOf("") }
-    var attachmentBusy by remember { mutableStateOf(false) }
-    var pendingDeepSeekVisionImage by remember { mutableStateOf<ModelImage?>(null) }
-    var sendImageToDeepSeek by remember { mutableStateOf(false) }
-    var pendingDeepSeekDocument by remember { mutableStateOf<ModelFileAttachment?>(null) }
-    var sendDocumentToDeepSeek by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) {
+    var pendingAttachmentContext by remember(activeSessionId) { mutableStateOf("") }
+    var pendingAttachmentLabel by remember(activeSessionId) { mutableStateOf("") }
+    var attachmentBusy by remember(activeSessionId) { mutableStateOf(false) }
+    var pendingDeepSeekVisionImage by remember(activeSessionId) { mutableStateOf<ModelImage?>(null) }
+    var sendImageToDeepSeek by remember(activeSessionId) { mutableStateOf(false) }
+    var pendingDeepSeekDocument by remember(activeSessionId) { mutableStateOf<ModelFileAttachment?>(null) }
+    var sendDocumentToDeepSeek by remember(activeSessionId) { mutableStateOf(false) }
+    DisposableEffect(activeSessionId) {
         onDispose {
             pendingDeepSeekVisionImage?.bytes?.fill(0)
             pendingDeepSeekDocument?.bytes?.fill(0)
@@ -941,6 +965,13 @@ fun AssistantChatScreen(
                         screenShareActiveForTurn -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
+                    val deepSeekHistoryForTurn = when (requestSensitivity) {
+                        DataSensitivity.PUBLIC ->
+                            if (deepSeekHistorySensitivity == DataSensitivity.PUBLIC) deepSeekConversationHistory else emptyList()
+                        DataSensitivity.PERSONAL ->
+                            if (deepSeekHistorySensitivity == DataSensitivity.PUBLIC || deepSeekHistorySensitivity == DataSensitivity.PERSONAL) deepSeekConversationHistory else emptyList()
+                        DataSensitivity.CONFIDENTIAL -> emptyList()
+                    }
                     val screenOcrForTurn = if (screenShareActiveForTurn) {
                         liveShareSnapshotForTurn.lastOcrText.take(6_000)
                     } else ""
@@ -1188,7 +1219,8 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                withTimeoutOrNull(210_000L) {
+                                val providerWindowMs = if (deepSeekDocumentForTurn != null) 450_000L else 210_000L
+                                withTimeoutOrNull(providerWindowMs) {
                                     brain.generate(
                                         ModelRequest(
                                             prompt = contextualPrompt,
@@ -1197,18 +1229,33 @@ fun AssistantChatScreen(
                                             image = deepSeekVisionImageForTurn,
                                             requiredProviderId = if (deepSeekVisionImageForTurn != null || deepSeekDocumentForTurn != null) "deepseek-chat-completions" else null,
                                             fileAttachments = deepSeekDocumentForTurn?.let { listOf(it) } ?: emptyList(),
+                                            deepSeekConversationHistory = deepSeekHistoryForTurn,
                                             onToken = streamToken,
                                             onStreamReset = resetStream
                                         )
                                     ).getOrThrow()
                                 } ?: throw IllegalStateException(
-                                    "The overall provider window expired after 210 seconds. The request was stopped cleanly; check Provider diagnostics, then retry or switch provider in Settings."
+                                    "The overall provider window expired after ${providerWindowMs / 1_000L} seconds. The request was stopped cleanly; check Provider diagnostics, then retry or switch provider in Settings."
                                 )
                             }
                             }
 
                         result.fold(
                             onSuccess = { response ->
+                                if (response.providerId == "deepseek-chat-completions") {
+                                    val assistantMessage = response.deepSeekAssistantMessageJson
+                                    if (!assistantMessage.isNullOrBlank()) {
+                                        val userMessage = JSONObject()
+                                            .put("role", "user")
+                                            .put("content", contextualPrompt)
+                                            .toString()
+                                        deepSeekConversationHistory = (deepSeekHistoryForTurn + userMessage + assistantMessage).takeLast(8)
+                                        deepSeekHistorySensitivity = requestSensitivity
+                                    } else {
+                                        deepSeekConversationHistory = emptyList()
+                                        deepSeekHistorySensitivity = null
+                                    }
+                                }
                                 streamingResponse = ""
                                 // Host-generated tool receipts are untrusted output, not a new
                                 // model instruction. Never parse their contents as another workflow/tool call.
@@ -2157,7 +2204,7 @@ fun AssistantChatScreen(
                         onCheckedChange = { sendDocumentToDeepSeek = it }
                     )
                     Text(
-                        "Upload non-confidential ${pendingDeepSeekDocument?.fileName ?: "document"} to DeepSeek (cloud; 16 MiB max; uses API quota; auto-expires after 24h)",
+                        "Upload non-confidential ${pendingDeepSeekDocument?.fileName ?: "document"} to DeepSeek (cloud; 16 MiB max; may take several minutes; may incur per-page parsing and input-token charges; expires after 24h)",
                         color = AiMuted,
                         fontSize = 10.sp
                     )

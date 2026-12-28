@@ -123,6 +123,15 @@ class ScreenVisionRoutingTest {
         )
         assertEquals(listOf(deepSeek), ModelRouter(listOf(local, gemini, deepSeek)).candidates(request))
         assertTrue(ModelRouter(listOf(local, gemini)).candidates(request).isEmpty())
+        assertTrue(ModelRouter(listOf(local, gemini, deepSeek)).candidates(
+            request.copy(providerMode = ProviderMode.AUTO, requiredProviderId = null)
+        ).isEmpty())
+        assertTrue(ModelRouter(listOf(local, gemini, deepSeek)).candidates(
+            request.copy(requiredProviderId = null)
+        ).isEmpty())
+        assertTrue(ModelRouter(listOf(local, gemini, deepSeek)).candidates(
+            request.copy(providerMode = ProviderMode.LOCAL_ONLY)
+        ).isEmpty())
     }
 
     @Test

@@ -542,9 +542,13 @@ class DeadshotBrain(
     private suspend fun invokeProvider(provider: ModelProvider, request: ModelRequest): ModelResponse {
         val inferenceStartedAt = System.nanoTime()
         try {
-            val timeoutMs = runCatching { providerTimeoutMillis(provider) }
-                .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
-                .coerceAtLeast(1L)
+            val timeoutMs = if (request.fileAttachments.isNotEmpty()) {
+                DEEPSEEK_FILE_REQUEST_TIMEOUT_MS
+            } else {
+                runCatching { providerTimeoutMillis(provider) }
+                    .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
+                    .coerceAtLeast(1L)
+            }
             val result = try {
                 withTimeoutOrNull(timeoutMs) { provider.generate(request) }
             } catch (timeout: TimeoutCancellationException) {
@@ -667,6 +671,7 @@ class DeadshotBrain(
         const val LOCAL_MASTER_BRAIN_PROVIDER_ID = "local-qwen3-1.7b"
         const val LOCAL_PROVIDER_TIMEOUT_MS = 110_000L
         const val CLOUD_PROVIDER_TIMEOUT_MS = 75_000L
+        const val DEEPSEEK_FILE_REQUEST_TIMEOUT_MS = 420_000L
         const val MAX_TOOL_CALLS_PER_TURN = 3
         const val MAX_TOOL_SKILLS_IN_PROMPT = 48
         const val MAX_PROMPT_WITH_TOOLS_CHARS = 48_000

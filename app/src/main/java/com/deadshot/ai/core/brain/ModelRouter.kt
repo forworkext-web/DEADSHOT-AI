@@ -33,7 +33,7 @@ class ModelRouter(
                 (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
-                (request.fileAttachments.isEmpty() || provider.supportsFiles) &&
+                (request.fileAttachments.isEmpty() || (provider.supportsFiles && request.providerMode == ProviderMode.CLOUD_ONLY && request.requiredProviderId == provider.id)) &&
                 // An image in AUTO is never uploaded automatically; a user must request CLOUD_ONLY.
                 (request.image == null || request.providerMode != ProviderMode.AUTO || provider.isLocal) &&
                 when (request.providerMode) {
@@ -69,8 +69,12 @@ class ModelRouter(
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
-                    request.fileAttachments.isNotEmpty() && snapshot.none { it.isReady && !it.isLocal && it.supportsFiles } ->
-                        "No ready provider supports document uploads. Verify DeepSeek in Security settings before retrying."
+                    request.fileAttachments.isNotEmpty() && (
+                        request.providerMode != ProviderMode.CLOUD_ONLY ||
+                            request.requiredProviderId.isNullOrBlank() ||
+                            snapshot.none { it.id == request.requiredProviderId && it.isReady && it.supportsFiles }
+                        ) ->
+                        "DeepSeek document uploads require explicit CLOUD_ONLY routing pinned to a live-verified file-capable provider."
                     request.requiredProviderId != null && snapshot.none { it.id == request.requiredProviderId && it.isReady } ->
                         "The explicitly selected provider is not configured and live-verified. Open Security settings and verify it before retrying."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&

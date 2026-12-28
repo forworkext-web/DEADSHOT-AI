@@ -90,7 +90,9 @@ data class ModelRequest(
     /** Pins explicit multimodal requests to one owner-selected provider. */
     val requiredProviderId: String? = null,
     /** Owner-selected document uploads; only a provider advertising file support may receive them. */
-    val fileAttachments: List<ModelFileAttachment> = emptyList()
+    val fileAttachments: List<ModelFileAttachment> = emptyList(),
+    /** Recent DeepSeek user/assistant message JSON pairs; only the provider may append these to its request. */
+    val deepSeekConversationHistory: List<String> = emptyList()
 )
 
 data class PendingSkillApproval(
@@ -106,7 +108,9 @@ data class PendingSkillApproval(
 data class ModelResponse(
     val text: String,
     val providerId: String,
-    val pendingApprovals: List<PendingSkillApproval> = emptyList()
+    val pendingApprovals: List<PendingSkillApproval> = emptyList(),
+    /** Raw assistant message JSON, including DeepSeek server_tool_calls signatures for safe follow-up turns. */
+    val deepSeekAssistantMessageJson: String? = null
 )
 
 sealed class ModelRouteResult {

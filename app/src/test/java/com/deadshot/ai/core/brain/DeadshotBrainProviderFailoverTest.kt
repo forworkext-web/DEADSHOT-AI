@@ -245,4 +245,37 @@ class DeadshotBrainProviderFailoverTest {
         assertEquals(listOf(local.id), attempted)
     }
 
+    @Test
+    fun deepSeekDocumentRequestsUseTheExtendedProviderTimeoutWindow() = runBlocking {
+        val provider = object : ModelProvider {
+            override val id = "deepseek-chat-completions"
+            override val isLocal = false
+            override val supportsPersonalData = true
+            override val supportsFiles = true
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                delay(25L)
+                return Result.success(ModelResponse("Document parsed", id))
+            }
+        }
+        val brain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(provider)),
+            providerTimeoutMillis = { 1L }
+        )
+        val request = ModelRequest(
+            prompt = "Summarize the attached document.",
+            sensitivity = DataSensitivity.PERSONAL,
+            providerMode = ProviderMode.CLOUD_ONLY,
+            requiredProviderId = provider.id,
+            fileAttachments = listOf(
+                ModelFileAttachment("report.pdf", "application/pdf", "rich_layout_recognition", byteArrayOf(1))
+            )
+        )
+
+        val result = brain.generate(request)
+
+        assertTrue(result.isSuccess)
+        assertEquals("Document parsed", result.getOrThrow().text)
+    }
+
 }
