@@ -15,6 +15,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1949,7 +1951,7 @@ fun AssistantChatScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(min = if (lines.isEmpty()) 276.dp else 92.dp),
+                Modifier.fillMaxWidth().animateContentSize().heightIn(min = if (lines.isEmpty()) 276.dp else 92.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -1966,9 +1968,11 @@ fun AssistantChatScreen(
                     modifier = Modifier.size(if (lines.isEmpty()) 220.dp else 92.dp),
                     onClick = { /* Orb is a live status surface; microphone actions remain explicit. */ }
                 )
-                if (lines.isEmpty()) {
-                    Text("DEADSHOT AI", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                    Text("Your voice-first assistant", color = AiMuted, fontSize = 11.sp)
+                AnimatedVisibility(visible = lines.isEmpty()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("DEADSHOT AI", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                        Text("Your voice-first assistant", color = AiMuted, fontSize = 11.sp)
+                    }
                 }
             }
             if (!historyRestored) {
@@ -2264,7 +2268,7 @@ fun AssistantChatScreen(
                 }
             }
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
