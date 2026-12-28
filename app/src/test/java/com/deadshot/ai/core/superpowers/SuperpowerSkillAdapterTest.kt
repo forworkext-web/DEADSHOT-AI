@@ -98,6 +98,8 @@ class SuperpowerSkillAdapterTest {
         }
         val hub = SuperpowerEngineHub.standard(connectors = listOf(readOnly))
         val skill = adapter(SuperpowerId.WORKFLOW_BRIDGE, hub)
+        assertTrue(skill.description.contains("server_id|tool_name"))
+        assertTrue(skill.description.contains("encrypted registry"))
         val readTask = BrainTask(
             id = "adapter-read-001",
             instruction = """{"connector_id":"adapter_read","connector_action":"list","connector_payload":"{}"}""",
