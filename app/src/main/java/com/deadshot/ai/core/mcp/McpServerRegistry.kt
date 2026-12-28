@@ -92,8 +92,8 @@ class McpServerRegistry(context: Context) {
             require(PublicNetworkAddressPolicy.isCanonicalNumericHost(host)) {
                 "Ambiguous legacy numeric MCP hostnames are blocked."
             }
-            require(uri.userInfo == null && uri.fragment == null) {
-                "Credentials and fragments must not be embedded in the MCP URL."
+            require(uri.userInfo == null && uri.fragment == null && uri.query == null) {
+                "Credentials, query parameters and fragments must not be embedded in the MCP URL. Use the encrypted bearer-token field."
             }
             val isLoopbackHost = host == "localhost" || host == "127.0.0.1" || host == "::1"
             require(uri.scheme == "https" || (allowLoopbackHttp && isLoopbackHost && uri.scheme == "http")) {
