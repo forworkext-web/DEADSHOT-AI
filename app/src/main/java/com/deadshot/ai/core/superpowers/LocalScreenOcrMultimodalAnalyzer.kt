@@ -98,6 +98,10 @@ class LocalScreenOcrMultimodalAnalyzer(
                 providerMode = ProviderMode.LOCAL_ONLY
             )
             val response = generate(request).getOrThrow()
+            check(isSharing()) { "Screen sharing ended while local reasoning was running." }
+            check(lastChangedFrameCapturedAtEpochMillis()?.let { it == changedAt } ?: true) {
+                "The screen changed while local reasoning was running. The previous-frame answer was discarded."
+            }
             require(response.providerId == LOCAL_MASTER_BRAIN_PROVIDER_ID) {
                 "Screen text analysis did not complete through the local Qwen Master Brain."
             }

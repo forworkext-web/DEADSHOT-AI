@@ -326,7 +326,11 @@ class AndroidBrowserAutomationEngine(
 
     private suspend fun pageFingerprint(view: WebView): String = evaluate(
         view,
-        "(function(){return location.href + '\\n' + ((document.body && document.body.innerText) || '').slice(0,4000)})()"
+        "(function(){const visible=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');" +
+            "const controls=Array.from(document.querySelectorAll('input,textarea,select,[aria-expanded],[aria-pressed],[aria-selected]'))" +
+            ".filter(visible).slice(0,100).map(e=>[e.tagName,e.type||'',e.name||'',e.id||'',e.value||'',String(!!e.checked)," +
+            "e.getAttribute('aria-expanded')||'',e.getAttribute('aria-pressed')||'',e.getAttribute('aria-selected')||''].join(':')).join('|');" +
+            "return location.href + '\\n' + ((document.body && document.body.innerText) || '').slice(0,4000) + '\\n' + controls})()"
     )
 
     private suspend fun evaluate(view: WebView, script: String): String = withTimeout(JAVASCRIPT_TIMEOUT_MS) {
