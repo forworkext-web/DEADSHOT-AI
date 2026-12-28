@@ -106,23 +106,41 @@ object ActionProofVerifier {
         ActionKind.UNKNOWN
     )
 
-    fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
+    fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification =
+        verifyWithReceipt(task, skill, output).verification
+
+    fun verifyWithReceipt(
+        task: BrainTask,
+        skill: DeadshotSkill,
+        output: String
+    ): ActionVerificationReceipt {
         val startedAt = System.nanoTime()
-        val result = if (!requiresProof(task.actionKind)) {
-            ActionVerification.NOT_REQUIRED
-        } else {
-            val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
-            when {
-                proof == null -> ActionVerification.UNVERIFIED
-                proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name -> ActionVerification.UNVERIFIED
-                !proof.evidenceReference.matches(Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")) -> ActionVerification.UNVERIFIED
-                else -> ActionVerification.VERIFIED
-            }
+        val proof = if (requiresProof(task.actionKind)) {
+            (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
+        } else null
+        val verification = when {
+            !requiresProof(task.actionKind) -> ActionVerification.NOT_REQUIRED
+            proof == null -> ActionVerification.UNVERIFIED
+            proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name ->
+                ActionVerification.UNVERIFIED
+            !proof.evidenceReference.matches(Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")) ->
+                ActionVerification.UNVERIFIED
+            else -> ActionVerification.VERIFIED
         }
         ExecutionTelemetry.record(
             ExecutionClockStage.FEEDBACK,
             ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
         )
-        return result
+        return ActionVerificationReceipt(
+            verification = verification,
+            proofReference = proof?.evidenceReference.takeIf { verification == ActionVerification.VERIFIED },
+            verifiedBy = proof?.verifiedBy.takeIf { verification == ActionVerification.VERIFIED }
+        )
     }
 }
+
+data class ActionVerificationReceipt(
+    val verification: ActionVerification,
+    val proofReference: String?,
+    val verifiedBy: String?
+)}
