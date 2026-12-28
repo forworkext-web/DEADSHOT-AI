@@ -38,7 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -958,7 +957,7 @@ fun AssistantChatScreen(
                             val proactiveContext = ProactiveIntelligenceEngine.toPromptContext(proactiveInsights)
                             val contextualPrompt = buildString {
                                 appendLine("OWNER REQUEST: " + boundedCurrentPrompt)
-                                appendLine("You are DEADSHOT's conversation engine, coordinated by the single Qwen 3 1.7B Master Brain; Gemini is only an optional supplementary research provider and never a co-equal brain and registered specialist adapters. Normal/Dark Dual Character modes are separate presentation/personality layers and must never be treated as model-routing modes. Answer in the user's language, Bengali or English. Be honest about missing tools and never claim an action ran without a verified result.")
+                                appendLine("Qwen3-1.7B is DEADSHOT's sole local Master Brain. AUTO routing tries Qwen first and uses a verified Gemini provider as the online fallback when local inference cannot complete. Registered skills execute only through Android host validation; Normal/Dark Dual Character modes are presentation/personality layers, not separate model brains. Answer in the owner's language, Bengali or English, and never claim an action ran without a verified result.")
                                 appendLine("For a multi-step Creator request, emit one compact <DEADSHOT_WORKFLOW_PLAN>{\"workflow_id\":\"id\",\"title\":\"title\",\"steps\":[{\"id\":\"step\",\"skill_id\":\"exact-id\",\"instruction\":\"task\",\"depends_on\":[],\"action_kind\":\"CREATE_LOCAL_DRAFT\"}]}</DEADSHOT_WORKFLOW_PLAN>. Use only registered specialist IDs below. The host validates and executes registered adapters; unavailable adapters stay blocked.")
                                 appendLine("For a single specialist task, either local Qwen or verified Gemini may request one exact registered skill using the host tool envelope. The Android host validates the skill ID, readiness, board scope, data sensitivity and approval policy before execution. Multi-step Creator work may use a validated DEADSHOT_WORKFLOW_PLAN.")
                                 appendLine("HOST TOOL CALL CONTRACT: For one direct action, emit exactly <tool_call>{\"name\":\"execute_skill\",\"arguments\":{\"skill_id\":\"exact_registered_id\",\"instruction\":\"bounded task\"}}</tool_call>. Do not add keys, URLs, shell commands, file paths, permissions or approval claims.")
