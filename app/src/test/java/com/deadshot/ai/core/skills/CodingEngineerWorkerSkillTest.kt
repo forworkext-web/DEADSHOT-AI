@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.workflow.CodingEngineDispatchTransport
 import com.deadshot.ai.core.workflow.CodingEngineGitHubTokenProvider
 import com.deadshot.ai.core.workflow.CodingEngineValidationProfile
@@ -36,10 +37,11 @@ class CodingEngineerWorkerSkillTest {
             skillId = skill.id,
             actionKind = skill.actionKind
         )
+        assertEquals(ActionKind.UNKNOWN, skill.actionKindFor(task))
         assertEquals(TaskStatus.NEEDS_APPROVAL, TaskOrchestrator(registry).execute(task).status)
         assertEquals(0, dispatches)
         val approved = TaskOrchestrator(registry).execute(task, ownerApproved = true)
-        assertEquals(TaskStatus.SUCCEEDED, approved.status)
+        assertEquals(TaskStatus.QUEUED, approved.status)
         assertEquals(1, dispatches)
         assertTrue(approved.message.contains("DISPATCH ACCEPTED"))
     }
@@ -61,6 +63,7 @@ class CodingEngineerWorkerSkillTest {
             skillId = skill.id,
             actionKind = skill.actionKind
         )
+        assertEquals(ActionKind.READ_CONNECTED_ACCOUNT, skill.actionKindFor(task))
         val result = TaskOrchestrator(registry).execute(task)
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertTrue(result.message.contains("No Coding Engineer workflow run"))
