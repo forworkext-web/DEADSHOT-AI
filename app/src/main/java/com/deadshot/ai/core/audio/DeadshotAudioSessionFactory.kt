@@ -427,7 +427,9 @@ class DeadshotAudioSessionFactory(
                     "(?i)(\\\\bscreen\\\\b|\\\\bdisplay\\\\b|\\\\bvisible\\\\b|\\\\bshown\\\\b|what('?s| is) on (the )?screen|what does this screen|স্ক্রিন|পর্দা|এখানে কী|এটা কী দেখাচ্ছে|কি দেখাচ্ছে)"
                 ).containsMatchIn(transcription.text)
                 val screen = LiveScreenShareSession.state.value
-                val hasCompletedScreenOcr = screen.active && (
+                val captureAge = screen.lastCaptureAtEpochMillis?.let { System.currentTimeMillis() - it }
+                val captureIsLive = captureAge != null && captureAge in 0L..8_000L
+                val hasCompletedScreenOcr = screen.active && captureIsLive && (
                     screen.status.contains("OCR updated locally") ||
                         screen.status.contains("No readable Bengali or English text")
                     )
