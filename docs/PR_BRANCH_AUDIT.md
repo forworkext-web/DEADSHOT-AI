@@ -57,7 +57,7 @@ A source merge, successful workflow run, generated APK and target-device accepta
 
 ## Feature-branch hardening — 2026-12-28
 
-- Agent Worker retries only when an exception chain contains `IOException`; invalid assignments, permission failures and other terminal exceptions fail without consuming retry attempts. The Boardroom now propagates retryable registered-skill I/O failures to this Worker instead of converting them into a terminal report. Tests cover the classification and handoff.
+- Agent Worker retries only when an exception chain contains `IOException`; invalid assignments, permission failures and other terminal exceptions fail without consuming retry attempts. The Boardroom now propagates retryable registered-skill I/O failures to this Worker instead of converting them into a terminal report. Tests cover the classification and handoff. Transient I/O failures from direct Master Brain model calls are also propagated to the same durable retry path; non-I/O provider errors remain terminal.
 - Sound Designer now stages gate/mix/master WAVs in an isolated per-run directory, checks cancellation through digesting and before commit, atomically promotes only complete mix/master WAVs, and removes the staging directory in `finally`. Its success test verifies the final WAVs and absence of staging directories.
 - The streaming noise gate checks cancellation again after syncing the completed temporary WAV and immediately before committing it; a test covers cancellation at that final boundary.
 
