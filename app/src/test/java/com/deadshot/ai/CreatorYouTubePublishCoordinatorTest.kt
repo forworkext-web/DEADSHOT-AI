@@ -184,6 +184,11 @@ class CreatorYouTubePublishCoordinatorTest {
         assertEquals(CreatorYouTubeVisibility.PUBLIC, published.visibility)
         assertEquals(CreatorYouTubeVisibility.PUBLIC, channel.visibility)
         assertEquals(CreatorYouTubeJobState.PUBLISHED, store.get(draft.id)!!.state)
+        val uploadRetry = kotlinx.coroutines.runBlocking { coordinator.uploadApprovedPrivately(draft.id) }
+        val publishRetry = kotlinx.coroutines.runBlocking { coordinator.publishApprovedVisibility(draft.id) }
+        assertEquals(uploaded.videoId, uploadRetry.videoId)
+        assertEquals(published.videoId, publishRetry.videoId)
+        assertEquals(1, channel.successfulUploadCalls)
     }
 
 
