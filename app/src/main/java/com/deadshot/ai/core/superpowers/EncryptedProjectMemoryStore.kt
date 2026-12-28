@@ -59,6 +59,13 @@ class EncryptedProjectMemoryStore(
         return file.delete()
     }
 
+    @Synchronized
+    override fun contains(projectId: String, noteId: String): Boolean {
+        validateProjectId(projectId)
+        validateNoteId(noteId)
+        return noteFile(projectId, noteId).isFile
+    }
+
     private fun read(file: File): ProjectMemoryNote? = runCatching {
         if (!file.isFile || file.length() !in 1..MAX_ENCRYPTED_BYTES.toLong()) return null
         val json = JSONObject(String(protector.decrypt(file.readBytes()), Charsets.UTF_8))
