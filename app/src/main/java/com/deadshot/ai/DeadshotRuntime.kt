@@ -26,6 +26,8 @@ import com.deadshot.ai.core.providers.Qwen3Runtime
 import com.deadshot.ai.core.providers.Qwen3ModelSpec
 import com.deadshot.ai.core.providers.ProviderPerformanceStore
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.BrowserAutomationSkill
+import com.deadshot.ai.core.browser.AndroidBrowserAutomationEngine
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -307,6 +309,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
+        skillRegistry.register(BrowserAutomationSkill(AndroidBrowserAutomationEngine(context.applicationContext)))
         // External images are staged as UNREVIEWED and need exact owner approval before export.
         skillRegistry.register(CreatorExternalVisualSourcingSkill(creatorProjectsRootDirectory))
         skillRegistry.register(
