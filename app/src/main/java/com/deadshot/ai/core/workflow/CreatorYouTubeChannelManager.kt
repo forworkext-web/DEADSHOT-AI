@@ -66,6 +66,19 @@ data class CreatorYouTubeCommentReplyDraft(
     val requiresOwnerReview: Boolean = true
 )
 
+/** Encrypted journal checkpoint for a resumable YouTube upload session. */
+data class CreatorYouTubeUploadCheckpoint(
+    val sessionUrl: String,
+    val nextOffsetBytes: Long,
+    val totalBytes: Long
+) {
+    init {
+        require(sessionUrl.isNotBlank())
+        require(totalBytes > 0L)
+        require(nextOffsetBytes in 0L..totalBytes)
+    }
+}
+
 data class CreatorYouTubeVideoSummary(
     val videoId: String,
     val title: String,
@@ -127,6 +140,17 @@ interface CreatorYouTubeChannelManager {
     suspend fun grantedCapabilities(): Set<CreatorYouTubeCapability>
     suspend fun channelProfile(): CreatorYouTubeChannelProfile
     suspend fun uploadVideo(file: java.io.File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval): CreatorYouTubeVideoSummary
+    suspend fun uploadVideoResumable(
+        file: java.io.File,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility,
+        approval: CreatorYouTubeChannelActionApproval,
+        checkpoint: CreatorYouTubeUploadCheckpoint?,
+        onCheckpoint: (CreatorYouTubeUploadCheckpoint) -> Unit
+    ): CreatorYouTubeVideoSummary {
+        require(checkpoint == null) { "This YouTube adapter cannot resume a saved upload session." }
+        return uploadVideo(file, metadata, visibility, approval)
+    }
     suspend fun uploadThumbnail(videoId: String, file: java.io.File, approval: CreatorYouTubeChannelActionApproval)
     suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot
     suspend fun listVideos(pageToken: String? = null, pageSize: Int = 25): CreatorYouTubePage<CreatorYouTubeVideoSummary>
