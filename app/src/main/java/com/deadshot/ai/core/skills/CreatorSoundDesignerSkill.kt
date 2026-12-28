@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
+import com.deadshot.ai.core.media.CreatorSpeechDenoiser
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,8 @@ import java.util.UUID
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
-    private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer()
+    private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer(),
+    private val speechDenoiser: CreatorSpeechDenoiser = CreatorRnnoiseProcessor()
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
@@ -61,11 +63,10 @@ class CreatorSoundDesignerSkill(
         stagingDirectory = runDirectory
         // Run the bundled Xiph RNNoise model on every hash-verified narration chunk.
         // The processor resamples to 48 kHz mono for inference and returns 48 kHz stereo PCM.
-        val rnnoise = CreatorRnnoiseProcessor()
         val denoisedTracks = manifest.chunks.mapIndexed { index, track ->
             checkActive()
             val denoisedFile = File(runDirectory, "narration-rnnoise-" + (index + 1).toString().padStart(3, '0') + ".wav")
-            rnnoise.process(track.file, denoisedFile, checkActive = checkActive).let { track.copy(file = it.output) }
+            speechDenoiser.process(track.file, denoisedFile, checkActive = checkActive).let { track.copy(file = it.output) }
         }
         val output = File(runDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
