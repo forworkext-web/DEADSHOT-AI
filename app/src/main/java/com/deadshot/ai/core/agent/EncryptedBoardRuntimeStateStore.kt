@@ -56,7 +56,9 @@ class EncryptedBoardRuntimeStateStore(
             if (legacyValues.isEmpty()) return
             val missing = legacyValues.filter { (key, _) -> preferences.getString(storageKey(key), null) == null }
                 .toMap()
-            if (missing.isNotEmpty() && !putEncrypted(missing)) return
+            check(missing.isEmpty() || putEncrypted(missing)) {
+                "Could not encrypt legacy Board state; the original plaintext copy was retained."
+            }
             // Remove the old unencrypted copy only after every value is safely encrypted.
             check(legacy.edit().clear().commit()) {
                 "Encrypted Board state migrated, but the legacy plaintext copy could not be cleared."

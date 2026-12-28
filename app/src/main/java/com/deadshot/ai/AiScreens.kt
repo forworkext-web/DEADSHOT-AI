@@ -554,6 +554,9 @@ fun AssistantChatScreen(
     }
 
     fun startAndroidSpeechFallback() {
+        // Transfer the one-shot auto-submit intent to the consent-gated fallback;
+        // never leave it armed for a later, unrelated voice recording.
+        autoSubmitNextVoiceResult = false
         val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
         if (AudioCaptureController.isActive) {
             restoreAlwaysReadyAfterManual = preferences.getBoolean("always_ready_voice_enabled", false)
@@ -1651,6 +1654,7 @@ fun AssistantChatScreen(
             onDismissRequest = {
                 showAsrFallbackConsent = false
                 pendingFallbackAutoSubmit = false
+                autoSubmitNextVoiceResult = false
             },
             title = { Text("Try Android speech fallback?") },
             text = {

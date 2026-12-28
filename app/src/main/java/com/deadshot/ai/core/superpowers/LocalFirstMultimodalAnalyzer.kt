@@ -35,7 +35,7 @@ class LocalFirstMultimodalAnalyzer(
             if (localResult != null) {
                 return localResult.copy(
                     modalityNotes = localResult.modalityNotes + (
-                        "remote_fallback" to "The verified online provider was unavailable; the local result was retained."
+                        "remote_fallback" to "Remote visual analysis was unavailable or not authorized; the local result was retained."
                     )
                 )
             }
