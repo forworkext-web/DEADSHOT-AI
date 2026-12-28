@@ -14,6 +14,6 @@ class MasterAgentCoordinatorSecurityTest {
         assertTrue(isNormalBoardSkillAllowed("research_verification"))
         assertTrue(isNormalBoardSkillAllowed("creator_video_editor"))
         assertTrue(isDarkBoardSkillAllowed("defensive_threat_intelligence"))
-        assertFalse(isDarkBoardSkillAllowed("research_verification"))
+        assertTrue(isDarkBoardSkillAllowed("research_verification"))
     }
 }

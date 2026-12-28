@@ -31,7 +31,13 @@ class ModelRouter(
             provider.isReady &&
                 (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
-                (request.image == null || provider.supportsImages) &&
+                (request.image == null || (
+                    provider.supportsImages &&
+                        (provider.isLocal || (
+                            request.providerMode == ProviderMode.CLOUD_ONLY &&
+                                request.sensitivity != DataSensitivity.CONFIDENTIAL
+                            ))
+                    )) &&
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
@@ -46,7 +52,9 @@ class ModelRouter(
         }
 
         // AUTO always tries a ready local Master Brain first. A permitted online provider
-        // is retained as a fallback; it can never overtake Qwen due to a lower latency score.
+        // remains a bounded fallback and can never overtake Qwen due to a lower latency score.
+        // Image bytes are stricter: cloud vision requires explicit CLOUD_ONLY, and confidential
+        // images never leave the device.
         return eligible.sortedWith(
             compareBy<ModelProvider> {
                 if (request.providerMode != ProviderMode.AUTO) 0

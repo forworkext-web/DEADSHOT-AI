@@ -34,7 +34,7 @@ object BoardConsensusEngine {
             appendLine("## BOARD CONSENSUS · ${board.name}")
             appendLine("Objective: ${objective.take(500)}")
             appendLine("Status: SYNTHESIS_UNAVAILABLE — the reasoning provider did not return a verified consensus.")
-            appendLine("Do not treat this as an agreed decision. Review the separate member reports below.")
+            appendLine("This is not an agreed decision; review the separate member reports below.")
             contributions.forEach { (id, output) ->
                 appendLine()
                 appendLine("### $id")
