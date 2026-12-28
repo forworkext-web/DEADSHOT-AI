@@ -198,6 +198,7 @@ class DeadshotBrain(
 
     /** Stop the currently active model provider without unloading its model. */
     fun cancelCurrentGeneration() {
+        taskOrchestrator.cancelActiveExecution()
         val activeProviders = synchronized(activeProviderCalls) { activeProviderCalls.keys.toList() }
         activeProviders.forEach { provider ->
             runCatching { provider.cancelCurrentGeneration() }
