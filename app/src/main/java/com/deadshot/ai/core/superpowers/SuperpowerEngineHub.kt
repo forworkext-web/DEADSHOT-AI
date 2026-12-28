@@ -559,9 +559,11 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
         val missing = connector.requiredCapabilities - context.grantedCapabilities
         if (missing.isNotEmpty()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Connector scopes missing: ${missing.sorted().joinToString()}.")
         if (request.connectorAction.isBlank() || request.connectorPayload.isBlank()) return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.BLOCKED, "Connector action and payload are required.")
-        val readOnly = connector.isReadOnlyAction(request.connectorAction)
-        val needsApproval = !readOnly || request.connectorMutatesExternalState ||
-            connector.requiresOwnerApproval(request.connectorAction)
+        // A model-supplied mutation hint can only make policy stricter, never weaker.
+        val readOnly = connector.isReadOnlyAction(request.connectorAction) &&
+            !connector.requiresOwnerApproval(request.connectorAction) &&
+            !request.connectorMutatesExternalState
+        val needsApproval = !readOnly
         if (needsApproval && (!context.ownerApproved || request.requestId !in context.approvedActionIds)) {
             return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_APPROVAL,
                 "External connector mutation requires fresh approval bound to this request.")
