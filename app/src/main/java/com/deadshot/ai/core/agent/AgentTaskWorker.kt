@@ -51,6 +51,10 @@ class AgentTaskWorker(
         } catch (error: Exception) {
             val reason = error.message ?: error::class.java.simpleName
             if (runAttemptCount < MAX_RETRIES) {
+                runCatching {
+                    DeadshotRuntime(applicationContext).masterAgentCoordinator
+                        .markBackgroundTaskRetrying(taskId, mode, objective, reason, runAttemptCount + 1)
+                }
                 Result.retry()
             } else {
                 runCatching {
