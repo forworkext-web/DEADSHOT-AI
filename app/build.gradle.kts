@@ -57,6 +57,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // Tesseract 5.5.1, single-threaded variant to fit low-RAM Android devices.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
