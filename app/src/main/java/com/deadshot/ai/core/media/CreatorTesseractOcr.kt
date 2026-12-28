@@ -27,6 +27,8 @@ data class CreatorTesseractOcrResult(val text: String, val meanConfidence: Int, 
 /** App-private Tesseract 5 data manager. English/Bengali packs are pinned downloads; other language packs can be imported from an owner-selected stream. */
 class CreatorTesseractDataStore(context: Context) {
     private val app = context.applicationContext
+    val appFilesDirectory: File = app.filesDir
+    val appCacheDirectory: File = app.cacheDir
     val root: File = File(app.filesDir, "tesseract")
     val tessdata: File = File(root, "tessdata")
 
