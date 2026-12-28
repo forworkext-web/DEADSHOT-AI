@@ -22,7 +22,8 @@ data class McpServerConfig(
     val id: String,
     val endpoint: String,
     val bearerToken: String = "",
-    val allowLoopback: Boolean = false
+    val allowLoopback: Boolean = false,
+    val trustReadOnlyTools: Boolean = false
 )
 
 data class McpToolDefinition(
@@ -52,7 +53,8 @@ class EncryptedMcpServerStore(
                     id = item.getString("id"),
                     endpoint = item.getString("endpoint"),
                     bearerToken = item.optString("bearer_token"),
-                    allowLoopback = item.optBoolean("allow_loopback", false)
+                    allowLoopback = item.optBoolean("allow_loopback", false),
+                    trustReadOnlyTools = item.optBoolean("trust_read_only_tools", false)
                 )
             }
         } finally {
@@ -68,7 +70,8 @@ class EncryptedMcpServerStore(
                 .put("id", config.id)
                 .put("endpoint", config.endpoint)
                 .put("bearer_token", config.bearerToken)
-                .put("allow_loopback", config.allowLoopback))
+                .put("allow_loopback", config.allowLoopback)
+                .put("trust_read_only_tools", config.trustReadOnlyTools))
         }
         val encrypted = protector.encrypt(array.toString().toByteArray(Charsets.UTF_8))
         file.parentFile?.mkdirs()
@@ -84,8 +87,11 @@ class EncryptedMcpServerStore(
 }
 
 object McpApprovalPolicy {
-    fun requiresOwnerApproval(readOnlyHint: Boolean, destructiveHint: Boolean): Boolean =
-        !readOnlyHint || destructiveHint
+    fun requiresOwnerApproval(
+        readOnlyHint: Boolean,
+        destructiveHint: Boolean,
+        ownerTrustsReadOnlyAnnotations: Boolean = false
+    ): Boolean = !ownerTrustsReadOnlyAnnotations || !readOnlyHint || destructiveHint
 }
 
 object McpToolSchemaValidator {
@@ -177,7 +183,8 @@ class McpClientManager(
 
     fun requiresOwnerApproval(serverId: String, toolName: String): Boolean {
         val tool = sessions[serverId]?.tools?.firstOrNull { it.name == toolName } ?: return true
-        return McpApprovalPolicy.requiresOwnerApproval(tool.readOnly, tool.destructive)
+        val config = configs[serverId] ?: return true
+        return McpApprovalPolicy.requiresOwnerApproval(tool.readOnly, tool.destructive, config.trustReadOnlyTools)
     }
 
     suspend fun listTools(serverId: String): List<McpToolDefinition> {
@@ -205,7 +212,7 @@ class McpClientManager(
             val tool = session.tools.firstOrNull { it.name == toolName }
                 ?: error("The requested MCP tool was not discovered on this server.")
             McpToolSchemaValidator.validate(tool.inputSchema, arguments)
-            if (McpApprovalPolicy.requiresOwnerApproval(tool.readOnly, tool.destructive) && !ownerApproved) {
+            if (McpApprovalPolicy.requiresOwnerApproval(tool.readOnly, tool.destructive, config.trustReadOnlyTools) && !ownerApproved) {
                 throw McpOwnerApprovalRequiredException("Owner approval is required for this MCP tool.")
             }
             val response = rpc(
@@ -348,7 +355,7 @@ class McpClientManager(
         private const val MAX_ARGUMENT_CHARS = 32_000
         private const val MAX_RESPONSE_CHARS = 1_000_000
         private const val MAX_RESULT_CHARS = 12_000
-        private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "::1")
+        private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "::1", "[::1]")
     }
 }
 

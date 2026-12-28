@@ -8,9 +8,10 @@ import org.junit.Test
 
 class McpPolicyTest {
     @Test fun onlyExplicitNonDestructiveReadOnlyToolsAvoidApproval() {
-        assertFalse(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = false))
+        assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = false))
+        assertFalse(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = false, ownerTrustsReadOnlyAnnotations = true))
         assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = false, destructiveHint = false))
-        assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = true))
+        assertTrue(McpApprovalPolicy.requiresOwnerApproval(readOnlyHint = true, destructiveHint = true, ownerTrustsReadOnlyAnnotations = true))
     }
 
     @Test fun schemaValidatorChecksRequiredFieldsAndTypes() {

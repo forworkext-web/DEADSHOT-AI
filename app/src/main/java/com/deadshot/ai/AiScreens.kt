@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -108,6 +110,7 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.LocalScreenOcrEngine
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.mcp.McpServerConfig
 
 import com.deadshot.ai.core.agent.MasterAgentCoordinator
 import com.deadshot.ai.core.character.CharacterModeController
@@ -2667,6 +2670,14 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
     var testing by remember { mutableStateOf(false) }
+    var mcpServerId by remember { mutableStateOf("") }
+    var mcpEndpoint by remember { mutableStateOf("") }
+    var mcpBearerToken by remember { mutableStateOf("") }
+    var mcpAllowLoopback by remember { mutableStateOf(false) }
+    var mcpTrustReadOnly by remember { mutableStateOf(false) }
+    var mcpStatus by remember { mutableStateOf(runtime.mcpClientManager.configurationLoadError.orEmpty()) }
+    var mcpBusy by remember { mutableStateOf(false) }
+    var mcpServers by remember { mutableStateOf(runtime.mcpClientManager.registeredServerIds()) }
     val scope = rememberCoroutineScope()
 
     fun runGeminiConnectionTest() {
@@ -2686,7 +2697,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
+        Modifier.fillMaxSize().background(Color(0xFF050D1C)).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -2751,6 +2762,98 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("UNIVERSAL MCP SERVERS", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Register a Streamable HTTP MCP endpoint. Server credentials are encrypted with Android Keystore. Public servers must use HTTPS; HTTP is accepted only for an explicitly enabled localhost sidecar. Private LAN and cloud-metadata destinations are blocked.",
+                    color = AiMuted, fontSize = 11.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = mcpServerId, onValueChange = { mcpServerId = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Server ID (lowercase)") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = mcpEndpoint, onValueChange = { mcpEndpoint = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("MCP endpoint URL") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = mcpBearerToken, onValueChange = { mcpBearerToken = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
+                    singleLine = true
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = mcpAllowLoopback, onCheckedChange = { mcpAllowLoopback = it })
+                    Text("Allow localhost sidecar only (loopback address and explicit port)", color = AiMuted, fontSize = 10.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = mcpTrustReadOnly, onCheckedChange = { mcpTrustReadOnly = it })
+                    Text("Trust this server's read-only tool annotations (writes still need approval)", color = AiMuted, fontSize = 10.sp)
+                }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !mcpBusy && mcpServerId.isNotBlank() && mcpEndpoint.isNotBlank(),
+                    onClick = {
+                        val saved = runCatching {
+                            runtime.mcpClientManager.registerServer(
+                                McpServerConfig(
+                                    id = mcpServerId.trim(),
+                                    endpoint = mcpEndpoint.trim(),
+                                    bearerToken = mcpBearerToken,
+                                    allowLoopback = mcpAllowLoopback,
+                                    trustReadOnlyTools = mcpTrustReadOnly
+                                )
+                            )
+                        }
+                        saved.fold(
+                            onSuccess = {
+                                mcpServers = runtime.mcpClientManager.registeredServerIds()
+                                mcpBearerToken = ""
+                                mcpStatus = "MCP server configuration encrypted and saved on this device."
+                            },
+                            onFailure = { mcpStatus = it.message ?: "MCP server configuration was rejected." }
+                        )
+                    }
+                ) { Text("SAVE MCP SERVER") }
+                mcpServers.forEach { serverId ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(serverId, color = AiText, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                enabled = !mcpBusy,
+                                onClick = {
+                                    scope.launch {
+                                        mcpBusy = true
+                                        val result = runCatchingCancellable { runtime.mcpClientManager.listTools(serverId) }
+                                        mcpStatus = result.fold(
+                                            onSuccess = { tools -> "MCP $serverId connected · ${tools.size} tools discovered." },
+                                            onFailure = { "MCP $serverId failed · ${it.message ?: "connection error"}" }
+                                        )
+                                        mcpBusy = false
+                                    }
+                                }
+                            ) { Text("TEST") }
+                            TextButton(
+                                enabled = !mcpBusy,
+                                onClick = {
+                                    runCatching { runtime.mcpClientManager.removeServer(serverId) }
+                                    mcpServers = runtime.mcpClientManager.registeredServerIds()
+                                    mcpStatus = "Removed MCP server $serverId and its active session."
+                                }
+                            ) { Text("REMOVE") }
+                        }
+                    }
+                }
+                if (mcpBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (mcpStatus.isNotBlank()) Text(mcpStatus, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                Text(
+                    "Tool discovery does not execute tools. Only servers with a verified read-only annotation can be called without owner approval; unannotated, write-capable and destructive tools require approval.",
+                    color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp
+                )
             }
         }
         Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen3 inference.", color = AiMuted, fontSize = 11.sp)
