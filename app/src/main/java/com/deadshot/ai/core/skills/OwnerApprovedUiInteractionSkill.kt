@@ -15,7 +15,8 @@ import kotlinx.coroutines.CancellationException
  */
 class OwnerApprovedUiInteractionSkill(context: Context) :
     DescribedDeadshotSkill,
-    ApprovalAwareDeadshotSkill {
+    ApprovalAwareDeadshotSkill,
+    ProofProvidingDeadshotSkill {
 
     private val appContext = context.applicationContext
 
@@ -29,6 +30,18 @@ class OwnerApprovedUiInteractionSkill(context: Context) :
             "Text entry is allowed only in one already-focused, empty, non-sensitive field and is never submitted. " +
             "Do not use for banking, wallet, payment, password, PIN, OTP, deletion, purchase or account-security actions. " +
             "Coordinates, arbitrary swipes and hidden/background interaction are not supported."
+
+    override fun verifyExecutionEvidence(
+        task: BrainTask,
+        output: String
+    ): com.deadshot.ai.core.brain.TaskExecutionProof? {
+        if (task.skillId != id || !output.startsWith("Verified:")) return null
+        return com.deadshot.ai.core.brain.TaskExecutionProof(
+            level = com.deadshot.ai.core.brain.ExecutionProofLevel.ACTION_STATE_VERIFIED,
+            evidenceReference = "android-accessibility:" + task.id,
+            summary = output.take(500)
+        )
+    }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean = true
 
