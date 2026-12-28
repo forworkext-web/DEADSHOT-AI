@@ -57,4 +57,38 @@ class MasterAgentCoordinatorTest {
 
         assertEquals(listOf("N1", "N2"), contributions.map { it.getString("agent_id") })
     }
+
+    @Test
+    fun mixedVerifiedAndFailedSkillsAreReportedAsPartial() {
+        val reports = listOf(
+            JSONObject().put("skill_id", "video_editor")
+                .put("execution", "REGISTERED_SKILL_ADAPTER").put("status", "SUCCEEDED"),
+            JSONObject().put("skill_id", "sound_designer")
+                .put("execution", "REGISTERED_SKILL_ADAPTER").put("status", "FAILED")
+        )
+
+        assertEquals("PARTIAL", aggregateAgentSkillStatus(reports))
+    }
+
+    @Test
+    fun allVerifiedSkillsAreReportedAsSucceeded() {
+        val reports = listOf(
+            JSONObject().put("skill_id", "video_editor")
+                .put("execution", "REGISTERED_SKILL_ADAPTER").put("status", "SUCCEEDED"),
+            JSONObject().put("skill_id", "sound_designer")
+                .put("execution", "REGISTERED_SKILL_ADAPTER").put("status", "SUCCEEDED")
+        )
+
+        assertEquals("SUCCEEDED", aggregateAgentSkillStatus(reports))
+    }
+
+    @Test
+    fun modelAssistedOnlyWorkIsNotPromotedToVerifiedSuccess() {
+        val reports = listOf(
+            JSONObject().put("skill_id", "scriptwriter")
+                .put("execution", "MODEL_ASSISTED_ANALYSIS_ONLY").put("status", "ANALYSIS_ONLY")
+        )
+
+        assertEquals("ANALYSIS_ONLY", aggregateAgentSkillStatus(reports))
+    }
 }
