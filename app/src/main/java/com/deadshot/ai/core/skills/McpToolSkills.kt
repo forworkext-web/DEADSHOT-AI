@@ -55,11 +55,11 @@ class McpToolExecutionSkill(
 
     override fun actionKindFor(task: BrainTask): ActionKind {
         val command = parseCommand(task.instruction)
-        return if (servers.isReadOnlyTool(command.serverId, command.toolName)) {
-            ActionKind.READ_CONNECTED_ACCOUNT
-        } else {
-            ActionKind.UNKNOWN
+        require(servers.isReadOnlyTool(command.serverId, command.toolName)) {
+            "MCP tool '${command.toolName}' is not in the owner-reviewed read-only allowlist. " +
+                "Generic MCP write tools are not dispatched without a dedicated postcondition verifier."
         }
+        return ActionKind.READ_CONNECTED_ACCOUNT
     }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {
@@ -105,4 +105,25 @@ class McpToolExecutionSkill(
     } catch (error: Exception) {
         Result.failure(error)
     }
+    private data class ParsedCommand(
+        val serverId: String,
+        val toolName: String,
+        val arguments: JSONObject
+    )
+
+    private fun parseCommand(raw: String): ParsedCommand {
+        val prefix = "call mcp tool:"
+        val instruction = raw.trim()
+        require(instruction.startsWith(prefix, ignoreCase = true)) {
+            "Use: call MCP tool: server_id | tool_name | {JSON arguments}"
+        }
+        val fields = instruction.substringAfter(":", "").split('|', limit = 3)
+        require(fields.size == 3) { "MCP command must include server ID, tool name and JSON arguments." }
+        val serverId = fields[0].trim()
+        val toolName = fields[1].trim()
+        require(serverId.matches(Regex("^[a-z][a-z0-9_-]{1,39}$"))) { "MCP server ID is invalid." }
+        require(toolName.matches(Regex("^[A-Za-z0-9_.-]{1,100}$"))) { "MCP tool name is invalid." }
+        return ParsedCommand(serverId, toolName, JSONObject(fields[2].trim()))
+    }
+
 }
