@@ -49,8 +49,9 @@ class CreatorShortsBatchJournal(
             .put("documentary_topic", batch.documentaryTopic)
             .put("workflows", checkpoints)
             .toString()
-        require(encoded.length <= MAX_JOURNAL_CHARS) { "Shorts batch journal exceeds the storage limit." }
-        val ciphertext = protector.encrypt(encoded.toByteArray(Charsets.UTF_8))
+        val plaintext = encoded.toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_JOURNAL_BYTES) { "Shorts batch journal exceeds the storage limit." }
+        val ciphertext = protector.encrypt(plaintext)
         val destination = fileFor(batch.id)
         val temp = File.createTempFile(".${destination.name}.", ".part", root)
         try {
@@ -75,7 +76,7 @@ class CreatorShortsBatchJournal(
         if (!source.isFile) return null
         val ciphertext = source.readBytes()
         val plaintext = protector.decrypt(ciphertext)
-        require(plaintext.size <= MAX_JOURNAL_CHARS) { "Decrypted Shorts batch journal is too large." }
+        require(plaintext.size <= MAX_JOURNAL_BYTES) { "Decrypted Shorts batch journal is too large." }
         val rootJson = JSONObject(plaintext.toString(Charsets.UTF_8))
         require(keys(rootJson) == setOf("schema_version", "batch_id", "documentary_topic", "workflows")) {
             "Shorts batch journal contains unsupported fields."
@@ -122,6 +123,6 @@ class CreatorShortsBatchJournal(
 
     private companion object {
         const val SCHEMA_VERSION = 1
-        const val MAX_JOURNAL_CHARS = 200_000
+        const val MAX_JOURNAL_BYTES = 220_000
     }
 }
