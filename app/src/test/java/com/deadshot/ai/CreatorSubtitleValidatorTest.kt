@@ -23,6 +23,16 @@ class CreatorSubtitleValidatorTest {
         assertTrue(r.issues.any { it.code == "WEBVTT_HEADER_MISSING" }); assertTrue(r.issues.any { it.code == "CUE_DURATION_INVALID" })
     }
 
+    @Test fun acceptsNonNumericWebVttCueIdentifiers() {
+        val r = CreatorSubtitleValidator.validate(
+            "WEBVTT\n\nintro-card\n00:00:01.000 --> 00:00:02.000\nOpening caption",
+            CreatorSubtitleFormat.WEBVTT,
+            3_000
+        )
+        assertTrue(r.passed)
+        assertEquals("Opening caption", r.cues.single().text)
+    }
+
     @Test fun longSubtitleGapIsWarningNotExportBlocker() {
         val r = CreatorSubtitleValidator.validate(
             "1\n00:00:00,000 --> 00:00:01,000\nOpening\n\n2\n00:00:12,000 --> 00:00:13,000\nNext",
