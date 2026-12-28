@@ -992,7 +992,12 @@ fun AssistantChatScreen(
                         if (parsedCommand.isFailure) {
                             draft = ""
                             if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = prompt)
-                            lines += ChatLine(nextId++, false, "Git clone command rejected: ${parsedCommand.exceptionOrNull()?.message ?: "invalid command"}", includeInModelContext = false)
+                            val rejection = "Git clone command rejected: ${parsedCommand.exceptionOrNull()?.message ?: "invalid command"}"
+                            lines += ChatLine(nextId++, false, rejection, includeInModelContext = false)
+                            if (speakNextResponse || com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                                speakResponse(rejection)
+                                speakNextResponse = false
+                            }
                             return
                         }
                         draft = ""
