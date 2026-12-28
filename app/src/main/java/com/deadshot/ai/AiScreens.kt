@@ -2648,6 +2648,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
+    val context = LocalContext.current
     var apiKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
