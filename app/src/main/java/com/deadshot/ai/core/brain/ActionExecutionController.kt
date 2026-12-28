@@ -115,8 +115,12 @@ object ActionProofVerifier {
         output: String
     ): ActionVerificationReceipt {
         val startedAt = System.nanoTime()
+        // A broken verifier is an unverified outcome, not an exception that can
+        // accidentally bypass the controller's failure/recovery state machine.
         val proof = if (requiresProof(task.actionKind)) {
-            (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
+            runCatching {
+                (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
+            }.getOrNull()
         } else null
         val verification = when {
             !requiresProof(task.actionKind) -> ActionVerification.NOT_REQUIRED
