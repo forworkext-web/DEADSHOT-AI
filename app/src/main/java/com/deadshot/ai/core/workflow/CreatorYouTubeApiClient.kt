@@ -272,14 +272,22 @@ class CreatorYouTubeApiClient(
                     when (val code = connection.responseCode) {
                         200, 201 -> return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                         308 -> {
-                            offset = acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
+                            val acknowledged = acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
+                            if (acknowledged <= offset) throw IOException("YouTube did not acknowledge forward upload progress.")
+                            offset = acknowledged
                             failures = 0
                         }
-                        else -> throw IOException(apiError(connection))
+                        else -> {
+                            val detail = apiError(connection)
+                            if (code == 429 || code >= 500) throw IOException(detail)
+                            throw IllegalStateException(detail)
+                        }
                     }
                 } catch (io: IOException) {
                     if (++failures > MAX_UPLOAD_CHUNK_RETRIES) throw io
-                    offset = queryResumableUploadOffset(sessionUrl, token, total)
+                    val status = queryResumableUploadStatus(sessionUrl, token, total)
+                    status.completed?.let { return it }
+                    offset = status.nextOffset
                 } finally {
                     connection.disconnect()
                 }
@@ -288,7 +296,9 @@ class CreatorYouTubeApiClient(
         throw IOException("YouTube upload ended without a completed video response.")
     }
 
-    private fun queryResumableUploadOffset(sessionUrl: URL, token: String, total: Long): Long {
+    private data class UploadStatus(val nextOffset: Long, val completed: JSONObject? = null)
+
+    private fun queryResumableUploadStatus(sessionUrl: URL, token: String, total: Long): UploadStatus {
         val connection = sessionUrl.openConnection() as HttpURLConnection
         connection.requestMethod = "PUT"
         connection.doOutput = true
@@ -301,9 +311,13 @@ class CreatorYouTubeApiClient(
         try {
             connection.outputStream.use { }
             return when (connection.responseCode) {
-                308 -> acknowledgedUploadOffset(connection.getHeaderField("Range"), total)
-                200, 201 -> total
-                else -> throw IOException(apiError(connection))
+                308 -> UploadStatus(acknowledgedUploadOffset(connection.getHeaderField("Range"), total))
+                200, 201 -> UploadStatus(total, JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
+                else -> {
+                    val detail = apiError(connection)
+                    if (connection.responseCode == 429 || connection.responseCode >= 500) throw IOException(detail)
+                    throw IllegalStateException(detail)
+                }
             }
         } finally {
             connection.disconnect()
