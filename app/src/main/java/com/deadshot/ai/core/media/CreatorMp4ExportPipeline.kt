@@ -88,31 +88,6 @@ class CreatorMp4ExportPipeline(
             "The approved preview file is empty or incomplete."
         }
 
-        // Optional subtitle sidecar is part of final-export QC whenever supplied.
-        // Reject malformed or mismatched captions before allocating encoder/temp files.
-        subtitleFile?.let { sidecar ->
-            require(sidecar.isFile && sidecar.canRead()) { "Subtitle sidecar is missing or unreadable." }
-            require(sidecar.length() in 1L..MAX_SUBTITLE_BYTES) {
-                "Subtitle sidecar must be between 1 byte and 10 MiB."
-            }
-            val format = when (sidecar.extension.lowercase()) {
-                "srt" -> CreatorSubtitleFormat.SRT
-                "vtt" -> CreatorSubtitleFormat.WEBVTT
-                else -> throw IllegalArgumentException("Subtitle sidecar must use .srt or .vtt.")
-            }
-            val subtitleText = sidecar.readText(Charsets.UTF_8)
-            val subtitleReport = CreatorSubtitleValidator.validate(
-                content = subtitleText,
-                format = format,
-                expectedDurationMillis = expectedDurationMs
-            )
-            require(subtitleReport.passed) {
-                "Subtitle export QC failed: " + subtitleReport.errors.joinToString { issue ->
-                    "${issue.code} (cue ${issue.cueIndex}): ${issue.message}"
-                }
-            }
-        }
-
         val validation = CreatorTimelineValidator.validate(project, trust)
         require(validation.mayRenderFinal) {
             "Timeline is not approved for final export: " +
@@ -141,6 +116,31 @@ class CreatorMp4ExportPipeline(
         val canvas = project.canvas
         val fps = canvas.frameRateNumerator.toDouble() / canvas.frameRateDenominator
         val expectedDurationMs = (project.durationFrames * 1_000.0 / fps).toLong()
+
+        // Optional subtitle sidecar is part of final-export QC whenever supplied.
+        // Reject malformed or mismatched captions before allocating encoder/temp files.
+        subtitleFile?.let { sidecar ->
+            require(sidecar.isFile && sidecar.canRead()) { "Subtitle sidecar is missing or unreadable." }
+            require(sidecar.length() in 1L..MAX_SUBTITLE_BYTES) {
+                "Subtitle sidecar must be between 1 byte and 10 MiB."
+            }
+            val format = when (sidecar.extension.lowercase()) {
+                "srt" -> CreatorSubtitleFormat.SRT
+                "vtt" -> CreatorSubtitleFormat.WEBVTT
+                else -> throw IllegalArgumentException("Subtitle sidecar must use .srt or .vtt.")
+            }
+            val subtitleText = sidecar.readText(Charsets.UTF_8)
+            val subtitleReport = CreatorSubtitleValidator.validate(
+                content = subtitleText,
+                format = format,
+                expectedDurationMillis = expectedDurationMs
+            )
+            require(subtitleReport.passed) {
+                "Subtitle export QC failed: " + subtitleReport.errors.joinToString { issue ->
+                    "${issue.code} (cue ${issue.cueIndex}): ${issue.message}"
+                }
+            }
+        }
         val targetAudioFrames = (project.durationFrames.toDouble() *
             TARGET_AUDIO_RATE * canvas.frameRateDenominator / canvas.frameRateNumerator).toLong()
         require(targetAudioFrames > 0L) { "Project duration is too short for audio export." }
