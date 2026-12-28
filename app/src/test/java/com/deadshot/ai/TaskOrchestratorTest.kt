@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
@@ -54,6 +55,51 @@ class TaskOrchestratorTest {
         } catch (cancelled: CancellationException) {
             assertEquals("cancel requested", cancelled.message)
         }
+    }
+
+
+    @Test
+    fun normalBoardCannotInvokeDarkBoardOnlySkillEvenWhenRegistered() = runBlocking {
+        var executed = false
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "defensive_static_security_review"
+                override val displayName = "Defensive static review"
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    executed = true
+                    return Result.success("should not run")
+                }
+            })
+        }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask("task-5", "Review supplied code", "defensive_static_security_review")
+        )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertFalse(executed)
+    }
+
+    @Test
+    fun darkBoardCanInvokeOnlyItsRegisteredDefensiveAdapter() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "defensive_static_security_review"
+                override val displayName = "Defensive static review"
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    assertEquals(DataSensitivity.CONFIDENTIAL, task.sensitivity)
+                    return Result.success("local defensive review")
+                }
+            })
+        }
+        val result = TaskOrchestrator(registry).execute(
+            BrainTask(
+                id = "task-6",
+                instruction = "Review owner-supplied code",
+                skillId = "defensive_static_security_review",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                boardMode = "DARK"
+            )
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
     }
 
     private fun registry(action: suspend () -> Result<String>): SkillRegistry = SkillRegistry().apply {
