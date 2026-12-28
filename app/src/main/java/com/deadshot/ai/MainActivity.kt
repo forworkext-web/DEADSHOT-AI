@@ -412,6 +412,7 @@ private fun SecurityScreen(
     var githubAppClientId by remember(githubConnectionPreferences) {
         mutableStateOf(githubConnectionPreferences.getString("client_id", "").orEmpty())
     }
+    var showAdvancedGitHubWorker by remember { mutableStateOf(false) }
     var githubDeviceAuthorization by remember { mutableStateOf<com.deadshot.ai.core.workflow.GitHubDeviceAuthorization?>(null) }
     var githubConnectionStatus by remember { mutableStateOf("NOT CONNECTED") }
     var githubConnectionBusy by remember { mutableStateOf(false) }
@@ -1256,165 +1257,185 @@ private fun SecurityScreen(
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF397B59) else Line
-            )
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("GITHUB CODING ENGINE CONNECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("GITHUB REPOSITORY WORKSPACE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    githubConnectionStatus,
-                    color = if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Color(0xFFFF8999),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Configure your GitHub App client ID (not a secret). The GitHub App must have device flow enabled and Actions: write permission, and must be installed on forworkext-web/DEADSHOT-AI. The access token is encrypted with Android Keystore.",
+                    "Public repositories are cloned from the Repository Console with a git clone command. No GitHub App Client ID is needed for public clone or local source inspection.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
-                OutlinedTextField(
-                    value = githubAppClientId,
-                    onValueChange = { value ->
-                        val sanitizedClientId = value.take(100)
-                        githubAppClientId = sanitizedClientId
-                        githubConnectionPreferences.edit().putString("client_id", sanitizedClientId).apply()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("GitHub App Client ID") },
-                    singleLine = true,
-                    enabled = !githubConnectionBusy
+                TextButton(onClick = { showAdvancedGitHubWorker = !showAdvancedGitHubWorker }) {
+                    Text(if (showAdvancedGitHubWorker) "HIDE ADVANCED REMOTE ACTIONS WORKER" else "ADVANCED · REMOTE ACTIONS WORKER")
+                }
+            }
+        }
+        if (showAdvancedGitHubWorker) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF397B59) else Line
                 )
-                Button(
-                    onClick = {
-                        githubConnectionBusy = true
-                        githubConnectionStatus = "REQUESTING DEVICE CODE"
-                        youtubeQueueScope.launch {
-                            try {
-                                val authorization = withContext(Dispatchers.IO) {
-                                    com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()).beginAuthorization()
-                                }
-                                githubDeviceAuthorization = authorization
-                                githubConnectionStatus = "CODE READY · AUTHORIZE IN GITHUB"
-                            } catch (error: Exception) {
-                                githubConnectionStatus = "CONNECTION SETUP FAILED: ${error.message ?: "unknown error"}"
-                            } finally {
-                                githubConnectionBusy = false
-                            }
-                        }
-                    },
-                    enabled = !githubConnectionBusy && githubAppClientId.matches(Regex("^(?:Iv1\\.[A-Za-z0-9]{8,96}|[A-Za-z0-9]{10,100})$")),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) { Text(if (githubConnectionBusy) "PLEASE WAIT…" else "START GITHUB CONNECTION") }
-                githubDeviceAuthorization?.let { authorization ->
-                    Text("ENTER THIS CODE ON GITHUB", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(authorization.userCode, color = Color(0xFF83D8FF), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    OutlinedButton(
-                        onClick = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorization.verificationUri)))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("GITHUB CODING ENGINE CONNECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        githubConnectionStatus,
+                        color = if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Color(0xFFFF8999),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Configure your GitHub App client ID (not a secret). The GitHub App must have device flow enabled and Actions: write permission, and must be installed on forworkext-web/DEADSHOT-AI. The access token is encrypted with Android Keystore.",
+                        color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                    )
+                    OutlinedTextField(
+                        value = githubAppClientId,
+                        onValueChange = { value ->
+                            val sanitizedClientId = value.take(100)
+                            githubAppClientId = sanitizedClientId
+                            githubConnectionPreferences.edit().putString("client_id", sanitizedClientId).apply()
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        label = { Text("GitHub App Client ID") },
+                        singleLine = true,
                         enabled = !githubConnectionBusy
-                    ) { Text("OPEN GITHUB DEVICE AUTHORIZATION") }
+                    )
                     Button(
                         onClick = {
                             githubConnectionBusy = true
-                            githubConnectionStatus = "WAITING FOR GITHUB APPROVAL"
+                            githubConnectionStatus = "REQUESTING DEVICE CODE"
                             youtubeQueueScope.launch {
                                 try {
-                                    val coordinator = com.deadshot.ai.core.workflow.GitHubAppConnectionCoordinator(
-                                        com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()),
-                                        githubTokenStore
-                                    )
-                                    withContext(Dispatchers.IO) { coordinator.complete(authorization) }
-                                    githubDeviceAuthorization = null
-                                    githubConnectionStatus = "CONNECTED · TOKEN ENCRYPTED IN ANDROID KEYSTORE"
+                                    val authorization = withContext(Dispatchers.IO) {
+                                        com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()).beginAuthorization()
+                                    }
+                                    githubDeviceAuthorization = authorization
+                                    githubConnectionStatus = "CODE READY · AUTHORIZE IN GITHUB"
                                 } catch (error: Exception) {
-                                    githubConnectionStatus = "GITHUB CONNECTION FAILED: ${error.message ?: "unknown error"}"
+                                    githubConnectionStatus = "CONNECTION SETUP FAILED: ${error.message ?: "unknown error"}"
                                 } finally {
                                     githubConnectionBusy = false
                                 }
                             }
                         },
-                        enabled = !githubConnectionBusy,
+                        enabled = !githubConnectionBusy && githubAppClientId.matches(Regex("^(?:Iv1\\.[A-Za-z0-9]{8,96}|[A-Za-z0-9]{10,100})$")),
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                    ) { Text(if (githubConnectionBusy) "WAITING…" else "I HAVE AUTHORIZED — FINISH CONNECTION") }
-                }
-                Text("ISOLATED CODING ENGINE WORKER", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = githubSourceSha,
-                    onValueChange = { githubSourceSha = it.filter { ch -> ch.isLetterOrDigit() }.take(40) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Exact 40-character source commit SHA") },
-                    singleLine = true,
-                    enabled = !githubDispatchBusy
-                )
-                Text(
-                    githubDispatchStatus,
-                    color = if (githubDispatchStatus.startsWith("ACCEPTED")) Color(0xFF75D49B) else Muted,
-                    fontSize = 9.sp
-                )
-                githubRunStatus?.let { run ->
+                    ) { Text(if (githubConnectionBusy) "PLEASE WAIT…" else "START GITHUB CONNECTION") }
+                    githubDeviceAuthorization?.let { authorization ->
+                        Text("ENTER THIS CODE ON GITHUB", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(authorization.userCode, color = Color(0xFF83D8FF), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorization.verificationUri)))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !githubConnectionBusy
+                        ) { Text("OPEN GITHUB DEVICE AUTHORIZATION") }
+                        Button(
+                            onClick = {
+                                githubConnectionBusy = true
+                                githubConnectionStatus = "WAITING FOR GITHUB APPROVAL"
+                                youtubeQueueScope.launch {
+                                    try {
+                                        val coordinator = com.deadshot.ai.core.workflow.GitHubAppConnectionCoordinator(
+                                            com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()),
+                                            githubTokenStore
+                                        )
+                                        withContext(Dispatchers.IO) { coordinator.complete(authorization) }
+                                        githubDeviceAuthorization = null
+                                        githubConnectionStatus = "CONNECTED · TOKEN ENCRYPTED IN ANDROID KEYSTORE"
+                                    } catch (error: Exception) {
+                                        githubConnectionStatus = "GITHUB CONNECTION FAILED: ${error.message ?: "unknown error"}"
+                                    } finally {
+                                        githubConnectionBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !githubConnectionBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                        ) { Text(if (githubConnectionBusy) "WAITING…" else "I HAVE AUTHORIZED — FINISH CONNECTION") }
+                    }
+                    Text("ISOLATED CODING ENGINE WORKER", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = githubSourceSha,
+                        onValueChange = { githubSourceSha = it.filter { ch -> ch.isLetterOrDigit() }.take(40) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Exact 40-character source commit SHA") },
+                        singleLine = true,
+                        enabled = !githubDispatchBusy
+                    )
                     Text(
-                        "WORKER ${run.state.name.replace('_', ' ')} · ${run.conclusion ?: "WAITING"} · RUN #${run.runId}",
-                        color = if (run.isSuccessful) Color(0xFF75D49B) else Muted,
+                        githubDispatchStatus,
+                        color = if (githubDispatchStatus.startsWith("ACCEPTED")) Color(0xFF75D49B) else Muted,
                         fontSize = 9.sp
+                    )
+                    githubRunStatus?.let { run ->
+                        Text(
+                            "WORKER ${run.state.name.replace('_', ' ')} · ${run.conclusion ?: "WAITING"} · RUN #${run.runId}",
+                            color = if (run.isSuccessful) Color(0xFF75D49B) else Muted,
+                            fontSize = 9.sp
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("OPEN WORKER RUN / BUILD EVIDENCE") }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            githubRunLookupBusy = true
+                            youtubeQueueScope.launch {
+                                try {
+                                    val run = withContext(Dispatchers.IO) {
+                                        com.deadshot.ai.core.workflow.CodingEngineRunMonitor(githubTokenStore)
+                                            .latest(githubSourceSha.trim().lowercase())
+                                    }
+                                    githubRunStatus = run
+                                    githubDispatchStatus = when {
+                                        run == null -> "DISPATCH ACCEPTED · GITHUB HAS NOT CREATED A RUN YET"
+                                        run.isSuccessful -> "WORKER COMPLETED SUCCESSFULLY · RUN #${run.runId}"
+                                        run.isTerminal -> "WORKER FINISHED · ${run.conclusion ?: "NO CONCLUSION"} · RUN #${run.runId}"
+                                        else -> "WORKER ${run.state.name} · RUN #${run.runId}"
+                                    }
+                                } catch (error: Exception) {
+                                    githubDispatchStatus = "WORKER STATUS CHECK FAILED: ${error.message ?: "unknown error"}"
+                                } finally {
+                                    githubRunLookupBusy = false
+                                }
+                            }
+                        },
+                        enabled = !githubRunLookupBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (githubRunLookupBusy) "CHECKING WORKER…" else "CHECK WORKER RESULT") }
+                    Button(
+                        onClick = { pendingCodingDispatchSha = githubSourceSha.lowercase() },
+                        enabled = !githubDispatchBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text(if (githubDispatchBusy) "DISPATCHING…" else "REVIEW & DISPATCH FULL VALIDATION") }
+                    Text(
+                        "Dispatch requires the sandbox workflow to be available on the repository default branch and the GitHub App to have Actions: write.",
+                        color = Muted, fontSize = 9.sp, lineHeight = 13.sp
                     )
                     OutlinedButton(
                         onClick = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
+                            githubTokenStore.clear()
+                            githubDeviceAuthorization = null
+                            githubConnectionStatus = "NOT CONNECTED · LOCAL TOKEN CLEARED"
                         },
+                        enabled = !githubConnectionBusy,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("OPEN WORKER RUN / BUILD EVIDENCE") }
+                    ) { Text("DISCONNECT GITHUB / CLEAR TOKEN") }
                 }
-                OutlinedButton(
-                    onClick = {
-                        githubRunLookupBusy = true
-                        youtubeQueueScope.launch {
-                            try {
-                                val run = withContext(Dispatchers.IO) {
-                                    com.deadshot.ai.core.workflow.CodingEngineRunMonitor(githubTokenStore)
-                                        .latest(githubSourceSha.trim().lowercase())
-                                }
-                                githubRunStatus = run
-                                githubDispatchStatus = when {
-                                    run == null -> "DISPATCH ACCEPTED · GITHUB HAS NOT CREATED A RUN YET"
-                                    run.isSuccessful -> "WORKER COMPLETED SUCCESSFULLY · RUN #${run.runId}"
-                                    run.isTerminal -> "WORKER FINISHED · ${run.conclusion ?: "NO CONCLUSION"} · RUN #${run.runId}"
-                                    else -> "WORKER ${run.state.name} · RUN #${run.runId}"
-                                }
-                            } catch (error: Exception) {
-                                githubDispatchStatus = "WORKER STATUS CHECK FAILED: ${error.message ?: "unknown error"}"
-                            } finally {
-                                githubRunLookupBusy = false
-                            }
-                        }
-                    },
-                    enabled = !githubRunLookupBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (githubRunLookupBusy) "CHECKING WORKER…" else "CHECK WORKER RESULT") }
-                Button(
-                    onClick = { pendingCodingDispatchSha = githubSourceSha.lowercase() },
-                    enabled = !githubDispatchBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) { Text(if (githubDispatchBusy) "DISPATCHING…" else "REVIEW & DISPATCH FULL VALIDATION") }
-                Text(
-                    "Dispatch requires the sandbox workflow to be available on the repository default branch and the GitHub App to have Actions: write.",
-                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
-                )
-                OutlinedButton(
-                    onClick = {
-                        githubTokenStore.clear()
-                        githubDeviceAuthorization = null
-                        githubConnectionStatus = "NOT CONNECTED · LOCAL TOKEN CLEARED"
-                    },
-                    enabled = !githubConnectionBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("DISCONNECT GITHUB / CLEAR TOKEN") }
             }
+    
+    
         }
 
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
