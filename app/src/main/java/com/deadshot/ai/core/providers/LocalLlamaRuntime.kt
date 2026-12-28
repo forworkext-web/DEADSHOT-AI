@@ -348,8 +348,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
             else -> if (currentState.isModelLoaded) engine.cleanUp()
         }
 
-        // Load the text-only Master Brain first. Do not count or initialize the
-        // Keep the Qwen 3 1.7B text-only Master Brain lightweight on mobile.
+        // Load only the text-only Master Brain for normal chat. Do not materialize
+        // or initialize optional vision-projector files on this mobile text path.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytes(model.length())
