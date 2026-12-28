@@ -10,18 +10,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class McpClientManagerIntegrationTest {
     @Test fun streamableHttpInitializationPaginationAndApprovalAreEnforced() = runBlocking {
         val pageCount = AtomicInteger(0)
         val callCount = AtomicInteger(0)
+        val protocolHeaderSeen = AtomicBoolean(false)
+        val sessionHeaderSeen = AtomicBoolean(false)
         val executor = Executors.newSingleThreadExecutor()
         val server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
             this.executor = executor
             createContext("/mcp") { exchange ->
                 val request = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
                 val method = request.getString("method")
+                if (method == "tools/list") {
+                    protocolHeaderSeen.set(exchange.requestHeaders.getFirst("MCP-Protocol-Version") == "2025-03-26")
+                    sessionHeaderSeen.set(exchange.requestHeaders.getFirst("Mcp-Session-Id") == "fixture-session")
+                }
                 val response = when (method) {
                     "initialize" -> JSONObject()
                         .put("jsonrpc", "2.0")
@@ -96,18 +103,22 @@ class McpClientManagerIntegrationTest {
             val tools = manager.listTools("test_server")
             assertEquals(listOf("read_tool", "write_tool"), tools.map { it.name })
             assertEquals(2, pageCount.get())
+            assertTrue(protocolHeaderSeen.get())
+            assertTrue(sessionHeaderSeen.get())
             assertFalse(manager.requiresOwnerApproval("test_server", "read_tool"))
             assertTrue(manager.requiresOwnerApproval("test_server", "write_tool"))
 
             val args = JSONObject().put("text", "hello")
+            assertTrue(manager.callTool("test_server", "read_tool", args, ownerApproved = false).contains("fixture completed"))
+            assertEquals(1, callCount.get())
             assertTrue(runCatching {
                 manager.callTool("test_server", "write_tool", args, ownerApproved = false)
             }.isFailure)
-            assertEquals(0, callCount.get())
+            assertEquals(1, callCount.get())
 
             val result = manager.callTool("test_server", "write_tool", args, ownerApproved = true)
             assertTrue(result.contains("fixture completed"))
-            assertEquals(1, callCount.get())
+            assertEquals(2, callCount.get())
         } finally {
             server.stop(0)
             executor.shutdownNow()
