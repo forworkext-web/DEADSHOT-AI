@@ -57,6 +57,11 @@ A source merge, successful workflow run, generated APK and target-device accepta
 
 ## Feature-branch hardening — 2026-12-28
 
+- Agent Worker retries only when an exception chain contains `IOException`; invalid assignments, permission failures and other terminal exceptions fail without consuming retry attempts. The Boardroom now propagates retryable registered-skill I/O failures to this Worker instead of converting them into a terminal report. Tests cover the classification and handoff.
+- Sound Designer now stages gate/mix/master WAVs in an isolated per-run directory, checks cancellation through digesting and before commit, atomically promotes only complete mix/master WAVs, and removes the staging directory in `finally`. Its success test verifies the final WAVs and absence of staging directories.
+- The streaming noise gate checks cancellation again after syncing the completed temporary WAV and immediately before committing it; a test covers cancellation at that final boundary.
+
+
 The following source changes were committed after the audit above; they are not yet build- or device-verified:
 
 - YouTube background publishing classifies wrapped transport/file I/O failures and retries the same persisted resumable session up to three times with exponential backoff. API/permission/metadata validation failures remain terminal. Unit tests cover retry classification.
