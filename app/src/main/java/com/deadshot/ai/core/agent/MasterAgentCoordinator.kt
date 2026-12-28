@@ -118,7 +118,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             mode = BoardMode.DARK)
     )
 
-    fun isMeetingActive(): Boolean = activeMeetingMode() != null
+    fun isMeetingActive(): Boolean = readSession()?.optString("status") in setOf("ACTIVE", "PAUSED")
 
     fun activeMeetingBoardName(): String? = activeMeetingMode()?.name
 
@@ -263,13 +263,17 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         }
         val agents = agentsFor(mode)
         val contributions = mutableListOf<Pair<String, String>>()
-        val availableTools = brain.availableCallableTools().joinToString("\\n") {
-            "- ${it.skillId}: ${it.description.take(160)}"
-        }.take(2_500)
+        val availableTools = brain.availableCallableTools()
+            .filter { tool ->
+                if (mode == BoardMode.NORMAL) isNormalBoardSkillAllowed(tool.skillId)
+                else isDarkBoardSkillAllowed(tool.skillId)
+            }
+            .joinToString("\\n") { "- ${it.skillId}: ${it.description.take(160)}" }
+            .take(2_500)
 
         for (agent in agents) {
             val remembered = agentMemory.recall(
-                mode = mode.name,
+                board = mode.name,
                 agentId = agent.id,
                 query = input,
                 limit = 3,
@@ -547,7 +551,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                             "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
                         } else instruction,
                         skillId = skillId,
-                        actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
+                        actionKind = selectedSkill?.actionKind ?: ActionKind.UNKNOWN,
                         requiresApproval = false,
                         boardMode = mode.name,
                         sensitivity = when {
@@ -608,8 +612,45 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 reports += partial
                 persistTask(taskId, mode, objective, "RUNNING", startedAt, reports)
             }
+            if (mode == BoardMode.DARK && skillReports.isNotEmpty()) {
+                // The deterministic defensive adapter is one evidence source. The one
+                // Master Brain then reasons over its receipts using AUTO: Qwen first,
+                // configured Gemini only when local inference cannot complete.
+                val adapterContext = skillReports.joinToString("\\n\\n") {
+                    "${it.optString("skill_id")} [${it.optString("status")}]: ${it.optString("output").take(900)}"
+                }.take(3_000)
+                val darkReasoning = runCatching {
+                    brain.generateTextOnly(
+                        ModelRequest(
+                            prompt = "Act as ${agent.id}, ${agent.name}, on the Dark Board. Perform bounded defensive reasoning over the owner's authorized evidence. Critically assess the local defensive adapter receipts, identify evidence gaps, risk, safe remediation and verification steps. Do not provide exploitation, credential theft, stealth, persistence, evasion, malware deployment or unauthorized access.\\nOWNER OBJECTIVE:\\n$objective\\nLOCAL ADAPTER RECEIPTS:\\n$adapterContext",
+                            sensitivity = DataSensitivity.CONFIDENTIAL,
+                            providerMode = ProviderMode.AUTO,
+                            boardMode = mode.name
+                        )
+                    ).getOrThrow().text.trim()
+                }
+                darkReasoning.onSuccess { reasoning ->
+                    skillReports += JSONObject()
+                        .put("skill_id", "dark_master_brain_analysis")
+                        .put("execution", "MASTER_BRAIN_LOCAL_FIRST_ANALYSIS")
+                        .put("status", "ANALYSIS_ONLY")
+                        .put("output", reasoning.take(MAX_REPORT_CHARS))
+                }
+                darkReasoning.onFailure { error ->
+                    skillReports += JSONObject()
+                        .put("skill_id", "dark_master_brain_analysis")
+                        .put("execution", "MASTER_BRAIN_UNAVAILABLE")
+                        .put("status", "FAILED")
+                        .put("output", "Local-first defensive reasoning could not complete: ${error.message ?: "no eligible provider"}")
+                }
+            }
+            val hasVerifiedSkill = skillReports.any {
+                it.optString("status") == "SUCCEEDED" &&
+                    it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
+            }
             val skillStatuses = skillReports.map { it.optString("status") }
             val aggregateStatus = when {
+                hasVerifiedSkill -> "SUCCEEDED"
                 "FAILED" in skillStatuses -> "FAILED"
                 "BLOCKED" in skillStatuses -> "BLOCKED"
                 "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
@@ -617,9 +658,11 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 skillStatuses.isNotEmpty() -> "SUCCEEDED"
                 else -> "FAILED"
             }
-            val aggregateExecution = if (skillReports.all {
-                it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
-            }) "REGISTERED_SKILL_ADAPTER" else "MODEL_ASSISTED_ANALYSIS_ONLY"
+            val aggregateExecution = if (hasVerifiedSkill) {
+                "REGISTERED_SKILL_ADAPTER"
+            } else {
+                "MODEL_ASSISTED_ANALYSIS_ONLY"
+            }
             val combinedOutput = skillReports.joinToString("\n\n") {
                 "[${it.optString("skill_id")} · ${it.optString("status")}]\n${it.optString("output")}"
             }.take(MAX_REPORT_CHARS)
@@ -636,7 +679,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 val request = ModelRequest(
                     prompt = instruction,
                     sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL,
-                    providerMode = if (mode == BoardMode.DARK) ProviderMode.LOCAL_ONLY else ProviderMode.AUTO
+                    providerMode = ProviderMode.AUTO,
+                    boardMode = mode.name
                 )
                 val result = brain.generate(request)
                 result.exceptionOrNull()?.let { error ->
@@ -699,7 +743,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 ModelRequest(
                     BoardConsensusEngine.prompt(mode, objective, contributions),
                     sensitivity = if (mode == BoardMode.DARK) DataSensitivity.CONFIDENTIAL else DataSensitivity.PERSONAL,
-                    providerMode = ProviderMode.AUTO
+                    providerMode = ProviderMode.AUTO,
+                    boardMode = mode.name
                 )
             ).getOrThrow().text.trim()
         }.getOrElse { BoardConsensusEngine.fallback(mode, objective, contributions) }
