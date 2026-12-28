@@ -1,0 +1,345 @@
+package com.deadshot.ai.core.mcp
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.ApprovalAwareDeadshotSkill
+import com.deadshot.ai.core.skills.DescribedDeadshotSkill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.URL
+import java.security.KeyStore
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class McpServerConfig(val id: String, val name: String, val endpoint: String, val bearerToken: String?)
+data class McpToolDescriptor(
+    val serverId: String, val serverName: String, val name: String, val description: String,
+    val inputSchemaJson: String, val readOnly: Boolean
+)
+data class McpToolCallReceipt(
+    val serverId: String, val serverName: String, val toolName: String,
+    val text: String, val isError: Boolean
+)
+
+/** Endpoint and bearer tokens are stored as AES-GCM ciphertext in app-private preferences. */
+private class EncryptedMcpServerStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("deadshot_mcp_servers_secure", Context.MODE_PRIVATE)
+
+    @Synchronized fun load(): List<McpServerConfig> {
+        val sealed = prefs.getString(KEY, null) ?: return emptyList()
+        val array = JSONArray(decrypt(sealed))
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("id")
+            val name = item.optString("name")
+            val endpoint = item.optString("endpoint")
+            val token = item.optString("token").takeIf { it.isNotBlank() }
+            if (id.isBlank() || name.isBlank() || endpoint.isBlank()) null else McpServerConfig(id, name, endpoint, token)
+        }
+    }
+
+    @Synchronized fun save(servers: List<McpServerConfig>) {
+        val array = JSONArray()
+        servers.forEach { server ->
+            array.put(JSONObject().put("id", server.id).put("name", server.name)
+                .put("endpoint", server.endpoint).put("token", server.bearerToken ?: ""))
+        }
+        check(prefs.edit().putString(KEY, encrypt(array.toString())).commit()) {
+            "MCP server settings could not be persisted."
+        }
+    }
+
+    private fun key(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String {
+        val sealed = Base64.decode(value, Base64.NO_WRAP)
+        require(sealed.size > IV_BYTES + TAG_BYTES) { "Stored MCP settings are corrupt." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, sealed.copyOfRange(0, IV_BYTES)))
+        return String(cipher.doFinal(sealed.copyOfRange(IV_BYTES, sealed.size)), Charsets.UTF_8)
+    }
+
+    private companion object {
+        const val KEY = "sealed_servers"
+        const val KEY_ALIAS = "deadshot.mcp.servers.aes.v1"
+        const val IV_BYTES = 12
+        const val TAG_BITS = 128
+        const val TAG_BYTES = TAG_BITS / 8
+    }
+}
+
+/** Stateless MCP Streamable HTTP client for protocol 2026-07-28. */
+class McpServerManager(context: Context) {
+    private val store = EncryptedMcpServerStore(context.applicationContext)
+    private val cache = ConcurrentHashMap<String, List<McpToolDescriptor>>()
+    private val ids = AtomicInteger(1)
+
+    fun servers(): List<McpServerConfig> = store.load()
+
+    suspend fun addServer(name: String, endpoint: String, bearerToken: String?): McpServerConfig =
+        withContext(Dispatchers.IO) {
+            val cleanName = name.trim().take(80)
+            require(cleanName.isNotBlank()) { "Give this MCP server a name." }
+            require(bearerToken == null || bearerToken.length <= MAX_TOKEN_CHARS) { "MCP bearer token is too long." }
+            val validated = McpEndpointPolicy.validate(endpoint.trim())
+            val current = store.load()
+            require(current.none { it.endpoint.equals(validated.toString(), ignoreCase = true) }) {
+                "This MCP endpoint is already registered."
+            }
+            val server = McpServerConfig(
+                UUID.randomUUID().toString().replace("-", "").take(16),
+                cleanName, validated.toString(), bearerToken?.trim()?.takeIf { it.isNotBlank() }
+            )
+            store.save(current + server)
+            server
+        }
+
+    suspend fun refreshTools(serverId: String): List<McpToolDescriptor> = withContext(Dispatchers.IO) {
+        val config = requireServer(serverId)
+        val result = request(config, "tools/list", JSONObject())
+        val array = result.optJSONArray("tools") ?: throw IllegalStateException("MCP server did not return a tools array.")
+        val tools = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name").trim()
+            if (!name.matches(TOOL_NAME_REGEX)) return@mapNotNull null
+            val annotations = item.optJSONObject("annotations")
+            McpToolDescriptor(
+                config.id, config.name, name,
+                item.optString("description").take(MAX_DESCRIPTION_CHARS),
+                (item.optJSONObject("inputSchema") ?: JSONObject()).toString(),
+                annotations?.optBoolean("readOnlyHint", false) == true
+            )
+        }
+        require(tools.size <= MAX_TOOLS) { "The MCP server exposed too many tools." }
+        cache[serverId] = tools
+        tools
+    }
+
+    fun cachedTools(serverId: String): List<McpToolDescriptor> = cache[serverId].orEmpty()
+
+    suspend fun callTool(serverId: String, toolName: String, arguments: JSONObject, ownerApproved: Boolean = false): McpToolCallReceipt =
+        withContext(Dispatchers.IO) {
+            val config = requireServer(serverId)
+            require(toolName.matches(TOOL_NAME_REGEX)) { "MCP tool name is invalid." }
+            val available = cache[serverId] ?: refreshTools(serverId)
+            val tool = available.firstOrNull { it.name == toolName }
+                ?: throw IllegalArgumentException("The MCP tool is not in the latest tools/list response.")
+            if (!tool.readOnly && !ownerApproved) {
+                throw SecurityException("This MCP tool is not marked read-only. Separate owner approval is required.")
+            }
+            require(arguments.toString().length <= MAX_ARGUMENT_CHARS) { "MCP tool arguments exceed the supported limit." }
+            val result = request(config, "tools/call", JSONObject().put("name", tool.name).put("arguments", arguments), tool.name)
+            val isError = result.optBoolean("isError", false)
+            val parts = mutableListOf<String>()
+            val content = result.optJSONArray("content")
+            if (content != null) for (index in 0 until content.length()) {
+                val item = content.optJSONObject(index) ?: continue
+                when (item.optString("type")) {
+                    "text" -> item.optString("text").takeIf { it.isNotBlank() }?.let(parts::add)
+                    "resource" -> item.optJSONObject("resource")?.optString("text")?.takeIf { it.isNotBlank() }?.let(parts::add)
+                }
+            }
+            val structured = result.optJSONObject("structuredContent")
+            val output = (structured?.toString() ?: parts.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: result.toString())
+                .take(MAX_RESULT_CHARS)
+            McpToolCallReceipt(config.id, config.name, tool.name, output, isError)
+        }
+
+    fun removeServer(serverId: String) {
+        store.save(store.load().filterNot { it.id == serverId })
+        cache.remove(serverId)
+    }
+
+    private fun requireServer(id: String): McpServerConfig =
+        store.load().firstOrNull { it.id == id } ?: throw IllegalArgumentException("MCP server is not configured.")
+
+    private fun request(server: McpServerConfig, method: String, params: JSONObject, toolName: String? = null): JSONObject {
+        val requestId = ids.getAndIncrement()
+        val meta = JSONObject()
+            .put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+            .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "DEADSHOT AI").put("version", APP_VERSION))
+            .put("io.modelcontextprotocol/clientCapabilities", JSONObject())
+        val body = JSONObject().put("jsonrpc", "2.0").put("id", requestId)
+            .put("method", method).put("params", params).put("_meta", meta)
+        val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = false
+            doOutput = true
+            useCaches = false
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json, text/event-stream")
+            setRequestProperty("MCP-Protocol-Version", PROTOCOL_VERSION)
+            setRequestProperty("Mcp-Method", method)
+            toolName?.let { setRequestProperty("Mcp-Name", it) }
+            server.bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.use(::readBounded).orEmpty()
+            if (status !in 200..299) throw IllegalStateException("MCP HTTP " + status + ": " + responseText.take(500))
+            val response = parseJsonResponse(responseText, connection.contentType.orEmpty())
+            response.optJSONObject("error")?.let { error ->
+                throw IllegalStateException("MCP " + error.optInt("code") + ": " + error.optString("message").take(400))
+            }
+            return response.optJSONObject("result") ?: throw IllegalStateException("MCP returned no JSON-RPC result.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readBounded(input: java.io.InputStream): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(output.size() + count <= MAX_RESPONSE_BYTES) { "MCP response exceeded 2 MiB." }
+            output.write(buffer, 0, count)
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
+    private fun parseJsonResponse(body: String, contentType: String): JSONObject {
+        require(body.isNotBlank()) { "MCP server returned an empty response." }
+        if (!contentType.lowercase().contains("text/event-stream")) return JSONObject(body)
+        val lastEvent = body.lineSequence().filter { it.startsWith("data:") }
+            .map { it.removePrefix("data:").trim() }.lastOrNull { it.isNotBlank() && it != "[DONE]" }
+            ?: throw IllegalStateException("MCP SSE response contained no data event.")
+        return JSONObject(lastEvent)
+    }
+
+    private companion object {
+        const val PROTOCOL_VERSION = "2026-07-28"
+        const val APP_VERSION = "1.0"
+        const val CONNECT_TIMEOUT_MS = 8_000
+        const val READ_TIMEOUT_MS = 15_000
+        const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+        const val MAX_RESULT_CHARS = 24_000
+        const val MAX_ARGUMENT_CHARS = 32_000
+        const val MAX_TOKEN_CHARS = 4_096
+        const val MAX_DESCRIPTION_CHARS = 1_200
+        const val MAX_TOOLS = 256
+        val TOOL_NAME_REGEX = Regex("[A-Za-z0-9_.-]{1,128}")
+    }
+}
+
+object McpEndpointPolicy {
+    fun validate(raw: String): URL {
+        val url = URL(raw)
+        require(url.userInfo == null && url.ref == null) { "MCP URL cannot contain embedded credentials or fragments." }
+        require(url.protocol.equals("https", true) || url.protocol.equals("http", true)) { "MCP endpoint must use HTTPS." }
+        val host = url.host.trim('[', ']').trimEnd('.').lowercase()
+        require(host.isNotBlank()) { "MCP endpoint host is empty." }
+        val addresses = InetAddress.getAllByName(host)
+        require(addresses.isNotEmpty()) { "MCP endpoint did not resolve." }
+        val loopbackOnly = addresses.all { it.isLoopbackAddress }
+        require(url.protocol.equals("https", true) ||
+            (loopbackOnly && host in setOf("localhost", "127.0.0.1", "::1"))) {
+            "Remote MCP servers must use HTTPS. Plain HTTP is allowed only on loopback."
+        }
+        if (!loopbackOnly) require(addresses.all(::isPublicAddress)) {
+            "MCP endpoint resolves to a private or reserved network address."
+        }
+        val port = if (url.port < 0) if (url.protocol.equals("https", true)) 443 else 80 else url.port
+        require(port in 1..65535) { "MCP endpoint port is invalid." }
+        return url
+    }
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress) return false
+        val b = address.address
+        return when (address) {
+            is Inet4Address -> {
+                val a0 = b[0].toInt() and 255
+                val a1 = b[1].toInt() and 255
+                val a2 = b[2].toInt() and 255
+                !(a0 == 0 || a0 == 100 && a1 in 64..127 || a0 == 192 && a1 == 0 ||
+                    a0 == 198 && a1 in 18..19 || a0 == 198 && a1 == 51 && a2 == 100 ||
+                    a0 == 203 && a1 == 0 && a2 == 113 || a0 >= 224)
+            }
+            is Inet6Address -> {
+                val first = b[0].toInt() and 255
+                val second = b[1].toInt() and 255
+                !(first == 0xfc || first == 0xfd ||
+                    first == 0x20 && second == 0x01 && (b[2].toInt() and 255) == 0x0d && (b[3].toInt() and 255) == 0xb8)
+            }
+            else -> false
+        }
+    }
+}
+
+abstract class McpToolSkillBase(protected val manager: McpServerManager) :
+    DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+    protected fun parse(task: BrainTask): Triple<String, String, JSONObject> {
+        val data = JSONObject(task.instruction)
+        return Triple(data.getString("serverId"), data.getString("toolName"), data.optJSONObject("arguments") ?: JSONObject())
+    }
+    override suspend fun execute(task: BrainTask): Result<String> = executeWithOwnerApproval(task, false)
+}
+
+class McpReadOnlyToolSkill(manager: McpServerManager) : McpToolSkillBase(manager) {
+    override val id = "mcp_readonly_tool"
+    override val displayName = "MCP Read-only Tool"
+    override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    override val description = "Call an MCP tool only when its latest tools/list marks annotations.readOnlyHint=true. " +
+        "Input JSON: {\"serverId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}. Never use for mutation tools."
+    override fun requiresOwnerApproval(task: BrainTask) = false
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = runCatching {
+        val (server, tool, args) = parse(task)
+        val receipt = manager.callTool(server, tool, args, false)
+        require(!receipt.isError) { "MCP tool returned an error: " + receipt.text.take(400) }
+        "MCP READ-ONLY RESULT\nSERVER: " + receipt.serverName + "\nTOOL: " + receipt.toolName + "\n" + receipt.text
+    }
+}
+
+class McpMutatingToolSkill(manager: McpServerManager) : McpToolSkillBase(manager) {
+    override val id = "mcp_mutating_tool"
+    override val displayName = "MCP Owner-approved Mutation Tool"
+    override val actionKind = ActionKind.UNKNOWN
+    override val description = "Call an MCP tool only after owner approval when it is not marked readOnlyHint=true. " +
+        "Input JSON: {\"serverId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}."
+    override fun requiresOwnerApproval(task: BrainTask) = true
+    override suspend fun executeWithOwnerApproval(task: BrainTask, ownerApproved: Boolean): Result<String> = runCatching {
+        require(ownerApproved) { "MCP mutation requires separate owner approval." }
+        val (server, tool, args) = parse(task)
+        val receipt = manager.callTool(server, tool, args, true)
+        require(!receipt.isError) { "MCP tool returned an error: " + receipt.text.take(400) }
+        "MCP OWNER-APPROVED RESULT\nSERVER: " + receipt.serverName + "\nTOOL: " + receipt.toolName + "\n" + receipt.text
+    }
+}
