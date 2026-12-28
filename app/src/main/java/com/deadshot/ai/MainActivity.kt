@@ -252,6 +252,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
         Triple("Browser", "browser", "◎"),
+        Triple("Connectors", "connectors", "⌘"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -260,50 +261,60 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         "creator-preview/{projectId}" -> "history"
         else -> currentRoute
     }
+    var navigationMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Obsidian,
-        bottomBar = {
-            Row(
-                Modifier.fillMaxWidth()
-                    .background(Color(0xFF020817))
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                navItems.forEach { (label, route, glyph) ->
-                    val selected = selectedRoute == route
-                    Surface(
-                        onClick = {
-                            nav.navigate(route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
-                        contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
-                        shape = RoundedCornerShape(13.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            if (selected) 1.5.dp else 0.8.dp,
-                            if (selected) Color(0xFF28D7FF) else Color(0xFF233B61)
-                        ),
-                        shadowElevation = if (selected) 9.dp else 0.dp
-                    ) {
-                        Column(
-                            Modifier.fillMaxSize().padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+        topBar = {
+            Surface(color = Obsidian, tonalElevation = 0.dp) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .height(62.dp)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("DEADSHOT", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("VOICE-FIRST AI", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        Surface(
+                            onClick = { navigationMenuExpanded = true },
+                            color = PanelRaised,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
                         ) {
-                            Text(glyph, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text(label.uppercase(), fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                Text("☰", color = Silver, fontSize = 23.sp)
+                            }
+                        }
+                        DropdownMenu(expanded = navigationMenuExpanded, onDismissRequest = { navigationMenuExpanded = false }) {
+                            navItems.forEach { (label, route, glyph) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Text(glyph, fontSize = 18.sp)
+                                            Text(label, fontWeight = if (selectedRoute == route) FontWeight.Bold else FontWeight.Normal)
+                                        }
+                                    },
+                                    onClick = {
+                                        navigationMenuExpanded = false
+                                        nav.navigate(route) {
+                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    )
     ) { padding ->
         NavHost(
             navController = nav,
@@ -353,6 +364,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onBack = { nav.popBackStack() }
                 )
             }
+            composable("connectors") { ConnectorHubScreen(runtime) }
             composable("security") {
                 SecurityScreen(
                     runtime = runtime,
@@ -391,32 +403,6 @@ private fun SecurityScreen(
             .getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, true))
     }
     val youtubeQueueScope = rememberCoroutineScope()
-    val githubConnectionPreferences = remember(context) {
-        context.getSharedPreferences("deadshot_github_app_connection", android.content.Context.MODE_PRIVATE)
-    }
-    var githubAppClientId by remember(githubConnectionPreferences) {
-        mutableStateOf(githubConnectionPreferences.getString("client_id", "").orEmpty())
-    }
-    var githubDeviceAuthorization by remember { mutableStateOf<com.deadshot.ai.core.workflow.GitHubDeviceAuthorization?>(null) }
-    var githubConnectionStatus by remember { mutableStateOf("NOT CONNECTED") }
-    var githubConnectionBusy by remember { mutableStateOf(false) }
-    var githubSourceSha by remember { mutableStateOf("") }
-    var githubDispatchStatus by remember { mutableStateOf("WORKER NOT DISPATCHED") }
-    var githubDispatchBusy by remember { mutableStateOf(false) }
-    var githubRunStatus by remember { mutableStateOf<com.deadshot.ai.core.workflow.CodingEngineRunStatus?>(null) }
-    var githubRunLookupBusy by remember { mutableStateOf(false) }
-    var pendingCodingDispatchSha by remember { mutableStateOf<String?>(null) }
-    val githubTokenStore = remember(context) {
-        com.deadshot.ai.core.workflow.AndroidKeystoreGitHubTokenStore(context)
-    }
-    LaunchedEffect(githubTokenStore) {
-        val storedToken = withContext(Dispatchers.IO) { githubTokenStore.accessToken() }
-        githubConnectionStatus = if (storedToken.isNullOrBlank()) {
-            "NOT CONNECTED"
-        } else {
-            "CONNECTED · ENCRYPTED TOKEN AVAILABLE"
-        }
-    }
     var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
     var youtubeProjectId by remember { mutableStateOf("") }
     var youtubeQueueStatus by remember { mutableStateOf("") }
@@ -432,41 +418,6 @@ private fun SecurityScreen(
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
-    if (pendingCodingDispatchSha != null) {
-        val approvedSha = pendingCodingDispatchSha!!
-        AlertDialog(
-            onDismissRequest = { pendingCodingDispatchSha = null },
-            title = { Text("Run isolated Coding Engineer validation?") },
-            text = {
-                Text(
-                    "You are approving a FULL isolated Android validation run for this exact immutable commit:\n\n$approvedSha\n\nThe worker may run lint, unit tests and assemble a debug APK in an isolated runner. It cannot merge, publish, sign or deploy code."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingCodingDispatchSha = null
-                    githubDispatchBusy = true
-                    githubDispatchStatus = "DISPATCHING OWNER-APPROVED WORKER"
-                    youtubeQueueScope.launch {
-                        try {
-                            val receipt = withContext(Dispatchers.IO) {
-                                com.deadshot.ai.core.workflow.CodingEngineWorkerDispatcher(githubTokenStore)
-                                    .dispatch(approvedSha, com.deadshot.ai.core.workflow.CodingEngineValidationProfile.FULL, ownerApproved = true)
-                            }
-                            githubDispatchStatus = "ACCEPTED · ${receipt.sourceCommitSha} · ${receipt.profile.wireValue.uppercase()}"
-                        } catch (error: Exception) {
-                            githubDispatchStatus = "DISPATCH FAILED: ${error.message ?: "unknown error"}"
-                        } finally {
-                            githubDispatchBusy = false
-                        }
-                    }
-                }) { Text("APPROVE & DISPATCH") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingCodingDispatchSha = null }) { Text("CANCEL") }
-            }
-        )
-    }
     val pendingVisibilityJob = pendingVisibilityJobId?.let { id ->
         youtubeJobs.firstOrNull { it.id == id }
     }
@@ -1238,169 +1189,10 @@ private fun SecurityScreen(
             }
         }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF397B59) else Line
-            )
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("GITHUB CODING ENGINE CONNECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    githubConnectionStatus,
-                    color = if (githubConnectionStatus.startsWith("CONNECTED")) Color(0xFF75D49B) else Color(0xFFFF8999),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Configure your GitHub App client ID (not a secret). The GitHub App must have device flow enabled and Actions: write permission, and must be installed on forworkext-web/DEADSHOT-AI. The access token is encrypted with Android Keystore.",
-                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-                )
-                OutlinedTextField(
-                    value = githubAppClientId,
-                    onValueChange = { value ->
-                        val sanitizedClientId = value.take(100)
-                        githubAppClientId = sanitizedClientId
-                        githubConnectionPreferences.edit().putString("client_id", sanitizedClientId).apply()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("GitHub App Client ID") },
-                    singleLine = true,
-                    enabled = !githubConnectionBusy
-                )
-                Button(
-                    onClick = {
-                        githubConnectionBusy = true
-                        githubConnectionStatus = "REQUESTING DEVICE CODE"
-                        youtubeQueueScope.launch {
-                            try {
-                                val authorization = withContext(Dispatchers.IO) {
-                                    com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()).beginAuthorization()
-                                }
-                                githubDeviceAuthorization = authorization
-                                githubConnectionStatus = "CODE READY · AUTHORIZE IN GITHUB"
-                            } catch (error: Exception) {
-                                githubConnectionStatus = "CONNECTION SETUP FAILED: ${error.message ?: "unknown error"}"
-                            } finally {
-                                githubConnectionBusy = false
-                            }
-                        }
-                    },
-                    enabled = !githubConnectionBusy && githubAppClientId.matches(Regex("^(?:Iv1\\.[A-Za-z0-9]{8,96}|[A-Za-z0-9]{10,100})$")),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) { Text(if (githubConnectionBusy) "PLEASE WAIT…" else "START GITHUB CONNECTION") }
-                githubDeviceAuthorization?.let { authorization ->
-                    Text("ENTER THIS CODE ON GITHUB", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(authorization.userCode, color = Color(0xFF83D8FF), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    OutlinedButton(
-                        onClick = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorization.verificationUri)))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !githubConnectionBusy
-                    ) { Text("OPEN GITHUB DEVICE AUTHORIZATION") }
-                    Button(
-                        onClick = {
-                            githubConnectionBusy = true
-                            githubConnectionStatus = "WAITING FOR GITHUB APPROVAL"
-                            youtubeQueueScope.launch {
-                                try {
-                                    val coordinator = com.deadshot.ai.core.workflow.GitHubAppConnectionCoordinator(
-                                        com.deadshot.ai.core.workflow.GitHubAppDeviceFlowClient(githubAppClientId.trim()),
-                                        githubTokenStore
-                                    )
-                                    withContext(Dispatchers.IO) { coordinator.complete(authorization) }
-                                    githubDeviceAuthorization = null
-                                    githubConnectionStatus = "CONNECTED · TOKEN ENCRYPTED IN ANDROID KEYSTORE"
-                                } catch (error: Exception) {
-                                    githubConnectionStatus = "GITHUB CONNECTION FAILED: ${error.message ?: "unknown error"}"
-                                } finally {
-                                    githubConnectionBusy = false
-                                }
-                            }
-                        },
-                        enabled = !githubConnectionBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                    ) { Text(if (githubConnectionBusy) "WAITING…" else "I HAVE AUTHORIZED — FINISH CONNECTION") }
-                }
-                Text("ISOLATED CODING ENGINE WORKER", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = githubSourceSha,
-                    onValueChange = { githubSourceSha = it.filter { ch -> ch.isLetterOrDigit() }.take(40) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Exact 40-character source commit SHA") },
-                    singleLine = true,
-                    enabled = !githubDispatchBusy
-                )
-                Text(
-                    githubDispatchStatus,
-                    color = if (githubDispatchStatus.startsWith("ACCEPTED")) Color(0xFF75D49B) else Muted,
-                    fontSize = 9.sp
-                )
-                githubRunStatus?.let { run ->
-                    Text(
-                        "WORKER ${run.state.name.replace('_', ' ')} · ${run.conclusion ?: "WAITING"} · RUN #${run.runId}",
-                        color = if (run.isSuccessful) Color(0xFF75D49B) else Muted,
-                        fontSize = 9.sp
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(run.htmlUrl)))
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("OPEN WORKER RUN / BUILD EVIDENCE") }
-                }
-                OutlinedButton(
-                    onClick = {
-                        githubRunLookupBusy = true
-                        youtubeQueueScope.launch {
-                            try {
-                                val run = withContext(Dispatchers.IO) {
-                                    com.deadshot.ai.core.workflow.CodingEngineRunMonitor(githubTokenStore)
-                                        .latest(githubSourceSha.trim().lowercase())
-                                }
-                                githubRunStatus = run
-                                githubDispatchStatus = when {
-                                    run == null -> "DISPATCH ACCEPTED · GITHUB HAS NOT CREATED A RUN YET"
-                                    run.isSuccessful -> "WORKER COMPLETED SUCCESSFULLY · RUN #${run.runId}"
-                                    run.isTerminal -> "WORKER FINISHED · ${run.conclusion ?: "NO CONCLUSION"} · RUN #${run.runId}"
-                                    else -> "WORKER ${run.state.name} · RUN #${run.runId}"
-                                }
-                            } catch (error: Exception) {
-                                githubDispatchStatus = "WORKER STATUS CHECK FAILED: ${error.message ?: "unknown error"}"
-                            } finally {
-                                githubRunLookupBusy = false
-                            }
-                        }
-                    },
-                    enabled = !githubRunLookupBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (githubRunLookupBusy) "CHECKING WORKER…" else "CHECK WORKER RESULT") }
-                Button(
-                    onClick = { pendingCodingDispatchSha = githubSourceSha.lowercase() },
-                    enabled = !githubDispatchBusy && githubSourceSha.matches(Regex("[0-9a-fA-F]{40}")),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) { Text(if (githubDispatchBusy) "DISPATCHING…" else "REVIEW & DISPATCH FULL VALIDATION") }
-                Text(
-                    "Dispatch requires the sandbox workflow to be available on the repository default branch and the GitHub App to have Actions: write.",
-                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
-                )
-                OutlinedButton(
-                    onClick = {
-                        githubTokenStore.clear()
-                        githubDeviceAuthorization = null
-                        githubConnectionStatus = "NOT CONNECTED · LOCAL TOKEN CLEARED"
-                    },
-                    enabled = !githubConnectionBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("DISCONNECT GITHUB / CLEAR TOKEN") }
-            }
-        }
+        SecurityNote(
+            "GITHUB REPOSITORY WORKSPACE",
+            "Repository acquisition is available in Connectors using a plain-text git clone command. Public source is staged at a pinned commit; repository scripts are never executed."
+        )
 
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
         val audioIntelligenceState by com.deadshot.ai.core.audio.AudioUiStateStore.state.collectAsState()
@@ -1514,7 +1306,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "ANDROID SYSTEM VOICE OUTPUT",
-            "DEADSHOT uses the phone's Android TextToSpeech engine and an installed offline voice. The previous bundled neural TTS adapters and model weights have been retired to reduce APK size and memory use. Bengali voice availability depends on offline language data installed in Android Text-to-speech settings."
+            "Voice replies work independently of AI providers and prefer a matching offline Android voice. If unavailable, DEADSHOT falls back to another installed system voice; Bengali pronunciation quality depends on the device's installed language data."
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
@@ -1530,7 +1322,6 @@ private fun SecurityScreen(
         )
 
         ExecutionTelemetryCard()
-        McpServerSettingsPanel(runtime)
 
         Text("DEVICE STATUS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         DeviceInfoRow("Device", "${profile.manufacturer} ${profile.model}")
@@ -1570,91 +1361,188 @@ private fun ExecutionTelemetryCard() {
 }
 
 @Composable
+private fun ConnectorHubScreen(runtime: DeadshotRuntime) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("CONNECTOR HUB", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        Text("Add tools and services to DEADSHOT. Sensitive actions remain protected by owner approval.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        Text("BUILT-IN CAPABILITIES", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        ConnectorCapabilityCard("GitHub Repository Workspace", "Import public repositories through a plain-text clone command and inspect a pinned source snapshot.", "AVAILABLE")
+        ConnectorCapabilityCard("Android Phone Control", "Supported Android actions require the system accessibility permission.", if (DeadshotAccessibilityService.isConnected(LocalContext.current)) "CONNECTED" else "PERMISSION REQUIRED")
+        ConnectorCapabilityCard("Browser Automation", "Navigate and operate visible browser content in the browser workspace.", "OPEN FROM MENU")
+        GitHubRepositoryCommandPanel(runtime)
+        McpServerSettingsPanel(runtime)
+    }
+}
+
+@Composable
+private fun ConnectorCapabilityCard(title: String, description: String, status: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(status, color = Color(0xFF65CFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(description, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun GitHubRepositoryCommandPanel(runtime: DeadshotRuntime) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cloneService = remember(runtime) { com.deadshot.ai.core.github.GitHubRepositoryCloneService(context.applicationContext, runtime.githubRepositoryInspector) }
+    var command by remember { mutableStateOf("git clone https://github.com/owner/repo.git") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Enter a GitHub clone command to stage a public repository.") }
+    var workspace by remember { mutableStateOf<String?>(null) }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("GITHUB REPOSITORY", color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Use familiar terminal syntax. DEADSHOT parses and validates this command; it never executes an arbitrary shell.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            OutlinedTextField(value = command, onValueChange = { command = it.take(320) }, modifier = Modifier.fillMaxWidth(), label = { Text("Repository command") }, singleLine = true, enabled = !busy)
+            Button(
+                onClick = {
+                    busy = true
+                    status = "Validating repository and license…"
+                    scope.launch {
+                        try {
+                            val target = com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(command)
+                            status = "Downloading and verifying the pinned source snapshot…"
+                            val result = cloneService.clonePublicRepository(target.owner, target.repository)
+                            workspace = result.workspaceDirectory.absolutePath
+                            status = "STAGED · ${result.fullName}\nCommit: ${result.commitSha}\nFiles: ${result.fileCount} · Expanded: ${result.unpackedBytes / (1024 * 1024)} MiB\nLicense: ${result.licenseSpdx.ifBlank { "manual review" }}"
+                        } catch (error: Exception) {
+                            status = "CLONE FAILED · ${error.message ?: error.javaClass.simpleName}"
+                        } finally { busy = false }
+                    }
+                },
+                enabled = !busy && command.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "STAGING REPOSITORY…" else "CLONE REPOSITORY") }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(status, color = if (status.startsWith("CLONE FAILED")) Color(0xFFFF8B9A) else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            workspace?.let { Text("Private workspace: $it", color = Color(0xFF85D7FF), fontSize = 9.sp) }
+            Text("This mobile workflow stages a commit-pinned source snapshot, not Git history. It never runs repository scripts or build tasks. Private repositories require a separate authenticated workflow.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+        }
+    }
+}
+
+@Composable
 private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     val registry = remember(runtime) { runtime.mcpServerRegistry }
     val client = remember { com.deadshot.ai.core.mcp.McpStreamableHttpClient() }
     val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf("") }
+    var serverIds by remember { mutableStateOf(registry.listServerIds()) }
+    var addDialog by remember { mutableStateOf(false) }
     var serverId by remember { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("https://") }
     var bearerToken by remember { mutableStateOf("") }
     var allowLoopback by remember { mutableStateOf(false) }
-    var serverIds by remember { mutableStateOf(registry.listServerIds()) }
     var status by remember { mutableStateOf("") }
     var busyServer by remember { mutableStateOf<String?>(null) }
-    var discoveredTools by remember { mutableStateOf("") }
+    var discoveredTools by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("UNIVERSAL MCP SERVERS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Text(
-            "Add a trusted MCP Streamable HTTP endpoint. Tokens are encrypted with Android Keystore. Each tool call requires a separate owner approval.",
-            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-        )
-        OutlinedTextField(
-            value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' } },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Server ID (lowercase)") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = endpoint, onValueChange = { endpoint = it.trim() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = bearerToken, onValueChange = { bearerToken = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") },
-            singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it })
-            Text("Allow HTTP loopback only (localhost / 127.0.0.1)", color = Muted, fontSize = 10.sp)
-        }
-        Button(
-            onClick = {
-                status = runCatching {
-                    registry.save(serverId.trim(), endpoint.trim(), bearerToken, allowLoopback)
-                    serverIds = registry.listServerIds()
-                    bearerToken = ""
-                    "Saved. Bearer token was encrypted at rest."
-                }.getOrElse { it.message ?: "MCP server could not be saved." }
+    if (addDialog) {
+        AlertDialog(
+            onDismissRequest = { if (busyServer != "connect") addDialog = false },
+            title = { Text("Add custom MCP connector") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Advanced connection details. The endpoint is tested before it is saved; bearer credentials are encrypted with Android Keystore.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' }.take(40) }, modifier = Modifier.fillMaxWidth(), label = { Text("Connector ID") }, singleLine = true)
+                    OutlinedTextField(value = endpoint, onValueChange = { endpoint = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true)
+                    OutlinedTextField(value = bearerToken, onValueChange = { bearerToken = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it }); Text("Allow HTTP for localhost only", color = Muted, fontSize = 10.sp) }
+                    if (status.isNotBlank()) Text(status, color = if (status.startsWith("CONNECT FAILED")) Color(0xFFFF8B9A) else Muted, fontSize = 10.sp)
+                }
             },
-            enabled = serverId.length >= 2 && endpoint.length >= 12
-        ) { Text("SAVE MCP SERVER") }
-        if (status.isNotBlank()) Text(status, color = Muted, fontSize = 10.sp)
-        serverIds.forEach { id ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = PanelRaised),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(id, color = Silver, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                busyServer = id
-                                scope.launch {
-                                    discoveredTools = runCatching {
-                                        val config = registry.get(id) ?: error("Server configuration was removed.")
-                                        val tools = withContext(Dispatchers.IO) { client.listTools(config) }
-                                        tools.joinToString("\n") { tool -> "• ${tool.name}: ${tool.description.take(180)}" }
-                                            .ifBlank { "No tools were advertised." }
-                                    }.getOrElse { it.message ?: "MCP discovery failed." }
-                                    busyServer = null
-                                }
-                            },
-                            enabled = busyServer == null
-                        ) { Text(if (busyServer == id) "DISCOVERING…" else "DISCOVER TOOLS") }
-                        TextButton(onClick = {
-                            runCatching { registry.remove(id) }
-                            serverIds = registry.listServerIds()
-                            discoveredTools = ""
-                            status = "Removed MCP server $id."
-                        }) { Text("REMOVE") }
+            confirmButton = {
+                TextButton(
+                    enabled = busyServer != "connect" && serverId.length >= 2 && endpoint.length >= 12,
+                    onClick = {
+                        busyServer = "connect"
+                        status = "Testing MCP initialize and tool discovery…"
+                        scope.launch {
+                            try {
+                                val safeEndpoint = com.deadshot.ai.core.mcp.McpServerRegistry.validateEndpoint(endpoint, allowLoopback)
+                                val candidate = com.deadshot.ai.core.mcp.McpServerConfig(serverId, safeEndpoint, bearerToken.takeIf { it.isNotBlank() }, allowLoopback)
+                                val tools = client.listTools(candidate)
+                                registry.save(serverId, safeEndpoint, bearerToken, allowLoopback, enabled = true)
+                                serverIds = registry.listServerIds()
+                                discoveredTools = discoveredTools + (serverId to tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" })
+                                status = "CONNECTED · ${tools.size} tools discovered."
+                                bearerToken = ""
+                                addDialog = false
+                            } catch (error: Exception) {
+                                status = "CONNECT FAILED · ${error.message ?: error.javaClass.simpleName}"
+                            } finally { busyServer = null }
+                        }
+                    }
+                ) { Text(if (busyServer == "connect") "TESTING…" else "TEST & CONNECT") }
+            },
+            dismissButton = { TextButton(onClick = { addDialog = false; bearerToken = "" }, enabled = busyServer != "connect") { Text("CANCEL") } }
+        )
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("CONNECTORS & PLUGINS", color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Discover, connect and manage external MCP tools.", color = Muted, fontSize = 10.sp)
+            }
+            Button(onClick = { serverId = ""; endpoint = "https://"; bearerToken = ""; status = ""; addDialog = true }) { Text("＋ ADD") }
+        }
+        OutlinedTextField(value = search, onValueChange = { search = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search connected connectors") }, singleLine = true)
+        val visibleIds = serverIds.filter { search.isBlank() || it.contains(search.trim(), ignoreCase = true) }
+        if (visibleIds.isEmpty()) Text("No custom MCP connectors connected. Add a custom connector to discover its tools.", color = Muted, fontSize = 11.sp)
+        visibleIds.forEach { id ->
+            val config = runCatching { registry.get(id) }.getOrNull()
+            if (config != null) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+                            }
+                            Switch(checked = config.enabled, onCheckedChange = { enabled ->
+                                runCatching { registry.setEnabled(id, enabled) }
+                                    .onSuccess { serverIds = registry.listServerIds(); status = if (enabled) "$id enabled." else "$id disabled." }
+                                    .onFailure { status = it.message ?: "Could not update connector." }
+                            })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    busyServer = id
+                                    scope.launch {
+                                        val summary = runCatching {
+                                            require(config.enabled) { "Enable this connector before discovering its tools." }
+                                            val tools = client.listTools(config)
+                                            tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
+                                        }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
+                                        discoveredTools = discoveredTools + (id to summary)
+                                        busyServer = null
+                                    }
+                                },
+                                enabled = busyServer == null && config.enabled,
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
+                            TextButton(onClick = {
+                                runCatching { registry.remove(id) }
+                                    .onSuccess { serverIds = registry.listServerIds(); discoveredTools = discoveredTools - id; status = "Removed $id." }
+                                    .onFailure { status = it.message ?: "Could not remove connector." }
+                            }, enabled = busyServer == null) { Text("REMOVE") }
+                        }
+                        discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
                     }
                 }
             }
         }
-        if (discoveredTools.isNotBlank()) {
-            Text(discoveredTools, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
-        }
+        if (status.isNotBlank() && !addDialog) Text(status, color = Muted, fontSize = 10.sp)
+        Text("Every MCP call is re-discovered, schema-validated and gated by owner approval. Remote tool output is treated as untrusted data.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
     }
 }
 
