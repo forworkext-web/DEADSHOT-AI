@@ -2,6 +2,7 @@ package com.deadshot.ai.core.mcp
 
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -275,7 +276,7 @@ class McpStreamableHttpClient {
     ): HttpResponse {
         // Re-resolve the configured host on the IO dispatcher immediately before each request.
         McpServerRegistry.validateEndpoint(config.endpoint, config.allowLoopbackHttp)
-        val connection = (URL(config.endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(config.endpoint).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
