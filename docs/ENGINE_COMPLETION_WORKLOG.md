@@ -71,3 +71,13 @@ This document separates implemented code from remaining production and device ac
 - Implemented / unvalidated: source and tests exist, but no build or CI validation has been run on the current eight-phase branch.
 - Partial: bounded functionality exists but does not satisfy the full production scope.
 - Blocked on runtime/device/account: source may exist while the required native runtime, service, OAuth consent or handset proof is missing.
+
+## 2026-12-28 — Fast routing, unified execution and proof hardening
+
+- Fast STOP/PAUSE/RESUME now match only explicit normalized command phrases. Generic prose and task-scoped phrases (for example, “stop using…”, “cancel task”, “pause current task”, “resume work…”) are left to the planner/task parser and cannot trigger a global Board operation.
+- Foreground navigation, UI interaction and scrolling share the same exclusive action mutex. Scroll operations can no longer overlap a navigation/action in the same foreground WebView/accessibility surface.
+- TaskOrchestrator derives an effective action classification from both the task and the registered skill and applies the stricter risk. A low-risk planner label cannot downgrade a skill that declares UNKNOWN or a higher risk.
+- Conditional skill proof policies can add proof requirements for mixed-capability skills, but cannot waive centrally required proof for sensitive, destructive or unknown action kinds.
+- Arbitrary MCP tool execution now declares UNKNOWN risk, requires per-call owner approval and returns a host-generated receipt only after a non-error MCP protocol response. The receipt proves the server returned a successful tool-call response, not the truth of arbitrary remote content or completion of downstream asynchronous work.
+- Added regression tests for stop-like prose, task-scoped command routing, scroll serialization, task/skill risk mismatch, conditional-proof bypass and fail-closed action results. Tests are not executed because the no-build/no-CLI gate remains in force.
+- No CLI, Gradle build, Android build or new CI run was started.
