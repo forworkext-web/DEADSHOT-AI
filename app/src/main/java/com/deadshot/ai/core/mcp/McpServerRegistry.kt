@@ -84,6 +84,71 @@ class McpServerRegistry(context: Context) {
         private const val KEY_SERVERS = "servers"
         private const val MAX_TOKEN_CHARS = 4_096
 
+        /**
+         * Re-resolve the configured host on the IO dispatcher immediately before connecting.
+         * Reject mixed public/private answers as well as hosts that resolve only to local space.
+         * Explicit loopback HTTP remains available only for the exact loopback hosts above.
+         */
+        fun validateResolvedEndpoint(
+            endpoint: String,
+            allowLoopbackHttp: Boolean = false,
+            resolveHost: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }
+        ) {
+            val uri = URI(validateEndpoint(endpoint, allowLoopbackHttp))
+            val host = uri.host?.lowercase()?.trimEnd('.')
+                ?: throw IllegalArgumentException("MCP endpoint host is invalid.")
+            val addresses = resolveHost(host)
+            require(addresses.isNotEmpty()) { "MCP endpoint did not resolve to an address." }
+            val explicitLoopback = allowLoopbackHttp && uri.scheme == "http" &&
+                host in setOf("localhost", "127.0.0.1", "::1")
+            if (explicitLoopback) {
+                require(addresses.all { it.isLoopbackAddress }) {
+                    "The opted-in loopback MCP hostname resolved outside loopback."
+                }
+            } else {
+                require(addresses.all(::isPublicAddress)) {
+                    "MCP endpoint resolved to a private, local or special-purpose network address."
+                }
+            }
+        }
+
+        private fun isPublicAddress(address: InetAddress): Boolean {
+            if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+            ) return false
+            val bytes = address.address
+            if (bytes.size == 4) {
+                val a = bytes[0].toInt() and 0xff
+                val b = bytes[1].toInt() and 0xff
+                val c = bytes[2].toInt() and 0xff
+                return when {
+                    a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                    a == 100 && b in 64..127 -> false // Shared address space (100.64/10).
+                    a == 169 && b == 254 -> false
+                    a == 172 && b in 16..31 -> false
+                    a == 192 && (b == 0 || b == 168) -> false
+                    a == 198 && b in 18..19 -> false
+                    a == 198 && b == 51 && c == 100 -> false
+                    a == 203 && b == 0 && c == 113 -> false
+                    else -> true
+                }
+            }
+            if (bytes.size == 16) {
+                val first = bytes[0].toInt() and 0xff
+                val second = bytes[1].toInt() and 0xff
+                if ((first and 0xfe) == 0xfc) return false // IPv6 unique-local fc00/7.
+                if (first == 0xfe && (second and 0xc0) == 0x80) return false // fe80/10.
+                if (first == 0xff) return false
+                if (bytes.take(10).all { it.toInt() == 0 } &&
+                    bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+                ) {
+                    val mapped = InetAddress.getByAddress(bytes.copyOfRange(12, 16))
+                    return isPublicAddress(mapped)
+                }
+            }
+            return true
+        }
+
         fun validateEndpoint(endpoint: String, allowLoopbackHttp: Boolean = false): String {
             require(endpoint.length in 12..2_048) { "MCP endpoint URL is empty or too long." }
             val uri = URI(endpoint.trim())
