@@ -27,7 +27,9 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
             require(source.path.startsWith(files.path + File.separator) || source.path.startsWith(cache.path + File.separator)) {
                 "OCR accepts only files inside DEADSHOT's private files/cache directories."
             }
-            val result = CreatorTesseractOcrEngine(CreatorTesseractDataStore(applicationContext))
+            val dataStore = CreatorTesseractDataStore(applicationContext)
+            dataStore.ensureLanguagesAvailable(language)
+            val result = CreatorTesseractOcrEngine(dataStore)
                 .recognize(source, language) { if (isStopped) throw CancellationException("OCR was stopped.") }
             val directory = File(applicationContext.filesDir, "tesseract/results")
             if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create private OCR result directory.")
