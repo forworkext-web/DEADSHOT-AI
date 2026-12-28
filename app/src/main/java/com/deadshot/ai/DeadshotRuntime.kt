@@ -572,7 +572,12 @@ class DeadshotRuntime(context: Context) {
                 creatorProjectHistoryStore.list().singleOrNull()?.id
             },
             // A verified Gemini connection enables automatic cloud fallback for private and confidential requests.
-            cloudDataTransferAllowed = { brain.modelRouter.hasReadyOnlineProvider() }
+            cloudDataTransferAllowed = { request ->
+                request.sensitivity == DataSensitivity.PUBLIC ||
+                    (request.sensitivity == DataSensitivity.PERSONAL &&
+                        configuration.allowPersonalData() &&
+                        brain.modelRouter.hasReadyOnlineProvider())
+            }
         )
         SuperpowerId.entries.forEach { engineId ->
             skillRegistry.register(
