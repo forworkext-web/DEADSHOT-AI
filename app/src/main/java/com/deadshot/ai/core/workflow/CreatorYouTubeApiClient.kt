@@ -225,7 +225,21 @@ class CreatorYouTubeApiClient(
     }
 
     /** Resumable MP4 upload; returns only after YouTube confirms a video ID. */
-    override suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
+    override suspend fun uploadVideo(
+        file: File,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility,
+        approval: CreatorYouTubeChannelActionApproval
+    ): CreatorYouTubeVideoSummary = uploadVideoResumable(file, metadata, visibility, approval, null) { }
+
+    override suspend fun uploadVideoResumable(
+        file: File,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility,
+        approval: CreatorYouTubeChannelActionApproval,
+        checkpoint: CreatorYouTubeUploadCheckpoint?,
+        onCheckpoint: (CreatorYouTubeUploadCheckpoint) -> Unit
+    ): CreatorYouTubeVideoSummary = withContext(Dispatchers.IO) {
         val t = auth(SCOPE_UPLOAD)
         require(file.isFile && file.length() > 0 && file.extension.equals("mp4", ignoreCase = true)) {
             "YouTube upload requires a verified MP4 file."
@@ -237,21 +251,37 @@ class CreatorYouTubeApiClient(
         val fileHash = fileSha(file)
         val payload = sha("upload:$fileHash:${metadata.sha256()}:$visibility")
         approve(approval, CreatorYouTubeActionKind.UPLOAD, fileHash, payload)
-        val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.youtubeDescription())
-            .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
-            .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
-        val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
-        init.requestMethod = "POST"; init.doOutput = true; init.instanceFollowRedirects = false; init.connectTimeout = 15000; init.readTimeout = 60000
-        init.setRequestProperty("Authorization", "Bearer $t")
-        init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
-        init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
-        val location = try {
-            init.outputStream.use { it.write(body.toString().toByteArray()) }
-            check(init.responseCode in 200..299) { apiError(init) }
-            init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
-        } finally { init.disconnect() }
-        val result = uploadResumableChunks(validateYouTubeUploadSessionUrl(location), t, file)
+        val total = file.length()
+        val sessionUrl: URL
+        val startOffset: Long
+        if (checkpoint == null) {
+            val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.youtubeDescription())
+                .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
+                .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
+            val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
+            init.requestMethod = "POST"; init.doOutput = true; init.instanceFollowRedirects = false; init.connectTimeout = 15_000; init.readTimeout = 60_000
+            init.setRequestProperty("Authorization", "Bearer $t")
+            init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
+            init.setRequestProperty("X-Upload-Content-Length", total.toString())
+            val location = try {
+                init.outputStream.use { it.write(body.toString().toByteArray()) }
+                check(init.responseCode in 200..299) { apiError(init) }
+                init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
+            } finally { init.disconnect() }
+            sessionUrl = validateYouTubeUploadSessionUrl(location)
+            startOffset = 0L
+            onCheckpoint(CreatorYouTubeUploadCheckpoint(sessionUrl.toString(), 0L, total))
+        } else {
+            require(checkpoint.totalBytes == total) { "Saved YouTube session belongs to a different video size." }
+            sessionUrl = validateYouTubeUploadSessionUrl(checkpoint.sessionUrl)
+            startOffset = checkpoint.nextOffsetBytes
+            require(startOffset in 0L..total) { "Saved YouTube upload offset is outside the current video." }
+        }
+
+        val result = uploadResumableChunks(sessionUrl, t, file, startOffset) { offset ->
+            onCheckpoint(CreatorYouTubeUploadCheckpoint(sessionUrl.toString(), offset, total))
+        }
         val id = result.optString("id")
         check(id.isNotBlank()) { "YouTube returned no video ID." }
         CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
@@ -259,12 +289,25 @@ class CreatorYouTubeApiClient(
 
     /**
      * Uploads aligned chunks and queries the server-confirmed offset after transient I/O failures.
-     * The session URL is strictly validated and never logged or persisted with OAuth credentials.
+     * A checkpoint is emitted only from a server-acknowledged offset, never from bytes merely written locally.
      */
-    private fun uploadResumableChunks(sessionUrl: URL, token: String, file: File): JSONObject {
+    private fun uploadResumableChunks(
+        sessionUrl: URL,
+        token: String,
+        file: File,
+        startOffset: Long,
+        onOffsetAcknowledged: (Long) -> Unit
+    ): JSONObject {
         val total = file.length()
-        var offset = 0L
+        require(startOffset in 0L..total)
+        var offset = startOffset
         var failures = 0
+        if (offset == total) {
+            val status = queryResumableUploadStatus(sessionUrl, token, total)
+            status.completed?.let { return it }
+            offset = status.nextOffset
+            onOffsetAcknowledged(offset)
+        }
         RandomAccessFile(file, "r").use { source ->
             while (offset < total) {
                 val length = minOf(UPLOAD_CHUNK_BYTES.toLong(), total - offset).toInt()
@@ -289,6 +332,7 @@ class CreatorYouTubeApiClient(
                             val acknowledged = parseYouTubeAcknowledgedUploadOffset(connection.getHeaderField("Range"), total)
                             if (acknowledged <= offset) throw IOException("YouTube did not acknowledge forward upload progress.")
                             offset = acknowledged
+                            onOffsetAcknowledged(offset)
                             failures = 0
                         }
                         else -> {
@@ -302,6 +346,7 @@ class CreatorYouTubeApiClient(
                     val status = queryResumableUploadStatus(sessionUrl, token, total)
                     status.completed?.let { return it }
                     offset = status.nextOffset
+                    onOffsetAcknowledged(offset)
                 } finally {
                     connection.disconnect()
                 }
