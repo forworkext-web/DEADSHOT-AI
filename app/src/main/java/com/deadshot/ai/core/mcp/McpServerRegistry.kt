@@ -11,7 +11,8 @@ data class McpServerConfig(
     val id: String,
     val endpoint: String,
     val bearerToken: String?,
-    val allowLoopbackHttp: Boolean
+    val allowLoopbackHttp: Boolean,
+    val enabled: Boolean = true
 )
 
 /** Endpoint metadata is local; bearer tokens are encrypted with a per-server Android Keystore key. */
@@ -19,7 +20,7 @@ class McpServerRegistry(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     @Synchronized
-    fun save(id: String, endpoint: String, bearerToken: String = "", allowLoopbackHttp: Boolean = false) {
+    fun save(id: String, endpoint: String, bearerToken: String = "", allowLoopbackHttp: Boolean = false, enabled: Boolean = true) {
         validateId(id)
         val safeEndpoint = validateEndpoint(endpoint, allowLoopbackHttp)
         require(bearerToken.length <= MAX_TOKEN_CHARS) { "MCP bearer token is too long." }
@@ -29,6 +30,7 @@ class McpServerRegistry(context: Context) {
             .put("id", id)
             .put("endpoint", safeEndpoint)
             .put("allow_loopback_http", allowLoopbackHttp)
+            .put("enabled", enabled)
         if (sealed != null) {
             item.put("iv", Base64.encodeToString(sealed.iv, Base64.NO_WRAP))
             item.put("token", Base64.encodeToString(sealed.ciphertext, Base64.NO_WRAP))
@@ -55,7 +57,18 @@ class McpServerRegistry(context: Context) {
             )
             String(SecureVault(aliasFor(id)).decrypt(sealed), Charsets.UTF_8)
         } else null
-        return McpServerConfig(id, endpoint, token, item.optBoolean("allow_loopback_http", false))
+        return McpServerConfig(id, endpoint, token, item.optBoolean("allow_loopback_http", false), item.optBoolean("enabled", true))
+    }
+
+    @Synchronized
+    fun setEnabled(id: String, enabled: Boolean) {
+        validateId(id)
+        val all = readAll()
+        val item = all.optJSONObject(id) ?: throw IllegalArgumentException("MCP server '$id' is not configured.")
+        item.put("enabled", enabled)
+        check(preferences.edit().putString(KEY_SERVERS, all.toString()).commit()) {
+            "MCP connector state could not be updated."
+        }
     }
 
     @Synchronized

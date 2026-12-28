@@ -21,7 +21,7 @@ class McpWorkflowToolConnector(
     override val requiresVerifiedCloudProviderForPrivateData: Boolean = false
     override val requiredCapabilities: Set<String> = emptySet()
     override val isConnected: Boolean
-        get() = runCatching { servers.listServerIds().isNotEmpty() }.getOrDefault(false)
+        get() = runCatching { servers.listServerIds().any { servers.get(it)?.enabled == true } }.getOrDefault(false)
 
     override fun requiresOwnerApproval(action: String): Boolean = true
 
@@ -39,6 +39,7 @@ class McpWorkflowToolConnector(
         val arguments = JSONObject(payload)
         val config = servers.get(serverId)
             ?: throw IllegalArgumentException("MCP server '$serverId' is not configured.")
+        require(config.enabled) { "MCP connector '$serverId' is disabled." }
         val advertised = client.listTools(config).singleOrNull { it.name == toolName }
             ?: throw IllegalArgumentException("MCP tool '$toolName' is not currently advertised by server '$serverId'.")
         McpToolInputSchemaValidator.validate(advertised.inputSchema, arguments)

@@ -24,6 +24,7 @@ class McpToolDiscoverySkill(
         }
         val serverId = task.instruction.trim().substringAfter(":", "").trim()
         val config = servers.get(serverId) ?: throw IllegalArgumentException("MCP server '$serverId' is not configured.")
+        require(config.enabled) { "MCP connector '$serverId' is disabled." }
         val tools = client.listTools(config)
         Result.success(buildString {
             appendLine("MCP SERVER: $serverId")
@@ -69,6 +70,7 @@ class McpToolExecutionSkill(
         val toolName = fields[1].trim()
         val arguments = JSONObject(fields[2].trim())
         val config = servers.get(serverId) ?: throw IllegalArgumentException("MCP server '$serverId' is not configured.")
+        require(config.enabled) { "MCP connector '$serverId' is disabled." }
         val advertised = client.listTools(config).singleOrNull { it.name == toolName }
             ?: throw IllegalArgumentException("MCP tool '$toolName' was not advertised by the selected server.")
         com.deadshot.ai.core.mcp.McpToolInputSchemaValidator.validate(advertised.inputSchema, arguments)

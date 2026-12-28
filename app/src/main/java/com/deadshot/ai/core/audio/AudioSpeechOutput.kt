@@ -143,17 +143,12 @@ object AudioSpeechOutput {
         val completion = CompletableDeferred<Unit>()
         utteranceWaiters[utteranceId] = completion
         withContext(Dispatchers.Main.immediate) {
-            var languageStatus = tts.setLanguage(locale)
-            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
-                // Some Android engines ship Bengali (bn-IN) but not a separate
-                // Bangladesh locale (bn-BD). Fall back by language, never network.
-                languageStatus = tts.setLanguage(Locale(locale.language))
-            }
-            check(languageStatus >= TextToSpeech.LANG_AVAILABLE) {
-                "No installed Android TTS voice supports ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings."
-            }
             val selected = selectVoice(tts, locale, speakerProfile.voiceSlot)
-                ?: throw IllegalStateException("No matching offline Android TTS voice is installed for ${locale.toLanguageTag()}. Install an offline voice in Android Text-to-Speech settings.")
+                ?: throw IllegalStateException("Android does not report any usable system text-to-speech voice. Enable a voice in Android Text-to-Speech settings.")
+            val languageStatus = tts.setLanguage(selected.locale)
+            check(languageStatus >= TextToSpeech.LANG_AVAILABLE) {
+                "Android TTS cannot activate the selected system voice ${selected.locale.toLanguageTag()}. Check its language data."
+            }
             check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
                 "The selected Android voice could not be activated."
             }
@@ -170,21 +165,31 @@ object AudioSpeechOutput {
         }
     }
 
-    /** Prefer the best installed offline voice, matching OpenUltron's phone voice policy. */
+    /**
+     * Prefer a matching offline voice, then a matching Android system voice.
+     * If the language pack is absent, fall back to the device language or any
+     * installed system voice so basic output does not depend on an AI provider.
+     */
     private fun selectVoice(tts: TextToSpeech, locale: Locale, voiceSlot: Int = 0): Voice? {
-        val candidates = tts.voices.orEmpty().filter { voice ->
-            voice.locale.language.equals(locale.language, ignoreCase = true) &&
-                !voice.isNetworkConnectionRequired
-        }
+        val voices = tts.voices.orEmpty()
+        val matching = voices.filter { it.locale.language.equals(locale.language, ignoreCase = true) }
+        val deviceLanguage = Locale.getDefault().language
+        val candidates = sequenceOf(
+            matching.filterNot { it.isNetworkConnectionRequired },
+            matching,
+            voices.filter { it.locale.language.equals(deviceLanguage, ignoreCase = true) && !it.isNetworkConnectionRequired },
+            voices.filterNot { it.isNetworkConnectionRequired },
+            listOfNotNull(tts.defaultVoice),
+            voices
+        ).firstOrNull { it.isNotEmpty() }.orEmpty()
         val ranked = candidates.sortedWith(
-            compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
+            compareByDescending<Voice> { it.locale.language.equals(locale.language, ignoreCase = true) }
+                .thenByDescending { it.locale.country.equals(locale.country, ignoreCase = true) }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
         )
-        if (ranked.isEmpty()) return null
-        return ranked[voiceSlot.mod(ranked.size)]
+        return ranked.getOrNull(voiceSlot.mod(ranked.size))
     }
-
     private data class AgentVoiceProfile(val speed: Float, val pitch: Float, val voiceSlot: Int)
 
     private fun agentVoiceProfile(speakerId: String?, defaultSpeed: Float, defaultPitch: Float): AgentVoiceProfile {
