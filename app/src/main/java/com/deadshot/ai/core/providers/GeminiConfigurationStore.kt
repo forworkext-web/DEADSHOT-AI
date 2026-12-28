@@ -14,6 +14,13 @@ class GeminiConfigurationStore(context: Context) {
         alias = "deadshot.gemini.api.aes.v1"
     )
 
+    init {
+        // Remove the retired manually selected model; the provider now discovers models automatically.
+        if (preferences.contains(LEGACY_MODEL_KEY)) {
+            preferences.edit().remove(LEGACY_MODEL_KEY).apply()
+        }
+    }
+
     fun saveApiKey(value: String) {
         val secret = value.trim()
         require(secret.length in 8..4096) { "Enter a valid Gemini API key." }
@@ -43,16 +50,6 @@ class GeminiConfigurationStore(context: Context) {
         ) { "Could not remove the saved Gemini API key." }
     }
 
-    fun modelId(): String = preferences.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
-
-    fun setModelId(value: String) {
-        val model = value.trim()
-        require(MODEL_ID.matches(model)) { "Gemini model ID is invalid." }
-        check(preferences.edit().putString(KEY_MODEL, model).commit()) {
-            "Could not save the Gemini model selection."
-        }
-    }
-
     fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
 
     fun setAllowPersonalData(allow: Boolean) {
@@ -62,10 +59,8 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
         private const val KEY_API_KEY = "encrypted_api_key"
-        private const val KEY_MODEL = "model_id"
+        private const val LEGACY_MODEL_KEY = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
-        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
     }
 }
