@@ -15,6 +15,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1980,7 +1981,7 @@ fun AssistantChatScreen(
             }
             val hasConversation = lines.isNotEmpty() || streamingResponse.isNotBlank() || pendingApprovals.isNotEmpty()
             if (!hasConversation) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().animateContentSize(), contentAlignment = Alignment.Center) {
                     val denseLayout = maxHeight < 230.dp
                     val orbSize = if (denseLayout) (maxHeight - 60.dp).coerceIn(96.dp, 174.dp) else 232.dp
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (denseLayout) 4.dp else 12.dp)) {
@@ -1998,7 +1999,7 @@ fun AssistantChatScreen(
                     }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).animateContentSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     DeadshotOrb(state = assistantOrbState, compact = true, onClick = {
                         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
                         else recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -2016,7 +2017,7 @@ fun AssistantChatScreen(
                         horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
                         Card(
-                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f),
+                            modifier = Modifier.fillMaxWidth(if (line.isUser) 0.90f else 0.98f).animateContentSize(),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (line.isUser) Color(0xFF20395E) else AiPanel
                             ),
@@ -2289,7 +2290,7 @@ fun AssistantChatScreen(
                     }, enabled = !attachmentBusy) { Text("REMOVE") }
                 }
             }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = draft, onValueChange = { draft = it },
