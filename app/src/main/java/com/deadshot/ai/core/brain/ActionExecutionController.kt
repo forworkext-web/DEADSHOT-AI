@@ -72,18 +72,24 @@ data class SkillExecutionProof(
 
 /** Host-owned proof adapter; model-generated prose cannot implement this contract. */
 object ActionProofVerifier {
+    fun requiresProof(actionKind: ActionKind): Boolean = actionKind in setOf(
+        ActionKind.OPEN_APP,
+        ActionKind.NAVIGATE_UI,
+        ActionKind.INTERACT_WITH_UI,
+        ActionKind.SEND_MESSAGE,
+        ActionKind.PUBLISH_CONTENT,
+        ActionKind.PURCHASE_OR_TRANSFER,
+        ActionKind.CHANGE_ACCOUNT_SECURITY,
+        ActionKind.SHARE_PRIVATE_DATA,
+        ActionKind.DELETE_OR_OVERWRITE_DATA,
+        ActionKind.INSTALL_CODE_OR_APP,
+        ActionKind.GRANT_PERMISSION,
+        ActionKind.UNKNOWN
+    )
+
     fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
         val startedAt = System.nanoTime()
-        val result = if (task.actionKind !in setOf(
-                ActionKind.OPEN_APP,
-                ActionKind.NAVIGATE_UI,
-                ActionKind.INTERACT_WITH_UI,
-                ActionKind.SEND_MESSAGE,
-                ActionKind.PUBLISH_CONTENT,
-                ActionKind.PURCHASE_OR_TRANSFER,
-                ActionKind.DELETE_OR_OVERWRITE_DATA
-            )
-        ) {
+        val result = if (!requiresProof(task.actionKind)) {
             ActionVerification.NOT_REQUIRED
         } else {
             val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
@@ -100,5 +106,4 @@ object ActionProofVerifier {
         )
         return result
     }
-}
 }
