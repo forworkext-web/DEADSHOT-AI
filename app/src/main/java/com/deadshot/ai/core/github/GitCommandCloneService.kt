@@ -139,7 +139,7 @@ class GitCommandCloneService(context: Context) {
                     .setURI(request.remoteUrl)
                     .setDirectory(destination)
                     .setProgressMonitor(monitor)
-                    .setCloneAllBranches(request.branch == null)
+                    .setCloneAllBranches(request.branch == null && request.depth == null)
                     .setTimeout(45)
                 request.branch?.let { selected ->
                     clone.setBranch("refs/heads/$selected")
