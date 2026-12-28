@@ -54,3 +54,12 @@ class SkillRegistry {
     @Synchronized
     fun all(): List<DeadshotSkill> = skills.values.toList()
 }
+
+
+/** Optional host-owned verification for skills that can inspect their resulting state. */
+interface ProofProvidingDeadshotSkill : DeadshotSkill {
+    fun verifyExecutionEvidence(
+        task: BrainTask,
+        output: String
+    ): com.deadshot.ai.core.brain.TaskExecutionProof?
+}
