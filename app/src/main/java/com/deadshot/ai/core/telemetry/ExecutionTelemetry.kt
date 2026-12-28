@@ -2,7 +2,6 @@ package com.deadshot.ai.core.telemetry
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.util.concurrent.TimeUnit
 
 enum class ExecutionClockStage {
     OBSERVATION,
@@ -79,6 +78,6 @@ object ExecutionTelemetry {
     private fun safeAdd(left: Long, right: Long): Long =
         if (Long.MAX_VALUE - left < right) Long.MAX_VALUE else left + right
 
-    private const val MAX_RECORDED_MILLIS = TimeUnit.MINUTES.toMillis(10)
+    private const val MAX_RECORDED_MILLIS = 600_000L
     private const val MAX_COUNT = 1_000_000_000L
 }
