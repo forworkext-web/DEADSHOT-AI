@@ -22,6 +22,7 @@ class CreatorYouTubePublishCoordinatorTest {
     private class FakeChannel : CreatorYouTubeChannelManager {
         var uploaded = false
         var visibility: CreatorYouTubeVisibility? = null
+        var thumbnailUploaded = false
         var failUpload = false
 
         override suspend fun grantedCapabilities() = setOf(
@@ -43,7 +44,13 @@ class CreatorYouTubePublishCoordinatorTest {
             uploaded = true
             return CreatorYouTubeVideoSummary("video_12345", metadata.title, metadata.description, visibility, null, null, null, null, null)
         }
-        override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = error("Not used")
+        override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) {
+            assertEquals(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, approval.action)
+            assertEquals(videoId, approval.resourceId)
+            assertEquals(CreatorYouTubePublishCoordinatorTest.sha256(file), approval.payloadSha256)
+            assertTrue(approval.ownerConfirmed)
+            thumbnailUploaded = true
+        }
         override suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot = error("Not used")
         override suspend fun listVideos(pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubeVideoSummary> = error("Not used")
         override suspend fun listComments(videoId: String, pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubeComment> = error("Not used")
@@ -109,6 +116,35 @@ class CreatorYouTubePublishCoordinatorTest {
         assertEquals(CreatorYouTubeVisibility.PUBLIC, published.visibility)
         assertEquals(CreatorYouTubeVisibility.PUBLIC, channel.visibility)
         assertEquals(CreatorYouTubeJobState.PUBLISHED, store.get(draft.id)!!.state)
+    }
+
+
+    @Test fun thumbnailRequiresItsOwnApprovalBoundToTheExactFile() {
+        val video = temporary.newFile("final.mp4").apply { writeText("video bytes") }
+        val thumbnail = temporary.newFile("thumbnail.jpg").apply { writeText("thumbnail bytes") }
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        val channel = FakeChannel()
+        val coordinator = CreatorYouTubePublishCoordinator(channel, store)
+        val draft = coordinator.createDraft(
+            "venus-job-004", "venus-project", video,
+            metadata().copy(thumbnailPath = thumbnail.canonicalPath)
+        )
+        val uploaded = kotlinx.coroutines.runBlocking {
+            coordinator.uploadPrivately(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+        }
+        val now = System.currentTimeMillis()
+        val thumbnailApproval = CreatorYouTubeChannelActionApproval(
+            CreatorYouTubeActionKind.UPLOAD_THUMBNAIL,
+            uploaded.videoId,
+            CreatorYouTubePublishCoordinatorTest.sha256(thumbnail),
+            now,
+            now + 5 * 60 * 1000L,
+            true
+        )
+        kotlinx.coroutines.runBlocking {
+            coordinator.uploadApprovedThumbnail(draft.id, thumbnail, thumbnailApproval)
+        }
+        assertTrue(channel.thumbnailUploaded)
     }
 
     @Test fun changedFileIsRejectedBeforeUploadApprovalIsConsumed() {
