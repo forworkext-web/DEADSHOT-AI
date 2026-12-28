@@ -7,7 +7,7 @@ import com.deadshot.ai.core.browser.BrowserAutomationSession
 import java.security.MessageDigest
 
 /** Android WebView browser skill with approval-bound clicks and non-submitting form fill. */
-class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ProofAwareDeadshotSkill {
+class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill, ProofAwareDeadshotSkill, ActionKindAwareDeadshotSkill {
     override val id: String = "android_browser_automation"
     override val displayName: String = "Android Browser Automation"
     override val actionKind: ActionKind = ActionKind.NAVIGATE_UI
@@ -24,6 +24,13 @@ class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkil
         data class Click(val label: String) : Command
         data class Fill(val label: String, val value: String) : Command
         data object Back : Command
+    }
+
+    override fun actionKindFor(task: BrainTask): ActionKind = when (parse(task.instruction)) {
+        Command.Snapshot -> ActionKind.READ_LOCAL_FILE
+        is Command.Navigate, Command.Back -> ActionKind.NAVIGATE_UI
+        is Command.Click, is Command.Fill -> ActionKind.INTERACT_WITH_UI
+        null -> throw IllegalArgumentException("Unsupported browser command.")
     }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
