@@ -21,7 +21,7 @@ class CreatorTesseractDataStore(context: Context) {
     fun isLanguageInstalled(language: String): Boolean {
         validateLanguage(language)
         return language.split('+').all { code ->
-            File(tessdata, "$" + "{code}.traineddata").let { it.isFile && it.length() in MIN_PACK_BYTES..MAX_PACK_BYTES }
+            File(tessdata, "${code}.traineddata").let { it.isFile && it.length() in MIN_PACK_BYTES..MAX_PACK_BYTES }
         }
     }
 
@@ -29,8 +29,8 @@ class CreatorTesseractDataStore(context: Context) {
         validateLanguage(language)
         require(!language.contains('+')) { "Import one language pack at a time." }
         if (!tessdata.exists() && !tessdata.mkdirs()) throw IOException("Could not create private Tesseract data directory.")
-        val destination = File(tessdata, "$" + "{language}.traineddata")
-        val temporary = File.createTempFile(".$" + "{language}.", ".part", tessdata)
+        val destination = File(tessdata, "${language}.traineddata")
+        val temporary = File.createTempFile(".${language}.", ".part", tessdata)
         try {
             var total = 0L
             source.use { input ->
@@ -85,7 +85,6 @@ class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore
             val text = api.getUTF8Text().orEmpty().take(MAX_OUTPUT_CHARS)
             CreatorTesseractOcrResult(text, api.meanConfidence().coerceIn(0, 100), language, sha256(image))
         } finally {
-            runCatching { api.clear() }
             runCatching { api.recycle() }
             bitmap.recycle()
         }
