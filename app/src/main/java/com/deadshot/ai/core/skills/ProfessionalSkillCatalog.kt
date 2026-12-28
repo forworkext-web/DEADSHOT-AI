@@ -231,7 +231,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "tesseract_ocr", "Tesseract 5 Local OCR",
-            "Recognize text from owner-selected local images using Tesseract 5 and imported v4 traineddata packs. OCR remains local and does not upload images or recognized text.",
+            "Recognize text from owner-selected local images using Tesseract 5 and pinned, app-private v4 traineddata packs. OCR remains local and does not upload images or recognized text.",
             listOf("tesseract4android_5", "private_traineddata_store", "bounded_bitmap_decoder", "ocr_result_file"),
             listOf("recognized UTF-8 text", "image SHA-256", "mean OCR confidence", "private result file"),
             listOf(
