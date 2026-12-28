@@ -70,7 +70,7 @@ class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkil
             value.startsWith("navigate to ", ignoreCase = true) ->
                 Command.Navigate(value.substringAfter("navigate to ", "").trim()).takeIf { it.url.isNotBlank() }
             value.startsWith("click exact visible label:", ignoreCase = true) ->
-                Command.Click(value.substringAfter(":", "").trim().removeSurrounding(""").removeSurrounding("'"))
+                Command.Click(value.substringAfter(":", "").trim().removeSurrounding("\"").removeSurrounding("'"))
                     .takeIf { it.label.isNotBlank() }
             value.startsWith("fill empty field labelled:", ignoreCase = true) -> {
                 val payload = value.substringAfter(":", "").trim()
