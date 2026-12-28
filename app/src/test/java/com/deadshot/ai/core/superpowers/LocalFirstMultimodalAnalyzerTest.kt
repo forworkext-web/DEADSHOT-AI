@@ -23,7 +23,7 @@ class LocalFirstMultimodalAnalyzerTest {
     @Test
     fun textQuestionUsesLocalAnalyzerWithoutCallingGemini() = runBlocking {
         val local = FakeAnalyzer(false) { _, _ -> MultimodalAnalysis("OCR says Settings", mapOf("vision" to "local")) }
-        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("Gemini visual answer") }
+        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("Gemini visual answer", emptyMap()) }
         val analyzer = LocalFirstMultimodalAnalyzer(local, remote) { true }
 
         val result = analyzer.analyze(refs, "Read the text on the screen.")
@@ -57,7 +57,7 @@ class LocalFirstMultimodalAnalyzerTest {
     @Test
     fun localFailureFallsBackToVerifiedOnlineProvider() = runBlocking {
         val local = FakeAnalyzer(false) { _, _ -> throw IllegalStateException("Qwen is not ready") }
-        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("Cloud visual result") }
+        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("Cloud visual result", emptyMap()) }
         val analyzer = LocalFirstMultimodalAnalyzer(local, remote) { true }
 
         val result = analyzer.analyze(refs, "Summarize this screen.")
@@ -68,7 +68,7 @@ class LocalFirstMultimodalAnalyzerTest {
 
     @Test
     fun unavailableRemoteProviderKeepsTheLocalResult() = runBlocking {
-        val local = FakeAnalyzer(false) { _, _ -> MultimodalAnalysis("Local OCR result") }
+        val local = FakeAnalyzer(false) { _, _ -> MultimodalAnalysis("Local OCR result", emptyMap()) }
         val remote = FakeAnalyzer(true) { _, _ -> error("must not run") }
         val analyzer = LocalFirstMultimodalAnalyzer(local, remote) { false }
 
@@ -80,7 +80,7 @@ class LocalFirstMultimodalAnalyzerTest {
 
     @Test
     fun remoteFailureDoesNotDiscardSuccessfulLocalAnalysis() = runBlocking {
-        val local = FakeAnalyzer(false) { _, _ -> MultimodalAnalysis("Local OCR result") }
+        val local = FakeAnalyzer(false) { _, _ -> MultimodalAnalysis("Local OCR result", emptyMap()) }
         val remote = FakeAnalyzer(true) { _, _ -> throw IllegalStateException("Gemini timeout") }
         val analyzer = LocalFirstMultimodalAnalyzer(local, remote) { true }
 
@@ -93,9 +93,9 @@ class LocalFirstMultimodalAnalyzerTest {
     @Test
     fun blankOcrResultTriggersOnlineVisualFallback() = runBlocking {
         val local = FakeAnalyzer(false) { _, _ ->
-            MultimodalAnalysis("No readable Bengali or English text was detected.")
+            MultimodalAnalysis("No readable Bengali or English text was detected.", emptyMap())
         }
-        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("A settings screen with three icons is visible.") }
+        val remote = FakeAnalyzer(true) { _, _ -> MultimodalAnalysis("A settings screen with three icons is visible.", emptyMap()) }
         val analyzer = LocalFirstMultimodalAnalyzer(local, remote) { true }
 
         val result = analyzer.analyze(refs, "Read the visible text.")

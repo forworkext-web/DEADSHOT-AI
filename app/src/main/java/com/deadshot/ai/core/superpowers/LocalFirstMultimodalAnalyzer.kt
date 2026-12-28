@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.superpowers
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Local-first multimodal execution with a bounded remote fallback.
  *
@@ -16,7 +18,7 @@ class LocalFirstMultimodalAnalyzer(
     override val remoteOnly: Boolean = false
 
     override suspend fun analyze(references: List<String>, prompt: String): MultimodalAnalysis {
-        val localOutcome = runCatching { local.analyze(references, prompt) }
+        val localOutcome = analyzeSafely(local, references, prompt)
         val localResult = localOutcome.getOrNull()
         val shouldUseRemote = localResult == null || needsNonTextVisualReasoning(prompt, localResult)
 
@@ -26,7 +28,7 @@ class LocalFirstMultimodalAnalyzer(
             }
         }
 
-        val remoteOutcome = runCatching { remote.analyze(references, prompt) }
+        val remoteOutcome = analyzeSafely(remote, references, prompt)
         val remoteResult = remoteOutcome.getOrNull()
         if (remoteResult == null) {
             if (localResult != null) {
@@ -60,6 +62,18 @@ class LocalFirstMultimodalAnalyzer(
             summary = "LOCAL OCR AND REASONING:\n${localResult.summary}\n\nONLINE VISUAL ANALYSIS:\n${remoteResult.summary}",
             modalityNotes = combinedNotes
         )
+    }
+
+    private suspend fun analyzeSafely(
+        analyzer: MultimodalAnalyzer,
+        references: List<String>,
+        prompt: String
+    ): Result<MultimodalAnalysis> = try {
+        Result.success(analyzer.analyze(references, prompt))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     private fun needsNonTextVisualReasoning(prompt: String, local: MultimodalAnalysis): Boolean {
