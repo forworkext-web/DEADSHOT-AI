@@ -46,7 +46,7 @@ class SuperpowerSkillAdapter(
                 MemoryOperation.SAVE, null -> ActionKind.CREATE_LOCAL_DRAFT
             }
             SuperpowerId.WORKFLOW_BRIDGE ->
-                (hubActionKindFor(request))
+                if (request.connectorMutatesExternalState) ActionKind.UNKNOWN else hubActionKindFor(request)
             SuperpowerId.SELF_EVOLUTION ->
                 if (request.codeProposal != null) ActionKind.INSTALL_CODE_OR_APP
                 else ActionKind.CREATE_LOCAL_DRAFT
@@ -72,7 +72,9 @@ class SuperpowerSkillAdapter(
             !Regex("(?m)^state_verified: true$").containsMatchIn(output)
         ) return null
         val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
-        if (hub.isReadOnlyWorkflowAction(request.connectorId, request.connectorAction)) return null
+        if (!request.connectorMutatesExternalState &&
+            hub.isReadOnlyWorkflowAction(request.connectorId, request.connectorAction)
+        ) return null
         val receiptReference = Regex("(?m)^receipt_reference: ([^\\r\\n]{8,180})$")
             .find(output)?.groupValues?.get(1) ?: return null
         val digest = proofDigest(
