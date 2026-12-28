@@ -31,6 +31,10 @@ data class CreatorRnnoiseResult(
     val durationMillis: Long
 )
 
+fun interface CreatorSpeechDenoiser {
+    fun process(source: File, destination: File, checkActive: () -> Unit = {}): CreatorRnnoiseResult
+}
+
 /**
  * Offline RNNoise WAV adapter. Inputs are resampled to 48 kHz mono for RNNoise inference;
  * the denoised mono signal is written as 48 kHz stereo PCM for the existing media mixer.
@@ -38,9 +42,9 @@ data class CreatorRnnoiseResult(
  */
 class CreatorRnnoiseProcessor private constructor(
     private val native: CreatorRnnoiseNative
-) {
+) : CreatorSpeechDenoiser {
     constructor() : this(CreatorRnnoiseNative())
-    fun process(
+    override fun process(
         source: File,
         destination: File,
         checkActive: () -> Unit = {}
