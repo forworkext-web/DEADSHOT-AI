@@ -2096,7 +2096,7 @@ private fun isImageAttachment(attachment: ChatAttachment): Boolean {
     return mime.startsWith("image/") || listOf(".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff").any(name::endsWith)
 }
 
-private fun isLocalOcrRequest(prompt: String): Boolean {
+internal fun isLocalOcrRequest(prompt: String): Boolean {
     val text = prompt.lowercase(Locale.ROOT)
     return listOf(
         "ocr", "read the text", "extract text", "extract the text", "what does this say",
