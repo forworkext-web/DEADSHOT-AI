@@ -741,6 +741,8 @@ fun AssistantChatScreen(
         }
     }
     fun startVoiceInput() {
+        autoSubmitNextVoiceResult = true
+        speakNextResponse = true
         if (AudioCaptureController.isActive) {
             val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
             if (!preferences.getBoolean("always_ready_voice_enabled", false)) {
