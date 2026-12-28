@@ -101,4 +101,3 @@ object ActionProofVerifier {
         return result
     }
 }
-}
