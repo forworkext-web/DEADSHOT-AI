@@ -556,8 +556,9 @@ class DeadshotRuntime(context: Context) {
             },
             cloudDataTransferAllowed = { request ->
                 request.mediaReferences == listOf(LocalScreenOcrMultimodalAnalyzer.LIVE_SCREEN_REFERENCE) &&
-                    request.privateDataIncluded &&
-                    LiveScreenShareSession.isCloudVisionConsentGranted
+                    LiveScreenShareSession.isActive &&
+                    LiveScreenShareSession.isCloudVisionConsentGranted &&
+                    brain.modelRouter.hasReadyOnlineProvider()
             }
         )
         SuperpowerId.entries.forEach { engineId ->

@@ -892,6 +892,7 @@ fun AssistantChatScreen(
                         screenShareActiveForTurn &&
                             allowGeminiScreenFrames &&
                             LiveScreenShareSession.isCloudVisionConsentGranted &&
+                            brain.modelRouter.hasReadyOnlineProvider() &&
                             requestSensitivity != DataSensitivity.CONFIDENTIAL &&
                             !prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     // Screen sharing is local-only by default. The one-frame Gemini bridge
