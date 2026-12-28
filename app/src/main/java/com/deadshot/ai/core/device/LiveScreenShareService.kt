@@ -35,6 +35,7 @@ data class LiveScreenShareSnapshot(
     val lastOcrText: String = "",
     val status: String = "Screen sharing is off.",
     val lastFrameAtEpochMillis: Long? = null,
+    val lastCaptureAtEpochMillis: Long? = null,
     val lastChangeDistanceBits: Int = 0,
     val lastChangeReason: String = "none"
 )
@@ -83,8 +84,10 @@ object LiveScreenShareSession {
             if (!previous.active) {
                 null
             } else {
+                val capturedAtEpochMillis = System.currentTimeMillis()
                 val decision = changeDetector.evaluate(jpeg, android.os.SystemClock.elapsedRealtime())
                 if (!decision.changed) {
+                    mutableState.value = previous.copy(lastCaptureAtEpochMillis = capturedAtEpochMillis)
                     false
                 } else {
                     latestFrame?.fill(0)
@@ -92,7 +95,8 @@ object LiveScreenShareSession {
                     mutableState.value = previous.copy(
                         frameCount = previous.frameCount + 1,
                         status = "Screen changed · analysing the new frame locally.",
-                        lastFrameAtEpochMillis = System.currentTimeMillis(),
+                        lastFrameAtEpochMillis = capturedAtEpochMillis,
+                        lastCaptureAtEpochMillis = capturedAtEpochMillis,
                         lastChangeDistanceBits = decision.differenceBits,
                         lastChangeReason = decision.reason.name
                     )
