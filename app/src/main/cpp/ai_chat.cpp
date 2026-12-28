@@ -302,7 +302,7 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
     system_prompt_position = 0;
     current_position = 0;
 
-    if (clear_kv_cache)
+    if (clear_kv_cache && g_context != nullptr)
         llama_memory_clear(llama_get_memory(g_context), false);
 }
 
