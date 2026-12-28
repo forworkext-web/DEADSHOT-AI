@@ -926,6 +926,31 @@ fun AssistantChatScreen(
                         voiceStatus = "Message queued and will be processed in order."
                         return
                     }
+                    val navigationRoute = if (attachmentContext.isBlank()) {
+                        com.deadshot.ai.core.audio.VoiceNavigationCommandParser.parse(prompt)
+                    } else null
+                    if (navigationRoute != null) {
+                        draft = ""
+                        if (!userMessageAlreadyAdded) {
+                            lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = prompt)
+                        }
+                        com.deadshot.ai.core.audio.AudioUiStateStore.requestNavigation(navigationRoute)
+                        val destination = when (navigationRoute) {
+                            "security" -> "Settings"
+                            "connectors" -> "Plugins"
+                            "repository" -> "Repository Console"
+                            "browser" -> "Browser"
+                            "history" -> "History"
+                            else -> "Chat"
+                        }
+                        val acknowledgement = "Opening $destination."
+                        lines += ChatLine(nextId++, false, acknowledgement, includeInModelContext = false)
+                        if (speakNextResponse || com.deadshot.ai.core.audio.VoiceConversationMode.isContinuousEnabled(context)) {
+                            speakResponse(acknowledgement)
+                            speakNextResponse = false
+                        }
+                        return
+                    }
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
