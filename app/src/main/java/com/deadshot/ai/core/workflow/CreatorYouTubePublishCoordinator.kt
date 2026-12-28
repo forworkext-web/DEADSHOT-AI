@@ -192,14 +192,14 @@ class CreatorYouTubePublishCoordinator(
     }
 
     /** Persists the fresh second-stage approval before visibility work is enqueued. */
-    fun approveVisibilityChange(
+    suspend fun approveVisibilityChange(
         jobId: String,
         approval: CreatorYouTubePublishApproval
-    ): CreatorYouTubePublishJob {
+    ): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
         require(approval.visibility != CreatorYouTubeVisibility.PRIVATE) {
             "Choose PUBLIC or UNLISTED for the visibility-change approval."
         }
-        return jobs.approveVisibilityChange(jobId, approval)
+        jobs.approveVisibilityChange(jobId, approval)
     }
 
     /** Convenience path for foreground execution: persist approval, then apply visibility. */
