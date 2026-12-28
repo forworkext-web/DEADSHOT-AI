@@ -441,7 +441,11 @@ class WorkflowOrchestrator(
                     receipt != null &&
                         receipt.taskId == "${plan.id}.${result.stepId}" &&
                         receipt.status == TaskStatus.SUCCEEDED &&
-                        receipt.verification == ActionVerification.VERIFIED
+                        receipt.verification == ActionVerification.VERIFIED &&
+                        receipt.proofReference?.matches(
+                            Regex("^[a-z][a-z0-9-]{1,40}:[A-Za-z0-9._:-]{8,180}$")
+                        ) == true &&
+                        !receipt.verifiedBy.isNullOrBlank() && receipt.verifiedBy.length <= 200
                 ) {
                     "Saved step ${result.stepId} is missing a valid verified host proof receipt and cannot be skipped."
                 }
@@ -449,7 +453,9 @@ class WorkflowOrchestrator(
                 require(
                     result.taskResult.taskId == "${plan.id}.${result.stepId}" &&
                         result.taskResult.status == TaskStatus.SUCCEEDED &&
-                        result.taskResult.verification == ActionVerification.NOT_REQUIRED
+                        result.taskResult.verification == ActionVerification.NOT_REQUIRED &&
+                        result.taskResult.proofReference == null &&
+                        result.taskResult.verifiedBy == null
                 ) {
                     "Saved step ${result.stepId} contains an invalid task receipt."
                 }
