@@ -13,8 +13,11 @@ class FrameChangePolicyTest {
         val baseline = ByteArray(96) { 80 }
         val smallNoise = ByteArray(96) { 82 }
         assertFalse(FrameChangePolicy.isSignificant(FrameChangePolicy.score(baseline, smallNoise)))
-        val changed = baseline.copyOf()
-        for (index in 0 until 12) changed[index] = 140.toByte()
-        assertTrue(FrameChangePolicy.isSignificant(FrameChangePolicy.score(baseline, changed)))
+        val tinyUiChange = baseline.copyOf()
+        for (index in 0 until 2) tinyUiChange[index] = 140.toByte()
+        assertFalse(FrameChangePolicy.isSignificant(FrameChangePolicy.score(baseline, tinyUiChange)))
+        val smallUiChange = baseline.copyOf()
+        for (index in 0 until 4) smallUiChange[index] = 140.toByte()
+        assertTrue(FrameChangePolicy.isSignificant(FrameChangePolicy.score(baseline, smallUiChange)))
     }
 }
