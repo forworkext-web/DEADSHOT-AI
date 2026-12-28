@@ -22,7 +22,11 @@ data class BrainTaskResult(
     /** Total attempts permitted only by a registered SafeRetryDeadshotSkill; defaults to one. */
     val safeRetryLimit: Int = 1,
     /** A success receipt is VERIFIED only when a trusted host skill supplies evidence. */
-    val verification: ActionVerification = ActionVerification.UNVERIFIED
+    val verification: ActionVerification = ActionVerification.UNVERIFIED,
+    /** Host evidence identifier returned by the proof-aware adapter; never model-authored. */
+    val proofReference: String? = null,
+    /** Fully qualified host verifier implementation which issued the evidence. */
+    val verifiedBy: String? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
