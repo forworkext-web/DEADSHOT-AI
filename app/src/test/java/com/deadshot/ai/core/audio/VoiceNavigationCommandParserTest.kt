@@ -8,7 +8,7 @@ class VoiceNavigationCommandParserTest {
     @Test
     fun parsesEnglishDestinations() {
         assertEquals("security", VoiceNavigationCommandParser.parse("open voice settings"))
-        assertEquals("plugins", VoiceNavigationCommandParser.parse("show plugins"))
+        assertEquals("connectors", VoiceNavigationCommandParser.parse("show plugins"))
         assertEquals("repository", VoiceNavigationCommandParser.parse("open repository console"))
         assertEquals("browser", VoiceNavigationCommandParser.parse("go to browser"))
         assertEquals("history", VoiceNavigationCommandParser.parse("open history"))
@@ -18,7 +18,7 @@ class VoiceNavigationCommandParserTest {
     @Test
     fun parsesBanglaDestinations() {
         assertEquals("security", VoiceNavigationCommandParser.parse("সেটিংস খোলো"))
-        assertEquals("plugins", VoiceNavigationCommandParser.parse("প্লাগইন খোলো"))
+        assertEquals("connectors", VoiceNavigationCommandParser.parse("প্লাগইন খোলো"))
         assertEquals("repository", VoiceNavigationCommandParser.parse("রিপোজিটরি কনসোল খোলো"))
         assertEquals("browser", VoiceNavigationCommandParser.parse("ব্রাউজার খোলো"))
     }
