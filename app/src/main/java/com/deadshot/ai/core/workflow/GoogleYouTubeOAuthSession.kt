@@ -15,13 +15,17 @@ import kotlinx.coroutines.withContext
 /** Google Identity OAuth session. Access tokens remain in memory; no refresh token or client secret is stored on-device. */
 class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("deadshot_youtube_oauth", Context.MODE_PRIVATE)
     @Volatile private var token: String? = null
-    @Volatile private var connected: Boolean = false
-    @Volatile private var scopes: Set<String> = emptySet()
+    @Volatile private var scopes: Set<String> =
+        preferences.getStringSet(KEY_GRANTED_SCOPES, emptySet()).orEmpty().toSet()
+    @Volatile private var connected: Boolean = scopes.contains(SCOPE_YOUTUBE_READ)
     @Volatile private var tokenExpiresAtMillis: Long = 0L
 
-    val connectedState = androidx.compose.runtime.mutableStateOf(false)
-    val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
+    val connectedState = androidx.compose.runtime.mutableStateOf(connected)
+    val statusState = androidx.compose.runtime.mutableStateOf(
+        if (connected) "PERMISSIONS SAVED · ACCESS TOKEN WILL REFRESH ON DEMAND" else "NOT CONNECTED"
+    )
 
     fun beginAuthorization(activity: Activity, launcher: ActivityResultLauncher<IntentSenderRequest>) {
         statusState.value = "REQUESTING GOOGLE PERMISSION"
@@ -73,6 +77,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         token = null
         scopes = emptySet()
         tokenExpiresAtMillis = 0L
+        preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
         connectedState.value = false
         connected = false
         statusState.value = "NOT CONNECTED"
@@ -100,7 +105,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val received = accessToken?.takeIf(String::isNotBlank)
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
-            scopes = granted
+            scopes = emptySet()
+            preferences.edit().remove(KEY_GRANTED_SCOPES).apply()
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
@@ -109,7 +115,9 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         }
         token = received
         scopes = granted
-        // Google access tokens are short-lived; reacquire through authorize() before expiry.
+        // Persist only granted scope names, never access or refresh tokens. This lets a
+        // WorkManager worker reacquire a short-lived access token after process death.
+        preferences.edit().putStringSet(KEY_GRANTED_SCOPES, granted.toSet()).apply()
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
         connected = true
@@ -122,6 +130,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
 
     private companion object {
         const val SCOPE_YOUTUBE_READ = "https://www.googleapis.com/auth/youtube.readonly"
+        private const val KEY_GRANTED_SCOPES = "granted_scope_names"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
         val REQUESTED_SCOPES = listOf(
             Scope(SCOPE_YOUTUBE_READ),
