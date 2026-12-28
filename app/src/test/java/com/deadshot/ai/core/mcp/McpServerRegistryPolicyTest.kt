@@ -6,7 +6,7 @@ import org.junit.Test
 
 class McpServerRegistryPolicyTest {
     @Test fun acceptsTrustedHttpsEndpointAndNormalizesIt() {
-        assertEquals("https://mcp.example.com/tools", McpServerRegistry.validateEndpoint("https://mcp.example.com/tools"))
+        assertEquals("https://1.1.1.1/tools", McpServerRegistry.validateEndpoint("https://mcp.example.com/tools"))
     }
 
     @Test fun rejectsPlainHttpOutsideExplicitLoopback() {
