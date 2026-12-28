@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
+import com.deadshot.ai.core.domain.ActionKind
 import android.content.Context
 import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
 import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
@@ -19,9 +21,26 @@ class CreatorYouTubePublishSkill(
     private val applicationContext: Context,
     private val jobs: CreatorYouTubePublishJobStore,
     private val projectsRootDirectory: File
-) : DeadshotSkill {
+) : ProofAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+    override val actionKind: ActionKind = ActionKind.PUBLISH_CONTENT
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        val jobId = JOB_ID.find(task.instruction)?.groupValues?.get(1) ?: return null
+        val queuedJobId = Regex("(?m)^Job: ([A-Za-z0-9._-]{4,64})$").find(output)
+            ?.groupValues?.get(1) ?: return null
+        val workId = Regex("(?m)^WorkManager ID: ([0-9a-fA-F-]{36})$").find(output)
+            ?.groupValues?.get(1) ?: return null
+        if (jobId != queuedJobId || !output.startsWith("[YOUTUBE PRIVATE UPLOAD QUEUED]") ||
+            !output.contains("Visibility: PRIVATE")
+        ) return null
+        return SkillExecutionProof(
+            taskId = task.id,
+            evidenceReference = "youtube-upload-work:$workId",
+            verifiedBy = javaClass.name
+        )
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the YouTube private-upload executor." }
