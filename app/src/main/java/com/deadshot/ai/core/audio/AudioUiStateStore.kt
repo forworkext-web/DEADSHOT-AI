@@ -131,7 +131,7 @@ object AudioUiStateStore {
 
     /** Only known app destinations can be requested by deterministic voice commands. */
     fun requestNavigation(route: String) {
-        if (route in setOf("chat", "browser", "history", "plugins", "repository", "security")) {
+        if (route in setOf("chat", "browser", "history", "connectors", "repository", "security")) {
             mutableNavigationRequests.tryEmit(route)
         }
     }
