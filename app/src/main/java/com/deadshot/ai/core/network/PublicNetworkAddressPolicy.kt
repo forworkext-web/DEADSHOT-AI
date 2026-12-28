@@ -21,13 +21,14 @@ object PublicNetworkAddressPolicy {
 
     fun resolvesOnlyToPublicAddresses(host: String): Boolean = runCatching {
         val normalized = host.trim().trim('[', ']').trimEnd('.')
-        if (normalized.isBlank()) return false
+        if (normalized.isBlank() || !isCanonicalNumericHost(normalized)) return false
         val addresses = InetAddress.getAllByName(normalized)
         addresses.isNotEmpty() && addresses.all(::isPublicAddress)
     }.getOrDefault(false)
 
     fun resolvesOnlyToLoopback(host: String): Boolean = runCatching {
         val normalized = host.trim().trim('[', ']').trimEnd('.')
+        if (normalized.isBlank() || !isCanonicalNumericHost(normalized)) return false
         val addresses = InetAddress.getAllByName(normalized)
         addresses.isNotEmpty() && addresses.all { it.isLoopbackAddress }
     }.getOrDefault(false)
