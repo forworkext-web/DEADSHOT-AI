@@ -15,14 +15,14 @@ object FrameChangePolicy {
         }
         return changed.toFloat() / current.size.toFloat()
     }
-    fun isSignificant(score: Float, minimumChangedRatio: Float = 0.08f): Boolean =
+    fun isSignificant(score: Float, minimumChangedRatio: Float = 0.03f): Boolean =
         score.isFinite() && score.coerceIn(0f, 1f) >= minimumChangedRatio
 }
 
 /** Stores only a compact luma signature between captures. */
 class ScreenFrameChangeDetector(
     private val columns: Int = 12, private val rows: Int = 8,
-    private val luminanceThreshold: Int = 18, private val minimumChangedRatio: Float = 0.08f
+    private val luminanceThreshold: Int = 18, private val minimumChangedRatio: Float = 0.03f
 ) {
     private var previousSignature: ByteArray? = null
     init {
