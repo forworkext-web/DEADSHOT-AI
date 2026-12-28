@@ -1106,9 +1106,9 @@ private fun SecurityScreen(
             }.getOrDefault(false)
             audioInstallStatus = when {
                 wakeWordModelInstalled && whisperAsrInstalled && sileroVadModelInstalled ->
-                    "Wake Word, Whisper Tiny and Silero VAD are installed and hash-verified. Enable Always-Ready Audio to arm the local listener."
+                    "Wake Word, Whisper Tiny and Silero VAD are installed and hash-verified. Use voice commands or TALK in Chat to control the local listener."
                 else ->
-                    "Core Wake Word, Whisper Tiny and Silero VAD weights are bundled in the APK. They are copied to private storage and hash-verified automatically when Always-Ready Audio starts; no extra voice-model download is required."
+                    "Core Wake Word, Whisper Tiny and Silero VAD weights are bundled in the APK. They are copied to private storage and hash-verified automatically on first voice activation; no separate voice-model download is required."
             }
         }
         Card(
@@ -1196,26 +1196,6 @@ private fun SecurityScreen(
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
         val audioIntelligenceState by com.deadshot.ai.core.audio.AudioUiStateStore.state.collectAsState()
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
-        val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-            contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { granted ->
-            if (granted) {
-                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
-                            .putBoolean("voice_conversation_enabled", false).apply()
-                runCatching {
-                    com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    audioCaptureStatus = "Microphone service requested. Wake Word model must install and pass integrity checks before detection becomes ready."
-                }.onFailure {
-                    audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
-                }
-            } else {
-                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("always_ready_voice_enabled", false)
-                                .putBoolean("voice_conversation_enabled", false).apply()
-                audioCaptureStatus = "Microphone permission was not granted."
-            }
-        }
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
@@ -1254,36 +1234,10 @@ private fun SecurityScreen(
                     color = if (audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR) Color(0xFFFF8895) else Muted,
                     fontSize = 9.sp
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                                android.content.pm.PackageManager.PERMISSION_GRANTED
-                            ) {
-                                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
-                                    .putBoolean("voice_conversation_enabled", false).apply()
-                                com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                            } else {
-                                audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = !audioCaptureEnabled,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                    ) { Text("ENABLE ALWAYS-READY", fontSize = 9.sp) }
-                    OutlinedButton(
-                        onClick = {
-                            com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
-                            context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                .edit().putBoolean("always_ready_voice_enabled", false)
-                                    .putBoolean("voice_conversation_enabled", false).apply()
-                            audioCaptureStatus = "Always-Ready voice disabled by owner."
-                        },
-                        enabled = audioCaptureEnabled,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("STOP AUDIO", fontSize = 9.sp) }
-                }
+                Text(
+                    "VOICE CONTROLS · say Wake Word On, Wake Word Off, Voice Mode Start or Voice Mode Off. Use TALK in Chat to re-enable voice after Wake Word is turned off. Android still controls the one-time microphone permission and foreground notification.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
         }
 
