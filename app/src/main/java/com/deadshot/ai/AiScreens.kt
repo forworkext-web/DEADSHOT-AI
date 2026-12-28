@@ -110,7 +110,6 @@ import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
-import com.deadshot.ai.core.audio.BundledTtsAssets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1102,7 +1101,7 @@ fun AssistantChatScreen(
                     }
                     is AudioUiEvent.Response -> {
                         lines += ChatLine(nextId++, false, event.text)
-                        if (event.source == "voice") speakResponse(event.text)
+                        if (event.source == "voice" && !event.spokenBySystemTts) speakResponse(event.text)
                     }
                     is AudioUiEvent.Error -> {
                         lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
@@ -1820,7 +1819,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
-    val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
@@ -1946,19 +1944,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("OFFLINE VOICE FOUNDATION", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (ttsAssets.isBundled) {
-                        val sizeMb = ttsAssets.bundledSizeBytes() / (1024L * 1024L)
-                        "tiny-swara and Mithi Tiny assets are bundled in the APK ($sizeMb MB). Their native Android phonemizer/inference adapters are not yet active, so they are not presented as working offline voices."
-                    } else {
-                        "Bengali TTS model assets are not present in this APK."
-                    },
+                    "Speech output uses Android's installed TextToSpeech engine. The small voice assistant is independent of Qwen and Gemini, and can speak local responses before either brain is connected.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
                 Text(
-                    "Whisper Tiny offline ASR is bundled and activates with Always-Ready Voice. Speech output starts with Android Text-to-Speech; Tiny-Swara and Mithi Tiny model-specific phonemizer/inference adapters remain an integration task.",
-                    color = Color(0xFFFFC66D),
+                    "Always-Ready voice uses bundled offline Whisper Tiny for speech recognition and Android TextToSpeech for speech output. To speak Bengali offline, an offline Bengali voice must be installed in Android Text-to-Speech settings. No separate third-party TTS model is required.",
+                    color = AiMuted,
                     fontSize = 10.sp,
                     lineHeight = 14.sp
                 )
