@@ -33,7 +33,8 @@ class CreatorYouTubePublishWorkerTest {
             RuntimeException("middle", IOException("timeout"))
         )
         assertTrue(failure.hasIoCause())
-    
+    }
+
     @Test
     fun uploadRetriesOnlyWhenTheSameSessionWasPersisted() {
         assertTrue(canRetryYouTubeOperation(
@@ -76,6 +77,4 @@ class CreatorYouTubePublishWorkerTest {
             visibility = CreatorYouTubeVisibility.PRIVATE
         ))
     }
-
-}
 }
