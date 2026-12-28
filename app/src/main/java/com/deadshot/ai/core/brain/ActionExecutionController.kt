@@ -76,8 +76,10 @@ data class SkillExecutionProof(
 object ActionProofVerifier {
     fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
         val startedAt = System.nanoTime()
-        val requiresProof = (skill as? ConditionalActionProofSkill)?.requiresExecutionProof(task)
-            ?: ActionRiskPolicy.decision(task.actionKind).required
+        // A skill may add proof requirements for a routine action, but cannot waive
+        // proof mandated centrally for sensitive, destructive or unknown action kinds.
+        val requiresProof = ActionRiskPolicy.decision(task.actionKind).required ||
+            ((skill as? ConditionalActionProofSkill)?.requiresExecutionProof(task) == true)
         val result = if (!requiresProof) {
             ActionVerification.NOT_REQUIRED
         } else {
