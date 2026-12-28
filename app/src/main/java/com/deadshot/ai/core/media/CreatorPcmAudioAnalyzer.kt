@@ -19,7 +19,7 @@ data class CreatorPcmAudioAnalysis(
     val rmsDbfs: Float get() = if (rms <= 0f) Float.NEGATIVE_INFINITY else (20.0 * kotlin.math.log10(rms.toDouble())).toFloat()
 }
 
-/** Streaming deterministic PCM sample analyser; reports sample peak/RMS, clipping and digital silence only. */
+/** Streaming PCM analyser for sample peak/RMS, clipping, silence and gated EBU R128 integrated loudness. */
 class CreatorPcmAudioAnalyzer {
     fun analyze(file: java.io.File, checkActive: () -> Unit = {}): CreatorPcmAudioAnalysis {
         val reader = CreatorPcmWavReader(file)
