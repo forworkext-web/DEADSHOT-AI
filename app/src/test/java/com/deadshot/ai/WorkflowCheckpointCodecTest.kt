@@ -1,5 +1,8 @@
 package com.deadshot.ai
 
+import com.deadshot.ai.core.brain.ActionVerification
+import com.deadshot.ai.core.brain.BrainTaskResult
+import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.workflow.WorkflowPlan
@@ -59,6 +62,49 @@ class WorkflowCheckpointCodecTest {
         val decoded = WorkflowCheckpointCodec.decode(encoded, setOf("research"))
         assertEquals(20, decoded.completedSteps.size)
         assertTrue(decoded.completedSteps.all { it.message.length <= 1_000 })
+    }
+
+    @Test
+    fun refusesToCheckpointSensitiveStepWithoutVerifiedHostReceipt() {
+        val sensitivePlan = plan.copy(
+            steps = listOf(WorkflowStepSpec(
+                "publish", "publisher", "Publish content", actionKind = ActionKind.PUBLISH_CONTENT
+            ))
+        )
+        val unverified = WorkflowStepResult(
+            "publish", "publisher", WorkflowStepStatus.SUCCEEDED, "server returned"
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            WorkflowCheckpointCodec.encode(sensitivePlan, listOf(unverified))
+        }
+    }
+
+    @Test
+    fun roundTripsVerifiedProofReceiptForSensitiveStep() {
+        val sensitivePlan = plan.copy(
+            steps = listOf(WorkflowStepSpec(
+                "publish", "publisher", "Publish content", actionKind = ActionKind.PUBLISH_CONTENT
+            ))
+        )
+        val taskId = "${sensitivePlan.id}.publish"
+        val verified = WorkflowStepResult(
+            "publish",
+            "publisher",
+            WorkflowStepStatus.SUCCEEDED,
+            "Published and independently verified",
+            BrainTaskResult(
+                taskId,
+                TaskStatus.SUCCEEDED,
+                "Published and independently verified",
+                verification = ActionVerification.VERIFIED
+            )
+        )
+        val decoded = WorkflowCheckpointCodec.decode(
+            WorkflowCheckpointCodec.encode(sensitivePlan, listOf(verified)),
+            setOf("publisher")
+        )
+        assertEquals(ActionVerification.VERIFIED, decoded.completedSteps.single().taskResult?.verification)
+        assertEquals(taskId, decoded.completedSteps.single().taskResult?.taskId)
     }
 
     @Test
