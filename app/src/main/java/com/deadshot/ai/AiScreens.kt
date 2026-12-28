@@ -805,7 +805,7 @@ fun AssistantChatScreen(
                     CharacterModeController.applyAutomaticSelection(context, prompt)
                     if (boardroom.recognizesOwnerCommand(prompt) || boardroom.isMeetingActive()) {
                         scope.launch {
-                            val boardReply = runCatching {
+                            val boardReply = runCatchingCancellable {
                                 if (boardroom.recognizesOwnerCommand(prompt)) boardroom.handleOwnerCommand(prompt)
                                 else boardroom.handleMeetingConversation(prompt)
                             }.getOrElse { "Board Meeting command failed: ${it.message ?: it.javaClass.simpleName}" }

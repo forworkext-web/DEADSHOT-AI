@@ -12,6 +12,7 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.workflow.BackgroundResourceDecision
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import kotlinx.coroutines.CancellationException
+import com.deadshot.ai.core.brain.runCatchingCancellable
 
 /** Periodic device/Board evaluator that writes bounded suggestions to encrypted memory only. */
 class ProactiveAssistantWorker(
@@ -50,7 +51,7 @@ class ProactiveAssistantWorker(
             val generated = if (
                 runtime.backgroundResourceMonitor.decision() == BackgroundResourceDecision.RUN &&
                 runtime.brain.modelRouter.hasReadyProvider()
-            ) runCatching {
+            ) runCatchingCancellable {
                 runtime.brain.generateTextOnly(
                     ModelRequest(
                         prompt = """

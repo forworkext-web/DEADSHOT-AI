@@ -8,6 +8,8 @@ import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 internal fun Throwable.hasTransientIoCause(): Boolean =
     generateSequence(this) { it.cause }.take(16).any { it is IOException }
@@ -72,7 +74,17 @@ class AgentTaskWorker(
             // Detailed output is already persisted in encrypted Board task history.
             Result.success()
         } catch (cancelled: CancellationException) {
-            // WorkManager cancellation is an owner/system control signal, not a task failure.
+            withContext(NonCancellable) {
+                coordinator?.let { activeCoordinator ->
+                    runCatching {
+                        activeCoordinator.markBackgroundTaskInterrupted(
+                            taskId = taskId,
+                            mode = mode,
+                            reason = cancelled.message ?: "WorkManager interrupted this task."
+                        )
+                    }
+                }
+            }
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message ?: error::class.java.simpleName

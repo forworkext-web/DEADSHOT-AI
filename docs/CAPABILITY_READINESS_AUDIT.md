@@ -44,12 +44,12 @@ The retrieved approved 42-Superpower blueprint explicitly identifies entries 28�
 | 33 | Intelligent Photo Studio | Local crop/resize/color operations and bounded image processing exist; semantic selection, generative fill and layer editing are absent. | PARTIALLY_IMPLEMENTED |
 | 34 | Image Restoration Guardian | A pinned EDSR x4 super-resolution path exists; a broader restoration/quality guardian with denoise, deblur and validated recovery is absent. | PARTIALLY_IMPLEMENTED |
 | 35 | Motion & Animation Director | Editable timelines and procedural Canvas motion render review previews; advanced 3D, motion capture and autonomous animation are absent. | PARTIALLY_IMPLEMENTED |
-| 36 | Real-time Editing Copilot | No real-time editing copilot adapter is registered. | MISSING |
+| 36 | Real-time Editing Copilot | Registered encrypted/reversible timeline editor supports project listing/validation/undo and bounded GRAPHICS-clip move, trim, text and motion edits; it does not edit live playback or narration timing. | PARTIALLY_IMPLEMENTED |
 | 37 | Social Media Command Center | YouTube Data/Analytics API foundations exist; other social platforms and cross-platform command orchestration are absent. | PARTIALLY_IMPLEMENTED |
 | 38 | Community Intelligence | Bounded YouTube comment reading and approval-based replies exist; cross-platform community intelligence is absent. | PARTIALLY_IMPLEMENTED |
 | 39 | Real-time Voice Intelligence | Offline Whisper/wake-word foundations remain; Android SpeechRecognizer provides the explicitly consented foreground fallback, and Android TextToSpeech is now the only speech-output engine. No separate neural TTS model is bundled. | PARTIALLY_IMPLEMENTED |
 | 40 | Screen & UI Operator | Android Accessibility, MediaProjection and local OCR exist; bounded exact-label taps and focused-field text entry require per-action owner approval and foreground verification. Financial, credential and destructive actions fail closed; target-device acceptance remains pending. | PARTIALLY_IMPLEMENTED |
-| 41 | Universal Event Scheduler | WorkManager jobs/checkpoints exist for selected workflows; a general event-trigger/scheduling engine is not registered. | PARTIALLY_IMPLEMENTED |
+| 41 | Universal Event Scheduler | Owner-approved WorkManager one-time/daily/weekly scheduling and cancellation for existing saved Creator workflow checkpoints; best-effort timing, not an exact alarm or general external-calendar/event trigger. | PARTIALLY_IMPLEMENTED |
 | 42 | Intelligent Data Analyst | Deterministic local bounded CSV descriptive analysis is implemented and unit-tested; broader analytics and device acceptance are not established. | IMPLEMENTED (BOUNDED SCOPE) |
 
 The exact original names/order for entries 1–27 are not present in the repository's recovered blueprint or current conversation evidence. Do not invent replacements, infer them from the 15 Meta-Intelligence IDs, or substitute the 21 earlier U/A feature codes. Continue auditing and implementing all independently evidenced existing engines; keep the 1–27 mapping explicitly unresolved until the original approved source is recovered.
@@ -140,3 +140,18 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 - YouTube: CreatorYouTubeApiClient.kt, CreatorYouTubeChannelManager.kt, YouTubeAnalyticsReadGateway.kt, YouTubeChannelAnalystSkill.kt.
 
 Final status: meaningful engines are integrated and testable, but the complete requested scope is not finished. PR #28 remains draft. The first inspected Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch now passes a resolved directory File and preserves the generated-assets task dependency. Exact-head CI must rerun and pass before this candidate can be called build-validated. Keep PR #28 in draft until remaining blockers have actual implementation, exact-head CI and required device/owner acceptance.
+
+## 2026-12-28 — Additional source reconciliation and reliability fixes
+
+This entry records source changes only. It does not claim JVM tests, Android build, cloud-account verification or physical-device acceptance have passed.
+
+- Entry 36 is **PARTIALLY_IMPLEMENTED**, not missing: `RealTimeEditingCopilotSkill` is registered and edits an encrypted, reversible timeline. Its current scope is GRAPHICS clips only; narration timing and live-playback editing are not supported.
+- Entry 41 is **PARTIALLY_IMPLEMENTED**: `UniversalEventSchedulerSkill` can schedule/cancel an existing saved Creator workflow through WorkManager (one-time/daily/weekly). Timing is best-effort and does not provide exact alarms or a general calendar/event-trigger service.
+- Board coroutine cancellation is propagated rather than converted into fallback text. WorkManager interruption now persists Board task state as resumable PAUSED unless the owner explicitly requested CANCEL; the Creator workflow worker similarly preserves its last encrypted checkpoint and avoids stale RUNNING state. Regression tests were added but remain unexecuted until CI.
+- PUBLIC Board requests use the conservative request-sensitivity classifier and do not inherit stored agent memory or older personal task reports. Dark Board remains CONFIDENTIAL. This is a source-level boundary, not a substitute for target-device or cloud-provider acceptance.
+- Board Meeting and Proactive Assistant suspend calls now propagate coroutine cancellation.
+- Current provider policy permits a verified Gemini provider to receive CONFIDENTIAL requests through AUTO/CLOUD_ONLY. Live screen sharing can send one current in-memory frame to Gemini while an Android projection session is active. This matches the current no-extra-consent routing requirement; exclude credentials, tokens, passwords and private account secrets from prompts.
+- The Android workflow's PR target filter includes the active integration base. Feature pushes are excluded so a PR update runs one validation workflow rather than duplicate push and PR workflows.
+- No CI run is started during source preparation. Hosted tests/build remain deferred until the consolidated source and tests are ready.
+
+Release blockers remain: approved 1–27 Superpower source reconciliation, PDF/Office mixed-file intelligence, end-to-end Qwen-driven coding repair/PR workflow, full Engine Forge sandbox/build/attestation/rollback, cross-platform social adapters, final audio mastering/rights validation, broader photo restoration/generative editing, physical Android 11 acceptance and signed-release upgrade validation.

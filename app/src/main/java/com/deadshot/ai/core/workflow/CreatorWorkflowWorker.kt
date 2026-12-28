@@ -12,6 +12,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.deadshot.ai.DeadshotRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,6 +23,14 @@ import java.io.IOException
  * WorkManager stores only a project ID; no scripts, media, tokens or credentials
  * are copied into WorkManager's plaintext input Data.
  */
+
+/** Preserve resumable checkpoints on worker interruption without overwriting terminal results. */
+internal fun creatorWorkflowStatusAfterInterruption(currentStatus: String): String? = when {
+    currentStatus in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS", "BLOCKED", "FAILED", "CANCELLED") -> null
+    currentStatus.startsWith("PAUSED") -> currentStatus
+    else -> "PAUSED_INTERRUPTED"
+}
+
 class CreatorWorkflowWorker(
     appContext: Context,
     params: WorkerParameters
@@ -146,6 +155,19 @@ class CreatorWorkflowWorker(
                 WorkflowStatus.FAILED -> Result.failure()
             }
         } catch (cancelled: CancellationException) {
+            // Preserve the last encrypted checkpoint; a WorkManager stop must not leave RUNNING state.
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    history.get(projectId)?.let { current ->
+                        creatorWorkflowStatusAfterInterruption(current.status)?.let { nextStatus ->
+                            history.save(current.copy(
+                                status = nextStatus,
+                                content = (current.content + "\nWorkflow interrupted; the last verified checkpoint was retained.").takeLast(60_000)
+                            ))
+                        }
+                    }
+                }
+            }
             throw cancelled
         } catch (deferred: ResourceDeferredException) {
             Result.retry()

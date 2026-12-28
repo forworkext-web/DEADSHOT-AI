@@ -91,4 +91,32 @@ class MasterAgentCoordinatorTest {
 
         assertEquals("ANALYSIS_ONLY", aggregateAgentSkillStatus(reports))
     }
+
+    @Test
+    fun publicBoardRequestsDoNotReusePersonalContext() {
+        assertEquals(true, isPublicBoardRequest(BoardMode.NORMAL, "Research public history using public sources."))
+        assertEquals(false, isPublicBoardRequest(BoardMode.NORMAL, "Research my account activity."))
+        assertEquals(false, isPublicBoardRequest(BoardMode.DARK, "Research public sources."))
+    }
+
+    @Test
+    fun researchSkillSensitivityIsConservativeAndDarkRemainsConfidential() {
+        assertEquals(
+            com.deadshot.ai.core.brain.DataSensitivity.PUBLIC,
+            boardTaskSensitivity(BoardMode.NORMAL, "research_verification", "Research public history using public sources.")
+        )
+        assertEquals(
+            com.deadshot.ai.core.brain.DataSensitivity.PERSONAL,
+            boardTaskSensitivity(BoardMode.NORMAL, "research_verification", "Research my account activity.")
+        )
+        assertEquals(
+            com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL,
+            boardTaskSensitivity(BoardMode.NORMAL, "research_verification", "Research this API key and password.")
+        )
+        assertEquals(
+            com.deadshot.ai.core.brain.DataSensitivity.CONFIDENTIAL,
+            boardTaskSensitivity(BoardMode.DARK, "research_verification", "Research public sources.")
+        )
+    }
+
 }
