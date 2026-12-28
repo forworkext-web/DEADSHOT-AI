@@ -82,8 +82,8 @@ class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore
             if (!api.init(dataStore.root.absolutePath, language)) throw IOException("Tesseract could not initialize. Check imported traineddata files.")
             api.setImage(bitmap)
             checkActive()
-            val text = api.utF8Text.orEmpty().take(MAX_OUTPUT_CHARS)
-            CreatorTesseractOcrResult(text, api.meanConfidence.coerceIn(0, 100), language, sha256(image))
+            val text = api.getUTF8Text().orEmpty().take(MAX_OUTPUT_CHARS)
+            CreatorTesseractOcrResult(text, api.meanConfidence().coerceIn(0, 100), language, sha256(image))
         } finally {
             runCatching { api.clear() }
             runCatching { api.recycle() }
