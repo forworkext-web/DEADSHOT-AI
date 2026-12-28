@@ -17,6 +17,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock as withNativeLock
 
 data class CreatorTesseractOcrResult(val text: String, val meanConfidence: Int, val language: String, val imageSha256: String)
 
@@ -35,7 +39,8 @@ class CreatorTesseractDataStore(context: Context) {
 
 
     /** Ensure requested languages exist. English and Bengali use pinned official tessdata_fast files. */
-    suspend fun ensureLanguagesAvailable(language: String) = withContext(Dispatchers.IO) {
+    suspend fun ensureLanguagesAvailable(language: String) = packMutex.withLock {
+        withContext(Dispatchers.IO) {
         validateLanguage(language)
         language.split('+').forEach { code ->
             val official = OFFICIAL_FAST_PACKS[code]
@@ -48,6 +53,7 @@ class CreatorTesseractDataStore(context: Context) {
             } else if (official == null && !isLanguageInstalled(code)) {
                 throw IllegalArgumentException("No automatic pack is configured for '$code'. Import its v4 traineddata file first.")
             }
+        }
         }
     }
 
@@ -151,6 +157,7 @@ class CreatorTesseractDataStore(context: Context) {
     }
 
     companion object {
+        private val packMutex = Mutex()
         private const val MIN_PACK_BYTES = 100_000L
         private const val MAX_PACK_BYTES = 80L * 1024L * 1024L
         private const val OFFICIAL_FAST_BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/"
@@ -167,7 +174,10 @@ class CreatorTesseractDataStore(context: Context) {
 
 /** Single-threaded Tesseract 5 OCR with bounded bitmap decoding and deterministic cleanup. */
 class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore) {
-    fun recognize(imageFile: File, language: String, checkActive: () -> Unit = {}): CreatorTesseractOcrResult {
+    fun recognize(imageFile: File, language: String, checkActive: () -> Unit = {}): CreatorTesseractOcrResult =
+        nativeLock.withNativeLock { recognizeLocked(imageFile, language, checkActive) }
+
+    private fun recognizeLocked(imageFile: File, language: String, checkActive: () -> Unit): CreatorTesseractOcrResult {
         CreatorTesseractDataStore.validateLanguage(language)
         require(dataStore.isLanguageInstalled(language)) { "Required Tesseract language data is missing. Import traineddata for: " + language }
         val image = imageFile.canonicalFile
@@ -207,6 +217,7 @@ class CreatorTesseractOcrEngine(private val dataStore: CreatorTesseractDataStore
         return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
     }
     private companion object {
+        val nativeLock = ReentrantLock()
         const val MAX_IMAGE_BYTES = 48L * 1024L * 1024L
         const val MAX_DECODED_PIXELS = 12L * 1024L * 1024L
         const val MAX_OUTPUT_CHARS = 200_000
