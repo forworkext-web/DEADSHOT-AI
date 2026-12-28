@@ -24,8 +24,8 @@ class SkillExecutionWorker(
         val skillId = inputData.getString(KEY_SKILL_ID)?.takeIf(String::isNotBlank)
             ?: return Result.failure(workDataOf(KEY_ERROR to "Skill ID is missing."))
         val instruction = inputData.getString(KEY_INSTRUCTION).orEmpty()
-        if (instruction.isBlank() || instruction.length > MAX_INSTRUCTION_CHARS) {
-            return Result.failure(workDataOf(KEY_ERROR to "Instruction is empty or exceeds the 16,000-character limit."))
+        if (instruction.isBlank() || instruction.toByteArray(Charsets.UTF_8).size > MAX_INSTRUCTION_BYTES) {
+            return Result.failure(workDataOf(KEY_ERROR to "Instruction is empty or exceeds the 7,000-byte UTF-8 limit."))
         }
         val actionKind = runCatching {
             ActionKind.valueOf(inputData.getString(KEY_ACTION_KIND) ?: ActionKind.UNKNOWN.name)
@@ -75,7 +75,7 @@ class SkillExecutionWorker(
         const val KEY_STATUS = "skill_status"
         const val KEY_REPORT = "skill_report"
         const val KEY_ERROR = "skill_error"
-        private const val MAX_INSTRUCTION_CHARS = 16_000
+        private const val MAX_INSTRUCTION_BYTES = 7_000
         private const val MAX_OUTPUT_CHARS = 8_000
     }
 }
