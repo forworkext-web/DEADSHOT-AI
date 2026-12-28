@@ -95,6 +95,14 @@ object AudioSpeechOutput {
                     engineReady.completeExceptionally(
                         IllegalStateException("Android's installed TextToSpeech engine failed to initialize.")
                     )
+                    // Do not leave a failed engine installed: later speech requests must
+                    // be able to construct a fresh engine instead of awaiting a dead Deferred.
+                    engine?.let { failedEngine ->
+                        if (engine === failedEngine) {
+                            engine = null
+                            runCatching { failedEngine.shutdown() }
+                        }
+                    }
                 }
             }
         }

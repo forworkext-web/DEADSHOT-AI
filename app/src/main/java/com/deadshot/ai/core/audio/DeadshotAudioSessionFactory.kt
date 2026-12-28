@@ -83,6 +83,8 @@ class SharedStreamCommandTranscriber(
             try {
                 val result = asr.transcribeSamples(samplesToTranscribe)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 if (!closed.get()) onError(error)
             } finally {
@@ -172,6 +174,8 @@ class SileroVadCommandTranscriber(
                 try {
                     val result = asr.transcribeSamples(ownedSegment)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (error: Throwable) {
                     if (!closed.get()) onError(error)
                 } finally {
@@ -278,6 +282,8 @@ class DeadshotAudioSessionFactory(
                                     )
                                 ).getOrThrow()
                                 AudioUiStateStore.response(interactionId, response.text)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
                             } catch (error: Throwable) {
                                 AudioUiStateStore.error("Could not analyze environmental sound event: ${error.message ?: "unknown error"}")
                             }
