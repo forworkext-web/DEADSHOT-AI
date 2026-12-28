@@ -59,7 +59,6 @@ object GitCloneCommandParser {
         var depth: Int? = null
         while (index < tokens.size && tokens[index].startsWith("-")) {
             when (val option = tokens[index]) {
-                "--single-branch" -> index++
                 "--depth" -> {
                     require(index + 1 < tokens.size) { "--depth requires a number." }
                     depth = tokens[index + 1].toIntOrNull()
