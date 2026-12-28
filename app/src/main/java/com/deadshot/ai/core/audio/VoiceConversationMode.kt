@@ -14,7 +14,7 @@ object VoiceConversationMode {
     private const val KEY_CONTINUOUS = "voice_conversation_enabled"
     private const val KEY_ALWAYS_READY = "always_ready_voice_enabled"
 
-    enum class Command { START, STOP }
+    enum class Command { START, STOP, WAKE_ENABLE, WAKE_DISABLE }
 
     fun parseCommand(text: String): Command? {
         val normalized = text.lowercase()
@@ -34,6 +34,16 @@ object VoiceConversationMode {
             "ভয়েস মোড চালু", "ভয়েস মোড চালু করো", "ভয়েস মোড চালু করো",
             "ভয়েস মোড শুরু করো", "ভয়েস মোড শুরু করো"
         ).contains(commandText)
+        val wakeEnable = setOf(
+            "wake word on", "enable wake word", "turn on wake word", "wake word enable",
+            "ওয়েক ওয়ার্ড চালু", "ওয়েক ওয়ার্ড চালু", "ওয়েক ওয়ার্ড অন", "ওয়েক ওয়ার্ড অন",
+            "ওয়েক ওয়ার্ড চালু করো", "ওয়েক ওয়ার্ড চালু করো"
+        ).contains(commandText)
+        val wakeDisable = setOf(
+            "wake word off", "disable wake word", "turn off wake word", "wake word disable",
+            "ওয়েক ওয়ার্ড বন্ধ", "ওয়েক ওয়ার্ড বন্ধ", "ওয়েক ওয়ার্ড অফ", "ওয়েক ওয়ার্ড অফ",
+            "ওয়েক ওয়ার্ড বন্ধ করো", "ওয়েক ওয়ার্ড বন্ধ করো"
+        ).contains(commandText)
         val stop = setOf(
             "voice mode off", "voice mode stop", "stop voice mode",
             "turn voice mode off", "turn off voice mode",
@@ -42,8 +52,10 @@ object VoiceConversationMode {
             "ভয়েস মোড থামাও", "ভয়েস মোড থামাও"
         ).contains(commandText)
         return when {
-            start && !stop -> Command.START
-            stop && !start -> Command.STOP
+            start && !stop && !wakeEnable && !wakeDisable -> Command.START
+            stop && !start && !wakeEnable && !wakeDisable -> Command.STOP
+            wakeEnable && !wakeDisable -> Command.WAKE_ENABLE
+            wakeDisable && !wakeEnable -> Command.WAKE_DISABLE
             else -> null
         }
     }
@@ -57,10 +69,15 @@ object VoiceConversationMode {
             .getBoolean(KEY_ALWAYS_READY, false)
 
     fun apply(context: Context, command: Command) {
+        val (alwaysReady, continuous) = when (command) {
+            Command.START -> true to true
+            Command.STOP, Command.WAKE_ENABLE -> true to false
+            Command.WAKE_DISABLE -> false to false
+        }
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_ALWAYS_READY, true)
-            .putBoolean(KEY_CONTINUOUS, command == Command.START)
+            .putBoolean(KEY_ALWAYS_READY, alwaysReady)
+            .putBoolean(KEY_CONTINUOUS, continuous)
             .apply()
     }
 }

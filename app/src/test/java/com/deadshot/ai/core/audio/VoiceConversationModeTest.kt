@@ -20,6 +20,13 @@ class VoiceConversationModeTest {
         assertEquals(VoiceConversationMode.Command.STOP, VoiceConversationMode.parseCommand("ভয়েস মোড অফ"))
     }
 
+    @Test fun parsesWakeWordEnableAndDisableCommandsInEnglishAndBengali() {
+        assertEquals(VoiceConversationMode.Command.WAKE_ENABLE, VoiceConversationMode.parseCommand("Enable wake word"))
+        assertEquals(VoiceConversationMode.Command.WAKE_ENABLE, VoiceConversationMode.parseCommand("ওয়েক ওয়ার্ড চালু করো"))
+        assertEquals(VoiceConversationMode.Command.WAKE_DISABLE, VoiceConversationMode.parseCommand("Turn off wake word"))
+        assertEquals(VoiceConversationMode.Command.WAKE_DISABLE, VoiceConversationMode.parseCommand("ওয়েক ওয়ার্ড বন্ধ করো"))
+    }
+
     @Test fun ignoresAmbiguousOrUnrelatedText() {
         assertNull(VoiceConversationMode.parseCommand("Voice mode start and voice mode off"))
         assertNull(VoiceConversationMode.parseCommand("Turn the music off"))
