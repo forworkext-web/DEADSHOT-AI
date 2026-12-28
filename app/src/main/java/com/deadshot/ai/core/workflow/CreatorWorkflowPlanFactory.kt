@@ -53,7 +53,7 @@ object CreatorWorkflowPlanFactory {
 
 
     /**
-     * Returns specialist roles required for the selected Creator Studio format
+     * Returns specialist roles required for the selected backend production format
      * that are absent from a model-proposed plan. The host uses this to replace
      * incomplete plans with a deterministic pipeline before execution.
      */
