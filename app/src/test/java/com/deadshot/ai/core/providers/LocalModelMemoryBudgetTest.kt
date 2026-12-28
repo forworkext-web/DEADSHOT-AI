@@ -1,31 +1,57 @@
 package com.deadshot.ai.core.providers
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalModelMemoryBudgetTest {
     private val mib = 1024L * 1024L
 
-    @Test
-    fun qwen1251MiBModelFitsThe1700MiBAvailableRamExample() {
-        val modelBytes = 1_251L * mib
-        val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
-        assertEquals(modelBytes + modelBytes / 16L + 256L * mib, required)
-        assertTrue(1_700L * mib >= required)
+    @Test fun defaultAdmissionUsesTheSmallestNativeContext() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
+        val minimum = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
+        val explicitMinimum = LocalModelMemoryBudget.requiredRamBytes(modelBytes, 2_048)
+        assertEquals(explicitMinimum, minimum)
+        assertTrue(minimum > modelBytes)
     }
 
-    @Test
-    fun minimumFloorProtectsSmallerModels() {
-        assertEquals(1_400L * mib, LocalModelMemoryBudget.requiredRamBytes(900L * mib))
+    @Test fun contextMemoryBudgetIncreasesWithContextSize() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
+        val twoK = LocalModelMemoryBudget.requiredRamBytes(modelBytes, 2_048)
+        val threeK = LocalModelMemoryBudget.requiredRamBytes(modelBytes, 3_072)
+        val fourK = LocalModelMemoryBudget.requiredRamBytes(modelBytes, 4_096)
+        assertTrue(fourK > threeK)
+        assertTrue(threeK > twoK)
+        assertEquals(128L * mib, fourK - twoK)
     }
 
-    @Test
-    fun optionalVisionUsesOnlyIncrementalBudgetAfterTextModelIsLoaded() {
-        val textOnly = LocalModelMemoryBudget.requiredRamBytes(1_251L * mib)
-        val additionalVision = LocalModelMemoryBudget.requiredAdditionalVisionRamBytes(360L * mib)
-        assertTrue(textOnly > additionalVision)
-        assertTrue(additionalVision > 640L * mib)
-        assertTrue(additionalVision < 1_000L * mib)
+    @Test fun minimumFloorProtectsSmallModels() {
+        assertEquals(512L * mib, LocalModelMemoryBudget.requiredRamBytes(100L * mib, 2_048))
+    }
+
+    @Test fun rejectsUnsupportedContextSizes() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
+        assertTrue(runCatching { LocalModelMemoryBudget.requiredRamBytes(modelBytes, 1_024) }.isFailure)
+        assertTrue(runCatching { LocalModelMemoryBudget.requiredRamBytes(modelBytes, 8_192) }.isFailure)
+    }
+
+    @Test fun runtimeAdmissionIncludesUiAndAudioReservations() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
+        val base = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
+        val withUi = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(modelBytes)
+        val withAudio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes, concurrentAudioWorkers = 2
+        )
+        assertEquals(96L * mib, withUi - base)
+        assertEquals(144L * mib, withAudio - base)
+        assertTrue(withAudio > withUi)
+    }
+
+    @Test fun admissionRejectsInsufficientAvailableRam() {
+        val modelBytes = Qwen3ModelSpec.SIZE_BYTES
+        val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(modelBytes)
+        assertTrue(LocalModelMemoryBudget.canAdmit(required, modelBytes))
+        assertFalse(LocalModelMemoryBudget.canAdmit(required - 1L, modelBytes))
     }
 }

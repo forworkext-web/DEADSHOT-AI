@@ -38,7 +38,7 @@ class CreatorTimelineProjectStore(
             val previous = readEncryptedProject(current, project.id)
             val previousJson = CreatorTimelineProjectCodec.encode(previous)
             if (previousJson != json) {
-                val versionId = "v-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+                val versionId = nextVersionId(project.id)
                 atomicWrite(File(versionDirectory(project.id), "$versionId.dscp"), current.readBytes())
                 pruneVersions(project.id)
             }
@@ -55,12 +55,21 @@ class CreatorTimelineProjectStore(
         return readEncryptedProject(current, projectId)
     }
 
+    /** Returns existing encrypted timeline project IDs, newest activity first. */
+    @Synchronized
+    fun listProjectIds(): List<String> =
+        projectsDirectory.listFiles().orEmpty()
+            .filter { it.isDirectory && File(it, CURRENT_FILE).isFile &&
+                it.name.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
+            .sortedByDescending { File(it, CURRENT_FILE).lastModified() }
+            .map { it.name }
+
     @Synchronized
     fun listVersions(projectId: String): List<String> {
         val directory = versionDirectory(projectId)
         return directory.listFiles()
             ?.filter { it.isFile && it.name.endsWith(".dscp") }
-            ?.sortedByDescending { it.lastModified() }
+            ?.sortedWith(compareByDescending<File> { versionTimestamp(it.name) }.thenByDescending { it.name })
             ?.map { it.name.removeSuffix(".dscp") }
             ?: emptyList()
     }
@@ -72,8 +81,20 @@ class CreatorTimelineProjectStore(
         }
         val file = File(versionDirectory(projectId), "$versionId.dscp")
         if (!file.isFile) return false
-        val restored = readEncryptedProject(file, projectId)
-        save(restored)
+        // Authenticate the historical snapshot before any mutation. A same-filesystem
+        // rename then atomically consumes that snapshot while replacing the current file;
+        // repeated undo therefore advances through history instead of toggling revisions.
+        readEncryptedProject(file, projectId)
+        val current = File(projectDirectory(projectId), CURRENT_FILE)
+        try {
+            Files.move(
+                file.toPath(), current.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(file.toPath(), current.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
         return true
     }
 
@@ -104,6 +125,17 @@ class CreatorTimelineProjectStore(
 
     private fun versionDirectory(id: String): File =
         File(projectDirectory(id), "versions").also(::ensureDirectory)
+
+    private fun nextVersionId(projectId: String): String {
+        val latestTimestamp = versionDirectory(projectId).listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".dscp") }
+            .maxOfOrNull { versionTimestamp(it.name) } ?: 0L
+        val timestamp = maxOf(System.currentTimeMillis(), Math.addExact(latestTimestamp, 1L))
+        return "v-$timestamp-${UUID.randomUUID().toString().take(8)}"
+    }
+
+    private fun versionTimestamp(fileName: String): Long =
+        fileName.removeSuffix(".dscp").removePrefix("v-").substringBefore('-').toLongOrNull() ?: 0L
 
     private fun pruneVersions(projectId: String) {
         val files = versionDirectory(projectId).listFiles()

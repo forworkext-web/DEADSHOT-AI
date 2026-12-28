@@ -6,6 +6,11 @@ enum class DeviceOwnerCommand {
     RECENTS,
     NOTIFICATIONS,
     QUICK_SETTINGS,
+    SCROLL_UP,
+    SCROLL_DOWN,
+    VOLUME_UP,
+    VOLUME_DOWN,
+    BATTERY_STATUS,
     INSPECT_SCREEN
 }
 
@@ -35,6 +40,21 @@ object DeviceOwnerCommandParser {
             "deadshot open quick settings", "phone: quick settings",
             "ডেডশট কুইক সেটিংস খোলো"
         ),
+        DeviceOwnerCommand.SCROLL_UP to setOf(
+            "deadshot scroll up", "phone: scroll up", "ডেডশট উপরে স্ক্রল করো", "ডেডশট উপরে যাও"
+        ),
+        DeviceOwnerCommand.SCROLL_DOWN to setOf(
+            "deadshot scroll down", "phone: scroll down", "ডেডশট নিচে স্ক্রল করো", "ডেডশট নিচে যাও"
+        ),
+        DeviceOwnerCommand.VOLUME_UP to setOf(
+            "deadshot volume up", "deadshot increase volume", "phone: volume up", "ডেডশট ভলিউম বাড়াও", "ডেডশট আওয়াজ বাড়াও"
+        ),
+        DeviceOwnerCommand.VOLUME_DOWN to setOf(
+            "deadshot volume down", "deadshot decrease volume", "phone: volume down", "ডেডশট ভলিউম কমাও", "ডেডশট আওয়াজ কমাও"
+        ),
+        DeviceOwnerCommand.BATTERY_STATUS to setOf(
+            "deadshot battery status", "deadshot battery level", "phone: battery", "ডেডশট ব্যাটারি কত", "ডেডশট ব্যাটারির অবস্থা বলো"
+        ),
         DeviceOwnerCommand.INSPECT_SCREEN to setOf(
             "deadshot inspect screen", "deadshot read current screen", "phone: inspect screen",
             "ডেডশট স্ক্রিন দেখো", "ডেডশট স্ক্রিনে কী আছে বলো", "ডেডশট বর্তমান স্ক্রিন পড়ো"
@@ -48,6 +68,11 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.RECENTS to setOf("recents", "open recents", "open recent apps", "রিসেন্ট অ্যাপস খোলো", "সাম্প্রতিক অ্যাপ খোলো"),
         DeviceOwnerCommand.NOTIFICATIONS to setOf("notifications", "open notifications", "show notifications", "নোটিফিকেশন খোলো", "নোটিফিকেশন দেখাও"),
         DeviceOwnerCommand.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "কুইক সেটিংস খোলো"),
+        DeviceOwnerCommand.SCROLL_UP to setOf("scroll up", "go up", "উপরে স্ক্রল করো", "উপরে যাও"),
+        DeviceOwnerCommand.SCROLL_DOWN to setOf("scroll down", "go down", "নিচে স্ক্রল করো", "নিচে যাও"),
+        DeviceOwnerCommand.VOLUME_UP to setOf("volume up", "increase volume", "ভলিউম বাড়াও", "আওয়াজ বাড়াও"),
+        DeviceOwnerCommand.VOLUME_DOWN to setOf("volume down", "decrease volume", "ভলিউম কমাও", "আওয়াজ কমাও"),
+        DeviceOwnerCommand.BATTERY_STATUS to setOf("battery status", "battery level", "ব্যাটারি কত", "ব্যাটারির অবস্থা বলো"),
         DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো")
     )
 

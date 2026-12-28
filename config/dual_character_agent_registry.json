@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "execution_model": "role_bounded_workers_over_one_qwen3_1_7b_master_brain",
+  "no_additional_local_llm": true,
+  "shared_inference_mutex": true,
+  "normal_agent_team": [
+    "chief_reasoning",
+    "research",
+    "fact_checker",
+    "logic",
+    "coding",
+    "debugging",
+    "security_review",
+    "planner",
+    "memory",
+    "quality",
+    "documentation",
+    "communication"
+  ],
+  "dark_agent_team": [
+    "dark_commander",
+    "strategic_reasoning",
+    "deep_research",
+    "advanced_coding",
+    "terminal_operations",
+    "cyber_intelligence",
+    "network_audit",
+    "reverse_engineering_lab",
+    "automation",
+    "system_architect",
+    "recovery",
+    "performance",
+    "adversarial_review",
+    "verification",
+    "mission_reporting"
+  ],
+  "shared_council_agents": [
+    "debate_moderator",
+    "opposing_analyst",
+    "evidence_collector",
+    "consensus_builder",
+    "hallucination_auditor",
+    "requirement_auditor",
+    "resource_manager",
+    "mission_archivist",
+    "outcome_predictor",
+    "independent_tester"
+  ],
+  "agent_contract": {
+    "must_return": [
+      "role",
+      "summary",
+      "evidence",
+      "assumptions",
+      "uncertainties",
+      "risks",
+      "tool_receipts",
+      "status"
+    ],
+    "must_not": [
+      "invent_sources",
+      "claim_unrun_tests",
+      "self_grant_permissions",
+      "override_host_approval"
+    ],
+    "disagreement_policy": "retain_and_escalate_with_evidence",
+    "parallelism": "resource_adaptive_and_bounded"
+  },
+  "debate_protocol": {
+    "rounds": [
+      "independent_proposals",
+      "argument_exchange",
+      "critical_challenge",
+      "joint_refinement",
+      "verified_verdict"
+    ],
+    "voice_commands_only_for_control": true,
+    "bounded_rounds": true,
+    "supports_pause_resume_stop": true,
+    "final_report_sections": [
+      "agreement",
+      "disagreement",
+      "verified_facts",
+      "assumptions",
+      "risks",
+      "recommendation"
+    ]
+  },
+  "execution": {
+    "max_selected_roles_per_task": 3,
+    "role_execution": "sequential_over_shared_qwen_context",
+    "synthesis_passes": 1,
+    "cross_agent_review": "synthesis_checks_conflicts_evidence_assumptions_and_dependencies",
+    "tool_execution": "only_via_registered_host_allowlist",
+    "resource_policy": "single_inference_at_a_time_on_6gb_target",
+    "actual_executable_role_limit": 3,
+    "actual_execution": "up to three selected role-conditioned passes and one synthesis pass, sequentially through the shared Qwen3-1.7B Master Brain",
+    "evidence_policy": "role passes are MODEL_REVIEW_ONLY unless an actual host-tool receipt is explicitly supplied; model text alone is not independent verification",
+    "dark_host_tool_dispatch": {
+      "trigger": "explicit allowlisted CAPABILITY line in task instruction while DARK mode is active",
+      "gateway": "dark_capability_bridge",
+      "capabilities": [
+        "TERMINAL_DIAGNOSTICS",
+        "CYBER_DEPENDENCY_AUDIT",
+        "REPOSITORY_AUDIT",
+        "ENGINEERING_STATUS"
+      ],
+      "max_host_tool_invocations_per_council_task": 1,
+      "receipt": "exact skill id, TaskStatus and result are preserved; blocked/failed status is not promoted to success",
+      "normal_mode": "never dispatches Dark capabilities",
+      "approval": "existing downstream owner-approval gates remain authoritative"
+    },
+    "actual_executable_role_catalogue_sizes": {
+      "normal_mode": 22,
+      "dark_mode": 25,
+      "shared_roles": 10
+    },
+    "note": "The 10 shared council roles are included in both mode catalogues and can be selected by task keywords; each task still runs at most three role passes plus synthesis."
+  },
+  "dark_tool_bridge": {
+    "skill_id": "dark_capability_bridge",
+    "available_actions": [
+      "TERMINAL_DIAGNOSTICS",
+      "CYBER_DEPENDENCY_AUDIT",
+      "REPOSITORY_AUDIT",
+      "ENGINEERING_STATUS"
+    ],
+    "arbitrary_shell": false,
+    "root": false,
+    "unapproved_mutation": false
+  },
+  "deferred_not_executable": [
+    "authorized_penetration_testing",
+    "sandboxed_exploit_validation",
+    "independent_multi_llm_agents",
+    "shared_council_agents_as_independent_executors",
+    "parallel_independent_llm_agents"
+  ],
+  "catalogue_semantics": "Normal and Dark entries plus the shared council entries are prompt-role templates selected per task; they are not independent background services or separately running LLMs.",
+  "shared_council_agents_status": "PROMPT_ROLE_TEMPLATES_EXECUTABLE"
+}

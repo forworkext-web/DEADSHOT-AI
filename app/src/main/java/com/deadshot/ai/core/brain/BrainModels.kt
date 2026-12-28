@@ -17,7 +17,9 @@ data class BrainTask(
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    /** Total attempts permitted only by a registered SafeRetryDeadshotSkill; defaults to one. */
+    val safeRetryLimit: Int = 1
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
@@ -38,7 +40,10 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Optional token callbacks used only for foreground chat streaming. */
+    val onToken: ((String) -> Unit)? = null,
+    val onStreamReset: (() -> Unit)? = null
 )
 
 data class PendingSkillApproval(
@@ -76,4 +81,7 @@ interface ModelProvider {
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
+
+    /** Requests cancellation of the provider's active generation, if supported. */
+    fun cancelCurrentGeneration() {}
 }

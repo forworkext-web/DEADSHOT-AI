@@ -33,6 +33,12 @@ object CreatorNarrationScriptExtractor {
         require(start >= 0 && end > start) {
             "The scriptwriter output does not contain a complete narration block."
         }
+        require(
+            scriptStep.indexOf(START_MARKER, start + START_MARKER.length) < 0 &&
+                scriptStep.indexOf(END_MARKER, end + END_MARKER.length) < 0
+        ) {
+            "Narration contains duplicate or ambiguous boundary markers."
+        }
         val narration = scriptStep.substring(start + START_MARKER.length, end).trim()
         require(narration.isNotBlank()) { "The narration script is empty." }
         require(narration.length <= MAX_SCRIPT_CHARS) { "Narration script exceeds the supported size limit." }
@@ -49,7 +55,7 @@ object CreatorNarrationScriptExtractor {
         return ExtractedCreatorNarration(projectId, locale.toLanguageTag(), narration)
     }
 
-    private const val MAX_INPUT_CHARS = 48_000
+    private const val MAX_INPUT_CHARS = 240_000
     private const val MAX_SCRIPT_CHARS = 200_000
     private const val DEFAULT_LANGUAGE = "en-US"
 }
