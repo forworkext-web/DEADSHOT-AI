@@ -39,12 +39,12 @@ class GeminiInteractionsResponseTest {
             """
             {
               "models": [
-                {"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-4-carbon","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-3.5-flash-lite-image","supportedGenerationMethods":["generateContent"]},
-                {"name":"models/gemini-3.5-flash","supportedGenerationMethods":["countTokens"]}
+                {"name":"models/gemini-3.8-flash-001","baseModelId":"gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-4-carbon-001","baseModelId":"gemini-4-carbon","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.1-flash-lite-001","baseModelId":"gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash-lite-001","baseModelId":"gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash-lite-image-001","baseModelId":"gemini-3.5-flash-lite-image","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/gemini-3.5-flash-001","baseModelId":"gemini-3.5-flash","supportedGenerationMethods":["countTokens"]}
               ]
             }
             """.trimIndent()
