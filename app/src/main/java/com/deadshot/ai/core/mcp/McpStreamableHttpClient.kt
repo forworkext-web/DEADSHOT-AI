@@ -6,6 +6,7 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -220,7 +221,7 @@ class McpStreamableHttpClient {
         )
     }
 
-    private fun initialize(config: McpServerConfig): String? {
+    private suspend fun initialize(config: McpServerConfig): String? {
         val payload = JSONObject()
             .put("jsonrpc", "2.0")
             .put("id", requestIds.getAndIncrement())
@@ -241,7 +242,7 @@ class McpStreamableHttpClient {
         return sessionId
     }
 
-    private fun request(config: McpServerConfig, sessionId: String?, method: String, params: JSONObject): JSONObject {
+    private suspend fun request(config: McpServerConfig, sessionId: String?, method: String, params: JSONObject): JSONObject {
         val id = requestIds.getAndIncrement()
         val payload = JSONObject()
             .put("jsonrpc", "2.0")
@@ -257,7 +258,16 @@ class McpStreamableHttpClient {
         return json.optJSONObject("result") ?: throw IllegalStateException("MCP $method returned no result.")
     }
 
-    private fun post(
+    private suspend fun post(
+        config: McpServerConfig,
+        sessionId: String?,
+        payload: JSONObject,
+        allowAccepted: Set<Int>
+    ): HttpResponse = runInterruptible {
+        postBlocking(config, sessionId, payload, allowAccepted)
+    }
+
+    private fun postBlocking(
         config: McpServerConfig,
         sessionId: String?,
         payload: JSONObject,
