@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -18,6 +19,7 @@ import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * Executes only previously owner-approved YouTube jobs. WorkManager stores the encrypted
@@ -78,13 +80,20 @@ class CreatorYouTubePublishWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Result.failure(
-                workDataOf(
-                    KEY_JOB_ID to jobId,
-                    KEY_STATUS to "FAILED_OR_OUTCOME_UNKNOWN",
-                    KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)
+            // Upload checkpoints are persisted before a chunk is acknowledged. A transport
+            // IOException can therefore safely resume the same server-issued session; do not
+            // create a new upload or silently mark an ambiguous remote outcome as failed.
+            if (error.hasIoCause() && runAttemptCount < MAX_TRANSIENT_IO_RETRIES) {
+                Result.retry()
+            } else {
+                Result.failure(
+                    workDataOf(
+                        KEY_JOB_ID to jobId,
+                        KEY_STATUS to "FAILED_OR_OUTCOME_UNKNOWN",
+                        KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -121,6 +130,8 @@ class CreatorYouTubePublishWorker(
         const val KEY_ERROR = "youtube_publish_error"
         private const val CHANNEL_ID = "deadshot_youtube_publish"
         private const val NOTIFICATION_ID_BASE = 7_310
+        private const val RETRY_BACKOFF_SECONDS = 15L
+        private const val MAX_TRANSIENT_IO_RETRIES = 3
         private const val OP_UPLOAD_PRIVATE = "UPLOAD_PRIVATE"
         private const val OP_PUBLISH_VISIBILITY = "PUBLISH_VISIBILITY"
 
@@ -138,6 +149,7 @@ class CreatorYouTubePublishWorker(
                 .build()
             val request = OneTimeWorkRequestBuilder<CreatorYouTubePublishWorker>()
                 .setInputData(data)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -155,3 +167,7 @@ class CreatorYouTubePublishWorker(
         }
     }
 }
+
+/** True only for transport/file I/O failures; API validation and permission errors stay terminal. */
+internal fun Throwable.hasIoCause(): Boolean =
+    generateSequence(this) { it.cause }.take(16).any { it is IOException }
