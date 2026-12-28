@@ -191,6 +191,14 @@ class CreatorYouTubePublishCoordinator(
         channel.uploadThumbnail(videoId, file, approval)
     }
 
+    /** Owner-only recovery after checking YouTube and confirming the previous session created no video. */
+    suspend fun abandonUploadSessionAfterOwnerConfirmation(
+        jobId: String,
+        ownerConfirmedNoRemoteVideo: Boolean
+    ): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
+        jobs.abandonUploadSession(jobId, ownerConfirmedNoRemoteVideo)
+    }
+
     /** Persists the fresh second-stage approval before visibility work is enqueued. */
     suspend fun approveVisibilityChange(
         jobId: String,
