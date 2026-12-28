@@ -45,6 +45,14 @@ internal fun validateAgentAssignment(availableAgentIds: Set<String>, requestedAg
 internal fun agentContributionReports(reports: List<JSONObject>): MutableList<JSONObject> =
     reports.filterNot { it.optString("agent_id") == "SYSTEM" }.toMutableList()
 
+internal fun retryableAgentSkillFailure(
+    agentId: String,
+    skillId: String,
+    result: com.deadshot.ai.core.brain.BrainTaskResult
+): IOException? = if (result.retryable) {
+    IOException("Agent $agentId skill $skillId failed with a transient I/O error: ${result.message.take(500)}")
+} else null
+
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
  * Master Brain. Normal agents dispatch registered skills. Dark Board uses isolated,
@@ -360,14 +368,10 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         }
                     )
                 )
-                if (result.retryable) {
-                    // Do not turn a transient registered-skill transport failure into a
-                    // terminal agent report. Let AgentTaskWorker persist RETRYING and resume
-                    // this same agent after the already-completed agents are skipped.
-                    throw IOException(
-                        "Agent ${agent.id} skill ${skillId} failed with a transient I/O error: ${result.message.take(500)}"
-                    )
-                }
+                // Do not turn a transient registered-skill transport failure into a
+                // terminal agent report. Let AgentTaskWorker persist RETRYING and resume
+                // this same agent after the already-completed agents are skipped.
+                retryableAgentSkillFailure(agent.id, skillId, result)?.let { throw it }
                 val isModelOnlyAdapter = selectedSkill is ModelAssistedSpecialistSkill
                 val truthfulStatus = when {
                     result.status.name != "SUCCEEDED" -> result.status.name
