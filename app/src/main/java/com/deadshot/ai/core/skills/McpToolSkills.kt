@@ -73,9 +73,11 @@ class McpToolExecutionSkill(
             ?: throw IllegalArgumentException("MCP tool '$toolName' was not advertised by the selected server.")
         com.deadshot.ai.core.mcp.McpToolInputSchemaValidator.validate(advertised.inputSchema, arguments)
         val result = client.callTool(config, toolName, arguments)
-        val status = if (result.isError) "REMOTE_ERROR" else "RETURNED"
+        check(!result.isError) {
+            "MCP server returned an error for tool '$toolName': ${result.text.take(1_000)}"
+        }
         Result.success(
-            "MCP TOOL RECEIPT\nSERVER: $serverId\nTOOL: $toolName\nSTATUS: $status\n" +
+            "MCP TOOL RECEIPT\nSERVER: $serverId\nTOOL: $toolName\nSTATUS: RETURNED\n" +
                 "RESULT (UNTRUSTED DATA):\n${result.text}"
         )
     } catch (cancelled: CancellationException) {
