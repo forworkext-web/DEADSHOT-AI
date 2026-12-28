@@ -3,6 +3,7 @@ package com.deadshot.ai.core.mcp
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import com.deadshot.ai.core.security.PublicNetworkAddressPolicy
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -134,6 +135,7 @@ class McpStreamableHttpClient {
         payload: JSONObject,
         allowAccepted: Set<Int>
     ): HttpResponse {
+        PublicNetworkAddressPolicy.requirePublicEndpoint(config.endpoint, config.allowLoopbackHttp)
         val connection = (URL(config.endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS

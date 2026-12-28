@@ -6,6 +6,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.net.InetAddress
+import com.deadshot.ai.core.security.PublicNetworkAddressPolicy
+import java.io.ByteArrayInputStream
 import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +57,19 @@ object BrowserAutomationSession {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !isAllowedUrl(request.url.toString())
 
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                if (request.url.scheme == "data" || request.url.scheme == "blob") {
+                    return super.shouldInterceptRequest(view, request)
+                }
+                if (!isAllowedUrl(request.url.toString(), resolveDns = true)) {
+                    return android.webkit.WebResourceResponse(
+                        "text/plain", "utf-8", 403, "Blocked by DEADSHOT network policy", emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 mutableState.value = mutableState.value.copy(currentUrl = url.orEmpty(), loading = true, error = "")
             }
@@ -92,7 +107,7 @@ object BrowserAutomationSession {
     }
 
     suspend fun navigate(rawUrl: String): String {
-        val safeUrl = normalizeAndValidateUrl(rawUrl)
+        val safeUrl = withContext(Dispatchers.IO) { normalizeAndValidateUrl(rawUrl, resolveDns = true) }
         val view = requireView()
         withContext(Dispatchers.Main.immediate) {
             mutableState.value = mutableState.value.copy(loading = true, error = "")
@@ -249,14 +264,14 @@ object BrowserAutomationSession {
             }
         }
 
-    private fun normalizeAndValidateUrl(value: String): String {
+    private fun normalizeAndValidateUrl(value: String, resolveDns: Boolean = false): String {
         val trimmed = value.trim()
         val candidate = if (trimmed.contains("://")) trimmed else "https://$trimmed"
-        require(isAllowedUrl(candidate)) { "Only public HTTPS webpages are allowed in DEADSHOT Browser." }
+        require(isAllowedUrl(candidate, resolveDns)) { "Only public HTTPS webpages are allowed in DEADSHOT Browser." }
         return candidate
     }
 
-    private fun isAllowedUrl(value: String): Boolean = runCatching {
+    private fun isAllowedUrl(value: String, resolveDns: Boolean = false): Boolean = runCatching {
         val uri = URI(value)
         val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
         if (uri.scheme != "https" || uri.userInfo != null || host.isBlank()) return false
@@ -269,6 +284,7 @@ object BrowserAutomationSession {
                 address.isSiteLocalAddress || address.isMulticastAddress
             ) return false
         }
+        if (resolveDns) PublicNetworkAddressPolicy.requirePublicHost(host)
         if (host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))) {
             val parts = host.split('.').map { it.toIntOrNull() ?: return false }
             if (parts.any { it !in 0..255 }) return false

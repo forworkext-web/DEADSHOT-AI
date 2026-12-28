@@ -17,7 +17,7 @@ TaskOrchestrator routes actions through the serialized ActionExecutionController
 
 Browser automation is exposed through the registered WebView session and proof-aware skills. UI-changing actions require exact owner approval and verified browser state.
 
-MCP server settings use encrypted bearer-token storage. The Streamable HTTP client performs live initialization and tools/list discovery, bounded JSON-RPC requests and per-call schema validation. The registered `McpWorkflowToolConnector` exposes configured MCP servers through the Workflow Bridge. Every remote call requires exact owner approval. CONFIDENTIAL data is blocked from remote MCP connectors.
+MCP server settings use encrypted bearer-token storage. The Streamable HTTP client performs live initialization and tools/list discovery, bounded JSON-RPC requests, DNS-resolved public-address checks and per-call schema validation. The registered `McpWorkflowToolConnector` exposes configured MCP servers through the Workflow Bridge. Every remote call requires exact owner approval. CONFIDENTIAL data is blocked from remote MCP connectors.
 
 ## Voice and screen sharing
 
