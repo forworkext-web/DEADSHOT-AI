@@ -9,6 +9,21 @@ class AudioIntelligenceCoordinatorTest {
         override fun onAudioFrame(samples: FloatArray, sampleRate: Int) { frames++ }
     }
 
+    @Test fun bargeInDetectorRequiresSustainedSpeechEnergy() {
+        val detector = PlaybackBargeInDetector(thresholdRms = 0.02f, requiredFrames = 3)
+        val speech = FloatArray(1_600) { 0.08f }
+        val silence = FloatArray(1_600)
+        assertEquals(false, detector.detect(speech, 16_000))
+        assertEquals(false, detector.detect(silence, 16_000))
+        assertEquals(false, detector.detect(speech, 16_000))
+        assertEquals(false, detector.detect(speech, 16_000))
+        assertEquals(true, detector.detect(speech, 16_000))
+        assertEquals(false, detector.detect(speech, 16_000))
+        detector.reset()
+        assertEquals(false, detector.detect(speech, 8_000))
+        assertEquals(false, detector.detect(speech, 16_000))
+    }
+
     @Test fun continuousConversationRoutesFramesToVadWithoutRepeatedWakeWord() {
         val wake = Counter()
         val vad = Counter()
