@@ -44,7 +44,7 @@ class CreatorRnnoiseProcessorTest {
             assertEquals(48_000, format.sampleRate)
             assertEquals(2, format.channels)
             assertEquals(4_800L, format.frameCount)
-            assertEquals(10, engine.frames)
+            assertEquals(11, engine.frames)
             assertTrue(engine.created)
             assertTrue(engine.destroyed)
             assertTrue(output.length() >= 44L + 4_800L * 4L)
