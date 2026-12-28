@@ -72,6 +72,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -116,6 +118,16 @@ enum class GeminiConnectionStatus { NOT_CONFIGURED, NOT_TESTED, TESTING, VERIFIE
 /** Wires local Qwen3 Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     private val localScreenOcrEngine = LocalScreenOcrEngine(context.applicationContext)
+    private val screenAnalysisScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val changedFrameOcrCoordinator = com.deadshot.ai.core.device.ChangedFrameOcrCoordinator(
+        scope = screenAnalysisScope,
+        isSharing = { LiveScreenShareSession.isActive },
+        latestFrameCopy = { LiveScreenShareSession.latestFrameCopy() },
+        latestFrameTimestamp = { LiveScreenShareSession.state.value.lastFrameAtEpochMillis },
+        recognize = { frame -> localScreenOcrEngine.recognize(frame) },
+        publish = { result -> LiveScreenShareSession.publishOcr(result.text) },
+        publishError = { message -> LiveScreenShareSession.publishOcrError(message) }
+    )
     private companion object {
         const val MAX_MODEL_PROBES = 3
     }
@@ -255,6 +267,11 @@ class DeadshotRuntime(context: Context) {
 
     init {
         ExecutionTelemetry.configure(context.applicationContext)
+        // Only changed frames reach this consumer; OCR runs serially on the newest
+        // retained frame and never sends pixels or text to a cloud provider.
+        LiveScreenShareSession.setFrameConsumer { frame ->
+            changedFrameOcrCoordinator.onChangedFrame(frame)
+        }
         skillRegistry.register(com.deadshot.ai.core.skills.BrowserAutomationSkill())
         skillRegistry.register(McpToolDiscoverySkill(mcpServerRegistry, mcpStreamableHttpClient))
         skillRegistry.register(McpToolExecutionSkill(mcpServerRegistry, mcpStreamableHttpClient))
