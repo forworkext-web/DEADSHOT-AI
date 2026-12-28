@@ -330,7 +330,7 @@ class DeadshotAudioSessionFactory(
                             }
                         }
                     }
-                    PreBrainVoiceAssistant.reply(context, transcription.text) != null ->
+                    PreBrainVoiceAssistant.reply(transcription.text) != null ->
                         PreBrainVoiceAssistant.reply(context, transcription.text)!!
                     else -> brain.generate(
                         ModelRequest(
