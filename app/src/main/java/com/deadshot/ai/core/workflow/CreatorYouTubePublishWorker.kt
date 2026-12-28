@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 
 /**
  * Executes only previously owner-approved YouTube jobs. WorkManager stores the encrypted
@@ -29,9 +30,19 @@ class CreatorYouTubePublishWorker(
 
         return try {
             val runtime = DeadshotRuntime(applicationContext)
-            // OAuth scopes are persisted, but bearer tokens are memory-only and reacquired on demand.
-            check(!runtime.youtubeOAuthSession.accessToken().isNullOrBlank()) {
-                "Google/YouTube access token could not be reacquired."
+            val currentJob = runtime.youtubePublishCoordinator.getJob(jobId)
+                ?: throw IOException("YouTube publish job not found.")
+            val alreadyCompleted = when (operation) {
+                OP_UPLOAD_PRIVATE -> currentJob.state == CreatorYouTubeJobState.UPLOADED_PRIVATE ||
+                    currentJob.state == CreatorYouTubeJobState.PUBLISHED
+                OP_PUBLISH_VISIBILITY -> currentJob.state == CreatorYouTubeJobState.PUBLISHED
+                else -> false
+            }
+            if (!alreadyCompleted) {
+                // OAuth scopes are persisted, but bearer tokens are memory-only and reacquired on demand.
+                check(!runtime.youtubeOAuthSession.accessToken().isNullOrBlank()) {
+                    "Google/YouTube access token could not be reacquired."
+                }
             }
             when (operation) {
                 OP_UPLOAD_PRIVATE -> {
