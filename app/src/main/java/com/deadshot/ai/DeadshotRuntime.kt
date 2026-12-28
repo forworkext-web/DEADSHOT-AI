@@ -83,12 +83,12 @@ class DeadshotRuntime(context: Context) {
     private val localModelProvider = KnowledgeAugmentingProvider(
         LocalLlamaProvider(localModel), localKnowledge
     )
+    private val geminiInteractionsProvider = GeminiInteractionsProvider(
+        apiKey = configuration::readApiKey,
+        allowPersonalData = configuration::allowPersonalData
+    )
     private val geminiProvider = KnowledgeAugmentingProvider(
-        GeminiInteractionsProvider(
-            apiKey = configuration::readApiKey,
-            allowPersonalData = configuration::allowPersonalData,
-            modelId = configuration::modelId
-        ),
+        geminiInteractionsProvider,
         localKnowledge
     )
 
@@ -170,13 +170,16 @@ class DeadshotRuntime(context: Context) {
         )
     }
 
-    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
+    fun configure(apiKeyInput: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the optional cloud provider." }
-        configuration.setModelId(modelId)
         configuration.setAllowPersonalData(allowPersonalData)
         refreshProviders()
     }
+
+    /** Verifies API-key access to the model catalogue; this does not bill a generation request. */
+    suspend fun discoverGeminiModels(forceRefresh: Boolean = true): List<String> =
+        geminiInteractionsProvider.discoverModels(forceRefresh)
 
     fun clearProvider() {
         configuration.clearApiKey()
