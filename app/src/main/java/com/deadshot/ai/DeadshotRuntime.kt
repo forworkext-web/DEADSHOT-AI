@@ -225,7 +225,7 @@ class DeadshotRuntime(context: Context) {
         shortAngles: List<String>
     ): UUID {
         val batch = CreatorWorkflowPlanFactory.createThreeShortsBatch(batchId, documentaryTopic, shortAngles)
-        shortsBatchJournal.save(batch, emptyMap())
+        shortsBatchJournal.create(batch)
         return CreatorShortsBatchWorker.enqueue(appContext, batch.id)
     }
 
