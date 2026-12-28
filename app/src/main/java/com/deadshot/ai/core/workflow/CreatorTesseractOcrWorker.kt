@@ -2,6 +2,7 @@ package com.deadshot.ai.core.workflow
 
 import android.content.Context
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotRuntime
@@ -93,6 +94,7 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
     companion object {
         private const val MAX_IO_RETRIES = 2
         private const val MAX_OUTPUT_CHARS = 200_000
+        private const val UNIQUE_WORK_NAME = "deadshot-tesseract-ocr-serial"
         const val KEY_DELETE_INPUT = "tesseract_delete_input"
         const val KEY_IMAGE_PATH = "tesseract_image_path"
         const val KEY_LANGUAGE = "tesseract_language"
@@ -114,7 +116,8 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
                 ))
                 .addTag("deadshot-tesseract-ocr")
                 .build()
-            androidx.work.WorkManager.getInstance(context.applicationContext).enqueue(request)
+            androidx.work.WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             return request.id
         }
     }
