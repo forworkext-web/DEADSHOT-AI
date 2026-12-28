@@ -23,6 +23,7 @@ class ProactiveAssistantWorker(
             val runtime = DeadshotRuntime(applicationContext)
             val resource = runtime.backgroundResourceMonitor.snapshot()
             val boardSummary = runtime.masterAgentCoordinator.proactiveSummary()
+            val trigger = inputData.getString(KEY_TRIGGER).orEmpty()
             val insights = ProactiveIntelligenceEngine.evaluate(
                 DeviceHealthSnapshot(
                     masterBrainReady = runtime.brain.health().localModelReady,
@@ -37,6 +38,7 @@ class ProactiveAssistantWorker(
             )
             val snapshot = buildString {
                 appendLine("DEADSHOT PROACTIVE ASSISTANT")
+                if (trigger.isNotBlank()) appendLine("Event trigger: $trigger")
                 if (insights.isNotEmpty()) appendLine(ProactiveIntelligenceEngine.toPromptContext(insights))
                 if (boardSummary.isNotBlank()) appendLine(boardSummary)
                 if (insights.isEmpty() && boardSummary.isBlank()) {
@@ -79,6 +81,7 @@ class ProactiveAssistantWorker(
 
     companion object {
         const val CATEGORY = "proactive_assistant"
+        const val KEY_TRIGGER = "trigger"
         private const val MAX_SNAPSHOT_CHARS = 3_800
         private const val MAX_SUGGESTION_CHARS = 3_000
     }

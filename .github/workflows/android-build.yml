@@ -4,7 +4,7 @@ on:
   push:
     # Main gets direct push builds. Feature branches are validated by their PR
     # event only, avoiding duplicate push + pull_request builds for one commit.
-    branches: [main]
+    branches: [main, feature/provider-independent-voice-dual-boardroom-2026-12-28]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'

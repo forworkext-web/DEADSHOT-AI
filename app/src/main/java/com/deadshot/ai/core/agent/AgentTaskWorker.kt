@@ -48,6 +48,10 @@ class AgentTaskWorker(
                 agentIds = agentIds,
                 objective = objective
             )
+            ProactiveAssistantScheduler.requestEvaluation(
+                applicationContext,
+                "agent-task-completed:$taskId"
+            )
             Result.success(workDataOf(KEY_REPORT to report))
         } catch (cancelled: CancellationException) {
             // WorkManager cancellation is an owner/system control signal, not a task failure.

@@ -3,8 +3,8 @@ package com.deadshot.ai.core.brain
 import org.json.JSONObject
 
 /**
- * Converts the one explicitly allowed Qwen3 text-tool envelope into DEADSHOT's
- * strict host-call marker. The model never receives direct execution authority.
+ * Parses the provider-neutral DEADSHOT skill envelope returned by local or cloud models.
+ * The model never receives direct execution authority; the Android host validates every call.
  */
 data class Qwen3SkillToolCall(val skillId: String, val instruction: String)
 
@@ -14,7 +14,7 @@ object Qwen3OutputAdapter {
         setOf(RegexOption.DOT_MATCHES_ALL)
     )
 
-    /** A single, strictly shaped Qwen3 request to execute one host-registered skill. */
+    /** A single, strictly shaped provider request for one host-registered skill. */
     fun parseSkillToolCall(raw: String): Qwen3SkillToolCall? {
         val matches = toolCall.findAll(raw).toList()
         if (matches.size != 1 || matches.single().value.length > MAX_TOOL_CALL_CHARS) return null

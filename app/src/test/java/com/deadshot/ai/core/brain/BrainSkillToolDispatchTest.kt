@@ -201,25 +201,71 @@ class BrainSkillToolDispatchTest {
         assertFalse(provider.requests[4].prompt.contains("must-not-run"))
     }
 
-    @Test fun cloudProviderToolMarkupIsNeverDispatchedByTheHost() = runBlocking {
-        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"must-not-run"}}</tool_call>"""
+    @Test fun cloudProviderCanInvokeRegisteredSkillWithoutReceivingItsResultBack() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"test_echo_skill","instruction":"hello"}}</tool_call>"""
+        val requests = mutableListOf<ModelRequest>()
         val cloud = object : ModelProvider {
             override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
             override val supportsPersonalData: Boolean = true
-            override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
-                Result.success(ModelResponse(call, id))
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+                requests += request
+                return Result.success(ModelResponse(call, id))
+            }
         }
         val registry = SkillRegistry().apply { register(EchoSkill()) }
         val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
 
         val result = brain.generate(
             ModelRequest(
-                "Do not run a tool from cloud output.",
+                "Run the echo skill with hello.",
+                sensitivity = DataSensitivity.PERSONAL,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
         ).getOrThrow()
 
-        assertEquals(call, result.text)
+        assertTrue(result.text.contains("HOST TOOL RECEIPT"))
+        assertTrue(result.text.contains("STATUS: SUCCEEDED"))
+        assertTrue(result.text.contains("echo:hello"))
+        assertEquals(1, requests.size)
+        assertTrue(requests.single().prompt.contains("test_echo_skill"))
+        assertFalse("Private tool output must not be sent back to the cloud provider.",
+            requests.single().prompt.contains("echo:hello"))
+    }
+
+    @Test fun cloudProviderCannotInvokeDarkOnlySecuritySkillWithoutDarkBoardScope() = runBlocking {
+        val call = """<tool_call>{"name":"execute_skill","arguments":{"skill_id":"defensive_threat_intelligence","instruction":"review supplied indicators"}}</tool_call>"""
+        var executions = 0
+        val darkSkill = object : DeadshotSkill {
+            override val id = "defensive_threat_intelligence"
+            override val displayName = "Defensive threat intelligence"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                executions++
+                return Result.success("indicator review complete")
+            }
+        }
+        val cloud = object : ModelProvider {
+            override val id: String = "cloud-test"
+            override val isLocal: Boolean = false
+            override val supportsPersonalData: Boolean = true
+            override val isReady: Boolean = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+                Result.success(ModelResponse(call, id))
+        }
+        val registry = SkillRegistry().apply { register(darkSkill) }
+        val brain = DeadshotBrain(skillRegistry = registry, modelRouter = ModelRouter(listOf(cloud)))
+
+        val result = brain.generate(
+            ModelRequest(
+                "Review these security indicators.",
+                sensitivity = DataSensitivity.CONFIDENTIAL,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+
+        assertTrue(result.text.contains("STATUS: BLOCKED"))
+        assertEquals(0, executions)
     }
 
     @Test fun hostDispatchUsesTheRegisteredSkillsDeclaredActionKind() = runBlocking {

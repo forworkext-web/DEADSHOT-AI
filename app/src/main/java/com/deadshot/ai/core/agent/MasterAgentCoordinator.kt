@@ -106,15 +106,15 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     private val darkAgents = listOf(
         Agent("D1", "Cyber Intelligence",
             "Defensive triage of owner-supplied advisories and logs; extract CVE, IP, domain, URL and hash indicators. No live reputation lookup or network scan.",
-            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
+            skillIds = listOf("defensive_threat_intelligence", "defensive_incident_evidence_triage"),
             mode = BoardMode.DARK),
         Agent("D2", "Security Engineering",
             "Run local heuristic static checks against owner-supplied source and configuration text; report line-specific evidence for manual review. No binary execution or exploitation.",
-            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
+            skillIds = listOf("defensive_static_security_review", "defensive_threat_intelligence"),
             mode = BoardMode.DARK),
         Agent("D3", "Forensics & Defense",
             "Triage owner-supplied incident logs, preserve evidence context, identify suspicious lines and prepare defensive response recommendations.",
-            skillIds = listOf("defensive_threat_intelligence", "defensive_static_security_review", "defensive_incident_evidence_triage"),
+            skillIds = listOf("defensive_incident_evidence_triage", "defensive_static_security_review"),
             mode = BoardMode.DARK)
     )
 
@@ -489,7 +489,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     appendLine("SHARED SKILL REGISTRY: Your assigned related skill set is ${agent.skillIds.joinToString()}. Installed adapters are filtered by this role and the task objective.")
                     appendLine("ROLE SPECIALTIES DEFINE THIS AGENT'S MULTI-SKILL RESPONSIBILITY: ${agent.skillIds.joinToString()}")
                 } else {
-                    appendLine("DARK BOARD SHARED SKILL SET: Every Dark agent can use the three registered local defensive adapters (threat-indicator extraction, static source/configuration review, and incident-evidence triage). Agent specialities determine focus, not a one-agent-per-skill restriction. Use only owner-supplied text; no live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
+                    appendLine("DARK BOARD SKILL SET: Your role has multiple related defensive adapters: ${agent.skillIds.joinToString()}. You may cross-review a teammate's receipt and use your own adapters to validate or extend it. Use only owner-supplied text; no live scanning, exploitation, binary execution, malware detonation, attribution or external reputation lookup is available.")
                 }
                 appendLine("OWNER'S OBJECTIVE: $objective")
                 appendLine("YOUR ASSIGNMENT: identify your distinct part of the objective, complete your part, state assumptions and blockers, and hand off useful findings to the next agent.")
@@ -533,7 +533,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 List(savedSkillIds.length()) { savedSkillIds.optString(it) }.filter(String::isNotBlank)
             } else when (mode) {
                 BoardMode.NORMAL -> chooseRegisteredSkills(agent, objective, alreadyAssignedSkills)
-                BoardMode.DARK -> chooseDarkBoardSkills(agent, alreadyAssignedSkills)
+                BoardMode.DARK -> chooseDarkBoardSkills(agent)
             }
             val priorSkillReports = previous?.optJSONArray("skill_reports") ?: JSONArray()
             val skillReports = MutableList(priorSkillReports.length()) { index ->
@@ -548,7 +548,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     BrainTask(
                         id = "$taskId-${agent.id.lowercase(Locale.ROOT)}-$skillId",
                         instruction = if (mode == BoardMode.DARK) {
-                            "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
+                            "AGENT ROLE: ${agent.name} — ${agent.mission}\nOWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\n" + objective
                         } else instruction,
                         skillId = skillId,
                         actionKind = selectedSkill?.actionKind ?: ActionKind.UNKNOWN,
@@ -793,20 +793,19 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         return privateMarkers.any(text::contains)
     }
 
-    private fun chooseDarkBoardSkills(
-        agent: Agent,
-        excludedSkillIds: Set<String> = emptySet()
-    ): List<String> {
+    private fun chooseDarkBoardSkills(agent: Agent): List<String> {
         val preferred = when (agent.id) {
             "D1" -> "defensive_threat_intelligence"
             "D2" -> "defensive_static_security_review"
             "D3" -> "defensive_incident_evidence_triage"
             else -> null
         }
+        // Each Dark member performs a role-specific multi-skill pass. Overlap is
+        // intentional: a second specialist independently cross-checks the evidence.
         return agent.skillIds
-            .filter { it !in excludedSkillIds && isDarkBoardSkillAllowed(it) && brain.skillRegistry.find(it) != null }
+            .filter { isDarkBoardSkillAllowed(it) && brain.skillRegistry.find(it) != null }
             .sortedBy { if (it == preferred) 0 else 1 }
-            .take(1)
+            .take(MAX_SKILLS_PER_AGENT)
     }
 
     /** Every Normal member can use any Normal-allowed registered skill; role specialties only bias ranking. */
