@@ -9,6 +9,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.domain.ActionKind
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 
 /**
  * Durable gateway from WorkManager to the exact same registered SkillRegistry used by chat.
@@ -59,6 +60,13 @@ class SkillExecutionWorker(
             Result.success(output)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (transient: IOException) {
+            if (runAttemptCount < MAX_IO_RETRIES) {
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_TASK_ID to taskId, KEY_STATUS to "FAILED",
+                    KEY_ERROR to (transient.message ?: transient.javaClass.simpleName).take(1_500)))
+            }
         } catch (error: Exception) {
             Result.failure(workDataOf(KEY_TASK_ID to taskId, KEY_STATUS to "FAILED", KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)))
         }
@@ -76,6 +84,7 @@ class SkillExecutionWorker(
         const val KEY_REPORT = "skill_report"
         const val KEY_ERROR = "skill_error"
         private const val MAX_INSTRUCTION_BYTES = 7_000
+        private const val MAX_IO_RETRIES = 3
         private const val MAX_OUTPUT_CHARS = 8_000
     }
 }
