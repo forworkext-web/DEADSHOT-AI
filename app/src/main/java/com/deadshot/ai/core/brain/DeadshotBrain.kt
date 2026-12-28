@@ -138,6 +138,7 @@ class DeadshotBrain(
         transcript: String,
         boardMode: String? = null
     ): BrainTaskResult? {
+        if (FastDecisionEngine.decide(transcript).kind != FastDecisionKind.DIRECT_SKILL) return null
         val invocation = parseDirectVoiceSkillCommand(transcript) ?: return null
         return executeSkillToolCall(
             skillId = invocation.first,

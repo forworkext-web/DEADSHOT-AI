@@ -18,7 +18,20 @@ class SkillExecutionStatusException(
  * It does not invent permissions or execute unregistered skills.
  */
 class TaskOrchestrator(private val skills: SkillRegistry) {
-    suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult {
+    private val actionController = ActionExecutionController()
+    val executionSnapshot get() = actionController.snapshot
+
+    fun cancelActiveExecution(): Boolean = actionController.cancelActive()
+
+    suspend fun execute(
+        task: BrainTask,
+        ownerApproved: Boolean = false,
+        mode: ActionExecutionMode = ActionExecutionMode.ASSISTED
+    ): BrainTaskResult = actionController.execute(task, mode, ownerApproved) {
+        executeValidated(task, ownerApproved)
+    }
+
+    private suspend fun executeValidated(task: BrainTask, ownerApproved: Boolean): BrainTaskResult {
         if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
         if (task.instruction.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty.")
         if (task.instruction.length > MAX_INSTRUCTION_CHARS) {
