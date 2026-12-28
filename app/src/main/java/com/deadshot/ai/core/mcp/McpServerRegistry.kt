@@ -36,6 +36,7 @@ class McpServerRegistry(context: Context) {
             item.put("token", Base64.encodeToString(sealed.ciphertext, Base64.NO_WRAP))
         }
         val all = readAll()
+        all.optJSONObject(id)?.optJSONArray("read_only_tools")?.let { item.put("read_only_tools", it) }
         all.put(id, item)
         check(preferences.edit().putString(KEY_SERVERS, all.toString()).commit()) {
             "MCP server settings could not be saved."
