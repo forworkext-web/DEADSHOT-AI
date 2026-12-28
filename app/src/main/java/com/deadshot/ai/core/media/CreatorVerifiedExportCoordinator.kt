@@ -25,7 +25,8 @@ class CreatorVerifiedExportCoordinator(
         approval: CreatorPreviewApproval,
         destination: File,
         assetFrameProvider: CreatorTimelineAssetFrameProvider? = null,
-        onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null
+        onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null,
+        subtitleFile: File? = null
     ): CreatorVerifiedExportResult {
         val export = exportPipeline.exportFinal(
             project = project,
@@ -34,7 +35,8 @@ class CreatorVerifiedExportCoordinator(
             approval = approval,
             destination = destination,
             assetFrameProvider = assetFrameProvider,
-            onProgress = onProgress
+            onProgress = onProgress,
+            subtitleFile = subtitleFile
         )
         val receipt = independentQa.inspect(project, trust, export)
         if (!receipt.passed) {
