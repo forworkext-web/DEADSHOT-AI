@@ -87,6 +87,7 @@ class CreatorPcmNoiseGate {
                     stream.flush()
                 }
                 RandomAccessFile(temp, "rw").use { it.fd.sync() }
+                checkActive()
                 try {
                     java.nio.file.Files.move(temp.toPath(), output.toPath(),
                         java.nio.file.StandardCopyOption.ATOMIC_MOVE,
