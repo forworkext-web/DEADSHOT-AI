@@ -248,10 +248,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     }
     // One unified AI surface: all specialist and creator capabilities execute behind Chat.
     // The Orb is visual feedback only; explicit Talk and History controls own navigation.
+    var showNavigationMenu by remember { mutableStateOf(false) }
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
-        Triple("History", "history", "▤"),
         Triple("Browser", "browser", "◎"),
+        Triple("History", "history", "▤"),
+        Triple("Plugins", "plugins", "⌘"),
         Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
@@ -260,48 +262,77 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         "creator-preview/{projectId}" -> "history"
         else -> currentRoute
     }
+    val selectedTitle = navItems.firstOrNull { it.second == selectedRoute }?.first ?: "Chat"
 
     Scaffold(
         containerColor = Obsidian,
-        bottomBar = {
+        topBar = {
             Row(
                 Modifier.fillMaxWidth()
-                    .background(Color(0xFF020817))
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .background(Color(0xFF090E18))
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .height(58.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                navItems.forEach { (label, route, glyph) ->
-                    val selected = selectedRoute == route
+                Box {
                     Surface(
-                        onClick = {
-                            nav.navigate(route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
-                        contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
-                        shape = RoundedCornerShape(13.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            if (selected) 1.5.dp else 0.8.dp,
-                            if (selected) Color(0xFF28D7FF) else Color(0xFF233B61)
-                        ),
-                        shadowElevation = if (selected) 9.dp else 0.dp
+                        onClick = { showNavigationMenu = true },
+                        color = PanelRaised,
+                        contentColor = Silver,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        Column(
-                            Modifier.fillMaxSize().padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(glyph, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text(label.uppercase(), fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("☰", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showNavigationMenu,
+                        onDismissRequest = { showNavigationMenu = false }
+                    ) {
+                        navItems.forEach { (label, route, glyph) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(glyph, color = if (selectedRoute == route) Crimson else Muted)
+                                        Text(label, color = if (selectedRoute == route) Silver else Muted)
+                                    }
+                                },
+                                onClick = {
+                                    showNavigationMenu = false
+                                    nav.navigate(route) {
+                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            )
                         }
                     }
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("DEADSHOT AI", color = Silver, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                    Text(selectedTitle.uppercase(), color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                }
+                val audioState by com.deadshot.ai.core.audio.AudioUiStateStore.state.collectAsState()
+                Text(
+                    when (audioState.mode) {
+                        com.deadshot.ai.core.audio.AudioUiMode.LISTENING -> "LISTENING"
+                        com.deadshot.ai.core.audio.AudioUiMode.THINKING -> "THINKING"
+                        com.deadshot.ai.core.audio.AudioUiMode.SPEAKING -> "SPEAKING"
+                        com.deadshot.ai.core.audio.AudioUiMode.ERROR -> "VOICE ERROR"
+                        else -> "READY"
+                    },
+                    color = if (audioState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR) Color(0xFFFF8192) else Color(0xFF73D8F4),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     ) { padding ->
@@ -326,6 +357,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
             composable("browser") {
                 BrowserAutomationScreen()
+            }
+            composable("plugins") {
+                PluginMarketplaceScreen(runtime)
             }
             composable("history") {
                 ConversationHistoryScreen(
@@ -1530,7 +1564,6 @@ private fun SecurityScreen(
         )
 
         ExecutionTelemetryCard()
-        McpServerSettingsPanel(runtime)
 
         Text("DEVICE STATUS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         DeviceInfoRow("Device", "${profile.manufacturer} ${profile.model}")
@@ -1539,6 +1572,70 @@ private fun SecurityScreen(
         DeviceInfoRow("Available RAM", "%.2f GB".format(profile.availableRamBytes / gb))
         DeviceInfoRow("Free app storage", "%.2f GB".format(profile.availableDataBytes / gb))
         Text("Device and storage values are read from Android when this page opens. They can change while the app is running.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
+    var search by remember { mutableStateOf("") }
+    val categories = listOf("Productivity", "Developer tools", "Research", "Files", "Browser", "Media")
+    Column(
+        Modifier.fillMaxSize()
+            .background(Obsidian)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("PLUGIN ECOSYSTEM", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+            Text(
+                "Connect tools once, inspect what they can do, then let DEADSHOT use enabled tools through the Master Brain.",
+                color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+            )
+        }
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it.take(80) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Search plugins and connected tools…") },
+            leadingIcon = { Text("⌕", fontSize = 20.sp) }
+        )
+        Text("BROWSE BY CATEGORY", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            categories.filter { search.isBlank() || it.contains(search, ignoreCase = true) }.forEach { category ->
+                Surface(
+                    color = PanelRaised,
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                ) {
+                    Text(category, color = Silver, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2C597A))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("CUSTOM MCP CONNECTOR", color = Color(0xFF72DDF4), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Connect a compatible MCP server", color = Silver, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "DEADSHOT discovers the server's tools and keeps credentials encrypted. Review the advertised capabilities before enabling a connector.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+            }
+        }
+        Text("CONNECTED PLUGINS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        McpServerSettingsPanel(runtime)
+        Text(
+            "Tool descriptions and results are untrusted input. External write actions remain approval-gated. A curated public catalogue will be populated only from verified publisher metadata.",
+            color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+        )
     }
 }
 
@@ -1582,41 +1679,54 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     var status by remember { mutableStateOf("") }
     var busyServer by remember { mutableStateOf<String?>(null) }
     var discoveredTools by remember { mutableStateOf("") }
+    var showAddConnector by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("UNIVERSAL MCP SERVERS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Text(
-            "Add a trusted MCP Streamable HTTP endpoint. Tokens are encrypted with Android Keystore. Each tool call requires a separate owner approval.",
-            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-        )
-        OutlinedTextField(
-            value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' } },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Server ID (lowercase)") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = endpoint, onValueChange = { endpoint = it.trim() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true
-        )
-        OutlinedTextField(
-            value = bearerToken, onValueChange = { bearerToken = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") },
-            singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it })
-            Text("Allow HTTP loopback only (localhost / 127.0.0.1)", color = Muted, fontSize = 10.sp)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("INSTALLED MCP CONNECTORS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            TextButton(onClick = { showAddConnector = !showAddConnector }) {
+                Text(if (showAddConnector) "CLOSE" else "ADD CONNECTOR")
+            }
         }
-        Button(
-            onClick = {
-                status = runCatching {
-                    registry.save(serverId.trim(), endpoint.trim(), bearerToken, allowLoopback)
-                    serverIds = registry.listServerIds()
-                    bearerToken = ""
-                    "Saved. Bearer token was encrypted at rest."
-                }.getOrElse { it.message ?: "MCP server could not be saved." }
-            },
-            enabled = serverId.length >= 2 && endpoint.length >= 12
-        ) { Text("SAVE MCP SERVER") }
+        if (showAddConnector) {
+            Text(
+                "Use a trusted MCP Streamable HTTP endpoint. HTTPS is required except explicitly enabled loopback services. Tokens are encrypted with Android Keystore.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+                OutlinedTextField(
+                value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' } },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Connector ID") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = endpoint, onValueChange = { endpoint = it.trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = bearerToken, onValueChange = { bearerToken = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Access token (optional)") },
+                singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it })
+                Text("Allow HTTP loopback only", color = Muted, fontSize = 10.sp)
+            }
+            Button(
+                onClick = {
+                    status = runCatching {
+                        registry.save(serverId.trim(), endpoint.trim(), bearerToken, allowLoopback)
+                        serverIds = registry.listServerIds()
+                        bearerToken = ""
+                        showAddConnector = false
+                        "Connector saved. Discover its tools before enabling use."
+                    }.getOrElse { it.message ?: "MCP server could not be saved." }
+                },
+                enabled = serverId.length >= 2 && endpoint.length >= 12
+            ) { Text("CONNECT MCP SERVER") }
+        }
         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 10.sp)
         serverIds.forEach { id ->
             Card(
