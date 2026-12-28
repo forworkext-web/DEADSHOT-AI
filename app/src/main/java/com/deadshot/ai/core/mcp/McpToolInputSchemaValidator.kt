@@ -28,14 +28,24 @@ object McpToolInputSchemaValidator {
 
         val required = schema.optJSONArray("required") ?: JSONArray()
         require(required.length() <= MAX_PROPERTIES) { "MCP schema '$path' declares too many required properties." }
-        for (index in 0 until required.length()) {
-            val name = required.optString(index)
-            require(name.isNotBlank() && value.has(name) && !value.isNull(name)) {
+        val requiredNames = (0 until required.length()).map { index ->
+            required.opt(index) as? String
+                ?: throw IllegalArgumentException("MCP schema '$path' required entries must be strings.")
+        }
+        require(requiredNames.all { it.isNotBlank() } && requiredNames.distinct().size == requiredNames.size) {
+            "MCP schema '$path' contains empty or duplicate required property names."
+        }
+        requiredNames.forEach { name ->
+            require(value.has(name) && !value.isNull(name)) {
                 "MCP input is missing required property '$path$name'."
             }
         }
 
-        require(value.length() in schema.optInt("minProperties", 0)..schema.optInt("maxProperties", MAX_PROPERTIES)) {
+        val minProperties = integerKeyword(schema, "minProperties", 0)
+        val maxProperties = integerKeyword(schema, "maxProperties", MAX_PROPERTIES)
+        require(minProperties >= 0 && maxProperties >= minProperties &&
+            value.length() in minProperties..maxProperties
+        ) {
             "MCP input '$path' has a property count outside the allowed bounds."
         }
         require(value.length() <= MAX_PROPERTIES) { "MCP input '$path' contains too many properties." }
@@ -223,6 +233,49 @@ object McpToolInputSchemaValidator {
         checkDepth(depth)
         rejectUnsupportedKeywords(schema, path)
 
+        if (schema.has("type")) {
+            require(typeNames(schema.opt("type")).isNotEmpty()) {
+                "MCP schema '$path' has an empty or invalid type declaration."
+            }
+        }
+        if (schema.has("required")) {
+            require(schema.opt("required") is JSONArray) {
+                "MCP schema '$path' required must be an array."
+            }
+        }
+        if (schema.has("properties")) {
+            require(schema.opt("properties") is JSONObject) {
+                "MCP schema '$path' properties must be an object."
+            }
+        }
+        if (schema.has("additionalProperties")) {
+            val additional = schema.opt("additionalProperties")
+            require(additional is Boolean || additional is JSONObject) {
+                "MCP schema '$path' additionalProperties must be a boolean or schema object."
+            }
+        }
+        if (schema.has("items")) {
+            val items = schema.opt("items")
+            require(items is Boolean || items is JSONObject) {
+                "MCP schema '$path' items must be a boolean or schema object."
+            }
+        }
+        listOf("allOf", "anyOf", "oneOf").forEach { keyword ->
+            if (schema.has(keyword)) {
+                require(schema.opt(keyword) is JSONArray) {
+                    "MCP schema '$path' $keyword must be an array."
+                }
+            }
+        }
+        if (schema.has("enum")) {
+            val enum = schema.optJSONArray("enum")
+            require(enum != null && enum.length() in 1..MAX_ENUM_VALUES) {
+                "MCP schema '$path' enum must contain between 1 and $MAX_ENUM_VALUES values."
+            }
+        }
+        integerKeyword(schema, "minProperties", 0)
+        integerKeyword(schema, "maxProperties", MAX_PROPERTIES)
+
         schema.optJSONObject("properties")?.let { properties ->
             require(properties.length() <= MAX_PROPERTIES) {
                 "MCP schema '$path' declares too many properties."
@@ -254,6 +307,17 @@ object McpToolInputSchemaValidator {
         }
     }
 
+    private fun integerKeyword(schema: JSONObject, key: String, default: Int): Int {
+        if (!schema.has(key)) return default
+        val raw = schema.opt(key)
+        require(raw is Number && raw.toDouble().isFinite() && raw.toDouble() % 1.0 == 0.0 &&
+            raw.toDouble() in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()
+        ) {
+            "MCP schema keyword '$key' must be a 32-bit integer."
+        }
+        return (raw as Number).toInt()
+    }
+
     private fun rejectUnsupportedKeywords(schema: JSONObject, path: String) {
         val unsupported = UNSUPPORTED_KEYWORDS.firstOrNull { schema.has(it) }
         require(unsupported == null) {
@@ -280,4 +344,5 @@ object McpToolInputSchemaValidator {
     private const val MAX_SCHEMA_CHARS = 64 * 1024
     private const val MAX_NESTING_DEPTH = 16
     private const val MAX_SCHEMA_BRANCHES = 16
+    private const val MAX_ENUM_VALUES = 256
 }
