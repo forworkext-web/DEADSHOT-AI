@@ -105,6 +105,35 @@ class CreatorYouTubePublishJobStoreTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+
+    @Test fun uncertainUploadRemainsPendingAndCannotBeAutomaticallyReapproved() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        val uncertain = store.recordUploadOutcomeUnknown("youtube-job-001", "Socket closed after request body.")
+        assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, uncertain.state)
+        assertTrue(uncertain.lastError.orEmpty().contains("UPLOAD OUTCOME UNKNOWN"))
+        try {
+            store.approve("youtube-job-001", approval())
+            fail("An uncertain upload must not be automatically retried.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun visibilityErrorRetainsApprovalForIdempotentOwnerReviewedRetry() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        store.markUploadedPrivate("youtube-job-001", "youtube-video-123")
+        store.approveVisibilityChange("youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC))
+        val uncertain = store.recordVisibilityChangeError("youtube-job-001", "YouTube response timed out.")
+        assertEquals(CreatorYouTubeJobState.APPROVED, uncertain.state)
+        assertTrue(uncertain.lastError.orEmpty().contains("VISIBILITY OUTCOME NEEDS RECONCILIATION"))
+        store.approveVisibilityChange("youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC))
+        assertEquals(CreatorYouTubeJobState.PUBLISHED, store.markPublished("youtube-job-001").state)
+    }
+
     @Test fun metadataSnapshotMustMatchItsDigest() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val changed = job().copy(metadata = metadata().copy(title = "Edited title"))
