@@ -318,9 +318,11 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
+                    Log.i(TAG, "Releasing partially initialized model resources and resetting error state...")
+                    unload()
+                    _readyForSystemPrompt = false
                     _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Native model resources released; state reset.")
                     Unit
                 }
 
