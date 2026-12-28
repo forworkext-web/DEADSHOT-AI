@@ -3,8 +3,12 @@ package com.deadshot.ai.core.superpowers
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.ActionProofVerifier
+import com.deadshot.ai.core.brain.ActionVerification
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.SkillRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
@@ -105,6 +109,25 @@ class SuperpowerSkillAdapterTest {
         )
         assertEquals(false, skill.requiresOwnerApproval(readTask))
         assertEquals(true, skill.requiresOwnerApproval(writeTask))
+        assertEquals(false, skill.requiresExecutionProof(readTask))
+        assertEquals(true, skill.requiresExecutionProof(writeTask))
+
+        val proofTask = writeTask.copy(actionKind = ActionKind.CREATE_LOCAL_DRAFT)
+        val hostReceipt = """
+            [SUPERPOWER EXECUTION RECEIPT]
+            Engine: universal_workflow_bridge
+            Status: COMPLETED
+            Request: adapter-write-001
+            Remote action returned successfully.
+        """.trimIndent()
+        assertEquals(
+            ActionVerification.VERIFIED,
+            ActionProofVerifier.verify(proofTask, skill, hostReceipt)
+        )
+        assertEquals(
+            ActionVerification.UNVERIFIED,
+            ActionProofVerifier.verify(proofTask, skill, "[SUPERPOWER EXECUTION RECEIPT]\\nStatus: COMPLETED")
+        )
     }
 
     @Test
