@@ -81,6 +81,7 @@ class DeadshotAudioCaptureService : Service() {
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
+        releaseAudioEffects()
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
@@ -280,6 +281,7 @@ class DeadshotAudioCaptureService : Service() {
     @Synchronized private fun stopCapture() {
         AudioCaptureController.markActive(false)
         running.set(false)
+        releaseAudioEffects()
         captureThread?.interrupt()
         captureThread = null
         recorder?.let { runCatching { it.stop() } }
