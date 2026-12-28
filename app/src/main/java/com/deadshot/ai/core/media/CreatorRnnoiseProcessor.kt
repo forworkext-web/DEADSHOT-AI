@@ -36,9 +36,10 @@ data class CreatorRnnoiseResult(
  * the denoised mono signal is written as 48 kHz stereo PCM for the existing media mixer.
  * Processing is bounded to one 10 ms RNNoise frame and cooperatively cancellable.
  */
-class CreatorRnnoiseProcessor(
-    private val native: CreatorRnnoiseNative = CreatorRnnoiseNative()
+class CreatorRnnoiseProcessor private constructor(
+    private val native: CreatorRnnoiseNative
 ) {
+    constructor() : this(CreatorRnnoiseNative())
     fun process(
         source: File,
         destination: File,
