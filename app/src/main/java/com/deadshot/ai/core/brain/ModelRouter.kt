@@ -32,6 +32,8 @@ class ModelRouter(
                 (!provider.isLocal || runCatching { localInferenceAdmitted() }.getOrDefault(false)) &&
                 (provider.isLocal || runCatching { networkAvailable() }.getOrDefault(false)) &&
                 (request.image == null || provider.supportsImages) &&
+                // An image can reach a cloud provider only through an explicit CLOUD_ONLY request.
+                (request.image == null || provider.isLocal || request.providerMode == ProviderMode.CLOUD_ONLY) &&
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
@@ -40,8 +42,8 @@ class ModelRouter(
                 when (request.sensitivity) {
                     DataSensitivity.PUBLIC -> true
                     DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-                    // Verified online providers may process confidential data when the owner configured an API key.
-                    DataSensitivity.CONFIDENTIAL -> provider.isLocal || provider.supportsPersonalData
+                    // Confidential data is local-only; provider capability covers PERSONAL data only.
+                    DataSensitivity.CONFIDENTIAL -> provider.isLocal
                 }
         }
 

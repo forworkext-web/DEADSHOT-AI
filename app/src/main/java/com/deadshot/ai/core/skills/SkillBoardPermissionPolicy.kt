@@ -12,10 +12,17 @@ object SkillBoardPermissionPolicy {
         "dark_capability_bridge"
     )
 
+    private val darkBoardAllowedSkillIds = darkBoardOnlySkillIds + setOf(
+        "coding_engineer_worker",
+        "intelligent_data_analyst",
+        "project_memory_archivist"
+    )
+
     fun isAllowed(boardMode: String, skillId: String): Boolean = when (boardMode.uppercase()) {
         NORMAL_BOARD -> skillId !in darkBoardOnlySkillIds
-        // The caller must still verify that the skill is registered and execution-ready.
-        DARK_BOARD -> true
+        // Dark Board receives only defensive tools and explicitly shared local-analysis tools.
+        // Registration and execution readiness are still checked by the host.
+        DARK_BOARD -> skillId in darkBoardAllowedSkillIds
         else -> false
     }
 

@@ -92,7 +92,8 @@ class DirectVoiceSkillCommandTest {
                 register(EchoSkill("github_repository_intelligence"))
                 register(EchoSkill("research_verification"))
             },
-            modelRouter = ModelRouter(emptyList())
+            modelRouter = ModelRouter(emptyList()),
+            professionalSkillProfiles = emptyList()
         )
 
         val ambiguous = brain.executeDirectVoiceSkillCommand(
