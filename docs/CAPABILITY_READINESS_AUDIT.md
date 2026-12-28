@@ -1,8 +1,8 @@
 # DEADSHOT AI — Capability Readiness Audit
 
-Active candidate: `feature/provider-independent-voice-dual-boardroom-2026-12-28`  
-Review target: Draft PR #73 into `integration/deadshot-openultron-superpowers-2026-12-27`  
-Release state: Not production-ready; exact-head CI and target-device acceptance remain incomplete.
+Active candidate: `feature/eight-phase-final-implementation-2026-12-28`  
+Review target: no PR opened; source work is staged on an isolated branch  
+Release state: Not production-ready; the eight-phase implementation and audit are in progress. No CLI, build or new CI run is permitted before all eight phases are complete.
 
 A capability is not marked ready merely because a screen, prompt, catalogue record, downloadable model or workflow plan exists. Readiness requires a real host adapter, a bounded invocation path, output evidence, independent validation and, where required, owner approval and device acceptance.
 
@@ -141,7 +141,7 @@ Missing: owner OAuth client configuration and real-account acceptance, complete 
 - Creator workflow: CreatorShortsBatchSkill.kt, CreatorSoundDesignerSkill.kt, CreatorThumbnailSkill.kt, CreatorQualityControllerSkill.kt.
 - YouTube: CreatorYouTubeApiClient.kt, CreatorYouTubeChannelManager.kt, YouTubeAnalyticsReadGateway.kt, YouTubeChannelAnalystSkill.kt.
 
-Final status: the active candidate is Draft PR #73, not a production release. The complete requested scope is not finished. A prior Android CI attempt exposed an AGP SourceSet Provider configuration error in `app/build.gradle.kts`; the integration branch subsequently adopted a resolved directory File and retained the generated-assets task dependency. The latest consolidated source changes still require exact-head CI and device/account acceptance before this candidate can be called build-validated. Keep PR #73 in draft while the remaining release blockers are open.
+Final status: the active working candidate is `feature/eight-phase-final-implementation-2026-12-28`, isolated from open PRs while implementation proceeds. The complete requested scope is not finished. No CLI or build has been run on this branch, and no new CI run has been started from it. Exact-head CI and target-device/account acceptance remain deferred until all eight phases, integration, audit and bug-fixes are complete.
 
 ## 2026-12-28 — Additional source reconciliation and reliability fixes
 
@@ -154,7 +154,7 @@ This entry records source changes only. It does not claim JVM tests, Android bui
 - Board Meeting and Proactive Assistant suspend calls now propagate coroutine cancellation.
 - Current provider policy permits a saved, verified Gemini key to receive PERSONAL and CONFIDENTIAL requests through AUTO fallback when local inference cannot complete, or through CLOUD_ONLY. The explicit LOCAL_ONLY route stays on-device. The Android Settings screen discloses that sensitive context may be sent to Gemini. Screen sharing is local-only: changed frames are OCR'd on-device and screen-derived voice questions use LOCAL_ONLY Qwen. No screen frame or OCR text is sent to Gemini.
 - The Android workflow's PR target filter includes the active integration base. Feature pushes are excluded so a PR update runs one validation workflow rather than duplicate push and PR workflows.
-- No CI run is started during source preparation. Hosted tests/build remain deferred until the consolidated source and tests are ready.
+- No new CI run is started from the isolated eight-phase working branch. Hosted tests/build remain deferred until all eight phases, integration, audit and bug-fixes are complete.
 
 Release blockers remain: approved 1–27 Superpower source reconciliation, PDF/Office mixed-file intelligence, end-to-end Qwen-driven coding repair/PR workflow, full Engine Forge sandbox/build/attestation/rollback, cross-platform social adapters, final audio mastering/rights validation, broader photo restoration/generative editing, physical Android 11 acceptance and signed-release upgrade validation.
 
