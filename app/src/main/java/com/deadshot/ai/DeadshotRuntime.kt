@@ -44,6 +44,10 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishWorker
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.CreatorShortsBatchRunner
+import com.deadshot.ai.core.workflow.CreatorShortsBatchPlan
+import com.deadshot.ai.core.workflow.CreatorShortsBatchJournal
+import com.deadshot.ai.core.workflow.CreatorShortsBatchWorker
+import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import java.util.UUID
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
@@ -209,6 +213,29 @@ class DeadshotRuntime(context: Context) {
 
     /** Executes exactly three independent vertical Shorts projects; no Studio UI is created. */
     val shortsBatchRunner = CreatorShortsBatchRunner(workflowOrchestrator)
+    private val shortsBatchJournal = CreatorShortsBatchJournal(
+        File(context.filesDir, "creator-shorts-batches"),
+        AndroidKeystoreCreatorProjectDataProtector(CreatorShortsBatchJournal.KEYSTORE_ALIAS)
+    )
+
+    /** Persist the encrypted three-Short plan before handing its opaque ID to WorkManager. */
+    fun queueThreeShortsBatch(
+        batchId: String,
+        documentaryTopic: String,
+        shortAngles: List<String>
+    ): UUID {
+        val batch = CreatorWorkflowPlanFactory.createThreeShortsBatch(batchId, documentaryTopic, shortAngles)
+        shortsBatchJournal.save(batch, emptyMap())
+        return CreatorShortsBatchWorker.enqueue(appContext, batch.id)
+    }
+
+    /** Resume an already journaled batch after explicit review/repair using its original project IDs. */
+    fun resumeShortsBatch(batchId: String): UUID {
+        require(shortsBatchJournal.load(batchId, workflowOrchestrator.knownSkillIds()) != null) {
+            "The encrypted Shorts batch journal was not found."
+        }
+        return CreatorShortsBatchWorker.enqueue(appContext, batchId)
+    }
 
     fun configure(apiKeyInput: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
