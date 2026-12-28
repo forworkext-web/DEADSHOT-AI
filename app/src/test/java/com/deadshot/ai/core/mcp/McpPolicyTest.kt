@@ -5,6 +5,10 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.McpToolGatewaySkill
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class McpPolicyTest {
@@ -30,6 +34,17 @@ class McpPolicyTest {
             McpServerConfig("local_sidecar", "http://localhost:8765/mcp", allowLoopback = true)
         )
         assertEquals(listOf("local_sidecar"), manager.registeredServerIds())
+    }
+
+    @Test fun gatewayRejectsNonObjectArgumentsBeforeNetworkAccess() = runBlocking {
+        val skill = McpToolGatewaySkill(McpClientManager())
+        val task = BrainTask(
+            id = "mcp-invalid-001",
+            instruction = """{"server_id":"missing_server","tool_name":"write","arguments":"not-an-object"}""",
+            skillId = skill.id,
+            actionKind = ActionKind.READ_CONNECTED_ACCOUNT
+        )
+        assertTrue(skill.executeWithOwnerApproval(task, ownerApproved = true).isFailure)
     }
 
     @Test fun schemaValidatorChecksRequiredFieldsAndTypes() {
