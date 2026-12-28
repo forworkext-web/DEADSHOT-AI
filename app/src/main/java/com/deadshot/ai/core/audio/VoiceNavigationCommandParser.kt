@@ -10,7 +10,7 @@ object VoiceNavigationCommandParser {
             .replace(Regex("\\s+"), " ")
             .trim()
         if (text.isBlank() || text.length > 120) return null
-        if (listOf("don't", "do not", "never", "না", "খোলো না", "খুলো না").any { text.contains(it) }) return null
+        if (listOf("don't", "don t", "do not", "never", "না", "খোলো না", "খুলো না").any { text.contains(it) }) return null
         return when {
             containsAny(text, "open chat", "go to chat", "show chat", "চ্যাট খোলো", "চ্যাটে যাও") -> "chat"
             containsAny(text, "open browser", "go to browser", "show browser", "ব্রাউজার খোলো", "ব্রাউজার দেখাও") -> "browser"
