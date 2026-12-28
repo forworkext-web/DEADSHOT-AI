@@ -10,6 +10,7 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class AudioFrameBusTest {
     @Test
@@ -33,6 +34,29 @@ class AudioFrameBusTest {
         AudioFrameBus.publish(floatArrayOf(0.1f), 16_000)
         Thread.sleep(50)
         assertEquals(1, received.get())
+    }
+
+    @Test
+    fun consumerPcmCopyIsWipedAfterProcessingCompletes() {
+        val delivered = CountDownLatch(1)
+        val observed = AtomicReference<FloatArray?>()
+        val processor = AudioFrameProcessor { samples, _ ->
+            observed.set(samples)
+            delivered.countDown()
+        }
+        AudioFrameBus.register(processor)
+        try {
+            AudioFrameBus.publish(FloatArray(160) { 0.25f }, 16_000)
+            assertTrue(delivered.await(2, TimeUnit.SECONDS))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (System.nanoTime() < deadline && observed.get()?.any { it != 0f } == true) {
+                Thread.sleep(1)
+            }
+            assertTrue("Consumer PCM copy remained in memory after its callback returned.",
+                observed.get()?.all { it == 0f } == true)
+        } finally {
+            AudioFrameBus.unregister(processor)
+        }
     }
 
     @Test
