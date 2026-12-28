@@ -195,6 +195,30 @@ class WorkflowOrchestratorTest {
     }
 
     @Test
+    fun resumeRejectsSensitiveCompletedStepWithoutVerifiedReceipt() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publisher") { invoked = true; Result.success("must not rerun") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("resume-proof01", "Proof-bound resume", listOf(
+            WorkflowStepSpec("publish", "publisher", "Publish", actionKind = ActionKind.PUBLISH_CONTENT)
+        ))
+        val result = runner.execute(
+            plan,
+            ownerApprovedStepIds = setOf("publish"),
+            resumeResults = listOf(
+                com.deadshot.ai.core.workflow.WorkflowStepResult(
+                    "publish", "publisher", WorkflowStepStatus.SUCCEEDED, "legacy unverified success"
+                )
+            )
+        )
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
+        assertTrue(result.steps.single().message.contains("verified host proof receipt"))
+    }
+
+    @Test
     fun invalidResumeCheckpointBlocksBeforeAnySkillRuns() = runBlocking {
         var invoked = false
         val registry = SkillRegistry().apply {
