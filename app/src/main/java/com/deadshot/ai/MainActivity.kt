@@ -233,8 +233,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                 }
         }
     }
-    // One unified AI surface: all specialist and creator capabilities execute behind Chat.
-    // The Orb is visual feedback only; explicit Talk and History controls own navigation.
+    // One unified AI surface: specialist and creator capabilities execute behind Chat.
+    // The top menu and deterministic voice navigation own destination changes.
     var showNavigationMenu by remember { mutableStateOf(false) }
     val navItems = listOf(
         Triple("Chat", "chat", "◉"),
@@ -1522,7 +1522,7 @@ private fun SecurityScreen(
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
                             ) {
                                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true)
+                                    .edit().putBoolean("wake_permission_prompted", true).putBoolean("always_ready_voice_enabled", true)
                                     .putBoolean("voice_conversation_enabled", false).apply()
                                 com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                             } else {
@@ -1566,7 +1566,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "ANDROID SYSTEM VOICE OUTPUT",
-            "DEADSHOT uses the phone's Android TextToSpeech engine and an installed offline voice. The previous bundled neural TTS adapters and model weights have been retired to reduce APK size and memory use. Bengali voice availability depends on offline language data installed in Android Text-to-speech settings."
+            "DEADSHOT uses Android TextToSpeech independently of any reasoning model/provider. It prefers an installed offline voice and can fall back to an available system voice. Bengali voice quality and offline availability depend on the voice data exposed by the phone's TTS engine."
         )
         SecurityNote(
             "LEAN ON-DEMAND MASTER BRAIN",
