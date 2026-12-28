@@ -370,6 +370,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("execution-metrics") {
                 ExecutionMetricsScreen { nav.popBackStack() }
             }
+            composable("specialist-readiness") {
+                SpecialistReadinessScreen(
+                    profiles = runtime.professionalSkillProfiles,
+                    registry = runtime.skillRegistry
+                ) { nav.popBackStack() }
+            }
         }
     }
 }
@@ -646,6 +652,13 @@ private fun SecurityScreen(
             "SIX-CLOCK LATENCY & FAILURE METRICS",
             "Inspect observation, transport, inference, dispatch, app-response and feedback latency. Only bounded timing samples are retained in memory.",
             { nav.navigate("execution-metrics") }
+        )
+
+        SecurityStatusCard(
+            "SPECIALIST & CREATOR READINESS",
+            runtime.professionalSkillProfiles.size.toString() + " DECLARED CAPABILITY PROFILES",
+            "Compare required engines and catalog readiness with actual registered adapters. Target-device verification is never inferred from registration or tests.",
+            { nav.navigate("specialist-readiness") }
         )
 
         Card(
