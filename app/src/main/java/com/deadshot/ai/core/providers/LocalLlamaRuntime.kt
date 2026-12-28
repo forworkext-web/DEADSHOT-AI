@@ -8,6 +8,7 @@ import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.NativeModelLoadException
+import com.arm.aichat.NativeModelPrepareException
 import com.arm.aichat.isModelLoaded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -338,7 +339,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         // are not reset because the native backend may not have initialized.
         when (val currentState = engine.state.value) {
             is InferenceEngine.State.Error -> {
-                if (currentState.exception is NativeModelLoadException) {
+                if (currentState.exception is NativeModelLoadException || currentState.exception is NativeModelPrepareException) {
                     engine.cleanUp()
                 } else {
                     throw IllegalStateException("Native llama.cpp initialization failed.", currentState.exception)
