@@ -469,7 +469,7 @@ class WorkflowOrchestrator(
             )
             val resolved = (skill as? ActionKindAwareDeadshotSkill)?.actionKindFor(task)
                 ?: step.actionKind
-            step.copy(actionKind = stricterActionKind(step.actionKind, resolved))
+            step.copy(actionKind = ActionRiskPolicy.stricter(step.actionKind, resolved))
         }
     )
 
