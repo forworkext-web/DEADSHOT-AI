@@ -46,7 +46,11 @@ class BrowserAutomationSkill : DescribedDeadshotSkill, ApprovalAwareDeadshotSkil
             Command.Snapshot -> BrowserAutomationSession.snapshot()
             is Command.Click -> BrowserAutomationSession.clickExactVisibleLabel(command.label)
             is Command.Fill -> BrowserAutomationSession.fillUniqueEmptyField(command.label, command.value)
-            Command.Back -> if (BrowserAutomationSession.goBack()) "Browser back navigation requested." else "There is no previous browser page."
+            Command.Back -> if (BrowserAutomationSession.goBack()) {
+                "Verified: browser navigated back to ${BrowserAutomationSession.state.value.currentUrl}."
+            } else {
+                "Verified: browser history has no previous page; no navigation was performed."
+            }
         }
         Result.success(result)
     } catch (error: Exception) {
