@@ -124,3 +124,9 @@ This document separates implemented code from remaining production and device ac
 - Every bridged MCP invocation requires owner approval; the bridge remains blocked for personal data unless the existing explicit personal-data transfer setting permits remote transfer. No model-supplied endpoint or token is accepted.
 - Workflow Bridge readiness is now computed dynamically, so adding/removing an MCP server after runtime startup updates readiness without recreating the hub.
 - Added source tests for dynamic readiness. Tests/build remain unexecuted.
+
+
+## 2026-12-28 — Workflow task ID bounds
+
+- Workflow preflight and execution now derive the same stable 128-bit SHA-256 prefix task ID from the validated plan/step pair. Valid 64-character plan and step IDs no longer concatenate beyond BrainTask/ActionExecutionController's 96-character limit, and retries still reuse the same idempotency key.
+- Added a maximum-length plan/step regression test. Not executed under the source-only gate.
