@@ -44,7 +44,7 @@ class CreatorTesseractDataStore(context: Context) {
 
     private suspend fun downloadOfficialLanguage(language: String) {
         val spec = OFFICIAL_FAST_PACKS[language]
-            ?: throw IOException("No pinned automatic Tesseract pack exists for '$language'. Import its v4 traineddata file.")
+            ?: throw IllegalArgumentException("No pinned automatic Tesseract pack exists for '$language'. Import its v4 traineddata file.")
         if (!tessdata.exists() && !tessdata.mkdirs()) throw IOException("Could not create private Tesseract data directory.")
         val destination = File(tessdata, "${language}.traineddata")
         if (destination.isFile && destination.length() == spec.sizeBytes &&
