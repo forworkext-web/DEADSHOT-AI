@@ -159,8 +159,8 @@ A planned capability may be visible in the catalogue, but must be disabled with 
 
 ## Additional feature-branch reliability work — 2026-12-28
 
-- Generic registered-skill execution preserves transient I/O retryability through `TaskOrchestrator` so `SkillExecutionWorker` can retry rather than treating every failed domain result as terminal. Validation/permission errors are not marked retryable.
+- Generic registered-skill execution preserves transient I/O retryability through `TaskOrchestrator` so `SkillExecutionWorker` can retry rather than treating every failed domain result as terminal. Validation/permission errors are not marked retryable. The Agent Boardroom also propagates retryable specialist failures to `AgentTaskWorker`, which persists `RETRYING` and replays the same task while retaining completed agent reports; terminal validation/permission failures do not trigger WorkManager retry.
 - Normal/Dark Board task assignment now rejects empty or cross-board agent IDs. Runtime-only SYSTEM retry telemetry is excluded from agent-contribution verification after resume.
-- The narration PCM sound pipeline propagates WorkManager cancellation through the streaming level gate, mixer, peak master and analyzer. Partial gate output is deleted on cancellation before it can be mistaken for a completed stem.
+- The narration PCM sound pipeline propagates WorkManager cancellation through the streaming level gate, mixer, peak master and analyzer. Partial gate output is deleted on cancellation before it can be mistaken for a completed stem. The Sound Designer stages all intermediate WAVs in a per-run private directory and promotes only completed mix/master files; cancellation/failure removes the staging directory.
 
 All listed changes have source commits and focused unit tests, but none are claimed as passing until the Android unit-test/build workflow is actually run.
