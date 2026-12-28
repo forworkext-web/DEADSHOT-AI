@@ -29,6 +29,9 @@ import java.util.UUID
 
 enum class BoardMode { NORMAL, DARK }
 
+internal fun backgroundTaskStatusAfterInterruption(control: String): String =
+    if (control.equals("CANCEL", ignoreCase = true)) "CANCELLED" else "PAUSED"
+
 /** Public requests must not inherit private context from earlier Board turns. */
 internal fun isPublicBoardRequest(mode: BoardMode, text: String): Boolean =
     mode == BoardMode.NORMAL && RequestSensitivityClassifier.classify(text) == DataSensitivity.PUBLIC
@@ -480,23 +483,36 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
     }
 
 
-    /** Persist a resumable pause/owner cancellation before propagating WorkManager cancellation. */
+    /** Atomically persist interruption status, control state and the SYSTEM receipt. */
     fun markBackgroundTaskInterrupted(taskId: String, mode: BoardMode, reason: String) {
-        val current = findTask(taskId) ?: return
-        val objective = backgroundTaskObjective(taskId) ?: return
-        if (current.optString("status") in setOf("COMPLETED", "CANCELLED", "FAILED")) return
-        val status = if (current.optString("control").equals("CANCEL", ignoreCase = true)) "CANCELLED" else "PAUSED"
-        val reports = loadTaskReports(taskId)
-        reports.removeAll { it.optString("agent_id") == "SYSTEM" }
-        reports += JSONObject()
-            .put("agent_id", "SYSTEM")
-            .put("agent_name", "Task Runtime")
-            .put("execution", "WORK_MANAGER")
-            .put("status", status)
-            .put("output", reason.take(MAX_REPORT_CHARS))
-        persistTask(taskId, mode, objective, status, current.optLong("started_at", System.currentTimeMillis()), reports)
-        updateTaskRecord(taskId) {
-            it.put("control", if (status == "CANCELLED") "CANCEL" else "PAUSE")
+        synchronized(preferences) {
+            val tasks = runCatching { JSONArray(preferences.getString(KEY_TASKS, "[]")) }
+                .getOrDefault(JSONArray())
+            for (index in 0 until tasks.length()) {
+                val task = tasks.optJSONObject(index) ?: continue
+                if (task.optString("task_id") != taskId || task.optString("board") != mode.name) continue
+                if (task.optString("status") in setOf("COMPLETED", "CANCELLED", "FAILED")) return
+                val status = backgroundTaskStatusAfterInterruption(task.optString("control", "RUN"))
+                val saved = task.optJSONArray("reports") ?: JSONArray()
+                val reports = MutableList(saved.length()) { reportIndex ->
+                    JSONObject(saved.optJSONObject(reportIndex)?.toString() ?: "{}")
+                }
+                reports.removeAll { it.optString("agent_id") == "SYSTEM" }
+                reports += JSONObject()
+                    .put("agent_id", "SYSTEM")
+                    .put("agent_name", "Task Runtime")
+                    .put("execution", "WORK_MANAGER")
+                    .put("status", status)
+                    .put("output", reason.take(MAX_REPORT_CHARS))
+                task.put("status", status)
+                    .put("control", if (status == "CANCELLED") "CANCEL" else "PAUSE")
+                    .put("updated_at", System.currentTimeMillis())
+                    .put("reports", JSONArray(reports))
+                check(preferences.edit().putString(KEY_TASKS, tasks.toString()).commit()) {
+                    "Could not persist the interrupted Agent Task state."
+                }
+                return
+            }
         }
     }
 

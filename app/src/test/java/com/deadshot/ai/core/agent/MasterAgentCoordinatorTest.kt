@@ -119,4 +119,12 @@ class MasterAgentCoordinatorTest {
         )
     }
 
+
+    @Test
+    fun interruptedWorkPausesUnlessOwnerControlIsCancel() {
+        assertEquals("PAUSED", backgroundTaskStatusAfterInterruption("RUN"))
+        assertEquals("PAUSED", backgroundTaskStatusAfterInterruption("PAUSE"))
+        assertEquals("CANCELLED", backgroundTaskStatusAfterInterruption("CANCEL"))
+    }
+
 }
