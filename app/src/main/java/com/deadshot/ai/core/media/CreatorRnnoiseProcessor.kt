@@ -86,17 +86,21 @@ class CreatorRnnoiseProcessor internal constructor(
             val outputFrame = FloatArray(RNNOISE_FRAME_SIZE)
             val encoded = ByteArray(RNNOISE_FRAME_SIZE * OUTPUT_CHANNELS * 2)
             val encodedBuffer = ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN)
+            var inputFramesProcessed = 0L
             var writtenFrames = 0L
-            var frameIndex = 0L
-            var isPrimingFrame = true
+            var pendingFrames = 0
 
             FileOutputStream(temp).use { stream ->
                 stream.write(wavHeader(outputBytes))
-                while (writtenFrames < outputFrames) {
+                // RNNoise has one 10 ms look-ahead frame. Its first output is priming
+                // silence; retain the final input frame by flushing one zero frame below.
+                while (inputFramesProcessed < outputFrames) {
                     checkActive()
-                    val validFrames = min(RNNOISE_FRAME_SIZE.toLong(), outputFrames - writtenFrames).toInt()
+                    val validInputFrames = min(
+                        RNNOISE_FRAME_SIZE.toLong(), outputFrames - inputFramesProcessed
+                    ).toInt()
                     for (sampleIndex in 0 until RNNOISE_FRAME_SIZE) {
-                        val outputIndex = frameIndex * RNNOISE_FRAME_SIZE + sampleIndex
+                        val outputIndex = inputFramesProcessed + sampleIndex
                         if (outputIndex >= outputFrames) {
                             inputFrame[sampleIndex] = 0f
                         } else {
@@ -118,20 +122,23 @@ class CreatorRnnoiseProcessor internal constructor(
                     if (!native.processFrame(state, inputFrame, outputFrame)) {
                         throw IOException("RNNoise frame processing failed.")
                     }
-
-                    encodedBuffer.clear()
-                    for (sampleIndex in 0 until validFrames) {
-                        val sample = if (isPrimingFrame) 0 else {
-                            outputFrame[sampleIndex].roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                        }
-                        encodedBuffer.putShort(sample.toShort())
-                        encodedBuffer.putShort(sample.toShort())
+                    if (pendingFrames > 0) {
+                        encodeOutputFrame(outputFrame, pendingFrames, encodedBuffer)
+                        stream.write(encoded, 0, pendingFrames * OUTPUT_CHANNELS * 2)
+                        writtenFrames += pendingFrames
                     }
-                    stream.write(encoded, 0, validFrames * OUTPUT_CHANNELS * 2)
-                    writtenFrames += validFrames
-                    frameIndex++
-                    isPrimingFrame = false
+                    pendingFrames = validInputFrames
+                    inputFramesProcessed += validInputFrames
                 }
+                checkActive()
+                inputFrame.fill(0f)
+                if (!native.processFrame(state, inputFrame, outputFrame)) {
+                    throw IOException("RNNoise final look-ahead flush failed.")
+                }
+                encodeOutputFrame(outputFrame, pendingFrames, encodedBuffer)
+                stream.write(encoded, 0, pendingFrames * OUTPUT_CHANNELS * 2)
+                writtenFrames += pendingFrames
+                require(writtenFrames == outputFrames) { "RNNoise did not preserve the exact input duration." }
                 stream.flush()
             }
             java.io.RandomAccessFile(temp, "rw").use { it.fd.sync() }
@@ -150,6 +157,20 @@ class CreatorRnnoiseProcessor internal constructor(
             if (state != 0L) native.destroy(state)
             temporary?.delete()
             reader.close()
+        }
+    }
+
+    private fun encodeOutputFrame(
+        samples: FloatArray,
+        validFrames: Int,
+        buffer: ByteBuffer
+    ) {
+        buffer.clear()
+        for (index in 0 until validFrames) {
+            val sample = samples[index].roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buffer.putShort(sample.toShort())
+            buffer.putShort(sample.toShort())
         }
     }
 
