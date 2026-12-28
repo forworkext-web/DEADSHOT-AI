@@ -258,6 +258,8 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(com.deadshot.ai.core.skills.BrowserAutomationSkill())
         skillRegistry.register(McpToolDiscoverySkill(mcpServerRegistry, mcpStreamableHttpClient))
         skillRegistry.register(McpToolExecutionSkill(mcpServerRegistry, mcpStreamableHttpClient))
+        skillRegistry.register(com.deadshot.ai.core.skills.McpResourceReadSkill(mcpServerRegistry, mcpStreamableHttpClient))
+        skillRegistry.register(com.deadshot.ai.core.skills.McpPromptGetSkill(mcpServerRegistry, mcpStreamableHttpClient))
         skillRegistry.register(DefensiveThreatIntelligenceSkill())
         skillRegistry.register(StaticSecurityReviewSkill())
         skillRegistry.register(IncidentEvidenceTriageSkill())
