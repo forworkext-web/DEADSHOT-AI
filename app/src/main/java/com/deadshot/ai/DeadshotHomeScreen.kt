@@ -220,9 +220,9 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
-        health.localModelReady -> "Qwen 3.5-2B · READY"
-        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
-        else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
+        health.localModelReady -> "Qwen 3 1.7B · READY"
+        runtime.localModel.selectedModel != null -> "Qwen 3 1.7B · TAP TO LOAD"
+        else -> "Qwen 3 1.7B · DOWNLOAD REQUIRED"
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {
@@ -299,7 +299,8 @@ fun DeadshotHomeScreen(
                         size.minDimension * 0.54f, c
                     )
                 }
-                DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
+                // The Orb is an animated visual control only. Chat starts from the separate Talk surface.
+                DeadshotOrb(state = orbState, onClick = {}, modifier = Modifier.size(orbSize))
             }
             Text(
                 audio.status.ifBlank { "Ready when you are." },
