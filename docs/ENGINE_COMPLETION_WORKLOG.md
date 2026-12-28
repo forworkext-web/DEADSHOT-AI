@@ -81,3 +81,11 @@ This document separates implemented code from remaining production and device ac
 - Arbitrary MCP tool execution now declares UNKNOWN risk, requires per-call owner approval and returns a host-generated receipt only after a non-error MCP protocol response. The receipt proves the server returned a successful tool-call response, not the truth of arbitrary remote content or completion of downstream asynchronous work.
 - Added regression tests for stop-like prose, task-scoped command routing, scroll serialization, task/skill risk mismatch, conditional-proof bypass and fail-closed action results. Tests are not executed because the no-build/no-CLI gate remains in force.
 - No CLI, Gradle build, Android build or new CI run was started.
+
+
+## 2026-12-28 — Network destination policy hardening
+
+- Public-network classification now accepts IPv6 only from global-unicast space (2000::/3) and rejects IPv6 special-purpose 2001::/23, documentation prefixes, deprecated 6to4, documentation 3fff::/20 and non-global transition ranges. IPv4 192.88.99.0/24 relay-anycast space is also rejected.
+- Regression cases were added for those special-purpose ranges. They remain source-only and unexecuted under the no-CLI/no-build gate.
+- Residual release blocker: endpoint DNS answers are re-resolved before MCP requests and browser resource checks, but the current HttpURLConnection/WebView transports do not pin the validated address to the actual socket. DNS-rebinding TOCTOU is therefore not fully closed. Do not describe the current URL policy as complete SSRF protection until connection-level pinning or equivalent is implemented and tested.
+- No CLI, build or CI run was started.
