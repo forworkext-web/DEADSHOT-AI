@@ -26,14 +26,10 @@ import java.util.UUID
 enum class BoardMode { NORMAL, DARK }
 
 /** Defensive evidence tools are Dark Board-only and must never leak into Normal Board dispatch. */
-private val DARK_BOARD_ONLY_SKILLS = setOf(
-    "defensive_threat_intelligence",
-    "defensive_static_security_review",
-    "defensive_incident_evidence_triage"
-)
-
-internal fun isNormalBoardSkillAllowed(skillId: String): Boolean = skillId !in DARK_BOARD_ONLY_SKILLS
-internal fun isDarkBoardSkillAllowed(skillId: String): Boolean = skillId in DARK_BOARD_ONLY_SKILLS
+internal fun isNormalBoardSkillAllowed(skillId: String): Boolean =
+    SkillBoardPermissionPolicy.isAllowed(SkillBoardPermissionPolicy.NORMAL_BOARD, skillId)
+internal fun isDarkBoardSkillAllowed(skillId: String): Boolean =
+    SkillBoardPermissionPolicy.isAllowed(SkillBoardPermissionPolicy.DARK_BOARD, skillId)
 
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
@@ -338,7 +334,8 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                         skillId = skillId,
                         actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
                         requiresApproval = false,
-                        sensitivity = when {
+                        boardMode = mode.name,
+                    sensitivity = when {
                             mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
                             skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
                             else -> DataSensitivity.PERSONAL
