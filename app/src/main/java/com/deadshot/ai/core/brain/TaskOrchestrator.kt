@@ -27,6 +27,9 @@ class TaskOrchestrator(
         }
 
     fun cancelActiveExecution(): Boolean = actionExecutionController.cancelActiveExecution()
+    fun pauseActiveExecution(): Boolean = actionExecutionController.pauseActiveExecution()
+    fun resumeActiveExecution(): Boolean = actionExecutionController.resumeActiveExecution()
+    val executionSnapshot get() = actionExecutionController.snapshot
 
     private suspend fun executeValidated(task: BrainTask, ownerApproved: Boolean): BrainTaskResult {
         if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
