@@ -1,8 +1,8 @@
 package com.deadshot.ai.core.workflow
 
 /**
- * Backend-only three-Short batch. Each Short owns an independent workflow/project ID,
- * vertical timeline, narration manifest, preview, QA result and resumable step checkpoint.
+ * Backend-only three-Short batch. Each Short owns an independent workflow/project ID and vertical timeline. The host may supply
+ * previously journaled successful step results when resuming; this class does not persist them itself.
  */
 data class CreatorShortsBatchPlan(
     val id: String,
@@ -35,7 +35,7 @@ data class CreatorShortsBatchExecutionResult(
 
 /**
  * Executes the three independent Shorts plans sequentially through the real skill registry.
- * The persistence callback is invoked after each Short so the host can journal its checkpoint
+ * The completion callback is invoked after each Short so the host can journal its result
  * before beginning the next project. A blocked/failed Short does not erase other completed work.
  */
 class CreatorShortsBatchRunner(
