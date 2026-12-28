@@ -1316,6 +1316,7 @@ fun AssistantChatScreen(
                                             WorkflowStepStatus.NEEDS_APPROVAL -> "OWNER APPROVAL REQUIRED"
                                             WorkflowStepStatus.SKIPPED -> "SKIPPED"
                                             WorkflowStepStatus.PENDING -> "PENDING"
+                                            WorkflowStepStatus.QUEUED -> "QUEUED · BACKGROUND JOB RUNNING"
                                             WorkflowStepStatus.RUNNING -> "RUNNING"
                                         }
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
@@ -1326,7 +1327,8 @@ fun AssistantChatScreen(
                                                 stepId = step.stepId,
                                                 skillId = step.skillId,
                                                 status = WorkflowStepStatus.SUCCEEDED,
-                                                message = step.message.take(1_000)
+                                                message = step.message.take(1_000),
+                                                taskResult = step.taskResult
                                             )
                                         }
                                         val checkpointJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
@@ -1343,6 +1345,7 @@ fun AssistantChatScreen(
                                                     val projectStatus = when (step.status) {
                                                         WorkflowStepStatus.NEEDS_APPROVAL,
                                                         WorkflowStepStatus.PENDING -> "PAUSED_FOR_APPROVAL"
+                                                        WorkflowStepStatus.QUEUED -> "RUNNING"
                                                         WorkflowStepStatus.FAILED -> "FAILED"
                                                         WorkflowStepStatus.BLOCKED -> "BLOCKED"
                                                         else -> "RUNNING"
