@@ -19,6 +19,7 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
         val sourcePath = inputData.getString(KEY_IMAGE_PATH)
             ?: return@withContext Result.failure(workDataOf(KEY_ERROR to "OCR image path is missing."))
         val language = inputData.getString(KEY_LANGUAGE) ?: "eng"
+        val deleteInput = inputData.getBoolean(KEY_DELETE_INPUT, false)
         try {
             val source = File(sourcePath).canonicalFile
             val files = applicationContext.filesDir.canonicalFile
@@ -36,18 +37,23 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
                 temporary.writeText(result.text, Charsets.UTF_8)
                 if (!temporary.renameTo(output)) throw IOException("Could not atomically save OCR result.")
             } finally { temporary.delete() }
+            if (deleteInput) source.delete()
             Result.success(workDataOf(
                 KEY_RESULT_PATH to output.absolutePath, KEY_LANGUAGE to result.language,
                 KEY_CONFIDENCE to result.meanConfidence, KEY_CHARACTERS to result.text.length,
                 KEY_IMAGE_SHA256 to result.imageSha256
             ))
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) {
+        } catch (cancelled: CancellationException) {
+            if (deleteInput) runCatching { File(sourcePath).delete() }
+            throw cancelled
+        } catch (error: Exception) {
+            if (deleteInput) runCatching { File(sourcePath).delete() }
             Result.failure(workDataOf(KEY_ERROR to (error.message ?: error.javaClass.simpleName).take(1_500)))
         }
     }
 
     companion object {
+        const val KEY_DELETE_INPUT = "tesseract_delete_input"
         const val KEY_IMAGE_PATH = "tesseract_image_path"
         const val KEY_LANGUAGE = "tesseract_language"
         const val KEY_RESULT_PATH = "tesseract_result_path"
@@ -56,11 +62,11 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
         const val KEY_IMAGE_SHA256 = "tesseract_image_sha256"
         const val KEY_ERROR = "tesseract_error"
 
-        fun enqueue(context: Context, imagePath: String, language: String = "eng"): UUID {
+        fun enqueue(context: Context, imagePath: String, language: String = "eng", deleteInputAfterRun: Boolean = false): UUID {
             require(imagePath.isNotBlank() && imagePath.length <= 2_048)
             CreatorTesseractDataStore.validateLanguage(language)
             val request = androidx.work.OneTimeWorkRequestBuilder<CreatorTesseractOcrWorker>()
-                .setInputData(workDataOf(KEY_IMAGE_PATH to imagePath, KEY_LANGUAGE to language))
+                .setInputData(workDataOf(KEY_IMAGE_PATH to imagePath, KEY_LANGUAGE to language, KEY_DELETE_INPUT to deleteInputAfterRun))
                 .addTag("deadshot-tesseract-ocr").build()
             androidx.work.WorkManager.getInstance(context.applicationContext).enqueue(request)
             return request.id
