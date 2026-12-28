@@ -7,6 +7,7 @@
 #include <exception>
 #include <string>
 #include <mutex>
+#include <atomic>
 #include <unistd.h>
 #include <sampling.h>
 
@@ -44,10 +45,13 @@ static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
 static std::mutex g_native_diagnostic_mutex;
 static std::string g_last_native_diagnostic;
+static std::atomic_bool g_capture_model_load_info{false};
 
 static void aichat_model_log_callback(enum ggml_log_level level, const char * text, void * user_data) {
     aichat_android_log_callback(level, text, user_data);
-    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+    const bool capture = level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN ||
+                         (level == GGML_LOG_LEVEL_INFO && g_capture_model_load_info.load());
+    if (capture) {
         std::lock_guard<std::mutex> lock(g_native_diagnostic_mutex);
         if (text != nullptr) {
             g_last_native_diagnostic.append(text);
@@ -101,7 +105,12 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
+    // Capture INFO-level loader metadata only during this load attempt. This
+    // preserves architecture/tensor diagnostics needed to distinguish a bad
+    // GGUF from unsupported metadata or a native allocation failure.
+    g_capture_model_load_info.store(true);
     auto *model = llama_model_load_from_file(model_path, model_params);
+    g_capture_model_load_info.store(false);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
         return 1;
