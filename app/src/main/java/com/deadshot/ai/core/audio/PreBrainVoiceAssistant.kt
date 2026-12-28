@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.audio
 
-import android.content.Context
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -10,7 +9,7 @@ import java.util.Locale
  * It intentionally handles simple social turns and local readiness questions only.
  */
 object PreBrainVoiceAssistant {
-    fun reply(context: Context, transcript: String): String? {
+    fun reply(transcript: String): String? {
         val text = transcript.trim().lowercase(Locale.ROOT)
         if (text.isBlank()) return null
 
