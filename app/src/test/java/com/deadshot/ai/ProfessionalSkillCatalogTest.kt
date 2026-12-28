@@ -183,4 +183,14 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillQualityStatus.NEEDS_REVIEW, report.status)
         assertFalse(report.mayProceed)
     }
+
+    @Test
+    fun deliveryPackagerContractMatchesHashVerifiedSeparateFileOutput() {
+        val profile = ProfessionalSkillCatalog.find("creator_delivery_packager")!!
+        assertTrue(profile.requiredEngines.contains("sha256_delivery_manifest"))
+        assertFalse(profile.requiredEngines.contains("strict_delivery_zip"))
+        assertTrue(profile.expectedOutputs.any { it.contains("SHA-256 manifest") })
+        assertTrue(profile.qualityGates.any { it.id == "manifest_integrity" })
+        assertFalse(profile.qualityGates.any { it.id == "archive_integrity" })
+    }
 }
