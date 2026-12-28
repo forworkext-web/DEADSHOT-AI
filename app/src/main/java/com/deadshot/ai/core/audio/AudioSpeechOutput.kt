@@ -170,19 +170,25 @@ object AudioSpeechOutput {
         }
     }
 
-    /** Prefer the best installed offline voice, matching OpenUltron's phone voice policy. */
+    /**
+     * Prefer an installed offline voice, but do not silently disable speech when
+     * Android exposes only a network-backed voice for the requested language.
+     * The OS TTS engine remains independent of any DEADSHOT reasoning model/provider.
+     */
     private fun selectVoice(tts: TextToSpeech, locale: Locale, voiceSlot: Int = 0): Voice? {
         val candidates = tts.voices.orEmpty().filter { voice ->
-            voice.locale.language.equals(locale.language, ignoreCase = true) &&
-                !voice.isNetworkConnectionRequired
+            voice.locale.language.equals(locale.language, ignoreCase = true)
         }
         val ranked = candidates.sortedWith(
-            compareByDescending<Voice> { it.locale.country.equals(locale.country, ignoreCase = true) }
+            compareBy<Voice> { it.isNetworkConnectionRequired }
+                .thenByDescending { it.locale.country.equals(locale.country, ignoreCase = true) }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
         )
-        if (ranked.isEmpty()) return null
-        return ranked[voiceSlot.mod(ranked.size)]
+        if (ranked.isNotEmpty()) return ranked[voiceSlot.mod(ranked.size)]
+        return tts.defaultVoice?.takeIf {
+            it.locale.language.equals(locale.language, ignoreCase = true)
+        }
     }
 
     private data class AgentVoiceProfile(val speed: Float, val pitch: Float, val voiceSlot: Int)
