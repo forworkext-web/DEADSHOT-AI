@@ -5,7 +5,7 @@ This document separates implemented code from remaining production and device ac
 ## Architecture guardrails
 - Qwen3-1.7B Q4_K_M is the sole active local Master Brain. Gemini remains optional cloud-only.
 - No FunctionGemma provider/runtime or second local conversational model is included.
-- Main remains the release baseline; this work is staged in Draft PR #28 (`work/deadshot-unified-final-2026-12-24`).
+- Main remains the release baseline; the eight-phase implementation is isolated on `feature/eight-phase-final-implementation-2026-12-28` with no PR opened while work is in progress.
 - External account writes require fresh owner approval. The new YouTube uploader stages PRIVATE uploads only.
 - Target acceptance remains Infinix HOT 11S / Android 11, without root.
 
@@ -62,12 +62,12 @@ This document separates implemented code from remaining production and device ac
 - NOT COMPLETE: general durable workflow resume/cancel UI, idempotent retries for every skill, process-death tests across all stages and HOT 11S Doze/lifecycle acceptance remain outstanding.
 
 ## Validation status
-- Android GitHub Actions must pass on the exact current PR #28 head before code is treated as compile/test validated. The first inspected PR #28 build failed during Gradle configuration because `assets.srcDir` received a Gradle Provider; this was corrected on the integration branch by passing the resolved directory File and retaining the explicit `preBuild` dependency. A fresh exact-head CI pass is still required.
+- No CLI, Android build or new GitHub Actions run is permitted on the eight-phase working branch until all eight phases, integration, audit and bug-fixes are complete. After that gate, run a limited exact-head CI pass and record the resulting SHA.
 - JVM tests cover source intake, OSV coordinate parsing/result mapping, soundtrack rights/hash/path validation, mask alpha, bounded inpainting, YouTube Range offsets, encrypted resumable-job recovery and community request parsing.
 - Hosted CI does not prove model execution on Android, real OAuth account acceptance, target-device codec behaviour, segmentation model availability, thermal/battery limits or release signing/install-over-existing.
-- Do not merge PR #28 until exact-head CI is green and required owner/device acceptance is recorded.
+- Do not open or merge a release PR until the eight-phase implementation is complete; exact-head CI and required owner/device acceptance remain release gates.
 
 ## Status vocabulary
-- Implemented / CI-pending: code and tests exist but exact-head CI has not passed.
+- Implemented / unvalidated: source and tests exist, but no build or CI validation has been run on the current eight-phase branch.
 - Partial: bounded functionality exists but does not satisfy the full production scope.
 - Blocked on runtime/device/account: source may exist while the required native runtime, service, OAuth consent or handset proof is missing.
