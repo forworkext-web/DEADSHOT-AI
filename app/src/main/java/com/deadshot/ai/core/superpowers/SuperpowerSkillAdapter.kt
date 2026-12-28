@@ -51,7 +51,7 @@ class SuperpowerSkillAdapter(
             SuperpowerId.PROJECT_MEMORY -> request.memoryOperation == MemoryOperation.DELETE
             // Ask the host connector policy about this exact action. Unknown actions
             // remain approval-required because the connector default is fail-closed.
-            SuperpowerId.WORKFLOW_BRIDGE -> hub.requiresOwnerApproval(engineId, request)
+            SuperpowerId.WORKFLOW_BRIDGE -> request.connectorMutatesExternalState || hub.requiresOwnerApproval(engineId, request)
             SuperpowerId.MISSION_EXECUTOR -> hub.requiresOwnerApproval(engineId, request)
             SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
             else -> false
@@ -64,8 +64,8 @@ class SuperpowerSkillAdapter(
         val request = SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
         when (engineId) {
             SuperpowerId.PROJECT_MEMORY -> request.memoryOperation in setOf(MemoryOperation.SAVE, MemoryOperation.DELETE)
-            SuperpowerId.WORKFLOW_BRIDGE, SuperpowerId.MISSION_EXECUTOR ->
-                hub.requiresOwnerApproval(engineId, request)
+            SuperpowerId.WORKFLOW_BRIDGE -> request.connectorMutatesExternalState || hub.requiresOwnerApproval(engineId, request)
+            SuperpowerId.MISSION_EXECUTOR -> hub.requiresOwnerApproval(engineId, request)
             SuperpowerId.SELF_EVOLUTION -> request.codeProposal != null
             else -> false
         }
