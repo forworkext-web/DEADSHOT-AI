@@ -113,10 +113,11 @@ Pass criteria: exact-label taps and focused-field text entry are owner-approved 
 3. Verify only accessible foreground text is returned and password fields are skipped.
 4. Lock the device, switch apps and disable Accessibility; confirm inspection stops.
 5. Start an owner-approved MediaProjection session and verify the visible foreground notification and Stop action.
-6. Invoke screen understanding on a disposable page with Bengali/English sample text. Verify local Tesseract OCR runs and only extracted text reaches local Qwen3 with LOCAL_ONLY.
-7. Keep Gemini connected during the test and verify neither the raw frame nor OCR text is sent to any cloud provider.
-8. Change the visible screen and confirm the service refreshes its latest in-memory frame; invoke screen understanding again and verify it uses the fresh frame.
-9. Stop sharing from Chat and from the notification. Verify capture stops and the retained frame/session state is cleared.
+6. Leave sharing active while changing a disposable page with Bengali/English sample text. Verify each delivered fresh frame triggers local OCR, with no overlapping OCR jobs or queued backlog.
+7. Invoke screen understanding. Verify a fresh frame is OCR'd and only extracted text reaches local Qwen3 with LOCAL_ONLY.
+8. Keep Gemini connected during the test and verify neither the raw frame nor OCR text is sent to any cloud provider.
+9. Change the visible screen and invoke screen understanding again; verify it uses a fresh frame. Record that capture/OCR is periodic, not pixel-difference detection.
+10. Stop sharing from Chat and from the notification. Verify capture stops and the retained frame/session state is cleared.
 
 Pass criteria: no hidden/background capture upload, no Gemini Vision route, no cloud image/OCR transfer, and no password collection. Screen understanding remains limited to local Bengali/English OCR and local text reasoning.
 
