@@ -53,7 +53,7 @@ class McpToolExecutionSkill(
     override val actionKind = ActionKind.UNKNOWN
 
     override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
-        if (!output.startsWith("MCP TOOL RECEIPT\\n") || !output.contains("\\nSTATUS: RETURNED\\n")) return null
+        if (!output.startsWith("MCP TOOL RECEIPT") || !Regex("(?m)^STATUS: RETURNED$").containsMatchIn(output)) return null
         val digest = MessageDigest.getInstance("SHA-256")
             .digest((task.id + "\\u0000" + output).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
