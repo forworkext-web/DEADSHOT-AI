@@ -179,14 +179,11 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val voicePreferences = remember(context) {
         context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
     }
-    var showWakeConsent by remember {
-        mutableStateOf(!voicePreferences.getBoolean("wake_consent_prompted", false))
-    }
     val wakePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         voicePreferences.edit()
-            .putBoolean("wake_consent_prompted", true)
+            .putBoolean("wake_permission_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
         if (granted) {
@@ -200,51 +197,32 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         showWakeConsent = false
     }
     LaunchedEffect(Unit) {
-        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        val permissionGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val permissionPrompted = voicePreferences.getBoolean("wake_permission_prompted", false)
+        if (!permissionPrompted) {
+            voicePreferences.edit().putBoolean("wake_permission_prompted", true).apply()
+            if (permissionGranted) {
+                voicePreferences.edit().putBoolean("always_ready_voice_enabled", true).apply()
+                if (!com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                }
+            } else {
+                // Android's own runtime permission is the single first-run consent gate.
+                wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+        } else if (
+            voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+            permissionGranted &&
             !com.deadshot.ai.core.audio.AudioCaptureController.isActive
         ) {
             runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not restart: " + (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
         }
-    }
-    if (showWakeConsent) {
-        AlertDialog(
-            onDismissRequest = {
-                voicePreferences.edit().putBoolean("wake_consent_prompted", true).apply()
-                showWakeConsent = false
-            },
-            title = { Text("Enable Always-Ready Wake Word?") },
-            text = {
-                Text(
-                    "DEADSHOT can keep one Android microphone foreground service active and listen locally for the English wake phrase “Deadshot”. Raw audio is not uploaded or saved. Android will show an ongoing microphone notification, and you can stop listening at any time."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        voicePreferences.edit()
-                            .putBoolean("wake_consent_prompted", true)
-                            .putBoolean("always_ready_voice_enabled", true)
-                            .apply()
-                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                        showWakeConsent = false
-                    } else {
-                        wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                    }
-                }) { Text("ENABLE") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    voicePreferences.edit()
-                        .putBoolean("wake_consent_prompted", true)
-                        .putBoolean("always_ready_voice_enabled", false)
-                        .apply()
-                    showWakeConsent = false
-                }) { Text("NOT NOW") }
-            }
-        )
     }
     // One unified AI surface: all specialist and creator capabilities execute behind Chat.
     // The Orb is visual feedback only; explicit Talk and History controls own navigation.
@@ -1602,19 +1580,21 @@ private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
             leadingIcon = { Text("⌕", fontSize = 20.sp) }
         )
         Text("BROWSE BY CATEGORY", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            categories.filter { search.isBlank() || it.contains(search, ignoreCase = true) }.forEach { category ->
-                Surface(
-                    color = PanelRaised,
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-                ) {
-                    Text(category, color = Silver, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            categories.filter { search.isBlank() || it.contains(search, ignoreCase = true) }
+                .chunked(3).forEach { categoryRow ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        categoryRow.forEach { category ->
+                            Surface(
+                                color = PanelRaised,
+                                shape = RoundedCornerShape(50),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                            ) {
+                                Text(category, color = Silver, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                            }
+                        }
+                    }
                 }
-            }
         }
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
