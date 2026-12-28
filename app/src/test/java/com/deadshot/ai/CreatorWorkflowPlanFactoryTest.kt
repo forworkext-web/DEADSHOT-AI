@@ -38,6 +38,39 @@ class CreatorWorkflowPlanFactoryTest {
 
 
     @Test
+    fun threeShortsBatchCreatesExactlyThreeIndependentVerticalProjects() {
+        val batch = CreatorWorkflowPlanFactory.createThreeShortsBatch(
+            "creator-batch01",
+            "Venus atmosphere",
+            listOf("Extreme surface heat", "The runaway greenhouse", "Why clouds are acidic")
+        )
+        assertEquals(3, batch.plans.size)
+        assertEquals(3, batch.plans.map { it.id }.distinct().size)
+        assertTrue(batch.plans.all { plan ->
+            plan.steps.single { it.id == "timeline" }.instruction.contains("CANVAS_PROFILE: VERTICAL_1080X1920")
+        })
+        assertTrue(batch.plans.all { plan ->
+            plan.steps.any { it.id == "qa" } && plan.steps.any { it.id == "archive" }
+        })
+    }
+
+    @Test
+    fun threeShortsBatchRejectsMissingOrDuplicateAngles() {
+        val missing = runCatching {
+            CreatorWorkflowPlanFactory.createThreeShortsBatch(
+                "creator-batch01", "Venus", listOf("Heat", "Clouds")
+            )
+        }
+        val duplicate = runCatching {
+            CreatorWorkflowPlanFactory.createThreeShortsBatch(
+                "creator-batch01", "Venus", listOf("Heat", "heat", "Clouds")
+            )
+        }
+        assertTrue(missing.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(duplicate.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun creatorResearchStepUsesAuthoritativeOwnerSelectedTopic() {
         val plan = WorkflowPlan(
             id = "creator-test01",
