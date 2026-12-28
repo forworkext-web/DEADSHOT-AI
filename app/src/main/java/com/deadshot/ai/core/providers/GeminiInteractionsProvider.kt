@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +31,8 @@ class GeminiInteractionsProvider(
 
     @Volatile private var cachedModels: List<String> = emptyList()
     @Volatile private var modelsCachedUntilMillis: Long = 0L
+    @Volatile var lastSuccessfulModelId: String? = null
+        private set
 
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
@@ -39,6 +42,18 @@ class GeminiInteractionsProvider(
         val secret = apiKey()?.trim().orEmpty()
         require(secret.isNotEmpty()) { "Gemini API key is not configured." }
         discoverModelsBlocking(secret, forceRefresh)
+    }
+
+    /** Sends one tiny, non-personal request to verify real inference access (uses the normal API quota). */
+    suspend fun verifyGenerationAccess(): String {
+        val response = generate(
+            ModelRequest(
+                prompt = "Reply with exactly: DEADSHOT-GEMINI-OK",
+                sensitivity = DataSensitivity.PUBLIC,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        ).getOrThrow()
+        return response.text
     }
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
@@ -152,6 +167,7 @@ class GeminiInteractionsProvider(
             }
             val answer = extractGeminiOutputText(JSONObject(responseText))
             require(answer.isNotBlank()) { "Gemini returned no text output." }
+            lastSuccessfulModelId = model
             return ModelResponse(answer, id)
         } finally {
             connection.disconnect()
