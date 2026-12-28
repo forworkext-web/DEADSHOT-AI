@@ -361,7 +361,7 @@ class DeadshotAudioSessionFactory(
             else if (navigationRoute != null) {
                 val destination = when (navigationRoute) {
                     "security" -> "Settings"
-                    "plugins" -> "Plugins"
+                    "connectors" -> "Plugins"
                     "repository" -> "Repository Console"
                     "browser" -> "Browser"
                     "history" -> "History"
