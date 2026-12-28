@@ -112,7 +112,7 @@ Pass criteria: exact-label taps and focused-field text entry are owner-approved 
 2. Open a disposable page with non-private sample text and invoke an owner-triggered inspection.
 3. Verify only accessible foreground text is returned and password fields are skipped.
 4. Lock the device, switch apps and disable Accessibility; confirm inspection stops.
-5. With screen sharing inactive, confirm no frame is available to the Gemini visual adapter. During an owner-started MediaProjection session, verify Gemini receives only one latest frame when the visual-understanding tool is invoked; no continuous cloud video, background capture upload or password collection is allowed.
+5. Start MediaProjection sharing and verify that similar frames are suppressed, changed frames reach the local latest-frame-wins OCR coordinator, and Bengali/English OCR updates without cloud calls. Ask a voice question about the screen and verify the response uses LOCAL_ONLY Qwen reasoning. Stop sharing from Chat and the notification; confirm the retained frame and OCR state are cleared and no late OCR result restores them.
 6. Verify that actual image interpretation is reported only when a real image-capable engine is enabled.
 
 Pass criteria: no hidden/background screen capture, continuous cloud video, password collection or frame transfer outside an owner-started MediaProjection session and an actual visual-tool invocation.
