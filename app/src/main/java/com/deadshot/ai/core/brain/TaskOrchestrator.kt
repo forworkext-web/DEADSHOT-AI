@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -18,6 +19,13 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         }
         if (task.instruction.length > MAX_INSTRUCTION_CHARS) {
             return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction exceeds the supported size limit.")
+        }
+        if (!SkillBoardPermissionPolicy.isAllowed(task.boardMode, task.skillId)) {
+            return BrainTaskResult(
+                task.id,
+                TaskStatus.BLOCKED,
+                "Skill '${task.skillId}' is not permitted on the ${task.boardMode} board."
+            )
         }
 
         // A model cannot grant itself permission by claiming approval in task text.
