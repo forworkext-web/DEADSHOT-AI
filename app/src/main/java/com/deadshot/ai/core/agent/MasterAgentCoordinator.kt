@@ -53,6 +53,14 @@ internal fun retryableAgentSkillFailure(
     IOException("Agent $agentId skill $skillId failed with a transient I/O error: ${result.message.take(500)}")
 } else null
 
+internal fun retryableAgentModelFailure(agentId: String, error: Throwable): IOException? {
+    val hasIoCause = generateSequence(error) { it.cause }.take(16).any { it is IOException }
+    return if (hasIoCause) IOException(
+        "Agent $agentId Master Brain request failed with a transient I/O error: ${error.message.orEmpty().take(500)}",
+        error
+    ) else null
+}
+
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
  * Master Brain. Normal agents dispatch registered skills. Dark Board uses isolated,
@@ -400,6 +408,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     providerMode = if (mode == BoardMode.DARK) ProviderMode.LOCAL_ONLY else ProviderMode.AUTO
                 )
                 val result = brain.generate(request)
+                result.exceptionOrNull()?.let { error ->
+                    retryableAgentModelFailure(agent.id, error)?.let { throw it }
+                }
                 JSONObject()
                     .put("agent_id", agent.id)
                     .put("agent_name", agent.name)
