@@ -379,7 +379,21 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generateTextOnly(request) },
-            excludedSkillIds = setOf("research_verification", "professional_video_editor", "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator", "documentary_quality_controller", "youtube_channel_analyst", "creator_delivery_packager", "copyright_licensing_auditor")
+            excludedSkillIds = setOf(
+                "documentary_story_architect",
+                "documentary_scriptwriter",
+                "cinematic_storyboard_director",
+                "motion_graphics_typography",
+                "research_verification",
+                "professional_video_editor",
+                "thumbnail_metadata_strategist",
+                "project_memory_archivist",
+                "android_device_operator",
+                "documentary_quality_controller",
+                "youtube_channel_analyst",
+                "creator_delivery_packager",
+                "copyright_licensing_auditor"
+            )
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
