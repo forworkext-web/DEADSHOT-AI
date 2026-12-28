@@ -19,12 +19,24 @@ class CodingEngineerWorkerSkill(
     tokenProvider: CodingEngineGitHubTokenProvider,
     private val dispatcher: CodingEngineWorkerDispatcher = CodingEngineWorkerDispatcher(tokenProvider),
     private val runMonitor: CodingEngineRunMonitor = CodingEngineRunMonitor(tokenProvider)
-) : ApprovalAwareDeadshotSkill, DescribedDeadshotSkill, ReadinessAwareDeadshotSkill {
+) : ApprovalAwareDeadshotSkill, DescribedDeadshotSkill, ReadinessAwareDeadshotSkill,
+    ActionKindAwareDeadshotSkill, DeferredExecutionAwareSkill {
     override val id: String = SKILL_ID
     override val displayName: String = "Coding Engineer Worker"
     override val description: String =
         "Use exactly ACTION: CHECK_STATUS\\nSOURCE_SHA: <40-hex> to read a run, or ACTION: DISPATCH_FULL_VALIDATION\\nSOURCE_SHA: <40-hex> to request fixed FULL validation. Dispatch requires the owner to explicitly approve the same 40-character SHA in the original message."
-    override val actionKind: ActionKind = ActionKind.READ_CONNECTED_ACCOUNT
+    override val actionKind: ActionKind = ActionKind.UNKNOWN
+
+    override fun actionKindFor(task: BrainTask): ActionKind = when (action(task.instruction)) {
+        ACTION_STATUS -> ActionKind.READ_CONNECTED_ACCOUNT
+        ACTION_DISPATCH -> ActionKind.UNKNOWN
+        else -> ActionKind.UNKNOWN
+    }
+
+    override fun isDeferredExecution(task: BrainTask, output: String): Boolean =
+        action(task.instruction) == ACTION_DISPATCH &&
+            output.startsWith("CODING ENGINEER DISPATCH ACCEPTED") &&
+            output.contains("Acceptance is not build success")
     override val executionReadiness: String = "GITHUB_APP_TOKEN_REQUIRED · DISPATCH_REQUIRES_OWNER_APPROVAL"
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
