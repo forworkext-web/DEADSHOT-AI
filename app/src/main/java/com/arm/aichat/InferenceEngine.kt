@@ -99,3 +99,17 @@ class NativeModelLoadException(
         }
     }
 )
+
+
+class NativeModelPrepareException(
+    val nativeCode: Int,
+    diagnostic: String = ""
+) : Exception(
+    buildString {
+        append("llama.cpp could not prepare the model context (native prepare code $nativeCode). ")
+        diagnostic.trim().takeIf { it.isNotBlank() }?.let {
+            append("Native diagnostic: ")
+            append(it.take(1_200))
+        }
+    }
+)
