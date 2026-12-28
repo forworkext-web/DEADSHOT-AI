@@ -107,7 +107,7 @@ class CreatorYouTubePublishJobStoreTest {
     }
 
 
-    @Test fun uncertainUploadRemainsPendingAndCannotBeAutomaticallyReapproved() {
+    @Test fun uncertainUploadWithoutSessionRequiresFreshOwnerApprovalBeforeRestart() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         store.saveDraft(job())
         store.approve("youtube-job-001", approval())
@@ -115,10 +115,9 @@ class CreatorYouTubePublishJobStoreTest {
         val uncertain = store.recordUploadOutcomeUnknown("youtube-job-001", "Socket closed after request body.")
         assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, uncertain.state)
         assertTrue(uncertain.lastError.orEmpty().contains("UPLOAD OUTCOME UNKNOWN"))
-        try {
-            store.approve("youtube-job-001", approval())
-            fail("An uncertain upload must not be automatically retried.")
-        } catch (_: IllegalArgumentException) { }
+        val reapproved = store.approve("youtube-job-001", approval())
+        assertEquals(CreatorYouTubeJobState.APPROVED, reapproved.state)
+        assertNull(reapproved.uploadSessionUrl)
     }
 
     @Test fun visibilityErrorRetainsApprovalForIdempotentOwnerReviewedRetry() {
