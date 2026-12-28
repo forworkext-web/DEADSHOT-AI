@@ -1,0 +1,18 @@
+DEADSHOT AI — Tesseract language data notice
+
+The English (eng) and Bengali (ben) OCR language data are downloaded on demand from:
+https://github.com/tesseract-ocr/tessdata_fast
+
+Pinned upstream commit:
+65727574dfcd264acbb0c3e07860e4e9e9b22185
+
+Files:
+- eng.traineddata — 4,113,088 bytes — Git blob SHA-1 bbef4675053b5b468cdb477053e28b1c698ba08e
+- ben.traineddata — 855,841 bytes — Git blob SHA-1 7e9054d1de309714009a85555f5276168d41af9c
+
+The tessdata_fast trained models are licensed under the Apache License, Version 2.0.
+The full upstream license is available at:
+https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/LICENSE
+
+The Tesseract OCR engine is a separate third-party component. Its upstream project is:
+https://github.com/tesseract-ocr/tesseract
