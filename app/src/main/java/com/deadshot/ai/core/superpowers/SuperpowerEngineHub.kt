@@ -516,7 +516,8 @@ class UniversalWorkflowBridgeEngine(private val connectors: List<WorkflowToolCon
     fun requiresOwnerApproval(connectorId: String, action: String): Boolean =
         connectors.firstOrNull { it.id == connectorId && it.isConnected }
             ?.requiresOwnerApproval(action) ?: true
-    override val readiness = if (connectors.any { it.isConnected }) SuperpowerReadiness.AVAILABLE else SuperpowerReadiness.NEEDS_SETUP
+    override val readiness: SuperpowerReadiness
+        get() = if (connectors.any { it.isConnected }) SuperpowerReadiness.AVAILABLE else SuperpowerReadiness.NEEDS_SETUP
     override suspend fun execute(context: SuperpowerContext, request: SuperpowerRequest): SuperpowerReceipt {
         val connector = connectors.firstOrNull { it.id == request.connectorId && it.isConnected }
             ?: return SuperpowerReceipt(request.requestId, id, SuperpowerStatus.NEEDS_SETUP, "Requested connector is not connected.")
