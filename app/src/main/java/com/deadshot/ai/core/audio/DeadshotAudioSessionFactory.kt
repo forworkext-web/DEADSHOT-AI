@@ -319,17 +319,17 @@ class DeadshotAudioSessionFactory(
             } else null
             // This path runs only after the local DEADSHOT wake-word detector.
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
-            val debateControl = if (boardOwnerCommandResponse == null && characterTransition == null) {
+            val debateControl = if (navigationRoute == null && boardOwnerCommandResponse == null && characterTransition == null) {
                 com.deadshot.ai.core.character.DualCharacterDebateSessionController
                     .handleVoiceCommand(transcription.text)
             } else null
             val debateTopic = if (
-                boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
+                navigationRoute == null && boardOwnerCommandResponse == null && characterTransition == null && debateControl == null
             ) {
                 com.deadshot.ai.core.character.DualCharacterDebateIntent.extractTopic(transcription.text)
             } else null
             val deviceCommand = if (
-                boardOwnerCommandResponse == null && characterTransition == null &&
+                navigationRoute == null && boardOwnerCommandResponse == null && characterTransition == null &&
                 debateControl == null && debateTopic == null
             ) {
                 DeviceOwnerCommandParser.parseAfterWake(transcription.text)
@@ -337,7 +337,7 @@ class DeadshotAudioSessionFactory(
             // Explicit skill invocations are deterministic owner intents, so resolve them
             // before normal meeting dialogue can consume the same transcript.
             val directSkillResult = if (
-                boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
+                navigationRoute == null && boardOwnerCommandResponse == null && voiceModeCommand == null && characterTransition == null &&
                 debateControl == null && debateTopic == null && deviceCommand == null
             ) {
                 brain.executeDirectVoiceSkillCommand(
