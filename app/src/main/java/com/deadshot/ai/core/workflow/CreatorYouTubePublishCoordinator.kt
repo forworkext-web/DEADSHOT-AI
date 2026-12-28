@@ -5,6 +5,8 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Two-stage, journal-backed publisher.
@@ -24,17 +26,17 @@ class CreatorYouTubePublishCoordinator(
     suspend fun isAuthorizedForVisibilityChanges(): Boolean =
         CreatorYouTubeCapability.CHANGE_VISIBILITY in channel.grantedCapabilities()
 
-    fun createDraft(
+    suspend fun createDraft(
         jobId: String,
         projectId: String,
         videoFile: File,
         metadata: CreatorYouTubeMetadata
-    ): CreatorYouTubePublishJob {
+    ): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
         val file = videoFile.canonicalFile
         require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
         require(metadata.validate().isEmpty()) { metadata.validate().joinToString(" ") }
         val videoHash = sha256(file)
-        return jobs.saveDraft(
+        jobs.saveDraft(
             CreatorYouTubePublishJob(
                 id = jobId,
                 projectId = projectId,
@@ -61,7 +63,7 @@ class CreatorYouTubePublishCoordinator(
         }
         val file = File(draft.videoPath).canonicalFile
         require(file.isFile && file.canRead()) { "Final video file is missing or unreadable." }
-        require(sha256(file).equals(draft.videoSha256, ignoreCase = true)) {
+        require(withContext(Dispatchers.IO) { sha256(file) }.equals(draft.videoSha256, ignoreCase = true)) {
             "Video file changed after the draft was created; create a new draft and approval."
         }
         require(draft.metadataSha256.equals(draft.metadata.sha256(), ignoreCase = true)) {
@@ -129,7 +131,7 @@ class CreatorYouTubePublishCoordinator(
         require(CreatorYouTubeCapability.UPLOAD_THUMBNAIL in channel.grantedCapabilities()) {
             "Google/YouTube thumbnail-management permission is not granted."
         }
-        val digest = sha256(file)
+        val digest = withContext(Dispatchers.IO) { sha256(file) }
         require(approval.matches(CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, digest, now())) {
             "Fresh owner approval for this exact thumbnail is required."
         }
