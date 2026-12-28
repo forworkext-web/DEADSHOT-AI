@@ -21,6 +21,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.getWorkInfoByIdFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,7 +102,7 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
-import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.workflow.CreatorTesseractOcrWorker
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.VideoAnalysisPipeline
@@ -114,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -493,18 +497,35 @@ fun AssistantChatScreen(
                                 val reports = imageAttachments.take(MAX_LOCAL_OCR_ATTACHMENTS).mapIndexed { index, attachment ->
                                     val staged = withContext(Dispatchers.IO) { stageOcrImage(context, attachment.uri) }
                                     try {
-                                        val task = BrainTask(
-                                            id = "ocr-" + UUID.randomUUID().toString(),
-                                            instruction = "IMAGE_PATH: " + staged.absolutePath + "\nLANG: eng+ben",
-                                            skillId = "tesseract_ocr",
-                                            actionKind = ActionKind.READ_LOCAL_FILE,
-                                            sensitivity = DataSensitivity.CONFIDENTIAL
-                                        )
-                                        val result = brain.taskOrchestrator.execute(task)
-                                        check(result.status.name == "SUCCEEDED") { result.message }
-                                        "IMAGE " + (index + 1) + " · " + attachment.displayName + "\n" + result.message
-                                    } finally {
-                                        withContext(Dispatchers.IO) { staged.delete() }
+                                        val workId = try {
+                                            CreatorTesseractOcrWorker.enqueue(
+                                                context, staged.absolutePath, "eng+ben", deleteInputAfterRun = true
+                                            )
+                                        } catch (error: Throwable) {
+                                            staged.delete()
+                                            throw error
+                                        }
+                                        val info = WorkManager.getInstance(context).getWorkInfoByIdFlow(workId)
+                                            .first { it?.state?.isFinished == true }
+                                            ?: throw IllegalStateException("OCR worker status was unavailable.")
+                                        check(info.state == WorkInfo.State.SUCCEEDED) {
+                                            info.outputData.getString(CreatorTesseractOcrWorker.KEY_ERROR)
+                                                ?: "Local OCR worker ended in state " + info.state.name
+                                        }
+                                        val resultPath = info.outputData.getString(CreatorTesseractOcrWorker.KEY_RESULT_PATH)
+                                            ?: throw IllegalStateException("OCR worker did not return a private result file.")
+                                        val resultFile = File(resultPath).canonicalFile
+                                        val resultRoot = File(context.filesDir, "tesseract/results").canonicalFile
+                                        require(resultFile.path.startsWith(resultRoot.path + File.separator)) {
+                                            "OCR worker returned a result outside its private result directory."
+                                        }
+                                        val recognizedText = withContext(Dispatchers.IO) {
+                                            try { resultFile.readText(Charsets.UTF_8) }
+                                            finally { resultFile.delete() }
+                                        }
+                                        val confidence = info.outputData.getInt(CreatorTesseractOcrWorker.KEY_CONFIDENCE, -1)
+                                        "IMAGE " + (index + 1) + " · " + attachment.displayName +
+                                            "\nMean confidence: " + confidence + "%\n" + recognizedText
                                     }
                                 }
                                 val overflow = if (imageAttachments.size > MAX_LOCAL_OCR_ATTACHMENTS) {
