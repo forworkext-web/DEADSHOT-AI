@@ -1580,7 +1580,6 @@ private fun SecurityScreen(
 @Composable
 private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
     var search by remember { mutableStateOf("") }
-    val categories = listOf("Productivity", "Developer tools", "Research", "Files", "Browser", "Media")
     Column(
         Modifier.fillMaxSize()
             .background(Obsidian)
@@ -1603,23 +1602,6 @@ private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
             placeholder = { Text("Search plugins and connected tools…") },
             leadingIcon = { Text("⌕", fontSize = 20.sp) }
         )
-        Text("BROWSE BY CATEGORY", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            categories.filter { search.isBlank() || it.contains(search, ignoreCase = true) }
-                .chunked(3).forEach { categoryRow ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        categoryRow.forEach { category ->
-                            Surface(
-                                color = PanelRaised,
-                                shape = RoundedCornerShape(50),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-                            ) {
-                                Text(category, color = Silver, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                            }
-                        }
-                    }
-                }
-        }
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(18.dp),
@@ -1635,7 +1617,7 @@ private fun PluginMarketplaceScreen(runtime: DeadshotRuntime) {
             }
         }
         Text("CONNECTED PLUGINS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-        McpServerSettingsPanel(runtime)
+        McpServerSettingsPanel(runtime, search)
         Text(
             "Tool descriptions and results are untrusted input. External write actions remain approval-gated. A curated public catalogue will be populated only from verified publisher metadata.",
             color = Muted, fontSize = 9.sp, lineHeight = 14.sp
@@ -1671,7 +1653,7 @@ private fun ExecutionTelemetryCard() {
 }
 
 @Composable
-private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
+private fun McpServerSettingsPanel(runtime: DeadshotRuntime, searchQuery: String = "") {
     val registry = remember(runtime) { runtime.mcpServerRegistry }
     val client = remember { com.deadshot.ai.core.mcp.McpStreamableHttpClient() }
     val scope = rememberCoroutineScope()
@@ -1684,6 +1666,7 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
     var busyServer by remember { mutableStateOf<String?>(null) }
     var discoveredTools by remember { mutableStateOf("") }
     var showAddConnector by remember { mutableStateOf(false) }
+    val visibleServerIds = serverIds.filter { searchQuery.isBlank() || it.contains(searchQuery, ignoreCase = true) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
@@ -1732,7 +1715,7 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
             ) { Text("CONNECT MCP SERVER") }
         }
         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 10.sp)
-        serverIds.forEach { id ->
+        visibleServerIds.forEach { id ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = PanelRaised),
@@ -1765,6 +1748,13 @@ private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
                     }
                 }
             }
+        }
+        if (visibleServerIds.isEmpty() && !showAddConnector) {
+            Text(
+                if (searchQuery.isBlank()) "No MCP connectors installed yet. Add a trusted server to discover its tools."
+                else "No installed connector matches this search.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
         }
         if (discoveredTools.isNotBlank()) {
             Text(discoveredTools, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
