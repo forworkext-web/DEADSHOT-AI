@@ -11,6 +11,7 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.agent.BoardMode
 import com.deadshot.ai.core.agent.isNormalBoardSkillAllowed
 import com.deadshot.ai.core.agent.isDarkBoardSkillAllowed
+import com.deadshot.ai.core.skills.SkillBoardPermissionPolicy
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -40,8 +41,7 @@ class SkillExecutionWorker(
         val boardMode = runCatching {
             BoardMode.valueOf(inputData.getString(KEY_BOARD_MODE) ?: BoardMode.NORMAL.name)
         }.getOrElse { return Result.failure(workDataOf(KEY_ERROR to "Unknown board mode.")) }
-        val permitted = if (boardMode == BoardMode.NORMAL) isNormalBoardSkillAllowed(skillId)
-            else isDarkBoardSkillAllowed(skillId)
+        val permitted = SkillBoardPermissionPolicy.isAllowed(boardMode.name, skillId)
         if (!permitted) {
             return Result.failure(workDataOf(KEY_ERROR to "Skill '$skillId' is not permitted on the $boardMode board."))
         }
@@ -57,7 +57,8 @@ class SkillExecutionWorker(
                     skillId = skillId,
                     actionKind = actionKind,
                     requiresApproval = requiresApproval,
-                    sensitivity = sensitivity
+                    sensitivity = sensitivity,
+                    boardMode = boardMode.name
                 ),
                 ownerApproved = ownerApproved
             )
