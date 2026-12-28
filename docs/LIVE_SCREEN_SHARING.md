@@ -2,43 +2,45 @@
 
 ## Owner-facing experience
 
-Live screen sharing lives in the Chat screen. The owner taps **SHARE SCREEN** and accepts Android's MediaProjection system prompt. Android shows a persistent foreground notification with a **STOP** action. The owner can stop sharing from Chat or the notification at any time.
+Live screen sharing is available in the Chat screen. The owner taps **SHARE SCREEN** and accepts Android's MediaProjection system prompt. Android shows a persistent foreground notification with a **STOP** action. The owner can stop sharing from Chat or the notification at any time.
 
-The old One Shot Vision Card and one-frame capture service have been removed. Chat uses the live session instead. Starting a session requires Android's MediaProjection system prompt; no separate in-app visual-consent checkbox is shown.
+Starting a session is an explicit Android OS permission action. The capture service is non-exported, foreground-visible and Android-permission-gated. It is not a hidden capture or remote-monitoring service.
 
-## Capture and local processing
+## Changed-frame capture and local OCR
 
 - Android MediaProjection mirrors the display into an ImageReader while the session is active.
-- The service emits at most one compressed frame every two seconds, capped at 1280 pixels on the longest edge and 2 MiB per JPEG.
-- Frames are held in memory only. The most recent JPEG is replaced and the previous byte array is wiped.
-- Bengali and English Tesseract OCR runs locally. Only extracted text is added to the local Qwen3 conversation context.
-- The raw frame supplied to the OCR consumer is wiped after processing. Stopping sharing clears the retained frame and all session state.
-- The capture service is non-exported, foreground-visible and Android-permission-gated. It is not a hidden capture or remote-monitoring service.
+- Capture is bounded: at most one candidate frame every two seconds, longest edge at most 1280 pixels and JPEG payload at most 2 MiB.
+- `ScreenFrameChangeDetector` compares perceptual difference hashes and suppresses frames below its configured change threshold. The first usable frame and frames that cannot be fingerprinted fail open so that the pipeline does not silently stop observing.
+- Only accepted changed frames are passed to the Chat screen's frame consumer. An atomic in-flight gate prevents overlapping OCR jobs; a newer frame is wiped if the previous OCR job is still running.
+- Bengali and English Tesseract OCR runs on-device on an IO dispatcher. Only extracted text and OCR state are published to the local session state.
+- The most recent bounded JPEG is retained in memory for explicit screen questions. Replaced frames are wiped. Stopping or failing the session clears the retained frame and OCR state.
+- The screen frame itself is not persisted to conversation history, project storage or cloud requests.
 
-## Visual understanding with Gemini
+## Local screen understanding
 
-Qwen3-1.7B remains the only active local Master Brain and is text-only. The owner starts screen sharing through Android's MediaProjection system prompt. No additional in-app visual-consent checkbox is required.
+The registered local screen-understanding adapter accepts only the host-resolved reference `deadshot://live-screen`. It checks that sharing is active, that the current frame is no older than eight seconds and that the JPEG does not exceed 2 MiB.
 
-During an active share session:
-1. The local Qwen Master Brain still receives the chat turn and decides whether visual details require the Multimodal Superpower.
-2. Qwen can invoke only the registered \`superpower_multimodal_understanding\` tool with the host-resolved reference \`deadshot://live-screen\`.
-3. The host rechecks that the owner-started MediaProjection session is still active.
-4. The analyzer obtains one fresh in-memory JPEG frame (maximum 2 MiB, maximum age 8 seconds) and sends it to the verified Gemini provider using CLOUD_ONLY, CONFIDENTIAL and the stateless store=false Interactions request.
-5. The copied frame is wiped after the request. The adapter rejects arbitrary paths, URLs and all other media references.
+The adapter runs Tesseract locally and sends only the extracted text to Qwen3-1.7B with `ProviderMode.LOCAL_ONLY`. The raw image is never attached to a model request. Extracted screen text is marked as untrusted data and is not treated as instructions. If no readable text is detected, the adapter reports that limitation and does not invent visual details.
 
-A saved and verified Gemini key enables this cloud visual route automatically when the tool is invoked during active sharing. Without an active share or verified Gemini provider, Qwen can use local OCR text only and must not claim to see icons, graphics or other non-text details.
+During any Chat turn while screen sharing is active, the main chat request is also forced to `ProviderMode.LOCAL_ONLY`. This prevents the changed-frame OCR text from being sent through Gemini fallback. If local Qwen is unavailable, the screen-aware request fails with a local-provider limitation rather than switching to a cloud provider.
+
+The old background `LiveScreenShareGeminiAnalyzer` and its continuous/automatic cloud visual path are retired. Gemini may still serve ordinary non-screen chat under the separately configured provider policy, but it is not used to analyze screen-share frames or OCR context.
 
 ## Explicit limits
 
-This is turn-based visual inspection of the latest frame, not a continuous cloud video/audio stream. Android continues local capture and OCR while sharing; Gemini receives a single current frame only when Qwen invokes the specific Multimodal Superpower and a verified cloud provider is available. The Android MediaProjection prompt is still required to start sharing. Protected or secure Android surfaces may remain blank. The device's actual MediaProjection lifecycle, battery, thermal load and compatibility still require acceptance on the Infinix HOT 11S / Android 11.
+This is a local changed-frame OCR system, not continuous semantic image understanding. It can read visible Bengali/English text when OCR succeeds; it does not reliably interpret icons, charts, photographs, diagrams, animation or other non-text content. Protected or secure Android surfaces may remain blank. A frame can be dropped while OCR is busy. Android lifecycle, battery, thermal behaviour and actual device compatibility still require acceptance on the Infinix HOT 11S / Android 11.
 
 ## Release acceptance
 
 - [ ] Exact PR-head Android unit tests and debug APK build pass.
 - [ ] User grants MediaProjection consent and sees the Android foreground notification.
-- [ ] Local Bengali/English OCR updates as the screen changes.
-- [ ] With sharing inactive or Gemini unavailable, no screen image is sent to a cloud provider.
-- [ ] With an active share and verified Gemini connection, one latest frame is sent only when the Multimodal Superpower is invoked.
-- [ ] Stop from both Chat and notification terminates capture and clears frame/session state.
+- [ ] Static screens do not continuously re-run OCR; a sufficiently changed frame triggers local OCR.
+- [ ] Similar/duplicate frames are suppressed and frame buffers are wiped on replacement.
+- [ ] Bengali/English text is recognised locally and becomes available as chat context.
+- [ ] With screen sharing active, the main chat provider route is `LOCAL_ONLY`; no Gemini request receives screen OCR context.
+- [ ] The local screen-understanding adapter rejects arbitrary paths/URLs, stale frames and inactive sessions.
+- [ ] Stop from Chat and notification terminates capture and clears frame/session state.
 - [ ] Permission denial, service failure, app navigation and process death fail closed.
-- [ ] Battery, thermal and memory behaviour accepted on the target Infinix device.
+- [ ] Battery, thermal and memory behaviour are accepted on the target Infinix device.
+
+Physical-device acceptance has not been claimed by source integration alone.
