@@ -351,6 +351,11 @@ class McpClientManager(
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
                 connection.getHeaderField("Mcp-Session-Id")?.takeIf { it.isNotBlank() }?.let { session.sessionId = it }
+                if (status == 404 && session.sessionId != null) {
+                    session.sessionId = null
+                    session.initialized = false
+                    session.tools = emptyList()
+                }
                 require(status in 200..299) { "MCP HTTP request failed with status $status." }
                 val stream = connection.inputStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
