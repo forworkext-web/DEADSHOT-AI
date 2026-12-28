@@ -23,6 +23,20 @@ object ActionRiskPolicy {
         ActionKind.UNKNOWN -> ActionRisk.UNKNOWN
     }
 
+    /**
+     * Merge an untrusted plan hint with a trusted host classification.
+     * The result can only stay at the same risk or become stricter.
+     */
+    fun stricter(modelHint: ActionKind, hostKind: ActionKind): ActionKind {
+        fun rank(kind: ActionKind): Int = when (classify(kind)) {
+            ActionRisk.ROUTINE_REVERSIBLE -> 0
+            ActionRisk.SENSITIVE_EXTERNAL -> 1
+            ActionRisk.DESTRUCTIVE_OR_IRREVERSIBLE -> 2
+            ActionRisk.UNKNOWN -> 3
+        }
+        return if (rank(modelHint) > rank(hostKind)) modelHint else hostKind
+    }
+
     fun decision(kind: ActionKind): ApprovalDecision = when (val risk = classify(kind)) {
         ActionRisk.ROUTINE_REVERSIBLE ->
             ApprovalDecision(false, risk, "Routine reversible action; only within already granted permissions.")
