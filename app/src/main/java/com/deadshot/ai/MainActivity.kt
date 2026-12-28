@@ -359,6 +359,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
                     onMcpSettings = { nav.navigate("mcp-tools") },
+                    onBrowserSettings = { nav.navigate("browser") },
                     onConnectYoutube = onConnectYoutube
                 )
             }
@@ -387,6 +388,7 @@ private fun SecurityScreen(
     onProviderSettings: () -> Unit,
     onOfflineSettings: () -> Unit,
     onMcpSettings: () -> Unit,
+    onBrowserSettings: () -> Unit,
     onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -644,6 +646,13 @@ private fun SecurityScreen(
             "${runtime.mcpServerRegistry.listServerIds().size} SERVER(S) CONFIGURED",
             "Add owner-controlled MCP Streamable HTTP servers, discover tools and approve each remote invocation.",
             onMcpSettings
+        )
+
+        SecurityStatusCard(
+            "ANDROID BROWSER AUTOMATION",
+            "HTTPS · OWNER-APPROVED ACTIONS",
+            "Open the isolated Android WebView browser for bounded navigation, page inspection and exact-label interactions.",
+            onBrowserSettings
         )
 
         Card(
