@@ -61,7 +61,7 @@ class CreatorTesseractOcrWorker(context: Context, params: WorkerParameters) : Co
                 ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
             val imageSha = Regex("Image SHA-256: ([a-fA-F0-9]{64})").find(taskResult.message)
                 ?.groupValues?.getOrNull(1).orEmpty()
-            val directory = File(applicationContext.filesDir, "tesseract/results")
+            val directory = File(applicationContext.cacheDir, "tesseract/results")
             if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create private OCR result directory.")
             val output = File(directory, UUID.randomUUID().toString() + ".txt")
             val temporary = File(directory, output.name + ".part")
