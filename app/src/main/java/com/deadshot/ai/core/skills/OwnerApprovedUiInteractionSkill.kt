@@ -6,6 +6,8 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.OwnerApprovedUiCommand
 import com.deadshot.ai.core.device.OwnerApprovedUiCommandParser
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.brain.SkillExecutionProof
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -15,7 +17,8 @@ import kotlinx.coroutines.CancellationException
  */
 class OwnerApprovedUiInteractionSkill(context: Context) :
     DescribedDeadshotSkill,
-    ApprovalAwareDeadshotSkill {
+    ApprovalAwareDeadshotSkill,
+    ProofAwareDeadshotSkill {
 
     private val appContext = context.applicationContext
 
@@ -29,6 +32,19 @@ class OwnerApprovedUiInteractionSkill(context: Context) :
             "Text entry is allowed only in one already-focused, empty, non-sensitive field and is never submitted. " +
             "Do not use for banking, wallet, payment, password, PIN, OTP, deletion, purchase or account-security actions. " +
             "Coordinates, arbitrary swipes and hidden/background interaction are not supported."
+
+
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        if (!output.startsWith("Verified:")) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((task.id + "\\u0000" + output).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return SkillExecutionProof(
+            taskId = task.id,
+            evidenceReference = "android-accessibility:$digest",
+            verifiedBy = javaClass.name
+        )
+    }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean = true
 

@@ -26,7 +26,7 @@ class BoardConsensusEngineTest {
             listOf("D1" to "Indicator report")
         )
         assertTrue(fallback.contains("SYNTHESIS_UNAVAILABLE"))
-        assertTrue(fallback.contains("not an agreed decision"))
+        assertTrue(fallback.contains("This is not an agreed decision."))
         assertTrue(fallback.contains("D1"))
     }
 

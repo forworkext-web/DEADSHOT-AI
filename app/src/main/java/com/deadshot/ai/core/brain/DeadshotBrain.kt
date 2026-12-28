@@ -138,6 +138,7 @@ class DeadshotBrain(
         transcript: String,
         boardMode: String? = null
     ): BrainTaskResult? {
+        if (FastDecisionEngine.classify(transcript).action != FastDecisionAction.DIRECT_SKILL) return null
         val invocation = parseDirectVoiceSkillCommand(transcript) ?: return null
         return executeSkillToolCall(
             skillId = invocation.first,
@@ -165,7 +166,7 @@ class DeadshotBrain(
         var matchedLength = 0
         availableCallableTools()
             .filterNot {
-                it.readiness in setOf("SPECIFIED_ONLY", "DISABLED", "ENGINE_INTEGRATION_IN_PROGRESS")
+                it.readiness in setOf("DISABLED", "ENGINE_INTEGRATION_IN_PROGRESS")
             }
             .forEach { tool ->
                 listOf(tool.skillId, tool.name).filter(String::isNotBlank).forEach { name ->
@@ -198,6 +199,7 @@ class DeadshotBrain(
 
     /** Stop the currently active model provider without unloading its model. */
     fun cancelCurrentGeneration() {
+        taskOrchestrator.cancelAll()
         val activeProviders = synchronized(activeProviderCalls) { activeProviderCalls.keys.toList() }
         activeProviders.forEach { provider ->
             runCatching { provider.cancelCurrentGeneration() }

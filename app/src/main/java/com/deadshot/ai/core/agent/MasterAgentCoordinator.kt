@@ -47,7 +47,7 @@ internal fun boardTaskSensitivity(mode: BoardMode, skillId: String, requestText:
 internal fun isNormalBoardSkillAllowed(skillId: String): Boolean =
     SkillBoardPermissionPolicy.isAllowed(SkillBoardPermissionPolicy.NORMAL_BOARD, skillId)
 internal fun isDarkBoardSkillAllowed(skillId: String): Boolean =
-    SkillBoardPermissionPolicy.isAllowed(SkillBoardPermissionPolicy.DARK_BOARD, skillId)
+    SkillBoardPermissionPolicy.isDarkBoardOnly(skillId)
 
 /** Reject empty or cross-board agent assignments instead of silently widening them to all agents. */
 internal fun validateAgentAssignment(availableAgentIds: Set<String>, requestedAgentIds: Set<String>) {
@@ -324,7 +324,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             .filter { tool ->
                 isSkillExecutable(tool.skillId) &&
                     if (mode == BoardMode.NORMAL) isNormalBoardSkillAllowed(tool.skillId)
-                    else isDarkBoardSkillAllowed(tool.skillId)
+                    else isNormalBoardSkillAllowed(tool.skillId) || isDarkBoardSkillAllowed(tool.skillId)
             }
             .joinToString("\n") { "- ${it.skillId}: ${it.description.take(160)}" }
             .take(2_500)

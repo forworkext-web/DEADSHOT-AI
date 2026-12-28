@@ -45,7 +45,7 @@ object PreBrainVoiceAssistant {
         return if (heard.isBlank()) {
             "আমি শুনছি, কিন্তু এখনো AI brain সংযুক্ত নেই। Qwen local brain অথবা online provider সংযুক্ত হলে জটিল প্রশ্নের উত্তর দিতে পারব।"
         } else {
-            "তোমার কথা শুনেছি: $heard। আমার offline voice assistant এবং স্পষ্টভাবে নাম ধরে চালানো deterministic skill command কাজ করছে, কিন্তু এই অনুরোধটির reasoning অংশের জন্য Qwen local brain বা verified Gemini provider দরকার।"
+            "তোমার কথা শুনেছি: $heard। আমার offline voice assistant এবং স্পষ্টভাবে নাম ধরে চালানো deterministic skill command কাজ করছে, কিন্তু এই অনুরোধটির reasoning অংশের জন্য AI brain — Qwen local brain অথবা verified Gemini provider — দরকার।"
         }
     }
 

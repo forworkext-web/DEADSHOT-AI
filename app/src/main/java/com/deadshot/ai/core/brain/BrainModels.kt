@@ -20,7 +20,9 @@ data class BrainTaskResult(
     val status: TaskStatus,
     val message: String,
     /** Total attempts permitted only by a registered SafeRetryDeadshotSkill; defaults to one. */
-    val safeRetryLimit: Int = 1
+    val safeRetryLimit: Int = 1,
+    /** A success receipt is VERIFIED only when a trusted host skill supplies evidence. */
+    val verification: ActionVerification = ActionVerification.UNVERIFIED
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }

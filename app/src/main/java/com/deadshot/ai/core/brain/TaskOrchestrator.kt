@@ -18,6 +18,12 @@ class SkillExecutionStatusException(
  * It does not invent permissions or execute unregistered skills.
  */
 class TaskOrchestrator(private val skills: SkillRegistry) {
+    private val actionController = ActionExecutionController()
+
+    fun cancel(taskId: String): Boolean = actionController.cancel(taskId)
+    fun cancelAll(): Int = actionController.cancelAll()
+    fun activeActionCount(): Int = actionController.activeTaskCount()
+
     suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult {
         if (task.id.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
         if (task.instruction.isBlank()) return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty.")
@@ -49,37 +55,46 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
 
-        return try {
-            val execution = if (skill is ApprovalAwareDeadshotSkill) {
-                skill.executeWithOwnerApproval(task, ownerApproved)
-            } else {
-                skill.execute(task)
-            }
-            execution.exceptionOrNull()?.let { error ->
-                if (error is CancellationException) throw error
-            }
-            execution.fold(
-                onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
-                onFailure = { error ->
-                    val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-                    BrainTaskResult(
-                        taskId = task.id,
-                        status = status,
-                        message = error.message ?: "Skill execution failed.",
-                        safeRetryLimit = safeRetryLimit(skill, error, status)
-                    )
+        return actionController.execute(task.id, task.actionKind) {
+            try {
+                val execution = if (skill is ApprovalAwareDeadshotSkill) {
+                    skill.executeWithOwnerApproval(task, ownerApproved)
+                } else {
+                    skill.execute(task)
                 }
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
-            BrainTaskResult(
-                taskId = task.id,
-                status = status,
-                message = error.message ?: "Unexpected skill error.",
-                safeRetryLimit = safeRetryLimit(skill, error, status)
-            )
+                execution.exceptionOrNull()?.let { error ->
+                    if (error is CancellationException) throw error
+                }
+                execution.fold(
+                    onSuccess = { output ->
+                        BrainTaskResult(
+                            task.id,
+                            TaskStatus.SUCCEEDED,
+                            output,
+                            verification = ActionProofVerifier.verify(task, skill, output)
+                        )
+                    },
+                    onFailure = { error ->
+                        val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
+                        BrainTaskResult(
+                            taskId = task.id,
+                            status = status,
+                            message = error.message ?: "Skill execution failed.",
+                            safeRetryLimit = safeRetryLimit(skill, error, status)
+                        )
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
+                BrainTaskResult(
+                    taskId = task.id,
+                    status = status,
+                    message = error.message ?: "Unexpected skill error.",
+                    safeRetryLimit = safeRetryLimit(skill, error, status)
+                )
+            }
         }
     }
 

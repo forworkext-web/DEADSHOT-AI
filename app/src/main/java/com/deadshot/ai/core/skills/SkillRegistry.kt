@@ -25,6 +25,11 @@ interface ReadinessAwareDeadshotSkill : DeadshotSkill {
     val executionReadiness: String
 }
 
+/** Host adapter may provide a verifiable receipt for an action that changed external/device state. */
+interface ProofAwareDeadshotSkill : DeadshotSkill {
+    fun executionProof(task: BrainTask, output: String): com.deadshot.ai.core.brain.SkillExecutionProof?
+}
+
 /**
  * Explicit opt-in contract for bounded automatic retries.
  *
