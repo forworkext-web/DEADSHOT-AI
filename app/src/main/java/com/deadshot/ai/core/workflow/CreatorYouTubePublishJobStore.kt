@@ -59,9 +59,15 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED ||
-            (job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.uploadSessionUrl == null && job.uploadOffsetBytes == 0L)) {
-            "Only a draft, failed job, or upload with no persisted session can receive fresh upload approval."
+        val canReceiveUploadApproval = job.state == CreatorYouTubeJobState.DRAFT ||
+            job.state == CreatorYouTubeJobState.FAILED ||
+            (job.visibility == CreatorYouTubeVisibility.PRIVATE &&
+                job.state == CreatorYouTubeJobState.APPROVED && job.uploadSessionUrl == null) ||
+            (job.visibility == CreatorYouTubeVisibility.PRIVATE &&
+                job.state == CreatorYouTubeJobState.UPLOAD_PENDING &&
+                job.uploadSessionUrl == null && job.uploadOffsetBytes == 0L)
+        require(canReceiveUploadApproval) {
+            "Only a draft, failed job, or private upload with no saved session can receive upload approval."
         }
         require(job.metadata.validate().isEmpty())
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
@@ -72,6 +78,23 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
         return job.copy(approval = receipt, state = CreatorYouTubeJobState.APPROVED,
             uploadSessionUrl = null, uploadOffsetBytes = 0L, uploadTotalBytes = 0L,
+            updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** Refreshes an expired approval while preserving the already-started resumable session. */
+    @Synchronized fun refreshPendingUploadApproval(
+        id: String,
+        receipt: CreatorYouTubePublishApproval
+    ): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.uploadSessionUrl != null)
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE)
+        require(job.metadata.validate().isEmpty())
+        require(job.metadataSha256.equals(job.metadata.sha256(), true))
+        require(receipt.matches(job.videoSha256, job.metadataSha256, CreatorYouTubeVisibility.PRIVATE)) {
+            "Fresh owner approval for the exact pending upload is required."
+        }
+        return job.copy(approval = receipt, lastError = null,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
