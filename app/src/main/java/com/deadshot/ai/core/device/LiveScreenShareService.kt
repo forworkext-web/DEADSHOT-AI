@@ -113,7 +113,7 @@ object LiveScreenShareSession {
         ExecutionMetricsStore.record(
             ExecutionClock.OBSERVATION,
             (System.nanoTime() - observationStartedAt) / 1_000_000L,
-            consumer != null || !mutableState.value.frameAnalysisEnabled
+            true
         )
         if (consumer == null) {
             jpeg.fill(0)
@@ -204,6 +204,10 @@ class LiveScreenShareService : Service() {
     private var resourcesReleased = false
     private var sessionFinished = false
     private var lastFrameAt = 0L
+    private var lastResourcePolicyAt = 0L
+    private val resourceMonitor by lazy {
+        AndroidBackgroundResourceMonitor(applicationContext)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
