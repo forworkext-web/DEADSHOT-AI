@@ -124,7 +124,7 @@ class DeadshotRuntime(context: Context) {
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
     val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(context.applicationContext)
-    private val mcpStreamableHttpClient = McpStreamableHttpClient()
+    val mcpStreamableHttpClient = McpStreamableHttpClient()
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         when {
             !configuration.hasApiKey() -> GeminiConnectionStatus.NOT_CONFIGURED
