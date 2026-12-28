@@ -78,6 +78,19 @@ class SuperpowerSkillAdapter(
             lines[1] != "Engine: ${engineId.key}" || lines[2] != "Status: COMPLETED" ||
             lines[3] != "Request: ${task.id}"
         ) return null
+        if (engineId == SuperpowerId.PROJECT_MEMORY) {
+            val request = runCatching {
+                SuperpowerRequestJsonParser.parse(task.instruction, task.id, task.sensitivity)
+            }.getOrNull() ?: return null
+            val stateConfirmed = when (request.memoryOperation) {
+                MemoryOperation.SAVE -> output.lineSequence().any {
+                    it.startsWith("memory_id: ") && it.substringAfter(": ").isNotBlank()
+                }
+                MemoryOperation.DELETE -> Regex("(?m)^deleted: true$").containsMatchIn(output)
+                else -> false
+            }
+            if (!stateConfirmed) return null
+        }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest((task.id + "\\n" + output).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
