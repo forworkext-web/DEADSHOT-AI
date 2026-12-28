@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
 import com.deadshot.ai.core.skills.ConditionalActionProofSkill
@@ -76,15 +77,7 @@ object ActionProofVerifier {
     fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
         val startedAt = System.nanoTime()
         val requiresProof = (skill as? ConditionalActionProofSkill)?.requiresExecutionProof(task)
-            ?: (task.actionKind in setOf(
-                ActionKind.OPEN_APP,
-                ActionKind.NAVIGATE_UI,
-                ActionKind.INTERACT_WITH_UI,
-                ActionKind.SEND_MESSAGE,
-                ActionKind.PUBLISH_CONTENT,
-                ActionKind.PURCHASE_OR_TRANSFER,
-                ActionKind.DELETE_OR_OVERWRITE_DATA
-            ))
+            ?: ActionRiskPolicy.decision(task.actionKind).required
         val result = if (!requiresProof) {
             ActionVerification.NOT_REQUIRED
         } else {
