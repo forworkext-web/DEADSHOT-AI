@@ -6,6 +6,19 @@ import java.net.InetAddress
 
 /** Rejects DNS answers that route to private, local, reserved or special-purpose networks. */
 object PublicNetworkAddressPolicy {
+    /** Reject legacy numeric host spellings that different HTTP stacks may resolve differently. */
+    fun isCanonicalNumericHost(host: String): Boolean {
+        val value = host.trim().trim('[', ']').trimEnd('.')
+        if (value.matches(Regex("(?i)^(?:0x[0-9a-f]+|[0-9]+)$"))) return false
+        if (!value.matches(Regex("^[0-9.]+$"))) return true
+        val octets = value.split('.')
+        return octets.size == 4 && octets.all { part ->
+            part.isNotEmpty() &&
+                (part == "0" || !part.startsWith('0')) &&
+                part.toIntOrNull()?.let { it in 0..255 } == true
+        }
+    }
+
     fun resolvesOnlyToPublicAddresses(host: String): Boolean = runCatching {
         val normalized = host.trim().trim('[', ']').trimEnd('.')
         if (normalized.isBlank()) return false
