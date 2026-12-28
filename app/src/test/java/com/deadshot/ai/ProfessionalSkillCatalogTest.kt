@@ -43,12 +43,12 @@ class ProfessionalSkillCatalogTest {
         val qualityController = profiles.single { it.id == "documentary_quality_controller" }
         val dataAnalyst = profiles.single { it.id == "intelligent_data_analyst" }
         val channelAnalyst = profiles.single { it.id == "youtube_channel_analyst" }
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, sound.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, shortsBatch.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, editor.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, shortsBatch.readiness)
         assertTrue(shortsBatch.expectedOutputs.any { it.contains("nine procedural 1280x720 thumbnail PNGs") })
         assertTrue(shortsBatch.qualityGates.any { it.id == "thumbnail_integrity" })
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, workflowOrchestrator.readiness)
@@ -58,21 +58,32 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, deviceOperator.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, qualityController.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, dataAnalyst.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "creator_delivery_packager" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_private_upload_executor" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "youtube_community_reader" }.readiness)
-        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, profiles.single { it.id == "engine_forge_dependency_audit" }.readiness)
-        assertFalse(profiles.any { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
-        assertTrue(profiles.all { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
-        assertTrue(profiles.filterNot {
-            it.id in setOf(
-                "github_repository_intelligence", "research_verification", "voice_director",
-                "creator_timeline_materializer", "professional_video_editor", "sound_designer",
-                "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
-                "documentary_quality_controller", "intelligent_data_analyst", "creator_shorts_batch", "workflow_orchestrator", "youtube_channel_analyst", "copyright_licensing_auditor",
-                "engine_forge_dependency_audit", "youtube_private_upload_executor", "youtube_community_reader", "creator_delivery_packager", "documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director", "motion_graphics_typography"
-            )
-        }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        val inProgressIds = setOf(
+            "research_verification", "professional_video_editor", "sound_designer",
+            "creator_shorts_batch", "creator_delivery_packager",
+            "youtube_private_upload_executor", "youtube_community_reader",
+            "engine_forge_dependency_audit"
+        )
+        assertTrue(inProgressIds.all { id ->
+            profiles.single { it.id == id }.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+        })
+        val textOnlyIds = setOf(
+            "documentary_story_architect", "documentary_scriptwriter",
+            "cinematic_storyboard_director", "motion_graphics_typography"
+        )
+        assertTrue(textOnlyIds.all { id ->
+            profiles.single { it.id == id }.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        })
+        val integratedIds = setOf(
+            "github_repository_intelligence", "voice_director", "creator_timeline_materializer",
+            "youtube_channel_analyst", "copyright_licensing_auditor", "workflow_orchestrator",
+            "thumbnail_metadata_strategist", "project_memory_archivist", "android_device_operator",
+            "documentary_quality_controller", "intelligent_data_analyst"
+        )
+        assertTrue(integratedIds.all { id ->
+            profiles.single { it.id == id }.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+        })
+        assertEquals(profiles.size, inProgressIds.size + textOnlyIds.size + integratedIds.size)
     }
 
     @Test
