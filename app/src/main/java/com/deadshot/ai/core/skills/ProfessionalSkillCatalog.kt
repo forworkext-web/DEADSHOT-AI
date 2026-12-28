@@ -429,9 +429,9 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "creator_delivery_packager", "Creator Final Delivery Packager",
-            "Assemble one independently-QA'd final documentary, exactly three separately approved final Shorts, a complete metadata/references TXT and three or five thumbnails into a hash-receipted ZIP. Never promote review previews to final exports.",
-            listOf("persisted_final_export_receipts", "independent_mp4_qa", "metadata_references_txt", "thumbnail_artifacts", "strict_delivery_zip"),
-            listOf("final documentary MP4", "exactly three final Shorts MP4s", "metadata and references TXT", "three or five thumbnail options", "SHA-256 delivery ZIP receipt"),
+            "Assemble one independently-QA'd final documentary, exactly three separately approved final Shorts, a complete metadata/references TXT and three or five thumbnails as separate private files with a SHA-256 manifest. Never promote review previews to final exports or create an archive.",
+            listOf("persisted_final_export_receipts", "independent_mp4_qa", "metadata_references_txt", "thumbnail_artifacts", "sha256_delivery_manifest"),
+            listOf("final documentary MP4", "exactly three final Shorts MP4s", "metadata and references TXT", "three or five thumbnail options", "SHA-256 manifest covering every delivered file"),
             listOf(
                 g("documentary_final_export", "The exact documentary hash must resolve to a persisted final export receipt."),
                 g("three_short_final_exports", "Each Short must resolve to its own project final-export receipt and exact SHA-256."),
@@ -439,7 +439,7 @@ object ProfessionalSkillCatalog {
                 g("metadata_completeness", "Metadata TXT contains main documentary, all three Shorts and references sections."),
                 g("thumbnail_count_and_integrity", "Exactly three or five distinct readable thumbnail files are included."),
                 g("private_paths", "Every input path resolves inside app-private Creator project storage."),
-                g("archive_integrity", "The completed ZIP has a nonempty entry inventory and SHA-256 receipt.")
+                g("manifest_integrity", "The manifest lists every independent deliverable and metadata file with its relative path, byte count and verified SHA-256.")
             ),
             SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
         )
