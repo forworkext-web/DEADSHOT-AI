@@ -74,12 +74,22 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
                 }
                 execution.fold(
                     onSuccess = { output ->
-                        BrainTaskResult(
-                            task.id,
-                            TaskStatus.SUCCEEDED,
-                            output,
-                            verification = ActionProofVerifier.verify(task, skill, output)
-                        )
+                        val verification = ActionProofVerifier.verify(task, skill, output)
+                        if (verification == ActionVerification.UNVERIFIED) {
+                            BrainTaskResult(
+                                task.id,
+                                TaskStatus.FAILED,
+                                "The skill returned output, but the host could not verify the requested action. Treat the result as unconfirmed; do not report success.\\n$output",
+                                verification = verification
+                            )
+                        } else {
+                            BrainTaskResult(
+                                task.id,
+                                TaskStatus.SUCCEEDED,
+                                output,
+                                verification = verification
+                            )
+                        }
                     },
                     onFailure = { error ->
                         val status = (error as? SkillExecutionStatusException)?.taskStatus ?: TaskStatus.FAILED
