@@ -60,6 +60,21 @@ class CreatorShortsBatchJournalTest {
     }
 
     @Test
+    fun refusesToReplaceAnExistingBatchWhenCreatingANewJob() {
+        val directory = Files.createTempDirectory("deadshot-shorts-journal-duplicate").toFile()
+        try {
+            val journal = CreatorShortsBatchJournal(directory, protector())
+            val batch = batch()
+            journal.create(batch)
+            val failure = runCatching { journal.create(batch) }
+            assertTrue(failure.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(journal.contains(batch.id))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsTamperedEncryptedJournalAndSupportsExplicitDeletion() {
         val directory = Files.createTempDirectory("deadshot-shorts-journal-tamper").toFile()
         try {
