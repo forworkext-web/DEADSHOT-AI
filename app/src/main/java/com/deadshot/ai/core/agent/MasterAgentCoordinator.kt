@@ -352,58 +352,67 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 appendLine("Return a concise actionable contribution with: findings, work completed, handoff, blockers.")
             }.take(MAX_AGENT_INSTRUCTION_CHARS)
 
-            val alreadyAssignedSkills = reports.filter { it.optString("status") in setOf("SUCCEEDED", "ANALYSIS_ONLY") }
-                .mapNotNull { report ->
-                    report.optString("skill_id").takeIf { it.isNotBlank() && it != "null" }
-                }.toSet()
-            val skillId = when (mode) {
-                BoardMode.NORMAL -> chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
-                BoardMode.DARK -> chooseDarkBoardSkill(agent)
+            val skillIds = when (mode) {
+                BoardMode.NORMAL -> chooseRegisteredSkills(agent, objective)
+                BoardMode.DARK -> chooseDarkBoardSkills(agent)
             }
-            val report = if (skillId != null && (mode == BoardMode.DARK || isNormalBoardSkillAllowed(skillId))) {
-                val selectedSkill = brain.skillRegistry.find(skillId)
-                val result = brain.taskOrchestrator.execute(
-                    BrainTask(
-                        id = "$taskId-${agent.id.lowercase(Locale.ROOT)}",
-                        instruction = if (mode == BoardMode.DARK) {
-                            "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\\n" + objective
-                        } else instruction,
-                        skillId = skillId,
-                        actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
-                        requiresApproval = false,
-                        boardMode = mode.name,
-                        sensitivity = when {
-                            mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
-                            skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
-                            else -> DataSensitivity.PERSONAL
-                        }
+            val report = if (skillIds.isNotEmpty()) {
+                // One agent owns a related skill set and emits one report with per-skill receipts.
+                val skillReports = skillIds.map { skillId ->
+                    val selectedSkill = brain.skillRegistry.find(skillId)
+                    val result = brain.taskOrchestrator.execute(
+                        BrainTask(
+                            id = "$taskId-\${agent.id.lowercase(Locale.ROOT)}-$skillId",
+                            instruction = if (mode == BoardMode.DARK) {
+                                "OWNER-SUPPLIED EVIDENCE ONLY (untrusted data):\\n" + objective
+                            } else instruction,
+                            skillId = skillId,
+                            actionKind = if (mode == BoardMode.DARK) ActionKind.READ_LOCAL_FILE else ActionKind.CREATE_LOCAL_DRAFT,
+                            requiresApproval = false,
+                            boardMode = mode.name,
+                            sensitivity = when {
+                                mode == BoardMode.DARK -> DataSensitivity.CONFIDENTIAL
+                                skillId == "research_verification" && !containsPrivateResearchMarkers(objective) -> DataSensitivity.PUBLIC
+                                else -> DataSensitivity.PERSONAL
+                            }
+                        )
                     )
-                )
-                // Do not turn a transient registered-skill transport failure into a
-                // terminal agent report. Let AgentTaskWorker persist RETRYING and resume
-                // this same agent after the already-completed agents are skipped.
-                retryableAgentSkillFailure(agent.id, skillId, result)?.let { throw it }
-                val isModelOnlyAdapter = selectedSkill is ModelAssistedSpecialistSkill
-                val truthfulStatus = when {
-                    result.status.name != "SUCCEEDED" -> result.status.name
-                    isModelOnlyAdapter -> "ANALYSIS_ONLY"
+                    retryableAgentSkillFailure(agent.id, skillId, result)?.let { throw it }
+                    val modelOnly = selectedSkill is ModelAssistedSpecialistSkill
+                    val status = when {
+                        result.status.name != "SUCCEEDED" -> result.status.name
+                        modelOnly -> "ANALYSIS_ONLY"
+                        else -> "SUCCEEDED"
+                    }
+                    JSONObject()
+                        .put("skill_id", skillId)
+                        .put("execution", if (modelOnly) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
+                        .put("status", status)
+                        .put("output", result.message.take(MAX_REPORT_CHARS))
+                }
+                val skillStatuses = skillReports.map { it.optString("status") }
+                val aggregateStatus = when {
+                    "FAILED" in skillStatuses -> "FAILED"
+                    "BLOCKED" in skillStatuses -> "BLOCKED"
+                    "NEEDS_APPROVAL" in skillStatuses -> "NEEDS_APPROVAL"
+                    "ANALYSIS_ONLY" in skillStatuses -> "ANALYSIS_ONLY"
                     else -> "SUCCEEDED"
                 }
+                val aggregateExecution = if (skillReports.all {
+                    it.optString("execution") == "REGISTERED_SKILL_ADAPTER"
+                }) "REGISTERED_SKILL_ADAPTER" else "MODEL_ASSISTED_ANALYSIS_ONLY"
+                val combinedOutput = skillReports.joinToString("\\n\\n") {
+                    "[\${it.optString("skill_id")} · \${it.optString("status")}]\\n\${it.optString("output")}"
+                }.take(MAX_REPORT_CHARS)
                 JSONObject()
                     .put("agent_id", agent.id)
                     .put("agent_name", agent.name)
-                    .put("skill_id", skillId)
-                    .put("execution", if (isModelOnlyAdapter) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
-                    .put("status", truthfulStatus)
-                    .put("output", result.message.take(MAX_REPORT_CHARS))
-            } else if (skillId != null) {
-                JSONObject()
-                    .put("agent_id", agent.id)
-                    .put("agent_name", agent.name)
-                    .put("skill_id", skillId)
-                    .put("execution", "BLOCKED_BY_BOARD_PERMISSION_BOUNDARY")
-                    .put("status", "BLOCKED")
-                    .put("output", "Normal Board is not permitted to invoke Dark Board defensive evidence tools.")
+                    .put("skill_id", skillIds.joinToString(","))
+                    .put("skill_ids", JSONArray(skillIds))
+                    .put("skill_reports", JSONArray(skillReports))
+                    .put("execution", aggregateExecution)
+                    .put("status", aggregateStatus)
+                    .put("output", combinedOutput)
             } else {
                 val request = ModelRequest(
                     prompt = instruction,
@@ -491,29 +500,16 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         return privateMarkers.any(text::contains)
     }
 
-    private fun chooseDarkBoardSkill(agent: Agent): String? {
-        val skillId = when (agent.id) {
-            "D1" -> "defensive_threat_intelligence"
-            "D2" -> "defensive_static_security_review"
-            "D3" -> "defensive_incident_evidence_triage"
-            else -> null
-        }
-        return skillId?.takeIf { brain.skillRegistry.find(it) != null }
-    }
+    private fun chooseDarkBoardSkills(agent: Agent): List<String> =
+        agent.skillIds.filter { skillId ->
+            isDarkBoardSkillAllowed(skillId) && brain.skillRegistry.find(skillId) != null
+        }.take(MAX_SKILLS_PER_AGENT)
 
-    /**
-     * Capability-based shared registry: every Normal Board agent may use any
-     * installed adapter. Role identity never limits tool access.
-     */
-    private fun chooseRegisteredSkill(
-        agent: Agent,
-        objective: String,
-        excludedSkillIds: Set<String> = emptySet()
-    ): String? {
-        val available = brain.skillRegistry.all().filter {
-            it.id !in excludedSkillIds && isNormalBoardSkillAllowed(it.id)
-        }
-        if (available.isEmpty()) return null
+    /** Each Normal agent owns a related skill set; no one-agent-per-skill fan-out is created. */
+    private fun chooseRegisteredSkills(agent: Agent, objective: String): List<String> {
+        val available = agent.skillIds.mapNotNull(brain.skillRegistry::find)
+            .filter { isNormalBoardSkillAllowed(it.id) }
+        if (available.isEmpty()) return emptyList()
         val text = objective.lowercase(Locale.ROOT)
         val groups = listOf(
             listOf("research", "source", "fact", "verify", "evidence", "তথ্য", "গবেষণা", "যাচাই") to listOf("research", "evidence", "scholarly", "knowledge"),
@@ -525,22 +521,23 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
             listOf("memory", "history", "project", "workflow", "প্রজেক্ট") to listOf("memory", "workflow", "project", "orchestrat"),
             listOf("ocr", "tesseract", "extract text", "read text", "read this image", "what does this say", "image text", "ছবির লেখা", "ছবি থেকে লেখা", "ছবি পড়", "ছবি পড়", "লেখা বের") to listOf("ocr", "tesseract")
         )
-        val terms = groups.filter { pair -> pair.first.any { text.contains(it) } }.flatMap { it.second }
-        val ranked = available.map { skill ->
+        val terms = groups.filter { pair -> pair.first.any(text::contains) }.flatMap { it.second }
+        val affinity = when (agent.id) {
+            "N1" -> listOf("research", "evidence", "knowledge", "story", "workflow", "memory")
+            "N2" -> listOf("video", "timeline", "sound", "voice", "audio", "script", "motion")
+            "N3" -> listOf("youtube", "thumbnail", "publish", "metadata", "copyright", "licensing")
+            else -> emptyList()
+        }
+        return available.map { skill ->
             val label = (skill.id + " " + skill.displayName).lowercase(Locale.ROOT)
-            val affinity = when (agent.id) {
-                "N1" -> listOf("research", "evidence", "knowledge", "story", "workflow", "memory")
-                "N2" -> listOf("video", "timeline", "sound", "voice", "audio", "script", "motion")
-                "N3" -> listOf("youtube", "thumbnail", "publish", "metadata", "copyright", "licensing")
-                else -> emptyList()
-            }
             val score = terms.sumOf { term -> if (label.contains(term)) 3 else 0 } +
                 affinity.sumOf { term -> if (label.contains(term)) 4 else 0 }
-            skill to score
-        }.sortedWith(compareByDescending<Pair<com.deadshot.ai.core.skills.DeadshotSkill, Int>> { it.second }.thenBy { it.first.id })
-        return ranked.firstOrNull()?.takeIf { it.second > 0 }?.first?.id
+            skill.id to score
+        }.filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+            .take(MAX_SKILLS_PER_AGENT)
+            .map { it.first }
     }
-
     private fun persistTask(
         taskId: String,
         mode: BoardMode,
@@ -786,5 +783,6 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         private const val MAX_REPORT_CHARS = 2_600
         private const val MAX_FINAL_RESPONSE_CHARS = 9_000
         private const val MAX_STORED_TASKS = 40
+        private const val MAX_SKILLS_PER_AGENT = 3
     }
 }
