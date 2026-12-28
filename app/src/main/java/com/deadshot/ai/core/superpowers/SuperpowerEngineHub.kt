@@ -780,6 +780,7 @@ class LongTermMissionExecutorEngine(
         }
         val status = when (result.status) {
             WorkflowStatus.COMPLETED, WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> SuperpowerStatus.COMPLETED
+            WorkflowStatus.COMPLETED_WITH_LIMITATIONS -> SuperpowerStatus.NEEDS_SETUP
             WorkflowStatus.PAUSED_FOR_APPROVAL -> SuperpowerStatus.NEEDS_APPROVAL
             WorkflowStatus.BLOCKED -> SuperpowerStatus.BLOCKED
             WorkflowStatus.FAILED -> SuperpowerStatus.FAILED

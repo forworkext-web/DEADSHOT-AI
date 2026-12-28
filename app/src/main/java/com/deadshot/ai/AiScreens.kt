@@ -71,6 +71,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.brain.ActionExecutionMode
+import com.deadshot.ai.core.brain.ExecutionClock
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.Qwen3OutputAdapter
@@ -443,9 +445,7 @@ fun AssistantChatScreen(
     }
     val listState = rememberLazyListState()
     val liveScreenShareState by LiveScreenShareSession.state.collectAsState()
-    val liveScreenOcrEngine = remember(context) { LocalScreenOcrEngine(context.applicationContext) }
-    val liveScreenFrameProcessing = remember { AtomicBoolean(false) }
-    var screenShareUiError by remember { mutableStateOf("") }
+     var screenShareUiError by remember { mutableStateOf("") }
     val screenProjectionManager = remember(context) {
         context.getSystemService(MediaProjectionManager::class.java)
     }
@@ -471,35 +471,7 @@ fun AssistantChatScreen(
     }
 
     DisposableEffect(context) {
-        LiveScreenShareSession.setFrameConsumer { frame ->
-            if (!liveScreenFrameProcessing.compareAndSet(false, true)) {
-                frame.fill(0)
-            } else {
-                scope.launch {
-                    try {
-                        val observationStarted = System.nanoTime()
-                        val recognized = withContext(Dispatchers.IO) {
-                            liveScreenOcrEngine.recognize(frame)
-                        }
-                        brain.taskOrchestrator.metrics.record(
-                            "live-screen-ocr",
-                            ExecutionClock.OBSERVATION,
-                            ((System.nanoTime() - observationStarted) / 1_000_000L).coerceAtLeast(0L)
-                        )
-                        LiveScreenShareSession.publishOcr(recognized.text)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        LiveScreenShareSession.publishOcrError(error.message ?: "Unknown local OCR error.")
-                    } finally {
-                        frame.fill(0)
-                        liveScreenFrameProcessing.set(false)
-                    }
-                }
-            }
-        }
         onDispose {
-            LiveScreenShareSession.setFrameConsumer(null)
             context.stopService(Intent(context, LiveScreenShareService::class.java))
             LiveScreenShareSession.markStopped("Chat closed; live screen sharing was stopped and frame data was cleared.")
         }
@@ -2890,7 +2862,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 if (mcpBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (mcpStatus.isNotBlank()) Text(mcpStatus, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
                 Text(
-                    "Tool discovery does not execute tools. Only servers with a verified read-only annotation can be called without owner approval; unannotated, write-capable and destructive tools require approval.",
+                    "Tool discovery does not execute tools. Read-only annotations are trusted only when you explicitly enable that setting for this server; otherwise every tool call requires owner approval. Destructive tools always require approval.",
                     color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp
                 )
             }

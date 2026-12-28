@@ -35,7 +35,7 @@ class McpToolGatewaySkill(private val manager: McpClientManager) :
     override val displayName = "MCP Tool Gateway"
     override val actionKind = ActionKind.READ_CONNECTED_ACCOUNT
     override val description =
-        "Call a previously discovered MCP tool on an owner-configured server. Read-only annotations may run without approval; all unannotated, write-capable or destructive tools require exact owner approval. Arguments are validated against the discovered input schema."
+        "Call a previously discovered MCP tool on an owner-configured server. Read-only annotations are trusted only when the owner explicitly enables that server's read-only trust setting; otherwise every tool call requires owner approval. Destructive tools always require approval. Arguments are validated against the discovered input schema."
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {
         val json = parse(task.instruction)
