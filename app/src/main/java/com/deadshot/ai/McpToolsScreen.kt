@@ -197,7 +197,7 @@ fun McpToolsScreen(manager: McpServerManager, onBack: () -> Unit) {
                                                     busy = true
                                                     try {
                                                         val args = JSONObject(toolArguments[tool.serverId + ":" + tool.name].orEmpty().ifBlank { "{}" })
-                                                        val receipt = manager.callTool(tool.serverId, tool.name, args, ownerApproved = false)
+                                                        val receipt = manager.callTool(tool.serverId, tool.name, args, ownerApproved = true)
                                                         output = receipt.text
                                                         showOutput = true
                                                         status = if (receipt.isError) "Read-only MCP tool returned an error." else "Read-only MCP tool completed."
