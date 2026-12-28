@@ -34,6 +34,12 @@ class McpServerRegistryPolicyTest {
             }
     }
 
+    @Test fun rejectsQueryStringCredentialsInEndpointMetadata() {
+        assertTrue(runCatching {
+            McpServerRegistry.validateEndpoint("https://1.1.1.1/mcp?access_token=secret")
+        }.isFailure)
+    }
+
     @Test fun rejectsEmbeddedCredentialsAndPrivateNetworkSuffixes() {
         assertTrue(runCatching {
             McpServerRegistry.validateEndpoint("https://user:pass@mcp.example.com/tools")
