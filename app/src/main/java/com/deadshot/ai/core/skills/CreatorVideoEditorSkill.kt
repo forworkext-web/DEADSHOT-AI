@@ -2,6 +2,8 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillExecutionProof
+import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
 import com.deadshot.ai.core.media.CreatorPreviewApproval
@@ -15,6 +17,7 @@ import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
 import java.security.MessageDigest
 import java.io.File
 
@@ -31,7 +34,8 @@ class CreatorVideoEditorSkill(
     private val approvalStore: CreatorPreviewApprovalStore,
     private val previewPipeline: CreatorMp4PreviewPipeline = CreatorMp4PreviewPipeline(),
     private val verifiedExportCoordinator: CreatorVerifiedExportCoordinator = CreatorVerifiedExportCoordinator()
-) : ApprovalAwareDeadshotSkill, CreatorVideoFinalizationEngine {
+) : ApprovalAwareDeadshotSkill, CreatorVideoFinalizationEngine,
+    ActionKindAwareDeadshotSkill, ProofAwareDeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
@@ -54,6 +58,62 @@ class CreatorVideoEditorSkill(
             ),
             ownerApproved = true
         )
+
+    override fun actionKindFor(task: BrainTask): ActionKind {
+        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
+            ?: return ActionKind.CREATE_LOCAL_DRAFT
+        return when (action) {
+            "APPROVE_PREVIEW", "FINAL_EXPORT" -> ActionKind.UNKNOWN
+            else -> ActionKind.CREATE_LOCAL_DRAFT
+        }
+    }
+
+    /**
+     * Approval/export are state transitions, not successful merely because a save/render
+     * call returned. Re-read the encrypted approval/final manifests and hash the artifacts.
+     */
+    override fun executionProof(task: BrainTask, output: String): SkillExecutionProof? {
+        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: return null
+        if (action !in setOf("APPROVE_PREVIEW", "FINAL_EXPORT")) return null
+        val projectId = WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1) ?: return null
+        val project = timelineStore.load(projectId) ?: return null
+        val timelineHash = sha256(com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(project))
+        if (action == "APPROVE_PREVIEW") {
+            if (!output.startsWith("[OWNER PREVIEW APPROVAL RECORDED]")) return null
+            val approval = approvalStore.load(projectId) ?: return null
+            val preview = previewArtifactStore.load(projectId, timelineHash) ?: return null
+            if (!approval.ownerConfirmed ||
+                !approval.timelineSha256.equals(timelineHash, true) ||
+                !approval.previewSha256.equals(preview.sha256, true)
+            ) return null
+            val digest = proofDigest(task.id, projectId, timelineHash, approval.previewSha256)
+            return SkillExecutionProof(task.id, "creator-approval:$digest", javaClass.name)
+        }
+
+        if (!output.startsWith("[INDEPENDENTLY QA-VERIFIED 2K FINAL EXPORT SAVED]")) return null
+        val approval = approvalStore.load(projectId) ?: return null
+        if (!approval.ownerConfirmed || !approval.timelineSha256.equals(timelineHash, true)) return null
+        val preview = previewArtifactStore.load(projectId, timelineHash) ?: return null
+        if (!approval.previewSha256.equals(preview.sha256, true)) return null
+        val final = previewArtifactStore.loadFinal(projectId, timelineHash, preview.sha256) ?: return null
+        val reportedPath = Regex("(?im)^Output:[ \\t]*(.+)$")
+            .find(output)?.groupValues?.get(1)?.trim() ?: return null
+        val reportedSha = Regex("(?im)^SHA-256:[ \\t]*([a-f0-9]{64})[ \\t]*$")
+            .find(output)?.groupValues?.get(1) ?: return null
+        if (File(reportedPath).canonicalFile != final.file.canonicalFile ||
+            !reportedSha.equals(final.sha256, true)
+        ) return null
+        val digest = proofDigest(
+            task.id, projectId, timelineHash, preview.sha256, final.sha256,
+            final.width.toString(), final.height.toString(), final.durationMillis.toString()
+        )
+        return SkillExecutionProof(task.id, "creator-final-export:$digest", javaClass.name)
+    }
+
+    private fun proofDigest(vararg values: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(values.joinToString("\\u0000").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() in setOf("APPROVE_PREVIEW", "FINAL_EXPORT")
