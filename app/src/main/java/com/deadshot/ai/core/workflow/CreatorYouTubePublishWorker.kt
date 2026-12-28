@@ -1,10 +1,15 @@
 package com.deadshot.ai.core.workflow
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -39,6 +44,7 @@ class CreatorYouTubePublishWorker(
                 else -> false
             }
             if (!alreadyCompleted) {
+                setForeground(createForegroundInfo(jobId, operation))
                 // OAuth scopes are persisted, but bearer tokens are memory-only and reacquired on demand.
                 check(!runtime.youtubeOAuthSession.accessToken().isNullOrBlank()) {
                     "Google/YouTube access token could not be reacquired."
@@ -82,6 +88,29 @@ class CreatorYouTubePublishWorker(
         }
     }
 
+    private fun createForegroundInfo(jobId: String, operation: String): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "DEADSHOT background publishing", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = Notification.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("DEADSHOT YouTube publishing")
+            .setContentText(if (operation == OP_UPLOAD_PRIVATE) "Uploading approved video…" else "Applying approved visibility…")
+            .setSubText("Job: $jobId")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
+            .build()
+        return ForegroundInfo(
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        )
+    }
+
     companion object {
         const val KEY_JOB_ID = "youtube_publish_job_id"
         const val KEY_OPERATION = "youtube_publish_operation"
@@ -90,6 +119,8 @@ class CreatorYouTubePublishWorker(
         const val KEY_WATCH_URL = "youtube_watch_url"
         const val KEY_VISIBILITY = "youtube_visibility"
         const val KEY_ERROR = "youtube_publish_error"
+        private const val CHANNEL_ID = "deadshot_youtube_publish"
+        private const val NOTIFICATION_ID = 7_310
         private const val OP_UPLOAD_PRIVATE = "UPLOAD_PRIVATE"
         private const val OP_PUBLISH_VISIBILITY = "PUBLISH_VISIBILITY"
 
