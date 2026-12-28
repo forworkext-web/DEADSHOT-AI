@@ -3,79 +3,250 @@ package com.deadshot.ai.core.mcp
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Bounded validator for the JSON Schema keywords commonly used by MCP tool inputs. */
+/**
+ * Bounded JSON Schema subset for MCP tool inputs.
+ *
+ * Supported assertions are checked recursively. Unsupported validation keywords fail
+ * closed instead of being silently ignored and allowing values the server schema forbids.
+ */
 object McpToolInputSchemaValidator {
     fun validate(schema: JSONObject, input: JSONObject) {
-        require(schema.optString("type", "object") == "object") {
+        require(schema.toString().length <= MAX_SCHEMA_CHARS) {
+            "MCP input schema exceeds the supported size limit."
+        }
+        require(typeNames(schema.opt("type")).let { it.isEmpty() || "object" in it }) {
             "MCP tool input schema must describe a JSON object."
         }
-        validateObject(schema, input, "$")
+        validateObject(schema, input, "$", depth = 0)
     }
 
-    private fun validateObject(schema: JSONObject, value: JSONObject, path: String) {
+    private fun validateObject(schema: JSONObject, value: JSONObject, path: String, depth: Int) {
+        checkDepth(depth)
+        rejectUnsupportedKeywords(schema, path)
+        validateCompositions(schema, value, path, depth)
+
         val required = schema.optJSONArray("required") ?: JSONArray()
+        require(required.length() <= MAX_PROPERTIES) { "MCP schema '$path' declares too many required properties." }
         for (index in 0 until required.length()) {
             val name = required.optString(index)
-            require(value.has(name) && !value.isNull(name)) { "MCP input is missing required property '$path$name'." }
-        }
-        val properties = schema.optJSONObject("properties") ?: JSONObject()
-        val allowAdditional = schema.optBoolean("additionalProperties", true)
-        val keys = value.keys().asSequence().toList()
-        for (key in keys) {
-            val propertySchema = properties.optJSONObject(key)
-            if (propertySchema == null) {
-                require(allowAdditional) { "MCP input contains undeclared property '$path$key'." }
-                continue
+            require(name.isNotBlank() && value.has(name) && !value.isNull(name)) {
+                "MCP input is missing required property '$path$name'."
             }
-            validateValue(propertySchema, value.opt(key), "$path$key")
+        }
+
+        require(value.length() in schema.optInt("minProperties", 0)..schema.optInt("maxProperties", MAX_PROPERTIES)) {
+            "MCP input '$path' has a property count outside the allowed bounds."
+        }
+        require(value.length() <= MAX_PROPERTIES) { "MCP input '$path' contains too many properties." }
+
+        val properties = schema.optJSONObject("properties") ?: JSONObject()
+        require(properties.length() <= MAX_PROPERTIES) { "MCP schema '$path' declares too many properties." }
+        val additional = schema.opt("additionalProperties")
+        for (key in value.keys().asSequence().toList()) {
+            val propertySchema = properties.optJSONObject(key)
+            when {
+                propertySchema != null -> validateValue(propertySchema, value.opt(key), "$path$key", depth + 1)
+                additional is JSONObject -> validateValue(additional, value.opt(key), "$path$key", depth + 1)
+                additional == false -> throw IllegalArgumentException(
+                    "MCP input contains undeclared property '$path$key'."
+                )
+                additional == null || additional == true -> Unit
+                else -> throw IllegalArgumentException("MCP schema '$path' has an invalid additionalProperties value.")
+            }
         }
     }
 
-    private fun validateValue(schema: JSONObject, value: Any?, path: String) {
-        require(value != null && value !== JSONObject.NULL) { "MCP input property '$path' cannot be null." }
-        val expected = schema.optString("type")
-        when (expected) {
-            "string" -> require(value is String) { "MCP input '$path' must be a string." }
-            "boolean" -> require(value is Boolean) { "MCP input '$path' must be a boolean." }
-            "integer" -> require(value is Int || value is Long) { "MCP input '$path' must be an integer." }
-            "number" -> require(value is Number && value.toDouble().isFinite()) { "MCP input '$path' must be a finite number." }
-            "object" -> {
-                require(value is JSONObject) { "MCP input '$path' must be an object." }
-                validateObject(schema, value, "$path.")
+    private fun validateValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
+        checkDepth(depth)
+        rejectUnsupportedKeywords(schema, path)
+        validateCompositions(schema, value, path, depth)
+
+        val expectedTypes = typeNames(schema.opt("type"))
+        if (expectedTypes.isNotEmpty()) {
+            require(expectedTypes.any { matchesType(it, value) }) {
+                "MCP input '$path' must match one of the allowed types: ${expectedTypes.joinToString()}."
             }
-            "array" -> {
-                require(value is JSONArray) { "MCP input '$path' must be an array." }
-                require(value.length() <= MAX_ARRAY_ITEMS) { "MCP input '$path' exceeds the array size limit." }
-                val itemSchema = schema.optJSONObject("items")
-                if (itemSchema != null) {
-                    for (index in 0 until value.length()) {
-                        validateValue(itemSchema, value.opt(index), "$path[$index]")
-                    }
-                }
-            }
-            "", "null" -> Unit
-            else -> throw IllegalArgumentException("MCP schema type '$expected' is not supported for '$path'.")
         }
+
+        if (value == null || value === JSONObject.NULL) {
+            require(expectedTypes.isEmpty() || "null" in expectedTypes) {
+                "MCP input '$path' cannot be null."
+            }
+            validateEnumAndConst(schema, value, path)
+            return
+        }
+
+        when (value) {
+            is JSONObject -> validateObject(schema, value, "$path.", depth + 1)
+            is JSONArray -> validateArray(schema, value, path, depth + 1)
+            is String -> validateString(schema, value, path)
+            is Number -> validateNumber(schema, value, path)
+        }
+        validateEnumAndConst(schema, value, path)
+    }
+
+    private fun validateArray(schema: JSONObject, value: JSONArray, path: String, depth: Int) {
+        checkDepth(depth)
+        val min = schema.optInt("minItems", 0)
+        val max = schema.optInt("maxItems", MAX_ARRAY_ITEMS)
+        require(min >= 0 && max >= min && value.length() in min..max && value.length() <= MAX_ARRAY_ITEMS) {
+            "MCP input '$path' array length is outside the allowed bounds."
+        }
+        if (schema.optBoolean("uniqueItems", false)) {
+            val encoded = (0 until value.length()).map { canonicalValue(value.opt(it)) }
+            require(encoded.distinct().size == encoded.size) {
+                "MCP input '$path' must not contain duplicate items."
+            }
+        }
+        when (val items = schema.opt("items")) {
+            is JSONObject -> for (index in 0 until value.length()) {
+                validateValue(items, value.opt(index), "$path[$index]", depth + 1)
+            }
+            false -> require(value.length() == 0) {
+                "MCP input '$path' does not allow array items."
+            }
+            null, true -> Unit
+            else -> throw IllegalArgumentException("MCP schema '$path' has an invalid items value.")
+        }
+    }
+
+    private fun validateString(schema: JSONObject, value: String, path: String) {
+        val min = schema.optInt("minLength", 0)
+        val max = schema.optInt("maxLength", MAX_STRING_LENGTH)
+        require(min >= 0 && max >= min && value.length in min..max && value.length <= MAX_STRING_LENGTH) {
+            "MCP input '$path' string length is outside the allowed bounds."
+        }
+        if (schema.has("pattern")) {
+            val pattern = schema.optString("pattern")
+            require(pattern.length in 1..MAX_PATTERN_LENGTH) {
+                "MCP schema '$path' has an empty or oversized string pattern."
+            }
+            val regex = runCatching { Regex(pattern) }.getOrElse {
+                throw IllegalArgumentException("MCP schema '$path' contains an invalid string pattern.")
+            }
+            require(regex.containsMatchIn(value)) {
+                "MCP input '$path' does not match the required pattern."
+            }
+        }
+    }
+
+    private fun validateNumber(schema: JSONObject, value: Number, path: String) {
+        val number = value.toDouble()
+        require(number.isFinite()) { "MCP input '$path' must be a finite number." }
+        if (schema.has("minimum")) require(number >= schema.optDouble("minimum"))
+        if (schema.has("maximum")) require(number <= schema.optDouble("maximum"))
+        if (schema.has("exclusiveMinimum")) require(number > schema.optDouble("exclusiveMinimum"))
+        if (schema.has("exclusiveMaximum")) require(number < schema.optDouble("exclusiveMaximum"))
+        if (schema.has("multipleOf")) {
+            val divisor = schema.optDouble("multipleOf")
+            require(divisor.isFinite() && divisor > 0.0 && kotlin.math.abs(number / divisor - kotlin.math.round(number / divisor)) < 1e-9) {
+                "MCP input '$path' is not a permitted multiple."
+            }
+        }
+    }
+
+    private fun validateEnumAndConst(schema: JSONObject, value: Any?, path: String) {
         val enum = schema.optJSONArray("enum")
         if (enum != null) {
-            require((0 until enum.length()).any { index -> enum.opt(index) == value }) {
+            require((0 until enum.length()).any { index -> structurallyEqual(enum.opt(index), value) }) {
                 "MCP input '$path' is not one of the allowed enum values."
             }
         }
-        if (value is String) {
-            val min = schema.optInt("minLength", 0)
-            val max = schema.optInt("maxLength", MAX_STRING_LENGTH)
-            require(value.length in min..max && value.length <= MAX_STRING_LENGTH) {
-                "MCP input '$path' string length is outside the allowed bounds."
+        if (schema.has("const")) {
+            require(structurallyEqual(schema.opt("const"), value)) {
+                "MCP input '$path' does not match its required constant."
             }
-        }
-        if (value is Number) {
-            val number = value.toDouble()
-            if (schema.has("minimum")) require(number >= schema.optDouble("minimum"))
-            if (schema.has("maximum")) require(number <= schema.optDouble("maximum"))
         }
     }
 
+    private fun validateCompositions(schema: JSONObject, value: Any?, path: String, depth: Int) {
+        schema.optJSONArray("allOf")?.let { branches ->
+            for (index in 0 until branches.length()) {
+                val branch = branches.optJSONObject(index)
+                    ?: throw IllegalArgumentException("MCP schema '$path' contains an invalid allOf branch.")
+                validateValue(branch, value, path, depth + 1)
+            }
+        }
+        schema.optJSONArray("anyOf")?.let { branches ->
+            require(branches.length() in 1..MAX_SCHEMA_BRANCHES) { "MCP schema '$path' has an invalid anyOf list." }
+            val matches = (0 until branches.length()).count { index ->
+                val branch = branches.optJSONObject(index) ?: return@count false
+                runCatching { validateValue(branch, value, path, depth + 1) }.isSuccess
+            }
+            require(matches > 0) { "MCP input '$path' does not match any allowed schema branch." }
+        }
+        schema.optJSONArray("oneOf")?.let { branches ->
+            require(branches.length() in 1..MAX_SCHEMA_BRANCHES) { "MCP schema '$path' has an invalid oneOf list." }
+            val matches = (0 until branches.length()).count { index ->
+                val branch = branches.optJSONObject(index) ?: return@count false
+                runCatching { validateValue(branch, value, path, depth + 1) }.isSuccess
+            }
+            require(matches == 1) { "MCP input '$path' must match exactly one schema branch." }
+        }
+        schema.optJSONObject("not")?.let { branch ->
+            require(runCatching { validateValue(branch, value, path, depth + 1) }.isFailure) {
+                "MCP input '$path' matches a forbidden schema."
+            }
+        }
+    }
+
+    private fun typeNames(raw: Any?): List<String> = when (raw) {
+        is String -> listOf(raw)
+        is JSONArray -> (0 until raw.length()).map { raw.optString(it) }
+        else -> emptyList()
+    }.also { types ->
+        require(types.all { it in SUPPORTED_TYPES }) {
+            "MCP schema contains an unsupported JSON value type."
+        }
+    }
+
+    private fun matchesType(type: String, value: Any?): Boolean = when (type) {
+        "null" -> value == null || value === JSONObject.NULL
+        "object" -> value is JSONObject
+        "array" -> value is JSONArray
+        "string" -> value is String
+        "boolean" -> value is Boolean
+        "integer" -> value is Number && value.toDouble().isFinite() && value.toDouble() % 1.0 == 0.0
+        "number" -> value is Number && value.toDouble().isFinite()
+        else -> false
+    }
+
+    private fun structurallyEqual(left: Any?, right: Any?): Boolean = when {
+        left is JSONObject && right is JSONObject -> left.toString() == right.toString()
+        left is JSONArray && right is JSONArray -> left.toString() == right.toString()
+        else -> left == right
+    }
+
+    private fun canonicalValue(value: Any?): String = when (value) {
+        is JSONObject -> JSONObject(value.toString()).toString()
+        is JSONArray -> JSONArray(value.toString()).toString()
+        else -> value.toString()
+    }
+
+    private fun rejectUnsupportedKeywords(schema: JSONObject, path: String) {
+        val unsupported = UNSUPPORTED_KEYWORDS.firstOrNull { schema.has(it) }
+        require(unsupported == null) {
+            "MCP schema '$path' uses unsupported validation keyword '$unsupported'; execution is blocked."
+        }
+    }
+
+    private fun checkDepth(depth: Int) {
+        require(depth <= MAX_NESTING_DEPTH) {
+            "MCP schema/input nesting exceeds the supported depth."
+        }
+    }
+
+    private val SUPPORTED_TYPES = setOf("object", "array", "string", "boolean", "integer", "number", "null")
+    private val UNSUPPORTED_KEYWORDS = setOf(
+        "prefixItems", "patternProperties", "dependentSchemas", "contains",
+        "propertyNames", "unevaluatedProperties", "unevaluatedItems",
+        "if", "then", "else"
+    )
     private const val MAX_ARRAY_ITEMS = 500
+    private const val MAX_PROPERTIES = 250
     private const val MAX_STRING_LENGTH = 16_000
+    private const val MAX_PATTERN_LENGTH = 256
+    private const val MAX_SCHEMA_CHARS = 64 * 1024
+    private const val MAX_NESTING_DEPTH = 16
+    private const val MAX_SCHEMA_BRANCHES = 16
 }
