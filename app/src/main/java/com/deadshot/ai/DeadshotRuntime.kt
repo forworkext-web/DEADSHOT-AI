@@ -356,6 +356,7 @@ class DeadshotRuntime(context: Context) {
             asr = offlineAsr,
             brain = brain,
             boardroom = masterAgentCoordinator,
+            activeCharacterMode = { com.deadshot.ai.core.character.CharacterModeController.mode.value.name }
         )
         listOf(
             "documentary_story_architect",
