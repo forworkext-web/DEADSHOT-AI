@@ -54,11 +54,9 @@ class SkillExecutionWorker(
                 KEY_STATUS to result.status.name,
                 KEY_REPORT to result.message.take(MAX_OUTPUT_CHARS)
             )
-            when (result.status.name) {
-                "SUCCEEDED" -> Result.success(output)
-                "NEEDS_APPROVAL", "BLOCKED" -> Result.failure(output)
-                else -> Result.failure(output)
-            }
+            // The WorkManager request completed successfully even when the skill's
+            // domain result is BLOCKED, NEEDS_APPROVAL or FAILED; consumers inspect KEY_STATUS.
+            Result.success(output)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
