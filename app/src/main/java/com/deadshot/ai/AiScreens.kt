@@ -17,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
@@ -962,7 +964,7 @@ fun AssistantChatScreen(
                     val screenShareActiveForTurn = liveShareSnapshotForTurn.active
                     val requestSensitivity = when {
                         sensitivity == DataSensitivity.CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
-                        screenShareActiveForTurn || sendImageToDeepSeek || deepSeekDocumentForTurn != null -> DataSensitivity.PERSONAL
+                        screenShareActiveForTurn || sendImageToDeepSeek || (sendDocumentToDeepSeek && pendingDeepSeekDocument != null) -> DataSensitivity.PERSONAL
                         else -> sensitivity
                     }
                     val deepSeekHistoryForTurn = when (requestSensitivity) {
@@ -1123,6 +1125,7 @@ fun AssistantChatScreen(
                         deepSeekDocumentForTurn != null -> "Owner-selected document · DeepSeek Files API parsing request."
                         else -> "Adaptive Brain Router is selecting the fastest available provider."
                     })
+                    val boundedCurrentPrompt = prompt
                     activePromptJob = scope.launch {
                         try {
                         val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
@@ -1168,7 +1171,6 @@ fun AssistantChatScreen(
                             val proactiveAssistantBrief = withContext(Dispatchers.IO) {
                                 memoryStore.list().firstOrNull { it.category == "proactive_assistant" }?.text.orEmpty()
                             }.take(2_400)
-                            val boundedCurrentPrompt = prompt
                             val recentContext = recentSessionContext.takeLast(3_000)
                             val memoryContext = savedMemoryContext.takeLast(1_600)
                             val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -1948,38 +1950,44 @@ fun AssistantChatScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 76.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                DeadshotOrb(
-                    state = when {
-                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
-                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
-                        workflowProcessing || toolExecutionActive -> "PROCESSING"
-                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                        else -> "IDLE"
-                    },
-                    compact = true,
-                    onClick = { /* animation feedback only; no navigation or action */ }
-                )
+            val assistantOrbState = when {
+                sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                workflowProcessing || toolExecutionActive -> "PROCESSING"
+                busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                else -> "IDLE"
             }
-            if (!historyRestored) {
-                Text("…", color = AiMuted, fontSize = 10.sp)
-            }
+            val hasConversation = lines.isNotEmpty() || streamingResponse.isNotBlank() || pendingApprovals.isNotEmpty()
+            if (!hasConversation) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DeadshotOrb(
+                            state = assistantOrbState, compact = false,
+                            onClick = {
+                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
+                                else recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        )
+                        Text("DEADSHOT", color = AiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
+                        Text("Tap the core or say “Deadshot” to speak", color = AiMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        Text(if (AudioCaptureController.isActive) "LOCAL WAKE WORD ACTIVE" else "TAP TO START A VOICE CONVERSATION", color = Color(0xFF64CFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, textAlign = TextAlign.Center)
+                        if (sharedAudioState.status.isNotBlank()) Text(sharedAudioState.status, color = AiMuted, fontSize = 10.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    DeadshotOrb(state = assistantOrbState, compact = true, onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
+                        else recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    })
+                }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
             ) {
-                if (lines.isEmpty()) {
-                    item {
-                        Text("Your conversation will appear here. Type a message to start.", color = AiMuted, fontSize = 12.sp, lineHeight = 18.sp)
-                    }
-                }
                 items(lines, key = { it.id }) { line ->
                     Row(
                         Modifier.fillMaxWidth(),
@@ -2168,6 +2176,7 @@ fun AssistantChatScreen(
                     }
                 }
             }
+            }
             if (sharedAudioState.mode == AudioUiMode.ERROR) {
                 Text(
                     sharedAudioState.status,
@@ -2258,78 +2267,37 @@ fun AssistantChatScreen(
                     }, enabled = !attachmentBusy) { Text("REMOVE") }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { imageAttachmentLauncher.launch("image/*") },
-                    enabled = historyRestored && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▧", fontSize = 18.sp) }
-                OutlinedButton(
-                    onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/epub+zip", "application/x-mobipocket-ebook")) },
-                    enabled = historyRestored && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▤", fontSize = 18.sp) }
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
-                    // Keep the composer usable before a provider is configured.
-                    // Sending without a provider returns a clear routing error in chat.
-                    enabled = historyRestored,
-                    placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
-                    minLines = 1,
-                    maxLines = 4,
-                    textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, color = AiText),
-                    visualTransformation = VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Send
-                    ),
-                    keyboardActions = KeyboardActions(onSend = { submitPrompt() })
-                )
-                OutlinedButton(
-                    onClick = { showScreenShareControls = true },
-                    enabled = historyRestored && !busy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 38.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text("▣", fontSize = 18.sp) }
-                OutlinedButton(
-                    onClick = {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            startVoiceInput()
-                        } else {
-                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    enabled = !busy && !isListening && !isSpeaking,
-                    modifier = Modifier.height(52.dp)
-                ) { Text("TALK", fontSize = 9.sp, fontWeight = FontWeight.Bold) }
-                if (busy) {
-                    OutlinedButton(
-                        onClick = {
-                            brain.cancelCurrentGeneration()
-                            activePromptJob?.cancel(CancellationException("Stopped by owner."))
-                            speakNextResponse = false
-                            voiceStatus = "Stopping current request. Queued messages will continue in order."
-                            lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
-                        },
-                        modifier = Modifier.height(52.dp).widthIn(min = 42.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    ) { Text("■", fontSize = 18.sp) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f).heightIn(min = 58.dp, max = 118.dp),
+                        enabled = historyRestored, placeholder = { Text("Message DEADSHOT…", fontFamily = FontFamily.SansSerif) },
+                        minLines = 1, maxLines = 4,
+                        textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, color = AiText),
+                        visualTransformation = VisualTransformation.None,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitPrompt() })
+                    )
+                    Button(onClick = { submitPrompt() }, enabled = historyRestored && (draft.isNotBlank() || pendingAttachmentContext.isNotBlank()) && !attachmentBusy, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(18.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("➤", fontSize = 23.sp) }
                 }
-                Button(
-                    onClick = { submitPrompt() },
-                    enabled = historyRestored && (draft.isNotBlank() || pendingAttachmentContext.isNotBlank()) && !attachmentBusy,
-                    modifier = Modifier.height(52.dp).widthIn(min = 52.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) { Text("➤", fontSize = 22.sp) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedButton(onClick = { imageAttachmentLauncher.launch("image/*") }, enabled = historyRestored && !attachmentBusy, modifier = Modifier.size(44.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("▧", fontSize = 17.sp) }
+                    OutlinedButton(onClick = { documentAttachmentLauncher.launch(arrayOf("text/*", "application/json", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/epub+zip", "application/x-mobipocket-ebook")) }, enabled = historyRestored && !attachmentBusy, modifier = Modifier.size(44.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("▤", fontSize = 17.sp) }
+                    OutlinedButton(onClick = { showScreenShareControls = true }, enabled = historyRestored && !busy, modifier = Modifier.size(44.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("▣", fontSize = 17.sp) }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
+                        else recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, enabled = !busy && !isListening && !isSpeaking, modifier = Modifier.height(46.dp).widthIn(min = 104.dp)) { Text(if (isListening) "LISTENING" else "TALK", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    if (busy) OutlinedButton(onClick = {
+                        brain.cancelCurrentGeneration()
+                        activePromptJob?.cancel(CancellationException("Stopped by owner."))
+                        speakNextResponse = false
+                        voiceStatus = "Stopping current request. Queued messages will continue in order."
+                        lines += ChatLine(nextId++, false, "Generation stopped by owner. Pending messages remain queued.")
+                    }, modifier = Modifier.size(44.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("■", fontSize = 18.sp) }
+                }
             }
         }
     }
