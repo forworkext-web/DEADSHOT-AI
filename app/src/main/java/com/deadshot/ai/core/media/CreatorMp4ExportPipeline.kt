@@ -37,7 +37,8 @@ data class CreatorMp4ExportResult(
     val audioPeakDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioRmsDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioClippedSamples: Long = 0L,
-    val audioSilentFrames: Long = 0L
+    val audioSilentFrames: Long = 0L,
+    val subtitleValidation: CreatorSubtitleValidationReport? = null
 )
 
 /**
@@ -119,7 +120,7 @@ class CreatorMp4ExportPipeline(
 
         // Optional subtitle sidecar is part of final-export QC whenever supplied.
         // Reject malformed or mismatched captions before allocating encoder/temp files.
-        subtitleFile?.let { sidecar ->
+        val subtitleValidation = subtitleFile?.let { sidecar ->
             require(sidecar.isFile && sidecar.canRead()) { "Subtitle sidecar is missing or unreadable." }
             require(sidecar.length() in 1L..MAX_SUBTITLE_BYTES) {
                 "Subtitle sidecar must be between 1 byte and 10 MiB."
@@ -140,6 +141,7 @@ class CreatorMp4ExportPipeline(
                     "${issue.code} (cue ${issue.cueIndex}): ${issue.message}"
                 }
             }
+            subtitleReport
         }
         val targetAudioFrames = (project.durationFrames.toDouble() *
             TARGET_AUDIO_RATE * canvas.frameRateDenominator / canvas.frameRateNumerator).toLong()
@@ -286,7 +288,8 @@ class CreatorMp4ExportPipeline(
                 audioPeakDbfs = audioQc.peakDbfs,
                 audioRmsDbfs = audioQc.rmsDbfs,
                 audioClippedSamples = audioQc.clippedSampleCount,
-                audioSilentFrames = audioQc.silentFrameCount
+                audioSilentFrames = audioQc.silentFrameCount,
+                subtitleValidation = subtitleValidation
             )
             onProgress?.invoke("COMPLETE", 1L, 1L)
             result
