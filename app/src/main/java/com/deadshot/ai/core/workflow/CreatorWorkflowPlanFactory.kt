@@ -3,10 +3,35 @@ package com.deadshot.ai.core.workflow
 import com.deadshot.ai.core.domain.ActionKind
 
 /**
- * Safe deterministic fallback used only when Creator Studio's model response
+ * Safe deterministic fallback used only when the model-proposed backend workflow
  * omits a valid workflow plan. The Master Brain remains the normal skill selector.
  */
 object CreatorWorkflowPlanFactory {
+    fun createThreeShortsBatch(
+        batchId: String,
+        documentaryTopic: String,
+        shortAngles: List<String>
+    ): CreatorShortsBatchPlan {
+        require(batchId.matches(Regex("[A-Za-z0-9._-]{4,48}"))) { "Shorts batch ID is invalid." }
+        require(documentaryTopic.isNotBlank() && documentaryTopic.length <= 180) {
+            "A valid documentary topic is required for the Shorts batch."
+        }
+        require(shortAngles.size == 3) { "A Shorts batch must contain exactly three distinct angles." }
+        val normalizedAngles = shortAngles.map { it.replace(Regex("\\s+"), " ").trim() }
+        require(normalizedAngles.all { it.isNotBlank() && it.length <= 100 }) {
+            "Each Short angle must contain between 1 and 100 characters."
+        }
+        require(normalizedAngles.map { it.lowercase() }.distinct().size == 3) {
+            "The three Shorts must have distinct story angles."
+        }
+        val plans = normalizedAngles.mapIndexed { index, angle ->
+            val workflowId = "$batchId-short-${index + 1}"
+            val topic = "$documentaryTopic — $angle".take(300)
+            create(workflowId, "YouTube Shorts", topic)
+        }
+        return CreatorShortsBatchPlan(batchId, documentaryTopic, plans)
+    }
+
     fun create(
         workflowId: String,
         format: String,
