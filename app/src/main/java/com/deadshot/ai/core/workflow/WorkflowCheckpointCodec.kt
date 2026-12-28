@@ -29,8 +29,8 @@ object WorkflowCheckpointCodec {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
         require(plan.title.isNotBlank() && plan.title.length <= 160) { "Workflow title is invalid." }
         require(plan.steps.size in 1..MAX_STEPS) { "Workflow step count is invalid." }
-        val planIds = persistedPlan.steps.associateBy { it.id }
         val originalPlanIds = plan.steps.associateBy { it.id }
+        require(originalPlanIds.size == plan.steps.size) { "Workflow contains duplicate step IDs." }
         val resultKinds = completedSteps.associate { result ->
             result.stepId to (result.actionKind ?: originalPlanIds[result.stepId]?.actionKind
                 ?: throw IllegalArgumentException("Checkpoint references an unknown step: ${result.stepId}."))
@@ -42,7 +42,7 @@ object WorkflowCheckpointCodec {
                 step.copy(actionKind = resultKinds[step.id] ?: step.actionKind)
             }
         )
-        require(planIds.size == plan.steps.size) { "Workflow contains duplicate step IDs." }
+        val planIds = persistedPlan.steps.associateBy { it.id }
 
         val stepsJson = JSONArray()
         persistedPlan.steps.forEach { step ->
@@ -179,7 +179,9 @@ object WorkflowCheckpointCodec {
                     verifiedBy = verifiedBy
                 )
             } else null
-            val result = WorkflowStepResult(id, skillId, WorkflowStepStatus.SUCCEEDED, message, taskResult)
+            val result = WorkflowStepResult(
+                id, skillId, WorkflowStepStatus.SUCCEEDED, message, taskResult, spec.actionKind
+            )
             validateProofReceipt(plan.id, spec.actionKind, result)
             completed += result
         }
