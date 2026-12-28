@@ -25,6 +25,14 @@ import java.util.UUID
 
 enum class BoardMode { NORMAL, DARK }
 
+/** Defensive evidence tools are Dark Board-only and must never leak into Normal Board dispatch. */
+internal fun isNormalBoardSkillAllowed(skillId: String): Boolean =
+    skillId !in setOf(
+        "defensive_threat_intelligence",
+        "defensive_static_security_review",
+        "defensive_incident_evidence_triage"
+    )
+
 /**
  * Backend-only multi-agent coordinator. Six agent identities share the one configured
  * Master Brain. Normal agents dispatch registered skills. Dark Board uses isolated,
@@ -317,7 +325,7 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                 BoardMode.NORMAL -> chooseRegisteredSkill(agent, objective, alreadyAssignedSkills)
                 BoardMode.DARK -> chooseDarkBoardSkill(agent)
             }
-            val report = if (skillId != null) {
+            val report = if (skillId != null && (mode == BoardMode.DARK || isNormalBoardSkillAllowed(skillId))) {
                 val selectedSkill = brain.skillRegistry.find(skillId)
                 val result = brain.taskOrchestrator.execute(
                     BrainTask(
@@ -348,6 +356,14 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
                     .put("execution", if (isModelOnlyAdapter) "MODEL_ASSISTED_ANALYSIS_ONLY" else "REGISTERED_SKILL_ADAPTER")
                     .put("status", truthfulStatus)
                     .put("output", result.message.take(MAX_REPORT_CHARS))
+            } else if (skillId != null) {
+                JSONObject()
+                    .put("agent_id", agent.id)
+                    .put("agent_name", agent.name)
+                    .put("skill_id", skillId)
+                    .put("execution", "BLOCKED_BY_BOARD_PERMISSION_BOUNDARY")
+                    .put("status", "BLOCKED")
+                    .put("output", "Normal Board is not permitted to invoke Dark Board defensive evidence tools.")
             } else {
                 val request = ModelRequest(
                     prompt = instruction,
@@ -451,7 +467,9 @@ class MasterAgentCoordinator(context: Context, private val brain: DeadshotBrain)
         objective: String,
         excludedSkillIds: Set<String> = emptySet()
     ): String? {
-        val available = brain.skillRegistry.all().filterNot { it.id in excludedSkillIds }
+        val available = brain.skillRegistry.all().filter {
+            it.id !in excludedSkillIds && isNormalBoardSkillAllowed(it.id)
+        }
         if (available.isEmpty()) return null
         val text = objective.lowercase(Locale.ROOT)
         val groups = listOf(
