@@ -90,6 +90,7 @@ class DirectVoiceSkillCommandTest {
         val brain = DeadshotBrain(
             skillRegistry = SkillRegistry().apply {
                 register(EchoSkill("github_repository_intelligence"))
+                register(EchoSkill("research_verification"))
             },
             modelRouter = ModelRouter(emptyList())
         )
@@ -100,10 +101,18 @@ class DirectVoiceSkillCommandTest {
         val explicitPublic = brain.executeDirectVoiceSkillCommand(
             "run skill github_repository_intelligence with inspect this public repository"
         )
+        val skillNameMustNotSetPublic = brain.executeDirectVoiceSkillCommand(
+            "run skill research_verification with gather evidence"
+        )
+        val explicitPublicResearch = brain.executeDirectVoiceSkillCommand(
+            "run skill research_verification with find public sources about climate change"
+        )
 
         assertEquals(TaskStatus.BLOCKED, ambiguous?.status)
         assertEquals(TaskStatus.SUCCEEDED, explicitPublic?.status)
         assertEquals("executed:inspect this public repository", explicitPublic?.message)
+        assertEquals(TaskStatus.BLOCKED, skillNameMustNotSetPublic?.status)
+        assertEquals(TaskStatus.SUCCEEDED, explicitPublicResearch?.status)
     }
 
     @Test
