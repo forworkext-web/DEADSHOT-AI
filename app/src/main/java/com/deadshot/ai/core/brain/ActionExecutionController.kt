@@ -26,7 +26,7 @@ data class ActionExecutionSnapshot(
  * Single execution gate for skill actions. It serializes side effects, applies
  * mode-specific restrictions before dispatch, and exposes a cancellable active job.
  */
-class ActionExecutionController {
+class ActionExecutionController(private val metrics: ExecutionMetricsRecorder = ExecutionMetricsRecorder()) {
     private val executionMutex = Mutex()
     private val waiting = AtomicInteger(0)
     private val mutableSnapshot = MutableStateFlow(ActionExecutionSnapshot())
@@ -65,6 +65,7 @@ class ActionExecutionController {
                     queuedCount = waiting.get().coerceAtLeast(0),
                     startedAtEpochMillis = System.currentTimeMillis()
                 )
+                val dispatchStarted = System.nanoTime()
                 try {
                     dispatch().also { result ->
                         mutableSnapshot.value = ActionExecutionSnapshot(
@@ -81,6 +82,7 @@ class ActionExecutionController {
                     )
                     throw cancelled
                 } finally {
+                    metrics.record(task.id, ExecutionClock.DISPATCH, ((System.nanoTime() - dispatchStarted) / 1_000_000L).coerceAtLeast(0L))
                     activeJob = null
                     if (mutableSnapshot.value.state == ActionExecutionState.RUNNING) {
                         mutableSnapshot.value = ActionExecutionSnapshot(

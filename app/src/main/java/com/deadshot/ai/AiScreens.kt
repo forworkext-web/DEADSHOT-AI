@@ -476,9 +476,15 @@ fun AssistantChatScreen(
             } else {
                 scope.launch {
                     try {
+                        val observationStarted = System.nanoTime()
                         val recognized = withContext(Dispatchers.IO) {
                             liveScreenOcrEngine.recognize(frame)
                         }
+                        brain.taskOrchestrator.metrics.record(
+                            "live-screen-ocr",
+                            ExecutionClock.OBSERVATION,
+                            ((System.nanoTime() - observationStarted) / 1_000_000L).coerceAtLeast(0L)
+                        )
                         LiveScreenShareSession.publishOcr(recognized.text)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -2678,6 +2684,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var mcpStatus by remember { mutableStateOf(runtime.mcpClientManager.configurationLoadError.orEmpty()) }
     var mcpBusy by remember { mutableStateOf(false) }
     var mcpServers by remember { mutableStateOf(runtime.mcpClientManager.registeredServerIds()) }
+    var metricsRefresh by remember { mutableStateOf(0) }
+    val metricsSnapshot = remember(metricsRefresh) { runtime.executionMetrics.snapshot() }
     val scope = rememberCoroutineScope()
 
     fun runGeminiConnectionTest() {
@@ -2854,6 +2862,20 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     "Tool discovery does not execute tools. Only servers with a verified read-only annotation can be called without owner approval; unannotated, write-capable and destructive tools require approval.",
                     color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp
                 )
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("LOCAL EXECUTION TELEMETRY", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Recent bounded samples: ${metricsSnapshot.size} · no prompts, URLs, file names or raw task IDs are stored.",
+                    color = AiMuted, fontSize = 10.sp
+                )
+                ExecutionClock.entries.forEach { clock ->
+                    val average = runtime.executionMetrics.averageMillis(clock)
+                    Text("${clock.name.replace('_', ' ')} · ${average?.let { "$it ms average" } ?: "no samples"}", color = AiMuted, fontSize = 10.sp)
+                }
+                TextButton(onClick = { metricsRefresh++ }) { Text("REFRESH METRICS") }
             }
         }
         Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen3 inference.", color = AiMuted, fontSize = 11.sp)

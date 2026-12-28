@@ -45,14 +45,15 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all(),
     private val providerTimeoutMillis: (ModelProvider) -> Long = { provider ->
         if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS
-    }
+    },
+    private val executionMetrics: ExecutionMetricsRecorder = ExecutionMetricsRecorder()
 ) {
     private val activeToolExecutionCount = AtomicInteger(0)
     private val activeProviderCalls = mutableMapOf<ModelProvider, Int>()
     private val mutableToolExecutionActive = MutableStateFlow(false)
     val toolExecutionActive: StateFlow<Boolean> = mutableToolExecutionActive.asStateFlow()
 
-    val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
+    val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry, executionMetrics)
 
     /** Live tool inventory; unregistered catalogue entries are never advertised. */
     fun availableCallableTools(): List<BrainCallableTool> {
@@ -537,29 +538,33 @@ class DeadshotBrain(
      * External coroutine cancellation is still propagated by withTimeoutOrNull.
      */
     private suspend fun invokeProvider(provider: ModelProvider, request: ModelRequest): ModelResponse {
-        val timeoutMs = runCatching { providerTimeoutMillis(provider) }
-            .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
-            .coerceAtLeast(1L)
-        val result = try {
-            withTimeoutOrNull(timeoutMs) { provider.generate(request) }
-        } catch (timeout: TimeoutCancellationException) {
-            // Qwen3Runtime also owns an inference timeout. Treat that provider-local
-            // timeout as a recoverable provider failure, but never swallow cancellation
-            // of the user's outer chat job.
-            currentCoroutineContext().ensureActive()
-            runCatching { provider.cancelCurrentGeneration() }
-            throw IllegalStateException(
-                "${provider.id} hit its own inference timeout; trying the next eligible provider.",
-                timeout
-            )
+        val started = System.nanoTime()
+        try {
+            val timeoutMs = runCatching { providerTimeoutMillis(provider) }
+                .getOrDefault(if (provider.isLocal) LOCAL_PROVIDER_TIMEOUT_MS else CLOUD_PROVIDER_TIMEOUT_MS)
+                .coerceAtLeast(1L)
+            val result = try {
+                withTimeoutOrNull(timeoutMs) { provider.generate(request) }
+            } catch (timeout: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                runCatching { provider.cancelCurrentGeneration() }
+                throw IllegalStateException(
+                    "${provider.id} hit its own inference timeout; trying the next eligible provider.",
+                    timeout
+                )
+            }
+            if (result == null) {
+                runCatching { provider.cancelCurrentGeneration() }
+                throw IllegalStateException(
+                    "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
+                )
+            }
+            return result.getOrThrow()
+        } finally {
+            val elapsed = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0L)
+            executionMetrics.record("provider:${provider.id}", ExecutionClock.INFERENCE, elapsed)
+            if (!provider.isLocal) executionMetrics.record("provider:${provider.id}", ExecutionClock.TRANSPORT, elapsed)
         }
-        if (result == null) {
-            runCatching { provider.cancelCurrentGeneration() }
-            throw IllegalStateException(
-                "${provider.id} timed out after ${timeoutMs / 1_000L} seconds; trying the next eligible provider."
-            )
-        }
-        return result.getOrThrow()
     }
 
     private data class ToolExecutionSummary(

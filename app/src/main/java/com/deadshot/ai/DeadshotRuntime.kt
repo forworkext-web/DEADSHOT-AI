@@ -128,6 +128,7 @@ class DeadshotRuntime(context: Context) {
 
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val providerPerformanceStore = ProviderPerformanceStore(context.applicationContext)
+    val executionMetrics = com.deadshot.ai.core.brain.ExecutionMetricsRecorder()
     val backgroundResourceMonitor = AndroidBackgroundResourceMonitor(context.applicationContext)
     val geminiConnectionStatus = androidx.compose.runtime.mutableStateOf(
         when {
@@ -197,7 +198,7 @@ class DeadshotRuntime(context: Context) {
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
-    val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    val taskOrchestrator = TaskOrchestrator(skillRegistry, executionMetrics)
     /** Qwen3-1.7B is the only selected on-device Master Brain. */
     val localModel = Qwen3Runtime.getInstance(context.applicationContext)
 
@@ -253,7 +254,8 @@ class DeadshotRuntime(context: Context) {
                 else -> null
             }
         },
-        professionalSkillProfiles = professionalSkillProfiles
+        professionalSkillProfiles = professionalSkillProfiles,
+        executionMetrics = executionMetrics
     )
 
     val masterAgentCoordinator = MasterAgentCoordinator(context.applicationContext, brain)
@@ -314,7 +316,7 @@ class DeadshotRuntime(context: Context) {
             )
         )
         skillRegistry.register(GitHubRepositoryAuditSkill(githubRepositoryInspector, GitHubRepositoryCloneService(context.applicationContext)))
-        skillRegistry.register(BrowserAutomationSkill(AndroidBrowserAutomationEngine(context.applicationContext)))
+        skillRegistry.register(BrowserAutomationSkill(AndroidBrowserAutomationEngine(context.applicationContext, executionMetrics)))
         skillRegistry.register(McpToolDiscoverySkill(mcpClientManager))
         skillRegistry.register(McpToolGatewaySkill(mcpClientManager))
         // External images are staged as UNREVIEWED and need exact owner approval before export.

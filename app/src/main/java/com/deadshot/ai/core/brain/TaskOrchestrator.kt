@@ -17,8 +17,11 @@ class SkillExecutionStatusException(
  * Fail-closed executor for explicitly proposed tasks.
  * It does not invent permissions or execute unregistered skills.
  */
-class TaskOrchestrator(private val skills: SkillRegistry) {
-    private val actionController = ActionExecutionController()
+class TaskOrchestrator(
+    private val skills: SkillRegistry,
+    val metrics: ExecutionMetricsRecorder = ExecutionMetricsRecorder()
+) {
+    private val actionController = ActionExecutionController(metrics)
     val executionSnapshot get() = actionController.snapshot
 
     fun cancelActiveExecution(): Boolean = actionController.cancelActive()
