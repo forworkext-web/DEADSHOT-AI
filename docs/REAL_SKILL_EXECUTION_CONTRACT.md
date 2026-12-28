@@ -88,7 +88,7 @@ The current feature branch has progressed beyond the original baseline. The foll
 - `CreatorTimelineMaterializerSkill`, `CreatorTimelineCanvasRenderer`, `CreatorMp4PreviewPipeline` and `CreatorMp4ExportPipeline` now provide editable timeline generation, procedural animated graphics/kinetic typography, review MP4, and approval-gated H.264/AAC export. They do not generate photorealistic footage.
 - `CreatorTrustedAssetLibrary` and the Android frame provider support owner-imported assets with hash/provenance and licence records. Chart/map clips remain data-required placeholders until structured verified datasets are added.
 - `CreatorSoundDesignerSkill` produces a peak-mastered narration-only PCM WAV from verified narration. Licensed music/ambience/SFX acquisition, full soundtrack mixing, LUFS/true-peak mastering and associated rights automation are not complete.
-- The YouTube Data API v3 / Analytics API v2 adapter covers channel/video/comment reads, replies/moderation, metadata, visibility/scheduling, playlists, resumable upload, thumbnails and analytics. Google Identity Android OAuth is wired to the Security screen; the session and encrypted publish-job journal are bound into the runtime. This is not yet a complete YouTube Studio: the interactive channel/comment/publish dashboard, WorkManager orchestration, durable upload-session recovery and end-to-end account/device validation remain incomplete.
+- The YouTube Data API v3 / Analytics API v2 adapter covers channel/video/comment reads, replies/moderation, metadata, visibility/scheduling, playlists, resumable upload, thumbnails and analytics. Google Identity Android OAuth is wired to the Security screen; the session and encrypted publish-job journal are bound into the runtime. The encrypted journal persists the server-issued resumable session URL and acknowledged offset, and the WorkManager publisher has bounded retries only when the same session is recoverable (or when an existing video's visibility update is idempotent). This is source-level recovery, not an end-to-end validated upload. The interactive channel/comment/publish dashboard, full owner approval UX and real-account/device validation remain incomplete.
 - Most other specialist profiles are still registered through `ModelAssistedSpecialistSkill`, which is text/planning assistance and not a substitute for each named production engine. The workflow orchestrator correctly blocks missing or blueprint-only adapters.
 - The final ZIP packager packages files that already exist; it does not generate them.
 
@@ -155,3 +155,12 @@ A skill is enabled for ordinary use only after:
 9. The relevant Android 11 / target-device test passes for device-side behavior.
 
 A planned capability may be visible in the catalogue, but must be disabled with a truthful reason until all required gates pass. No mock output, placeholder file, fabricated progress, fake provider response or model self-rating may satisfy this contract.
+
+
+## Additional feature-branch reliability work — 2026-12-28
+
+- Generic registered-skill execution preserves transient I/O retryability through `TaskOrchestrator` so `SkillExecutionWorker` can retry rather than treating every failed domain result as terminal. Validation/permission errors are not marked retryable.
+- Normal/Dark Board task assignment now rejects empty or cross-board agent IDs. Runtime-only SYSTEM retry telemetry is excluded from agent-contribution verification after resume.
+- The narration PCM sound pipeline propagates WorkManager cancellation through the streaming level gate, mixer, peak master and analyzer. Partial gate output is deleted on cancellation before it can be mistaken for a completed stem.
+
+All listed changes have source commits and focused unit tests, but none are claimed as passing until the Android unit-test/build workflow is actually run.
