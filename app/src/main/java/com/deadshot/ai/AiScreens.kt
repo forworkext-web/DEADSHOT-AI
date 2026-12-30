@@ -518,6 +518,7 @@ fun AssistantChatScreen(
     val scope = workflowScope
     val queuedPrompts = remember { mutableStateListOf<QueuedChatPrompt>() }
     var voiceStatus by remember { mutableStateOf("") }
+    var pendingVoiceModePermissionCommand by remember { mutableStateOf<com.deadshot.ai.core.audio.VoiceConversationMode.Command?>(null) }
     var pendingAttachmentContext by remember(activeSessionId) { mutableStateOf("") }
     var pendingAttachmentLabel by remember(activeSessionId) { mutableStateOf("") }
     var attachmentBusy by remember(activeSessionId) { mutableStateOf(false) }
@@ -878,7 +879,59 @@ fun AssistantChatScreen(
         }
     }
 
-
+    // Keep this launcher after startVoiceInput() and before submitPrompt(): local declarations are not hoisted.
+    val recordAudioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pendingModeCommand = pendingVoiceModePermissionCommand
+        pendingVoiceModePermissionCommand = null
+        if (granted) {
+            if (pendingModeCommand == null) {
+                startVoiceInput()
+            } else {
+                com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, pendingModeCommand)
+                val startError = if (com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                    null
+                } else {
+                    runCatching {
+                        com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                    }.exceptionOrNull()
+                }
+                if (startError == null) {
+                    val acknowledgement = when (pendingModeCommand) {
+                        com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ->
+                            "Voice conversation mode is on. Speak naturally now."
+                        com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE ->
+                            "Wake-word standby is enabled. Say DEADSHOT to start a hands-free conversation."
+                        else -> "Local microphone permission was granted."
+                    }
+                    lines += ChatLine(nextId++, false, acknowledgement, includeInModelContext = false)
+                    AudioSpeechOutput.speak(context, acknowledgement)
+                    voiceStatus = "Local voice service is starting."
+                } else {
+                    com.deadshot.ai.core.audio.VoiceConversationMode.apply(
+                        context,
+                        com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
+                    )
+                    voiceStatus = "Voice mode could not start: ${startError.message ?: "Android rejected the microphone service."}"
+                    lines += ChatLine(nextId++, false, voiceStatus, includeInModelContext = false)
+                    AudioUiStateStore.error(voiceStatus)
+                }
+            }
+        } else {
+            if (pendingModeCommand != null) {
+                com.deadshot.ai.core.audio.VoiceConversationMode.apply(
+                    context,
+                    com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
+                )
+                voiceStatus = "Microphone permission was denied; voice mode was not enabled."
+                lines += ChatLine(nextId++, false, voiceStatus, includeInModelContext = false)
+            } else {
+                voiceStatus = "Microphone permission was denied."
+            }
+            AudioUiStateStore.error(voiceStatus)
+        }
+    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -928,34 +981,65 @@ fun AssistantChatScreen(
                     val voiceModeCommand = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
                     if (voiceModeCommand != null) {
                         draft = ""
-                        if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
+                        if (!userMessageAlreadyAdded) {
+                            lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
+                        }
+                        val requiresMicrophone = voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ||
+                            voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE
                         val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START && !hasMicPermission) {
-                            lines += ChatLine(nextId++, false, "Microphone permission is required before Voice Mode can start. Enable it in Android Settings.")
+                        if (requiresMicrophone && !hasMicPermission) {
+                            pendingVoiceModePermissionCommand = voiceModeCommand
+                            voiceStatus = "Waiting for Android microphone permission to enable local voice listening."
+                            lines += ChatLine(nextId++, false, "Android microphone permission is required. Allow the system prompt to enable this voice mode.", includeInModelContext = false)
+                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
                             return
                         }
-                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceModeCommand)
-                        if (hasMicPermission) {
-                            if (!AudioCaptureController.isActive) {
-                                runCatching { AudioCaptureController.start(context) }
-                                    .onFailure { voiceStatus = "Wake Word service could not start: ${it.message ?: "Android rejected the microphone service."}" }
+
+                        val effectiveCommand = if (
+                            voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.STOP && !hasMicPermission
+                        ) {
+                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
+                        } else voiceModeCommand
+                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, effectiveCommand)
+                        var serviceStartFailure: String? = null
+                        if (
+                            (effectiveCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ||
+                                effectiveCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE) &&
+                            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+                        ) {
+                            runCatching {
+                                com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                            }.onFailure { error ->
+                                com.deadshot.ai.core.audio.VoiceConversationMode.apply(
+                                    context,
+                                    com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
+                                )
+                                serviceStartFailure = error.message ?: "Android rejected the microphone service."
+                            }
+                        }
+                        val acknowledgement = serviceStartFailure?.let {
+                            "Voice mode could not start: $it"
+                        } ?: when (effectiveCommand) {
+                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ->
+                                "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
+                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.STOP ->
+                                "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
+                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE ->
+                                "Wake-word standby is enabled. Say DEADSHOT to start a hands-free conversation."
+                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE ->
+                                "Wake-word listening is disabled."
+                        }
+                        lines += ChatLine(nextId++, false, acknowledgement, includeInModelContext = false)
+                        if (effectiveCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE) {
+                            AudioSpeechOutput.speak(context, acknowledgement) {
+                                com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
                             }
                         } else {
-                            voiceStatus = "Microphone permission is required. Enable it in Android Settings to use voice."
-                        }
-                        val acknowledgement = if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
-                            "Voice conversation mode is on. Speak naturally; say “Voice Mode Off” to return to DEADSHOT wake-word standby."
-                        } else {
-                            AudioSpeechOutput.cancelCurrent()
-                            AudioSpeechOutput.cancelCurrent()
-                            isSpeaking = false
-                            if (AudioCaptureController.isActive) AudioUiStateStore.armed()
-                            else AudioUiStateStore.idle("Voice Mode is off. Wake Word standby will resume when the microphone service is active.")
-                            "Voice conversation mode is off. Local DEADSHOT wake-word standby remains active."
-                        }
-                        lines += ChatLine(nextId++, false, acknowledgement)
-                        if (voiceModeCommand == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START) {
                             AudioSpeechOutput.speak(context, acknowledgement)
+                        }
+                        if (serviceStartFailure != null) {
+                            voiceStatus = acknowledgement
+                            AudioUiStateStore.error(acknowledgement)
                         }
                         return
                     }
@@ -1009,32 +1093,6 @@ fun AssistantChatScreen(
                     if (!userMessageAlreadyAdded) lines += ChatLine(nextId++, true, visiblePrompt, modelContextText = prompt, persistedText = if (attachmentContext.isNotBlank()) prompt else null)
                     pendingAttachmentContext = ""
                     pendingAttachmentLabel = ""
-                    val voiceControl = com.deadshot.ai.core.audio.VoiceConversationMode.parseCommand(prompt)
-                    if (voiceControl != null) {
-                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, voiceControl)
-                        val acknowledgement = when (voiceControl) {
-                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.START -> "Voice conversation mode is on. You can speak naturally now."
-                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.STOP -> "Voice conversation mode is off. Wake-word standby remains active."
-                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE -> "Wake-word standby is enabled. Say DEADSHOT to start a hands-free conversation."
-                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE -> "Wake-word listening will stop after this confirmation."
-                        }
-                        lines += ChatLine(nextId++, false, acknowledgement, includeInModelContext = false)
-                        if (voiceControl == com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ||
-                            voiceControl == com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_ENABLE) {
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                                    .onFailure { error -> lines += ChatLine(nextId++, false, "Could not start local voice service: " + (error.message ?: "Android rejected the request"), includeInModelContext = false) }
-                            } else {
-                                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }
-                        com.deadshot.ai.core.audio.AudioSpeechOutput.speak(context, acknowledgement) {
-                            if (voiceControl == com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE) {
-                                com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
-                            }
-                        }
-                        return
-                    }
                     val explicitCharacterTransition = CharacterModeController.applyVoiceCommand(context, prompt)
                     if (explicitCharacterTransition != null) {
                         val acknowledgement = explicitCharacterTransition.responseText
@@ -1708,17 +1766,7 @@ fun AssistantChatScreen(
                             // commands (character, device and voice-mode actions) cannot strand the queue.
                         }
                     }
-    }
-
-    val recordAudioPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startVoiceInput()
-        else {
-            voiceStatus = "Microphone permission was denied."
-            AudioUiStateStore.error("Microphone permission was denied.")
-        }
-    }
+    } 
 
     LaunchedEffect(autoStartVoice) {
         if (autoStartVoice) {
