@@ -878,6 +878,7 @@ fun AssistantChatScreen(
         }
     }
 
+    // Keep this launcher after startVoiceInput() and before submitPrompt(): local declarations are not hoisted.
     val recordAudioPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
