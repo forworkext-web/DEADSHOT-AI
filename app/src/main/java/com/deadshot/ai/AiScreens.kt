@@ -890,19 +890,14 @@ fun AssistantChatScreen(
                 startVoiceInput()
             } else {
                 com.deadshot.ai.core.audio.VoiceConversationMode.apply(context, pendingModeCommand)
-                if (!com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                val startError = if (com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                    null
+                } else {
                     runCatching {
                         com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    }.onFailure { error ->
-                        com.deadshot.ai.core.audio.VoiceConversationMode.apply(
-                            context,
-                            com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
-                        )
-                        voiceStatus = "Voice mode could not start: ${error.message ?: "Android rejected the microphone service."}"
-                        AudioUiStateStore.error(voiceStatus)
-                    }
+                    }.exceptionOrNull()
                 }
-                if (pendingVoiceModePermissionCommand == null && voiceStatus.isBlank()) {
+                if (startError == null) {
                     val acknowledgement = when (pendingModeCommand) {
                         com.deadshot.ai.core.audio.VoiceConversationMode.Command.START ->
                             "Voice conversation mode is on. Speak naturally now."
@@ -913,6 +908,14 @@ fun AssistantChatScreen(
                     lines += ChatLine(nextId++, false, acknowledgement, includeInModelContext = false)
                     AudioSpeechOutput.speak(context, acknowledgement)
                     voiceStatus = "Local voice service is starting."
+                } else {
+                    com.deadshot.ai.core.audio.VoiceConversationMode.apply(
+                        context,
+                        com.deadshot.ai.core.audio.VoiceConversationMode.Command.WAKE_DISABLE
+                    )
+                    voiceStatus = "Voice mode could not start: ${startError.message ?: "Android rejected the microphone service."}"
+                    lines += ChatLine(nextId++, false, voiceStatus, includeInModelContext = false)
+                    AudioUiStateStore.error(voiceStatus)
                 }
             }
         } else {
