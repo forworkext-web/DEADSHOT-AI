@@ -160,6 +160,9 @@ jobs:
             exit 1
           fi
 
+          if [ -z "$BUILD_TOOLS" ]; then BUILD_TOOLS="36.0.0"; fi
+          echo "BUILD_TOOLS=$BUILD_TOOLS" >> "$GITHUB_ENV"
+
           echo "Android SDK: $SDK"
           echo "compileSdk=$COMPILE_SDK, minSdk=$MIN_SDK, targetSdk=$TARGET_SDK"
           echo "NDK=$NDK_VERSION, CMake=$CMAKE_VERSION"
@@ -176,8 +179,7 @@ jobs:
             exit "$LICENSE_STATUS"
           fi
 
-          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
-          if [ -n "$BUILD_TOOLS" ]; then PACKAGES+=("build-tools;${BUILD_TOOLS}"); fi
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}" "build-tools;${BUILD_TOOLS}")
           if [ -n "$NDK_VERSION" ]; then PACKAGES+=("ndk;${NDK_VERSION}"); fi
           if [ -n "$CMAKE_VERSION" ]; then PACKAGES+=("cmake;${CMAKE_VERSION}"); fi
           "$SDKMANAGER" --install "${PACKAGES[@]}"
@@ -185,7 +187,8 @@ jobs:
           test -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar"
           if [ -n "$NDK_VERSION" ]; then test -d "$SDK/ndk/${NDK_VERSION}"; fi
           if [ -n "$CMAKE_VERSION" ]; then test -d "$SDK/cmake/${CMAKE_VERSION}"; fi
-          if [ -n "$BUILD_TOOLS" ]; then test -x "$SDK/build-tools/$BUILD_TOOLS/aapt"; fi
+          test -x "$SDK/build-tools/$BUILD_TOOLS/aapt"
+          test -x "$SDK/build-tools/$BUILD_TOOLS/apksigner"
 
       - name: Fetch pinned llama.cpp native build source
         shell: bash
@@ -241,7 +244,7 @@ jobs:
               -not -path '*/build/intermediates/*' | sort
           )
           if [ "${#APKS[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one Debug APK; found $${#APKS[@]}."
+            echo "::error::Expected exactly one Debug APK; found ${#APKS[@]}."
             printf '%s\n' "${APKS[@]}"
             exit 1
           fi
@@ -253,7 +256,6 @@ jobs:
         shell: bash
         env:
           APK_PATH: ${{ steps.apk.outputs.apk_path }}
-          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
         run: |
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
