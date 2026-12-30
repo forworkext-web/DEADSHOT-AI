@@ -878,7 +878,15 @@ fun AssistantChatScreen(
         }
     }
 
-
+    val recordAudioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceInput()
+        else {
+            voiceStatus = "Microphone permission was denied."
+            AudioUiStateStore.error("Microphone permission was denied.")
+        }
+    }
 
     /**
      * Shared send path for owner-submitted messages and command-triggered
@@ -1708,17 +1716,7 @@ fun AssistantChatScreen(
                             // commands (character, device and voice-mode actions) cannot strand the queue.
                         }
                     }
-    }
-
-    val recordAudioPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startVoiceInput()
-        else {
-            voiceStatus = "Microphone permission was denied."
-            AudioUiStateStore.error("Microphone permission was denied.")
-        }
-    }
+    } 
 
     LaunchedEffect(autoStartVoice) {
         if (autoStartVoice) {
