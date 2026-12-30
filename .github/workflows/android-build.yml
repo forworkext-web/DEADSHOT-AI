@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-debug-apk-${ github.ref }}
+  group: deadshot-debug-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -125,16 +125,16 @@ jobs:
       - name: Install required Android SDK, NDK and CMake components
         shell: bash
         env:
-          COMPILE_SDK: ${ steps.sdk-config.outputs.compile_sdk }}
-          BUILD_TOOLS: ${ steps.sdk-config.outputs.build_tools }}
-          MIN_SDK: ${ steps.sdk-config.outputs.min_sdk }}
-          TARGET_SDK: ${ steps.sdk-config.outputs.target_sdk }}
-          NDK_VERSION: ${ steps.sdk-config.outputs.ndk_version }}
-          CMAKE_VERSION: ${ steps.sdk-config.outputs.cmake_version }}
+          COMPILE_SDK: ${{ steps.sdk-config.outputs.compile_sdk }}
+          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
+          MIN_SDK: ${{ steps.sdk-config.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.sdk-config.outputs.target_sdk }}
+          NDK_VERSION: ${{ steps.sdk-config.outputs.ndk_version }}
+          CMAKE_VERSION: ${{ steps.sdk-config.outputs.cmake_version }}
         run: |
           set -euo pipefail
 
-          SDK="$${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
             for candidate in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/Android/Sdk"; do
               if [ -d "$candidate" ]; then SDK="$candidate"; break; fi
@@ -180,7 +180,7 @@ jobs:
           if [ -n "$BUILD_TOOLS" ]; then PACKAGES+=("build-tools;${BUILD_TOOLS}"); fi
           if [ -n "$NDK_VERSION" ]; then PACKAGES+=("ndk;${NDK_VERSION}"); fi
           if [ -n "$CMAKE_VERSION" ]; then PACKAGES+=("cmake;${CMAKE_VERSION}"); fi
-          "$SDKMANAGER" --install "$${PACKAGES[@]}"
+          "$SDKMANAGER" --install "${PACKAGES[@]}"
 
           test -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar"
           if [ -n "$NDK_VERSION" ]; then test -d "$SDK/ndk/${NDK_VERSION}"; fi
@@ -218,9 +218,9 @@ jobs:
 
       - name: Assemble Development Debug APK
         shell: bash
-        working-directory: ${ steps.prepare.outputs.project_root }}
+        working-directory: ${{ steps.prepare.outputs.project_root }}
         env:
-          TMPDIR: ${ runner.temp }}/deadshot-ai-tmp
+          TMPDIR: ${{ runner.temp }}/deadshot-ai-tmp
         run: |
           set -euo pipefail
           mkdir -p "$TMPDIR"
@@ -233,30 +233,30 @@ jobs:
       - name: Locate the generated Debug APK
         id: apk
         shell: bash
-        working-directory: ${ steps.prepare.outputs.project_root }}
+        working-directory: ${{ steps.prepare.outputs.project_root }}
         run: |
           set -euo pipefail
           mapfile -t APKS < <(
             find -L ./app/build/outputs/apk -type f -name '*.apk' \
               -not -path '*/build/intermediates/*' | sort
           )
-          if [ "$${#APKS[@]}" -ne 1 ]; then
+          if [ "${#APKS[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one Debug APK; found $${#APKS[@]}."
-            printf '%s\n' "$${APKS[@]}"
+            printf '%s\n' "${APKS[@]}"
             exit 1
           fi
-          APK_ABS_PATH="$(realpath "$${APKS[0]}")"
+          APK_ABS_PATH="$(realpath "${APKS[0]}")"
           echo "apk_path=$APK_ABS_PATH" >> "$GITHUB_OUTPUT"
           echo "Generated APK: $APK_ABS_PATH"
 
       - name: Verify APK integrity, package identity and Debug signature
         shell: bash
         env:
-          APK_PATH: ${ steps.apk.outputs.apk_path }}
-          BUILD_TOOLS: ${ steps.sdk-config.outputs.build_tools }}
+          APK_PATH: ${{ steps.apk.outputs.apk_path }}
+          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
         run: |
           set -euo pipefail
-          SDK="$${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           TOOL_DIR="$SDK/build-tools/$BUILD_TOOLS"
           AAPT="$TOOL_DIR/aapt"
           APKSIGNER="$TOOL_DIR/apksigner"
@@ -291,7 +291,7 @@ jobs:
         id: artifact
         shell: bash
         env:
-          APK_PATH: ${ steps.apk.outputs.apk_path }}
+          APK_PATH: ${{ steps.apk.outputs.apk_path }}
         run: |
           set -euo pipefail
           ARTIFACT_DIR="$RUNNER_TEMP/deadshot-debug-apk"
@@ -333,7 +333,7 @@ jobs:
       - name: Upload installable Development Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug-apk-${ github.sha }}
-          path: ${ steps.artifact.outputs.artifact_dir }}/
+          name: deadshot-android-debug-apk-${{ github.sha }}
+          path: ${{ steps.artifact.outputs.artifact_dir }}/
           if-no-files-found: error
           retention-days: 14
