@@ -59,7 +59,8 @@ object WorkflowPlanParser {
             }
             val stepId = item.optString("id").trim()
             val skillId = item.optString("skill_id").trim()
-            val instruction = item.optString("instruction").trim()
+            // Preserve exact instruction text: trimming can alter a checkpoint plan fingerprint.
+            val instruction = item.optString("instruction")
             if (!stepId.matches(Regex("[A-Za-z0-9._-]{1,64}"))) return reject("Workflow step $index has an invalid ID.")
             if (skillId !in allowedSkillIds) return reject("Workflow step $stepId selected an unknown specialist ID.")
             if (instruction.isBlank() || instruction.length > 3_000) return reject("Workflow step $stepId has an invalid instruction.")

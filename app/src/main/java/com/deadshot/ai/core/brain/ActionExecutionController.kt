@@ -1,0 +1,103 @@
+package com.deadshot.ai.core.brain
+
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.ProofAwareDeadshotSkill
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
+import com.deadshot.ai.core.telemetry.ExecutionClockStage
+import com.deadshot.ai.core.telemetry.ExecutionTelemetry
+
+/**
+ * Serializes foreground Android UI actions, tracks active task jobs and supports
+ * targeted cancellation. Non-UI read/analysis tasks are not unnecessarily serialized.
+ */
+class ActionExecutionController {
+    private val uiMutex = Mutex()
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+
+    suspend fun <T> execute(taskId: String, actionKind: ActionKind, block: suspend () -> T): T {
+        require(taskId.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) { "Action task ID is invalid." }
+        val job = requireNotNull(currentCoroutineContext()[Job]) { "Action execution requires a cancellable coroutine." }
+        check(activeJobs.putIfAbsent(taskId, job) == null) { "This action is already executing." }
+        return try {
+            if (requiresExclusiveForegroundUi(actionKind)) {
+                uiMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    block()
+                }
+            } else {
+                currentCoroutineContext().ensureActive()
+                block()
+            }
+        } finally {
+            activeJobs.remove(taskId, job)
+        }
+    }
+
+    fun cancel(taskId: String): Boolean {
+        val job = activeJobs[taskId] ?: return false
+        job.cancel(kotlinx.coroutines.CancellationException("Owner cancelled action $taskId."))
+        return true
+    }
+
+    fun cancelAll(): Int {
+        val snapshot = activeJobs.values.toSet()
+        snapshot.forEach { job ->
+            job.cancel(kotlinx.coroutines.CancellationException("Owner cancelled active DEADSHOT actions."))
+        }
+        return snapshot.size
+    }
+
+    fun activeTaskCount(): Int = activeJobs.size
+
+    private fun requiresExclusiveForegroundUi(kind: ActionKind): Boolean = kind in setOf(
+        ActionKind.OPEN_APP,
+        ActionKind.NAVIGATE_UI,
+        ActionKind.INTERACT_WITH_UI
+    )
+}
+
+enum class ActionVerification { VERIFIED, UNVERIFIED, NOT_REQUIRED }
+
+data class SkillExecutionProof(
+    val taskId: String,
+    val evidenceReference: String,
+    val verifiedBy: String
+)
+
+/** Host-owned proof adapter; model-generated prose cannot implement this contract. */
+object ActionProofVerifier {
+    fun verify(task: BrainTask, skill: DeadshotSkill, output: String): ActionVerification {
+        val startedAt = System.nanoTime()
+        val result = if (task.actionKind !in setOf(
+                ActionKind.OPEN_APP,
+                ActionKind.NAVIGATE_UI,
+                ActionKind.INTERACT_WITH_UI,
+                ActionKind.SEND_MESSAGE,
+                ActionKind.PUBLISH_CONTENT,
+                ActionKind.PURCHASE_OR_TRANSFER,
+                ActionKind.DELETE_OR_OVERWRITE_DATA
+            )
+        ) {
+            ActionVerification.NOT_REQUIRED
+        } else {
+            val proof = (skill as? ProofAwareDeadshotSkill)?.executionProof(task, output)
+            when {
+                proof == null -> ActionVerification.UNVERIFIED
+                proof.taskId != task.id || proof.verifiedBy != skill.javaClass.name -> ActionVerification.UNVERIFIED
+                !proof.evidenceReference.matches(Regex("^(android-accessibility|android-browser):[A-Za-z0-9._:-]{8,180}$")) -> ActionVerification.UNVERIFIED
+                else -> ActionVerification.VERIFIED
+            }
+        }
+        ExecutionTelemetry.record(
+            ExecutionClockStage.FEEDBACK,
+            ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
+        )
+        return result
+    }
+}

@@ -967,8 +967,8 @@
     },
     {
       "path": "tools/ci/bundle_offline_voice_assets.py",
-      "sha": "a2ba9f0f2af9ab45d9a4cd1eb999c9fd0a6be4a4",
-      "size": 8535,
+      "sha": "e5ae798375d1fdcd9f96469f84463ed3a49ef8a4",
+      "size": 9783,
       "storage": "direct"
     },
     {
